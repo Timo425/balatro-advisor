@@ -66,6 +66,13 @@ said. `tools/status.py` reads the ratings below; CLAUDE.md says when to read thi
   pc on some load (like playing some other game, today im playing all day for some example). i
   guess at least when its under load its usually stably under similar load? so i wonder if
   things can be timed and just consider its load or thats tii variable."
+- **2026-11-28** On the tests' own time (`cargo test` 97 min on 2026-10-31, 4 h 24 min on the
+  Windows laptop): "im sure ive brought it up several times that runs specifically can take too
+  long, not just the advisor itself"; against a time line on it: "i also dont think setting a time
+  limit on a task makes much sense, unless that really is a best way to avoid overrrunning things.
+  but i suspect tasks get longer and longer as the work gets deeper"; on choosing what runs: "by
+  cutting things our or cutting them shorter we miss missing regression, by running too many
+  things, the run times get lower and lower".
 
 ## The state, in the owner's words
 

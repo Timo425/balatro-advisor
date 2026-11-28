@@ -621,7 +621,7 @@ check misses what live runs then catch.
 Approved by the owner 2026-11-02 ("bot running is proportional to the task and to the bot's
 current state"; the plan with the three levels and per-card preconditions).
 
-## D21. The advice's time is weighed against what a change moves; work is placed by what it's worth to the goal (accepted, amended 2026-11-11)
+## D21. The advice's time is weighed against what a change moves; work is placed by what it's worth to the goal (accepted, amended 2026-11-11, 2026-11-28)
 
 **What.** Four changes to the workflow, and the goal said as the owner means it.
 - The goal (CLAUDE.md's first line, `docs/owner-view.md` 2026-11-10): advice that beats Gold
@@ -714,6 +714,31 @@ parked by the time box.
 
 Approved by the owner 2026-11-11 ("order without me is better yes, but just order and dont
 randomly throw cards at the top. ok with all 3").
+
+**Amended 2026-11-28: a test's own time.** The limit and the budget above time the advice;
+nothing timed the tests every `cargo test` runs, which the owner had raised before ("runs
+specifically can take too long, not just the advisor itself", `docs/owner-view.md`). On the
+Windows laptop `cargo test` went from 97 min (2026-10-31) to 4 h 24 min (2026-11-28): the replay
+fixtures 32 -> 56, each analysis about 23% slower (commits that each said what the time bought,
+pinned one by one on the six slowest fixtures), D22's test 42 min alone on the first fixtures by
+name, and 79 unit tests added (the 239 older ones grew 5%). No rule was broken: the
+checks sized to a change (2026-11-11) choose what a chat runs on its own change, and nothing looked
+at what a test it adds costs every later run. So no new rule in CLAUDE.md (the owner: no rules
+plugging gaps in rules), but the two places that run anyway see it: the reviewer's ninth check
+weighs the tests a change adds or changes, what each analyses and how often, read from its code
+(it reviewed dd89b45, whose test said in its code that it took the first fixtures by name, each
+shop and blind select analysed twice); a test added in a `tools:` or `refactor` commit, which
+skips the reviewer, is seen only by the status line; and `tools/status.py`, run where work is picked, shows the logged `cargo test`
+steps (the replay fixtures' and D22's test, each once a run of it is logged) against their first
+run of the last 30 days, with how many fixtures each ran. What a test checks is never cut for time, only its inputs, to the
+cheapest that still reach it. No time line on `cargo test`
+itself: the owner, "i also dont think setting a time limit on a task makes much sense". Revisit
+if a test's cheap states stop reaching what it checks (it falls back to others, seen in
+`tools/checks.py --times`), or `cargo test` keeps growing with no test to point at.
+
+Asked for by the owner 2026-11-28 ("sounds reasonable to fill that gap a bit better"), in this
+shape after "i also dont like plugging gaps in rules that werent happened to be followed with more
+rules".
 
 ## D22. An answer by a deadline (accepted 2026-11-23)
 

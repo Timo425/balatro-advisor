@@ -52,11 +52,15 @@ Check, with file:line references:
    for the owner's approval of a technical rule (CLAUDE.md, "When the rules don't fit the fix").
 
 9. **Cost against effect** (CLAUDE.md steps 2 and 4, D21). What does the change cost (the
-   timing set before and after, `tools/timing.py`; the code it adds) and what does it move (the
+   timing set before and after, `tools/timing.py`; the code it adds; the tests it adds or
+   changes, which every later `cargo test` runs: what each analyses, how many states and how
+   often, read from its code) and what does it move (the
    picks moved on the saved states, judged; over a run where the effect adds up)? Flag a set
    slower than its limit with nothing said for it, a set over the machine's budget without the
    owner's word, a fix built without its diagnosis saying what it could be worth at most, and
-   work on what is left of a gap that the owner hasn't rated high and whose worth is small.
+   work on what is left of a gap that the owner hasn't rated high and whose worth is small, and a
+   test that runs full analyses on more or slower states than what it checks needs (`tools/checks.py
+   --times <check>` has each logged fixture's time).
 
 Report only the findings, ranked by how likely they are to cause the next "patch on
 patch", each with what a general fix looks like; don't restate the change. Be specific and

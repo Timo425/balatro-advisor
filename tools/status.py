@@ -8,7 +8,8 @@ Run it, and read docs/owner-view.md, before brainstorming, judging a gap or pick
 
 Four parts:
 - code: HEAD and the recent commits, counted by their stage prefix; the history and shop checks
-  their messages name (CLAUDE.md step 4); CLAUDE.md's size against what Antigravity reads of it
+  their messages name (CLAUDE.md step 4); how long `cargo test`'s logged steps took last against
+  the time before (D21, amended 2026-11-28); CLAUDE.md's size against what Antigravity reads of it
   (GEMINI.md includes it).
 - the owner's play, from ~/.local/share/balatro-advisor/history/<seed>/ (the live page's saved
   states). The game deletes its save on a game over, so no state shows the loss: a run is
@@ -93,6 +94,40 @@ def code(args):
     history_checks()
     shop_checks()
     rules_size()
+    test_times()
+
+
+# The steps of `cargo test` that log their runs (crates/core/tests/common/stamp.rs), shown so a
+# test suite that grows is seen where work is picked (D21, amended 2026-11-28)
+TEST_STEPS = ("replay_fixtures", "deadline_labels")
+
+
+def test_times():
+    """Each logged `cargo test` step's last finished run in this checkout against the first of the
+    last 30 days, with how many items each ran: growth by many small steps shows, which against
+    the run just before it wouldn't (a run's time moves a few percent with the machine's load)"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("checks", REPO / "tools" / "checks.py")
+    checks = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(checks)
+    runs = [r for r in checks.read_log(os.path.join(checks.temp_dir(), "balatro-advisor-checks.tsv"))
+            if r["check"] in TEST_STEPS and r["end"] == "done" and r["ended"] and checks.scope(r) == "(all)"
+            and checks.same_dir(r["crate"], checks.CRATE)]
+    parts = []
+    for step in TEST_STEPS:
+        its = [r for r in runs if r["check"] == step]
+        if not its:
+            continue
+        last = its[-1]
+        took = last["ended"] - last["when"]
+        line = f"{step} {checks.took(took)} ({day(last['when'])}, {len(last['items'])} items)"
+        month = [r for r in its if r["when"] >= last["when"] - 30 * 86400]
+        if month[0] is not last:
+            first = month[0]
+            before = first["ended"] - first["when"]
+            line += f"; {day(first['when'])} {checks.took(before)}, {len(first['items'])} items" + (f" ({took / before - 1:+.0%})" if before else "")
+        parts.append(line)
+    print("cargo test's logged steps here: " + ("; ".join(parts) + "  [`tools/checks.py --times <step>`: the items that grew]" if parts else "none yet (logged since 9f79bd1)"))
 
 
 def history_checks():

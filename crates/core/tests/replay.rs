@@ -237,13 +237,55 @@ fn snapshot() {
 /// `pending` named), a blind select with the blinds' chances (skip-or-play and the boss reroll
 /// named as not valued; the second given Director's Cut and $10, so the reroll is valued), its
 /// answer before the outlook the full one but for it, and Best play in a blind with its leader
-/// so far, saying so. On the first few fixtures of each kind (fewer simulations: a stop's
-/// labels, not the advice, are what's tested)
+/// so far, saying so. On a few fixtures of each kind (fewer simulations: a stop's labels, not the
+/// advice, are what's tested): `DEADLINE_FIRST` first, then the rest by name, each kind until it
+/// has its count (a fixture that doesn't reach its case, a small hand done before it's cut on a
+/// fast machine, is passed over for the next)
+/// The deadline test's fixtures to try first: the cheapest of each kind that reach its cases on
+/// the Windows laptop (2026-11-28: a shop's full analysis 42-47 s, a hand's 52-59 s, a blind
+/// select's 62-90 s at 300 simulations; the first by name took 42 minutes in all, 20 of them
+/// the one Buffoon pack's). Others by name follow, so a fixture that stops reaching its case
+/// costs time, not the check (`tools/checks.py --times deadline_labels` shows which ran). The
+/// open pack is the first shop's board in a Buffoon pack (`DEADLINE_PACK`): only a pack with a
+/// joker in it makes a first ranking, and the fixtures' one is the slowest of them all
+const DEADLINE_PACK: &str = "shop_eternal_rental_on_a_renting_board";
+const DEADLINE_FIRST: [&str; 7] = [
+    "shop_eternal_rental_on_a_renting_board",
+    "shop_third_rental_into_debt",
+    "boss_hook_ante1",
+    "goad_digs_gold_three",
+    "head_flush_draw_keeps_offsuit_queen",
+    "skip_or_play_this_ante_lost_both_ways_plays",
+    "skip_or_play_unvalued_tag",
+];
+
 #[test]
 fn a_deadline_past_answers_with_what_it_has_said_so() {
     use balatro_advisor::progress::Progress;
-    let (mut shops, mut blinds, mut selects) = (0, 0, 0);
-    for (_, name, v) in &fixtures() {
+    let mut all = fixtures();
+    if all.is_empty() {
+        return;
+    }
+    let stamped = stamp::start("deadline_labels", None);
+    let (mut shops, mut blinds, mut selects, mut packs) = (0, 0, 0, 0);
+    all.sort_by_key(|(_, name, _)| DEADLINE_FIRST.iter().position(|n| n == name).unwrap_or(DEADLINE_FIRST.len()));
+    // the open pack: the first shop's board in a Buffoon pack holding one joker
+    let pack = all.iter().find(|(_, name, _)| name == DEADLINE_PACK).map(|(f, name, v)| {
+        let mut v = v.clone();
+        v["state"]["screen"] = "buffoon_pack".into();
+        v["state"]["open_pack"] = serde_json::json!([{ "key": "j_credit_card", "name": "Credit Card", "set": "Joker", "cost": 1 }]);
+        (f.clone(), format!("{name} in a Buffoon pack"), v)
+    });
+    let with_pack = pack.is_some();
+    if !with_pack {
+        eprintln!("deadline test: {DEADLINE_PACK} not among the fixtures, so no open pack is checked");
+    }
+    all.splice(0..0, pack);
+    for (_, name, v) in &all {
+        if shops >= 3 && blinds >= 3 && selects >= 2 && (packs > 0 || !with_pack) {
+            break;
+        }
+        let started = std::time::Instant::now();
         let mut run: RunState = serde_json::from_value(v["state"].clone()).unwrap();
         let in_shop = run.screen == balatro_advisor::save::Screen::Shop || run.screen.in_pack();
         let in_blind = run.screen.in_blind() && !run.hand.is_empty();
@@ -262,6 +304,7 @@ fn a_deadline_past_answers_with_what_it_has_said_so() {
             // (nothing cut and done within a second of the deadline counts as in time,
             // `TimeLimit::of`: a fast machine on a small state; a cut race always says so)
             assert!(a.best_play.as_ref().is_none_or(|b| b.time_limit.is_none()), "{name}: past its deadline and not said");
+            stamped.item(name, started.elapsed());
             continue;
         };
         if in_select {
@@ -313,16 +356,17 @@ fn a_deadline_past_answers_with_what_it_has_said_so() {
                 assert_eq!(a.options.iter().map(|o| &o.label).collect::<Vec<_>>(), f.options.iter().map(|o| &o.label).collect::<Vec<_>>(), "{name}");
                 assert!(full.time_limit.is_none(), "{name}");
                 shops += 1;
+                packs += usize::from(run.screen.in_pack() && name.ends_with(" in a Buffoon pack"));
             }
         } else if let Some(bp) = a.best_play.as_ref().filter(|b| b.time_limit.is_some()) {
             // (a race the first batch decides, one move left, isn't cut: nothing to say)
             assert!(tl.stopped.iter().any(|s| s.starts_with("Best play")), "{name}: {tl:?} {:?}", bp.time_limit);
             blinds += 1;
         }
+        stamped.item(name, started.elapsed());
     }
-    if !fixtures().is_empty() {
-        assert!(shops > 0 && blinds > 0 && selects > 0, "a first ranking answered on {shops} shops, Best play cut on {blinds} blinds, a blind select's answer so far on {selects}");
-    }
+    assert!(shops > 0 && blinds > 0 && selects > 0, "a first ranking answered on {shops} shops, Best play cut on {blinds} blinds, a blind select's answer so far on {selects}");
+    assert!(packs > 0 || !with_pack, "{DEADLINE_PACK} in a Buffoon pack made no first ranking");
 }
 
 /// Measures the search (`compare::race` in Best play) against a reference: every move it
