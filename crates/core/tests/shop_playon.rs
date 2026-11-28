@@ -636,8 +636,9 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
                 let shop = run.shop.as_ref().map(|s| s.jokers.as_slice()).unwrap_or_default();
                 let card = shop.iter().find(|x| x.key == k && x.edition.map(ed_name) == ed).or_else(|| shop.iter().find(|x| x.key == k));
                 let cost = card.map_or_else(|| j.price(k), |x| x.cost as f64);
-                // (a rental costs $1 and sells for $1: card.lua `Card:set_cost`)
-                let held = Held { key: k.to_string(), ed, sell: ((cost as i64) / 2).max(1), eternal: false, rental: card.is_some_and(|x| x.rental) };
+                // (a rental costs $1 and sells for $1: card.lua `Card:set_cost`; an eternal one
+                // stays, its rent with it: `Card:can_sell_card`)
+                let held = Held { key: k.to_string(), ed, sell: ((cost as i64) / 2).max(1), eternal: card.is_some_and(|x| x.eternal), rental: card.is_some_and(|x| x.rental) };
                 let (v, sold, _) = j.with(&b.js, &b.rest, &held, false);
                 b.js = v;
                 b.money += sold as f64 - cost;
