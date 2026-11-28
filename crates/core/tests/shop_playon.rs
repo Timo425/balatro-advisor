@@ -5,7 +5,7 @@
 //! shop cards for both and every branch's rounds dealt from its deck in one fixed order, the
 //! advice's sorted deck (paired; since 2026-11-19, before it the save's draw pile), each board's chances at this ante's boss and the next ante's
 //! plain boss simulated by `whatif` (the engine's rounds), money with the game's interest and
-//! the blinds' rewards. It shares the engine with the advice, not its valuation: the jokers are
+//! the blinds' rewards, each rental's $3 rent off at each round's end. It shares the engine with the advice, not its valuation: the jokers are
 //! held, not valued; each board picked on one set of rounds and scored on another, 400
 //! rounds, so a pick's own noise isn't counted as its gain. The policy is a heuristic: in each shop, buy the joker that most raises
 //! the boss's chance ahead (this ante's × the next ante's, at least 3 wins in its rounds, before this boss), in a free slot or
@@ -22,7 +22,7 @@
 //! `G.GAME.interest_amount`, which the save's `interest_amount` holds), not in the round's money.
 //! Not counted:
 //! editions, packs, planets and tarots in later shops, vouchers but Seed Money's and Money
-//! Tree's cap, skips, rent, a boss's rule in a round's money (each round paid at this ante's
+//! Tree's cap, skips, stickers on the jokers the judge draws (the shops ahead's, a reroll's or a Buffoon pack's: none is a rental, though from stake 8 3 in 10 are, common_events.lua `create_card`), a boss's rule in a round's money (each round paid at this ante's
 //! plain blinds' rate), anything after the next ante's boss (the money left there is printed).
 //!
 //! A tarot or spectral (bought, picked from a pack, made by The Emperor or copied by The Fool) is
@@ -77,6 +77,8 @@ use balatro_advisor::{advise, data::GameData, save, whatif};
 
 /// The rounds a branch's boards are scored on
 const SCORE_SIMS: usize = 400;
+/// A rental's rent at each round's end (card.lua `Card:calculate_rental`, `G.GAME.rental_rate`)
+const RENT: f64 = 3.0;
 /// The side stream a held joker is drawn again on
 const SIDE: u64 = 0x5eed_51de;
 
@@ -106,6 +108,8 @@ struct Held {
     ed: Option<&'static str>,
     sell: i64,
     eternal: bool,
+    /// a rental: $3 at each round's end (`RENT`)
+    rental: bool,
 }
 
 impl Held {
@@ -271,7 +275,7 @@ impl Judge<'_> {
         for _ in 0..32 {
             if !held.iter().any(|h| h.key == list[pick].0) {
                 let (k, c) = &list[pick];
-                return Some(Held { key: k.clone(), ed: None, sell: (c / 2).max(1), eternal: false });
+                return Some(Held { key: k.clone(), ed: None, sell: (c / 2).max(1), eternal: false, rental: false });
             }
             pick = side.below(list.len());
         }
@@ -493,7 +497,7 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
         }
     }
     let Some(boss) = run.blinds.iter().find(|b| b.slot == "Boss") else { return (format!("{path}: no boss"), Err("no boss".into())) };
-    let held0: Vec<Held> = run.jokers.iter().map(|sj| Held { key: sj.key.clone(), ed: sj.edition.map(ed_name), sell: sj.sell_value, eternal: sj.eternal }).collect();
+    let held0: Vec<Held> = run.jokers.iter().map(|sj| Held { key: sj.key.clone(), ed: sj.edition.map(ed_name), sell: sj.sell_value, eternal: sj.eternal, rental: sj.rental }).collect();
     let negatives = held0.iter().filter(|h| h.ed == Some("negative")).count() as i64;
     // the hands a Celestial pack's planets level: every planet's, a secret hand's once played
     let planets: Vec<String> = data
@@ -544,7 +548,11 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
     let moon_n = data.center("j_to_the_moon").and_then(|c| c.config.get("extra")?.as_i64()).unwrap_or(1);
     let moons = |js: &[Held]| js.iter().filter(|h| h.key == "j_to_the_moon").count() as i64 * moon_n;
     let base_interest = run.interest_amount - moons(&held0);
+    // each rental's rent comes off at the round's end, before the cash-out reads the money for
+    // its interest (state_events.lua `end_round` calls card.lua `Card:calculate_rental`, then
+    // `G.FUNCS.evaluate_round` pays the interest), into debt if need be
     let cash = |b: &mut Branch, reward: i64| {
+        b.money -= RENT * b.js.iter().filter(|h| h.rental).count() as f64;
         let besides = advise::interest(run.dollars, moons(&b.js), run.interest_cap) as f64;
         b.money += reward as f64 + j.round_money(&b.js, &b.rest) - besides + advise::interest(b.money, base_interest + moons(&b.js), b.cap) as f64;
     };
@@ -628,7 +636,9 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
                 let shop = run.shop.as_ref().map(|s| s.jokers.as_slice()).unwrap_or_default();
                 let card = shop.iter().find(|x| x.key == k && x.edition.map(ed_name) == ed).or_else(|| shop.iter().find(|x| x.key == k));
                 let cost = card.map_or_else(|| j.price(k), |x| x.cost as f64);
-                let (v, sold, _) = j.with(&b.js, &b.rest, &Held { key: k.to_string(), ed, sell: ((cost as i64) / 2).max(1), eternal: false }, false);
+                // (a rental costs $1 and sells for $1: card.lua `Card:set_cost`)
+                let held = Held { key: k.to_string(), ed, sell: ((cost as i64) / 2).max(1), eternal: false, rental: card.is_some_and(|x| x.rental) };
+                let (v, sold, _) = j.with(&b.js, &b.rest, &held, false);
                 b.js = v;
                 b.money += sold as f64 - cost;
             } else if let Some(r) = option.strip_prefix("sell:") {
