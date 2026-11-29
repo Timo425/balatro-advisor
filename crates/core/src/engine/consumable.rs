@@ -50,6 +50,39 @@ pub fn money_effect(key: &str, config: &serde_json::Value) -> Option<MoneyEffect
     }
 }
 
+/// What a consumable does to your joker row when used (card.lua `Card:use_consumeable`)
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum RowEffect {
+    /// Creates a joker in a free slot (`Card:can_use_consumeable` needs one), of this rarity
+    /// (1-4), or of any by the shop's odds (`create_card('Joker', ...)`): Judgement any, Wraith a
+    /// Rare (its `0.99` rarity roll), The Soul a Legendary
+    Creates(Option<u8>),
+    /// Keeps one of your jokers at random (`pseudorandom_element`) and destroys every other one
+    /// that isn't Eternal; `copies`: the one kept is picked among all of them and a copy of it is
+    /// added beside it, a Negative's without its edition (Ankh); else it's picked among those
+    /// without an edition and gets Polychrome (Hex)
+    KeepsOne { copies: bool },
+}
+
+/// The consumable whose effect `key`'s stands for: The Fool's is the copy it makes of the last
+/// tarot or planet used (`last`, `G.GAME.last_tarot_planet`: card.lua `Card:use_consumeable`),
+/// valued as that card used; every other one its own
+pub fn as_used<'a>(key: &'a str, last: Option<&'a str>) -> &'a str {
+    if key == "c_fool" { last.unwrap_or(key) } else { key }
+}
+
+/// A consumable's effect on your joker row, if it has one
+pub fn row_effect(key: &str) -> Option<RowEffect> {
+    match key {
+        "c_judgement" => Some(RowEffect::Creates(None)),
+        "c_wraith" => Some(RowEffect::Creates(Some(3))),
+        "c_soul" => Some(RowEffect::Creates(Some(4))),
+        "c_ankh" => Some(RowEffect::KeepsOne { copies: true }),
+        "c_hex" => Some(RowEffect::KeepsOne { copies: false }),
+        _ => None,
+    }
+}
+
 /// The edition `poll_edition(key, nil, no_negative, guaranteed)` gives (common_events.lua: the
 /// poll's thresholds 1 − 0.006·25 for Polychrome and 1 − 0.02·25 for Holo, Foil below): Aura's
 /// edition, and The Wheel of Fortune's on a joker. Chances sum to 1.

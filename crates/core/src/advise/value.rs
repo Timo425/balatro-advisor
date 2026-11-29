@@ -9,13 +9,15 @@
 
 use std::sync::{Mutex, OnceLock};
 
-use super::{best_of_subsets, glass_presence, grow_antes, interest, money_value_with, Kept, Shops, Start, par_map, sample_hands, seal_planets_a_round, target_race_priced, UsePrice, TARGET_MAX, Candidate, Ctx, HandShare, Spec, TarotValue};
+use super::{best_of_subsets, glass_presence, grow_antes, interest, par_map, sample_hands, seal_planets_a_round, target_race_priced, UsePrice, TARGET_MAX, Candidate, Ctx, HandShare, Spec, TarotValue};
 use crate::engine::HandType;
 use crate::data::GameData;
 use crate::engine::{Board, Joker, Kind, RunEvent};
 use crate::model::Card;
 use crate::save::RunState;
-use crate::sim::{JokerGrowth, RoundStart};
+use crate::sim::{JokerGrowth, RoundStart, Stats};
+use serde::Serialize;
+use super::{measured_p, shops_ahead, spec_rounds, three_wins, BOSS_REROLL_COST, SHOP_ERRORS};
 
 /// Deck changes are small, so they get more rounds than the rest (and the same seeds).
 pub(super) const TAROT_ROUNDS: usize = 300;
@@ -2918,6 +2920,863 @@ fn size_find(target: f64, tol: f64, n: usize, seed: Option<f64>, plain: Vec<f64>
 /// The standard error of a chance `p` measured on `n` runs
 fn se(p: f64, n: usize) -> f64 {
     (p * (1.0 - p) / n.max(1) as f64).sqrt()
+}
+
+// The money's walk: what money buys shop by shop in the shops ahead (`money_value_with`), from
+// the board a shop option leaves (`Start`), the jokers it keeps valued together (`Kept`) on your
+// board's scores in a round (`Scores`). Moved here from advise.rs (rule 1: valuation in value.rs).
+
+/// Your board's scores in one round, as the jokers the money finds are combined on there
+/// (`Kept::Chances`): a lognormal with the spread of its p10 and p90 (at least 0.05 in log
+/// terms: heuristic, in the register), placed so your board's own chance comes out as
+/// simulated (moved along the scores, so 0 and 1 stay its bounds); where none of its rounds got
+/// through (or all did), no nearer to the target than the rule of three allows (half a round in
+/// its count) and no nearer than its median puts it
+pub(super) struct Scores {
+    pub(super) round: usize,
+    pub(super) mean: f64,
+    /// Your board's chance there is 0 or 1 in its rounds (placed by the rule of three)
+    pub(super) sure: bool,
+    /// (log of the multiplier on every score that brings its chance to a half, the spread of the
+    /// log scores); for a mix of bosses (`mix`) the shift on every boss's fit, and 1
+    pub(super) at: (f64, f64),
+    /// A round against one of several bosses, each as likely (`Scores::mixed`): your board's fit
+    /// against each, its gap and spread
+    pub(super) mix: Option<std::sync::Arc<[(f64, f64)]>>,
+    /// The mix's chance at `MIX_POINTS` multipliers, their logs evenly from `MIX_LX` to its
+    /// negative (`mix_lx`)
+    pub(super) curve: Option<std::sync::Arc<[f64]>>,
+    /// With a boss reroll to use on this round's boss (Director's Cut, Retcon:
+    /// `Scores::with_reroll`), the chance at the same multipliers, each boss the round can be
+    /// kept or rerolled into the others, whichever reads higher there (`chance_rerolled`)
+    pub(super) reroll: Option<std::sync::Arc<[f64]>>,
+}
+
+/// The grid a mix of bosses' chance is read on (`Scores::mixed`): this many multipliers on your
+/// board's scores, their logs evenly from −8 to 8 (×1/3000 to ×3000; past them a mix is at its
+/// bounds), read linearly between them (a budget: off by at most about 2e-4 of a chance, where
+/// a boss's scores spread least, 0.05 in log terms)
+const MIX_POINTS: usize = 4097;
+const MIX_LX: f64 = -8.0;
+
+fn mix_lx(k: usize) -> f64 {
+    MIX_LX + 2.0 * MIX_LX.abs() * k as f64 / (MIX_POINTS - 1) as f64
+}
+
+/// A chance read on the grid of `mix_lx` at `lx`, linearly between its points (at its bounds
+/// past them)
+fn on_grid(c: &[f64], lx: f64) -> f64 {
+    let f = ((lx - MIX_LX) / (2.0 * MIX_LX.abs()) * (MIX_POINTS - 1) as f64).clamp(0.0, (MIX_POINTS - 1) as f64);
+    let k = (f as usize).min(MIX_POINTS - 2);
+    c[k] + (c[k + 1] - c[k]) * (f - k as f64)
+}
+
+impl Scores {
+    /// Your board's scores in round `i` from its simulated odds there (none simulated, or a board
+    /// that scores nothing: several jokers count as the best of them); a round whose boss isn't
+    /// drawn yet (the next ante's, `RoundStart::pool`) a mix of your board's scores against each
+    /// boss it can be (`Ctx::next_bosses`), moved together to your simulated chance against the
+    /// pool (`Scores::mixed`)
+    pub(super) fn of(ctx: &Ctx, i: usize, base: &[(f64, Stats)]) -> Scores {
+        let none = Scores { round: i, mean: f64::INFINITY, sure: true, at: (f64::INFINITY, 1.0), mix: None, curve: None, reroll: None };
+        let Some(((p, st), spec)) = base.get(i).zip(ctx.specs.get(i)) else { return none };
+        if spec.start.pool.as_deref().is_some_and(|pool| !pool.is_empty()) {
+            return Scores::mixed(i, *p, st, ctx.next_bosses(spec));
+        }
+        Scores::from_odds(i, *p, st, spec.start.target)
+    }
+
+    /// The same from your board's chance `p` and scores `st` in a round of `target` (a blind
+    /// `specs` doesn't hold, `Ctx::before`: `round` then names none of `specs`)
+    pub(super) fn from_odds(i: usize, p: f64, st: &Stats, target: f64) -> Scores {
+        if st.p50 <= 0.0 || st.mean <= 0.0 || target <= 0.0 {
+            return Scores { round: i, mean: f64::INFINITY, sure: true, at: (f64::INFINITY, 1.0), mix: None, curve: None, reroll: None };
+        }
+        let spread = ((st.p90.max(1.0).ln() - st.p10.max(1.0).ln()) / (2.0 * 1.281_551_6)).max(0.05);
+        let half = 0.5 / st.n.max(1) as f64;
+        let fit = (target / st.p50).ln();
+        let to = |q: f64| spread * normal_quantile_above(q);
+        let gap = if p <= 0.0 {
+            fit.max(to(half))
+        } else if p >= 1.0 {
+            fit.min(to(1.0 - half))
+        } else {
+            to(p)
+        };
+        Scores { round: i, mean: st.mean, sure: p <= 0.0 || p >= 1.0, at: (gap, spread), mix: None, curve: None, reroll: None }
+    }
+
+    /// A round against one of several bosses, each as likely: your board's fit against each
+    /// (`bosses`: each its gap and spread, `from_odds` on rounds of its own), all moved by one
+    /// shift (`at.0`) so the mix gives `p`, your board's chance on the round's own rounds (so
+    /// a board read at your strength reads your simulated chance, as a single boss's does); at
+    /// none or a sure pass, half a round of `st`'s count short of it, the shift no nearer the
+    /// target than the bosses' own fits put it. The bosses' sizes and rules shape how the chance
+    /// moves with a board's strength: Violet Vessel's 6× caps it where the others are beaten
+    pub(super) fn mixed(i: usize, p: f64, st: &Stats, bosses: &[(f64, f64)]) -> Scores {
+        let mix: std::sync::Arc<[(f64, f64)]> = bosses.into();
+        let half = 0.5 / st.n.max(1) as f64;
+        let at = |shift: f64| Scores { round: i, mean: st.mean, sure: p <= 0.0 || p >= 1.0, at: (shift, 1.0), mix: Some(mix.clone()), curve: None, reroll: None };
+        // (the shift whose mix gives chance q: the chance falls as the shift grows)
+        let solve = |q: f64| {
+            let (mut lo, mut hi) = (-30.0f64, 30.0f64);
+            for _ in 0..80 {
+                let mid = 0.5 * (lo + hi);
+                if at(mid).chance(1.0) > q { lo = mid } else { hi = mid }
+            }
+            0.5 * (lo + hi)
+        };
+        let shift = if p <= 0.0 {
+            solve(half).max(0.0)
+        } else if p >= 1.0 {
+            solve(1.0 - half).min(0.0)
+        } else {
+            solve(p)
+        };
+        // (the mix's chance on a grid of the multiplier's log, read between its points: the
+        // money's walks read it thousands of times)
+        let mut sc = at(shift);
+        sc.curve = Some((0..MIX_POINTS).map(|k| sc.mix_chance(mix_lx(k))).collect());
+        sc
+    }
+
+    /// The mix's chance at `ln x`, from its bosses' fits
+    pub(super) fn mix_chance(&self, lx: f64) -> f64 {
+        let m = self.mix.as_deref().unwrap_or(&[]);
+        m.iter().map(|(g, s)| normal_above((g + self.at.0 - lx) / s)).sum::<f64>() / m.len().max(1) as f64
+    }
+
+    /// The chance with every score of your board's ×`x`
+    pub(super) fn chance(&self, x: f64) -> f64 {
+        let lx = x.max(1e-12).ln();
+        match (&self.curve, &self.mix) {
+            (Some(c), _) => on_grid(c, lx),
+            (None, Some(_)) => self.mix_chance(lx),
+            (None, None) => normal_above((self.at.0 - lx) / self.at.1),
+        }
+    }
+
+    /// The chance with every score of your board's ×`x` and a boss reroll used where it reads
+    /// higher (`with_reroll`); without one, `chance`
+    pub(super) fn chance_rerolled(&self, x: f64) -> f64 {
+        match &self.reroll {
+            Some(c) => on_grid(c, x.max(1e-12).ln()),
+            None => self.chance(x),
+        }
+    }
+
+    /// Whether a boss reroll is read here (`with_reroll`)
+    pub(super) fn rerolls(&self) -> bool {
+        self.reroll.is_some()
+    }
+
+    /// These scores with a boss reroll in hand for the round's boss (button_callbacks.lua
+    /// `G.FUNCS.reroll_boss`: the boss shown is replaced by one `get_new_boss` draws, each as
+    /// likely), used at its blind select where your board's chance against the boss shown is
+    /// below its average against the ones it can become: so at every multiplier on your scores,
+    /// each boss the round can be kept or rerolled into the others. A mix of bosses not drawn yet
+    /// (the next ante's, `mixed`): each as likely, rerolled into the rest of the mix (the one
+    /// drawn is no longer among the least drawn, `boss_pool`); a known boss (this ante's): into
+    /// `into`, your board's fit against each it can become (`Ctx::reroll_into`, read as
+    /// `from_odds` reads one). Each boss's chance rests on `n` simulated rounds, so a boss is
+    /// rerolled only where the others' average is above it by two standard errors of their
+    /// difference (`SHOP_ERRORS`, as the ranking tells options apart; each chance's error read
+    /// no nearer 0 or 1 than 3 wins in `n`, the rule of three, and the boss shown on `n` too):
+    /// the best of several noisy chances would otherwise read luck as a reroll's worth. One
+    /// reroll a boss (Director's Cut's once an ante; Retcon's more aren't counted). Nothing to
+    /// reroll into: none
+    pub(super) fn with_reroll(mut self, into: &[(f64, f64)], n: usize) -> Scores {
+        let c = |(g, s): (f64, f64), lx: f64| normal_above((g - lx) / s);
+        let (n, t) = (n.max(1) as f64, three_wins(n));
+        let var = |p: f64| {
+            let q = p.clamp(t, 1.0 - t);
+            q * (1.0 - q) / n
+        };
+        // (kept, or the others' average where it's clearly above)
+        let pick = |p: f64, others: f64, others_var: f64| if others - p > SHOP_ERRORS * (var(p) + others_var).sqrt() { others } else { p };
+        let curve: Option<Vec<f64>> = match self.mix.as_deref() {
+            Some(m) if m.len() >= 2 => {
+                let k = (m.len() - 1) as f64;
+                Some(
+                    (0..MIX_POINTS)
+                        .map(|i| {
+                            let lx = mix_lx(i);
+                            let each: Vec<f64> = m.iter().map(|&(g, s)| c((g + self.at.0, s), lx)).collect();
+                            let (total, total_var): (f64, f64) = (each.iter().sum(), each.iter().map(|&p| var(p)).sum());
+                            each.iter().map(|&p| pick(p, (total - p) / k, (total_var - var(p)) / (k * k))).sum::<f64>() / m.len() as f64
+                        })
+                        .collect(),
+                )
+            }
+            None if !into.is_empty() && self.at.0.is_finite() => {
+                let k = into.len() as f64;
+                Some(
+                    (0..MIX_POINTS)
+                        .map(|i| {
+                            let lx = mix_lx(i);
+                            let each: Vec<f64> = into.iter().map(|&f| c(f, lx)).collect();
+                            pick(c(self.at, lx), each.iter().sum::<f64>() / k, each.iter().map(|&p| var(p)).sum::<f64>() / (k * k))
+                        })
+                        .collect(),
+                )
+            }
+            _ => None,
+        };
+        self.reroll = curve.map(Into::into);
+        self
+    }
+
+    /// How fast `chance` rises with the log of the multiplier at `ln x`
+    pub(super) fn density_at(&self, lx: f64) -> f64 {
+        let density = |z: f64| (-0.5 * z * z).exp() / (2.0 * std::f64::consts::PI).sqrt();
+        match &self.mix {
+            None => density((self.at.0 - lx) / self.at.1) / self.at.1,
+            Some(m) => m.iter().filter(|(g, _)| g.is_finite()).map(|(g, s)| density((g + self.at.0 - lx) / s) / s).sum::<f64>() / m.len().max(1) as f64,
+        }
+    }
+
+    /// How far `chance(x)` moves with your board's own simulated chance (the scores moved
+    /// along with it: nothing where that chance is 0 or 1, placed by the rule of three) and
+    /// with `x`
+    pub(super) fn chance_slopes(&self, x: f64) -> (f64, f64) {
+        if !self.at.0.is_finite() {
+            return (0.0, 0.0);
+        }
+        let at = self.density_at(x.max(1e-12).ln());
+        let yours = self.density_at(0.0);
+        (if self.sure { 0.0 } else { at / yours.max(1e-12) }, at / x.max(1e-12))
+    }
+
+    /// The multiplier on every score of your board's that gives chance `p` (0 < p < 1; else 1)
+    pub(super) fn ratio_of(&self, p: f64) -> f64 {
+        let (gap, spread) = self.at;
+        if !gap.is_finite() || p <= 0.0 || p >= 1.0 {
+            return 1.0;
+        }
+        if self.mix.is_none() {
+            return (gap - spread * normal_quantile_above(p)).exp();
+        }
+        // (the chance rises with the multiplier, on the grid's points: the first at or past `p`,
+        // read back between it and the one before; one the mix can't reach is the grid's end)
+        let c = self.curve.as_deref().unwrap_or(&[]);
+        let k = c.partition_point(|&q| q < p);
+        if k == 0 || k >= c.len() {
+            return mix_lx(k.min(MIX_POINTS - 1)).exp();
+        }
+        let f = (p - c[k - 1]) / (c[k] - c[k - 1]).max(1e-15);
+        (mix_lx(k - 1) + f * (mix_lx(k) - mix_lx(k - 1))).exp()
+    }
+
+    /// A board's scores against yours as these scores read them, from its simulated chance `p` on
+    /// `n` rounds: the multiplier that chance gives where it's told from none and a sure pass
+    /// (`three_wins`), so a joker alone reads as its simulation says; under 3 wins, its mean
+    /// against yours (`mean`, 1 when not known) but no more than the multiplier of 3 wins; at a
+    /// sure pass, at least that of half a round short of it
+    pub(super) fn ratio_for(&self, p: f64, n: usize, mean: Option<f64>) -> f64 {
+        let (t, m) = (three_wins(n), mean.unwrap_or(1.0));
+        if p < t {
+            m.min(self.ratio_of(t))
+        } else if p >= 1.0 {
+            m.max(self.ratio_of(1.0 - 0.5 / n.max(1) as f64))
+        } else {
+            self.ratio_of(p)
+        }
+    }
+}
+
+/// The chance a standard normal value is above `z`: half of erfc(z/√2), by Numerical Recipes'
+/// `erfcc` (relative error under 1.2e-7 everywhere, so a chance far in the tail still orders the
+/// boards it's read for)
+fn normal_above(z: f64) -> f64 {
+    let x = z / std::f64::consts::SQRT_2;
+    let t = 1.0 / (1.0 + 0.5 * x.abs());
+    let poly = -1.265_512_23 + t * (1.000_023_68 + t * (0.374_091_96 + t * (0.096_784_18 + t * (-0.186_288_06 + t * (0.278_868_07 + t * (-1.135_203_98 + t * (1.488_515_87 + t * (-0.822_152_23 + t * 0.170_872_77))))))));
+    let erfc = t * (-x * x + poly).exp();
+    0.5 * if x >= 0.0 { erfc } else { 2.0 - erfc }
+}
+
+/// The `z` with `normal_above(z)` = `q` (0 < q < 1), by bisection
+fn normal_quantile_above(q: f64) -> f64 {
+    let (mut lo, mut hi) = (-40.0, 40.0);
+    for _ in 0..100 {
+        let mid = 0.5 * (lo + hi);
+        if normal_above(mid) > q {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    0.5 * (lo + hi)
+}
+
+/// What the jokers a walk keeps are worth together (`money_value_with`)
+pub(super) enum Kept<'a> {
+    /// Chances in a round: the board the walk starts from with every score raised by what each
+    /// joker found adds against yours (`Scores::ratio_for`: the multiplier its own simulated
+    /// chance gives on your board's scores, its mean in that round over yours where that chance
+    /// is under 3 wins, so jokers that clear a round only together count so) and lowered by what
+    /// each joker of yours it takes the place of added there, the gains added as most jokers'
+    /// Chips and Mult add (a heuristic: ×Mult ones multiply), read on your board's scores as a
+    /// gain over that board's own reading; never under the best one's own simulated gain
+    /// (`measured_p`) over the walk's `now`. Measured against the shops played on (gap 17): the
+    /// gains multiplied stack small finds on a hopeless board into a sure pass
+    Chances(Scores),
+    /// Other values (By Ante 8, reach, next-ante strength, a money tarot's win chance): the best,
+    /// each later buy ×0.6 (a heuristic); a joker of yours a find takes the place of, its whole
+    /// gain lost
+    Weighted(&'a (dyn Fn(&Candidate) -> f64 + Sync)),
+}
+
+/// A joker the money's walk keeps (`money_value_with`): its gain over the walk's `now`, its scores
+/// against your board's, and whether it's on the board the walk starts from (`Start::owned`)
+type KeptJoker = (f64, f64, bool);
+
+impl Kept<'_> {
+    /// A pool joker's value on its own, and its scores against your board's (`Chances`)
+    pub(super) fn of(&self, ctx: &Ctx, c: &Candidate, now: f64) -> (f64, f64) {
+        match self {
+            Kept::Chances(s) => {
+                let n = ctx.specs.get(s.round).map_or(c.sims, |sp| spec_rounds(sp, c.sims));
+                let mean = c.reach.get(s.round).zip(ctx.specs.get(s.round)).map(|(r, sp)| r * sp.start.target / s.mean);
+                (measured_p(ctx, c, s.round, now), c.p_win.get(s.round).map_or(1.0, |&p| s.ratio_for(p, n, mean)))
+            }
+            Kept::Weighted(v) => (v(c), 1.0),
+        }
+    }
+
+    /// A joker of yours on the board the walk starts from, its scores against that board without
+    /// it ×`x` (`Start::owned`), as the walk keeps it
+    pub(super) fn owned(&self, x: f64) -> KeptJoker {
+        match self {
+            Kept::Chances(_) => (0.0, x, true),
+            Kept::Weighted(_) => (x - 1.0, 1.0, true),
+        }
+    }
+
+    /// What a kept joker's loss costs, to choose the one a find takes the place of
+    pub(super) fn loss(&self, k: &KeptJoker) -> f64 {
+        match self {
+            Kept::Chances(_) => k.1,
+            Kept::Weighted(_) => k.0,
+        }
+    }
+
+    /// What the jokers kept add over the board the walk starts from, its scores ×`from` yours
+    /// (`Start`): with `owned` the share of that board's scores the jokers of yours a find may
+    /// take the place of add together (all of them kept: that board), less what they add with
+    /// nothing found (`base`); `rerolled`, with a boss reroll used where it reads higher
+    /// (`Scores::chance_rerolled`; `Chances` only)
+    pub(super) fn together(&self, kept: &[KeptJoker], from: f64, owned: f64, order: &mut Vec<f64>, rerolled: bool) -> f64 {
+        let best = kept.iter().filter(|k| !k.2).map(|k| k.0).fold(0.0, f64::max);
+        match self {
+            // (the board the walk starts from read on the same scores as the jokers on it, so a
+            // joker that adds nothing adds nothing)
+            // (a joker of yours ×x adds 1 − 1/x of the board's scores; one found, x − 1 of yours)
+            Kept::Chances(s) if !kept.is_empty() || rerolled => {
+                let added: f64 = kept.iter().map(|k| if k.2 { 1.0 - 1.0 / k.1.max(1e-9) } else { k.1 - 1.0 }).sum();
+                let x = from * (1.0 + added - owned);
+                let start = s.chance(from);
+                // (the best find's own simulated gain, with the reroll read at the multiplier
+                // its chance gives on these scores; at a sure pass, as it is)
+                let floor = if rerolled && best > 0.0 && start + best < 1.0 { s.chance_rerolled(s.ratio_of(start + best)) - start } else { best };
+                floor.max(if rerolled { s.chance_rerolled(x) } else { s.chance(x) } - start)
+            }
+            Kept::Chances(_) => 0.0,
+            Kept::Weighted(_) => {
+                order.clear();
+                order.extend(kept.iter().filter(|k| !k.2).map(|k| k.0));
+                order.sort_by(|a, b| b.total_cmp(a));
+                let found: f64 = order.iter().zip(std::iter::successors(Some(1.0), |w| Some(w * 0.6))).map(|(g, w)| g * w).sum();
+                found + kept.iter().filter(|k| k.2).map(|k| k.0).sum::<f64>()
+            }
+        }
+    }
+}
+
+/// Where the money's walk starts (`money_value_with`): the board a shop option leaves, its
+/// scores against yours (`ratio`, its own chance being the walk's `now`: the floor a find must
+/// beat), the free slots it changes (`slots`: a joker bought or a Buffoon pack's pick −1, a
+/// sale +1), the jokers on it a find may take the place of (`owned`: each its scores against
+/// that board without it, its sale's money and its rent a round; the joker it buys among them),
+/// so a full board swaps as a player sells one of their jokers for a better one, and the rent a
+/// round that board pays (`rent`: your rentals, a rental bought, less a rental sold; every
+/// caller passes its board's, `Start::BOARD` is the tests' board with none)
+#[derive(Clone, Copy)]
+pub(super) struct Start<'a> {
+    pub(super) ratio: f64,
+    pub(super) slots: i64,
+    pub(super) owned: &'a [(f64, f64, f64)],
+    pub(super) rent: f64,
+    /// A money consumable held on that board, used at a shop ahead (`HeldMoney`)
+    pub(super) card: Option<HeldMoney>,
+}
+
+/// What a money consumable pays when it's used (card.lua `Card:use_consumeable`), its cap from
+/// the game's data (`config.extra`)
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub enum Pays {
+    /// The Hermit: the money you hold, at most the cap (`ease_dollars(max(0, min(dollars, extra)))`)
+    Doubles(f64),
+    /// Temperance: your jokers' sell values added up (each one's `sell_cost`, card.lua
+    /// `Card:set_ability`'s update), at most the cap; `now` theirs on the board as it is
+    SellValues { cap: f64, now: f64 },
+}
+
+impl Pays {
+    /// The money consumable `key` is, on your board (its game fact: `engine::consumable::money_effect`)
+    pub(super) fn of(data: &GameData, run: &RunState, key: &str) -> Option<Pays> {
+        use crate::engine::consumable::{MoneyEffect, money_effect};
+        Some(match money_effect(key, &data.center(key)?.config)? {
+            MoneyEffect::Doubles(cap) => Pays::Doubles(cap),
+            MoneyEffect::SellValues(cap) => Pays::SellValues { cap, now: run.jokers.iter().map(|j| j.sell_value).sum::<i64>() as f64 },
+        })
+    }
+
+    /// What it pays used with `money` held and your jokers' sell values moved by `sells` since
+    pub(super) fn paid(&self, money: f64, sells: f64) -> f64 {
+        match *self {
+            Pays::Doubles(cap) => money.clamp(0.0, cap),
+            Pays::SellValues { cap, now } => (now + sells).clamp(0.0, cap),
+        }
+    }
+
+    /// What it pays used now with `money`, as its option's note says it
+    pub(super) fn note(&self, money: f64) -> String {
+        match *self {
+            Pays::Doubles(_) => format!("doubles money: +${:.0}", self.paid(money, 0.0)),
+            Pays::SellValues { cap, .. } => format!("+${:.0} (your jokers' sell value, max ${cap:.0})", self.paid(money, 0.0)),
+        }
+    }
+}
+
+/// A money consumable held on the board a walk starts from (bought into a slot, or yours), used
+/// at the start of the shop after the `at`th blind played from here (0: the shop you're in, a
+/// walk's first, if it's in it), after that blind's cash-out, before the shop's buys
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct HeldMoney {
+    pub pays: Pays,
+    pub at: usize,
+    /// What it pays there, on the money's walks' mean (`hold_plan`)
+    pub about: f64,
+    /// What holding it there is worth as money now: what it pays now, and what it pays there
+    /// more than the money it pays now would have grown to by then, its interest counted
+    /// (`money_card_pays`)
+    pub worth: f64,
+}
+
+impl Start<'static> {
+    /// Your board as it is, none of its jokers swapped, no rent (the tests' board)
+    pub(super) const BOARD: Start<'static> = Start { ratio: 1.0, slots: 0, owned: &[], rent: 0.0, card: None };
+
+    /// Your board as it is, paying `rent` a round
+    pub(super) fn board(rent: f64) -> Start<'static> {
+        Start { rent, ..Start::BOARD }
+    }
+}
+
+/// The shops a walk goes through (`money_value_with`): whether you're in one now (`here`), how many
+/// come after a blind (`after`), the rerolls taken in the one you're in whatever the policy
+/// (`forced`), how many of the first shops after a blind already have that blind's money counted
+/// (`prepaid`: a blind you play, its reward in the option's money) and how many blinds before
+/// them pay nothing (`dropped`: a blind you skip, whose shop doesn't come, so the shops after
+/// the next blind are drawn as they are for the side that plays it: skipping and playing are
+/// compared on the same shops ahead); `left`: you're in a shop and leave it, so the shops after
+/// it are drawn as they are for an option that stays in it (leaving and buying are compared on
+/// the same shops ahead)
+#[derive(Clone, Copy)]
+pub(super) struct Shops {
+    pub here: bool,
+    pub after: usize,
+    pub forced: usize,
+    pub prepaid: usize,
+    pub dropped: usize,
+    pub left: bool,
+}
+
+impl Shops {
+    /// The shops still to come before a target round, from `shops_ahead`
+    pub(super) fn ahead(run: &RunState, next_ante: bool) -> Shops {
+        let (here, after) = shops_ahead(run, next_ante);
+        Shops { here, after, forced: 0, prepaid: 0, dropped: 0, left: false }
+    }
+
+    /// `after` shops after a blind, not in one now
+    pub(super) fn after(after: usize) -> Shops {
+        Shops { here: false, after, forced: 0, prepaid: 0, dropped: 0, left: false }
+    }
+}
+
+/// The most rerolls a shop the money's walk tries (`money_value_with`): a budget, in the register
+const WALK_REROLLS: usize = 8;
+
+/// The walks the money is spent on (`money_value_with`): the policy (the buy bar and the reroll
+/// cap) is chosen on the first half and its value read on the second, so the choice's own luck
+/// isn't counted
+pub(super) const WALKS: usize = 2000;
+
+/// The bars a joker the money's walk finds must clear to be bought (`money_value_with`): what it
+/// adds for each dollar of its price, as a share of what a shop's joker adds per dollar on
+/// average; each tried at the fewest rerolls on half the walks, the best kept while the rerolls
+/// are chosen under it (a budget: bars and caps aren't tried together). None buys whatever adds anything
+/// (a player who spends while the money lasts); the higher ones keep the money for a better find
+/// later (`a_weak_find_leaves_the_money_for_a_better_one`). A budget, in the register
+const BUY_BARS: [f64; 3] = [0.0, 1.0, 2.0];
+
+/// The odds of each rarity among a shop's jokers (index 1..=3, as `money_value_with`'s `draw`
+/// rolls them: common_events.lua `get_current_pool`'s 0.7 and 0.95 thresholds)
+pub(super) const RARITY_ODDS: [f64; 4] = [0.0, 0.7, 0.25, 0.05];
+
+/// `money_value` for a given number of shops ahead (and whether you're in one now): the money
+/// spent shop by shop as a player buys it, on `WALKS` walks through the shops. In the shop you're
+/// in, only its rerolls (its cards are the options); then each shop after a blind: the rent of
+/// the rentals on the board (card.lua `Card:calculate_rental`, at the round's end in
+/// state_events.lua `end_round`, before the cash-out; it stops when the walk sells one for a
+/// find), then the cash-out (`LongRun::cashed_out`: the blind's reward, what a round pays on
+/// your board for how it's played and the interest on what you hold; a debt pays no interest
+/// and is paid back from them), its free cards, then its
+/// rerolls (common_events.lua `calculate_reroll_cost`: one free for each Chaos the Clown, the
+/// shop you're in only while its price shows it unused, then each paid one $1 more, from the
+/// shop's price). In each shop the jokers are looked at best first, and one is bought when the
+/// money pays for it and it adds to what's kept so far (`Kept`) at least the bar for each dollar
+/// of its price (`BUY_BARS`; its full price, a joker of yours sold for it not netted off, which
+/// holds a swap to more than its outlay): in a free slot, else in place of
+/// the one whose loss costs least, a joker of yours the start lets go (`Start::owned`: sold for
+/// it) or one found before (at least one slot); never one from a shop already left. The bar
+/// and the rerolls a shop are the policy: the bar first, then the most rerolls a shop after a
+/// blind under it, then the most in the shop you're in under both (each up to `WALK_REROLLS`,
+/// while the money pays: the shop you're in has its own cap, so a walk that stays in it is never
+/// held to the rerolls the shops ahead want, and at none past its free rerolls it takes only
+/// those, with none free walking as leaving does; a reroll's own one is the shop you're in's, its shops after a blind at none
+/// while the bar is chosen, as every walk's), each chosen on half the walks and valued on the
+/// other half, so nothing is chosen with hindsight of a walk's own cards; `forced` rerolls in the
+/// shop you're in are taken whatever the policy. Each shop's cards are drawn by the walk, the shop
+/// and the reroll, the same for every amount, bar and cap, so two are compared on the same shops.
+pub(super) fn money_value_with(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now: f64, money: f64, shops: Shops, from: Start) -> f64 {
+    money_value_walks(lr, pool, kept_as, now, money, shops, from, None)
+}
+
+/// `money_value_with`, and into `gains` each walk's gain over `now` (the walks the value is
+/// read on, under the policy chosen: the value is `now` plus their mean), for what the
+/// value owes to the luck of the shops it walked (`compare::Noise`)
+#[allow(clippy::too_many_arguments)]
+pub(super) fn money_value_walks(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now: f64, money: f64, shops: Shops, from: Start, gains: Option<&mut Vec<f64>>) -> f64 {
+    money_walks(lr, pool, kept_as, now, money, shops, from, gains, None)
+}
+
+/// What a money consumable not used on the walk (`pays`) would pay at each of its shops if used
+/// there, on the walks the value is read on under the policy chosen (`money_walks`): their mean,
+/// shop by shop as `HeldMoney::at` counts them (0 left at 0 for a walk not in a shop), each
+/// [what it pays there, what that's worth as money now (`HeldMoney::worth`)]. The money it would
+/// pay used now is carried beside the walk's, through the same cash-outs, its interest counted,
+/// and the same buys (heuristic: more money held buys no more)
+#[allow(clippy::too_many_arguments)]
+pub(super) fn money_card_pays(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now: f64, money: f64, shops: Shops, from: Start, pays: Pays) -> Vec<[f64; 2]> {
+    let mut paid = vec![];
+    money_walks(lr, pool, kept_as, now, money, shops, from, None, Some((pays, &mut paid)));
+    paid
+}
+
+/// `money_value_walks`, and into `paid` what `paid`'s money card would pay at each shop
+/// (`money_card_pays`)
+#[allow(clippy::too_many_arguments)]
+pub(super) fn money_walks(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now: f64, money: f64, shops: Shops, from: Start, mut gains: Option<&mut Vec<f64>>, mut paid: Option<(Pays, &mut Vec<[f64; 2]>)>) -> f64 {
+    let Shops { here: in_shop, after: future, forced, prepaid, dropped, left } = shops;
+    // (a blind skipped comes before the shops after a blind, never with the shop you're in)
+    debug_assert!(!(in_shop && dropped > 0), "a skipped blind with a shop here");
+    use crate::engine::Rolls;
+    let (ctx, run) = (lr.ctx, lr.run);
+    let slots = run.shop_rates.slots.max(1) as usize;
+    let share = run.shop_rates.joker_share();
+    let here_cost = run.shop.as_ref().map_or(run.base_reroll_cost, |s| s.reroll_cost);
+    // The rewards before each shop ahead: this ante's blinds before its boss, then (for the
+    // shops past it) the boss's and the next ante's blinds, as this ante pays them
+    let before: Vec<i64> = run.blinds.iter().filter(|b| b.slot != "Boss" && matches!(b.state.as_str(), "Select" | "Upcoming" | "Current")).map(|b| b.reward).collect();
+    let boss = run.blinds.iter().find(|b| b.slot == "Boss").map_or(0, |b| b.reward);
+    let cycle: Vec<i64> = std::iter::once(boss).chain(run.blinds.iter().filter(|b| b.slot != "Boss").map(|b| b.reward)).collect();
+    let rewards: Vec<i64> = before.iter().copied().chain(cycle.iter().copied().cycle()).skip(dropped).take(future).collect();
+    // free rerolls a shop (state_events.lua `new_round`: one for each Chaos the Clown, a name in
+    // valuation: retire list); in the shop you're in, the ones the save says are left
+    let chaos = run.jokers.iter().filter(|j| j.key == "j_chaos").count();
+    let free_here = run.shop.as_ref().map_or(0, |s| s.free_rerolls.max(0) as usize);
+    // the slots a find may go in: the free ones, and the places of the jokers it may take
+    let open_slots = ((run.joker_slots - run.jokers.len() as i64 + from.slots).max(0) as usize + from.owned.len()).max(1);
+    // each pool joker: (its gain over `now`, its scores against your board's, its price, its place
+    // in the pool: one kept isn't shown again, common_events.lua `get_current_pool`)
+    type Card = (f64, f64, f64, usize);
+    let by_rarity: [Vec<Card>; 4] = [0u8, 1, 2, 3].map(|r| {
+        pool.iter()
+            .enumerate()
+            .filter(|(_, c)| c.rarity_n == r)
+            .map(|(i, c)| {
+                let (v, x) = kept_as.of(ctx, c, now);
+                (v - now, x, c.cost as f64, i)
+            })
+            .collect()
+    });
+    // a shop's cards, by the walk, the shop and the reroll
+    let draw = |cards: &mut Vec<Card>, walk: usize, shop: usize, reroll: usize| {
+        let key = (walk as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ (shop as u64).wrapping_mul(0xbf58_476d_1ce4_e5b9) ^ (reroll as u64).wrapping_mul(0x94d0_49bb_1331_11eb);
+        let mut rng = crate::engine::Rng::new(ctx.opts.seed ^ 0x6d6f6e6579 ^ key);
+        cards.clear();
+        for _ in 0..slots {
+            if !rng.chance(share) {
+                continue;
+            }
+            let roll = rng.unit();
+            let list = &by_rarity[if roll > 0.95 { 3 } else if roll > 0.7 { 2 } else { 1 }];
+            if !list.is_empty() {
+                cards.push(list[rng.below(list.len())]);
+            }
+        }
+    };
+    // (the jokers kept, one more tried beside them; a sort's buffer)
+    let mut kept: Vec<KeptJoker> = vec![];
+    let mut kept_at: Vec<usize> = vec![];
+    let mut trial: Vec<KeptJoker> = vec![];
+    let mut order: Vec<f64> = vec![];
+    let mut cards: Vec<Card> = Vec::with_capacity(slots);
+    // the jokers of yours a find may take the place of, kept from the start (at no place in the
+    // pool); the share of the scores they add
+    let owned: Vec<KeptJoker> = from.owned.iter().map(|o| kept_as.owned(o.0)).collect();
+    let share: f64 = from.owned.iter().map(|o| 1.0 - 1.0 / o.0.max(1e-9)).sum();
+    let base = kept_as.together(&owned, from.ratio, share, &mut order, false);
+    // What a joker a shop shows adds per dollar of its price, on average over what the shops
+    // show (each rarity at the odds `draw` rolls it, its jokers alike; each joker on its own
+    // beside the board the walk starts from): the unit of the bar a buy must clear (`BUY_BARS`)
+    let per_dollar = {
+        let (mut added, mut price) = (0.0, 0.0);
+        for (list, odds) in by_rarity.iter().zip(RARITY_ODDS) {
+            if list.is_empty() {
+                continue;
+            }
+            let n = list.len() as f64;
+            for &(gain, x, cost, _) in list {
+                trial.clear();
+                trial.extend_from_slice(&owned);
+                trial.push((gain, x, false));
+                added += odds * (kept_as.together(&trial, from.ratio, share, &mut order, false) - base).max(0.0) / n;
+                price += odds * cost / n;
+            }
+        }
+        if price > 0.0 { added / price } else { 0.0 }
+    };
+    // (each policy's total on the walks it's chosen on, on the walks it's valued on)
+    let mut best: Option<(f64, f64)> = None;
+    // (a cap under the rerolls forced here would stop at them, not at the cap)
+    let least = if in_shop { forced.saturating_sub(free_here) } else { 0 };
+    let mut tried: Vec<f64> = vec![];
+    // (what `paid`'s card would pay at each shop, summed over the walks it's read on)
+    let mut tried_paid: Vec<[f64; 2]> = vec![];
+    // (what `paid`'s card pays used now)
+    let paid_now = paid.as_ref().map_or(0.0, |(p, _)| p.paid(money, 0.0));
+    // The policy: first the bar, each tried at the fewest rerolls; then the rerolls a shop after a
+    // blind, more of them under the bar chosen while a walk stopped at that cap before; then the
+    // shop you're in's own, the same way, under the bar and cap chosen (a budget: the bars and the
+    // caps aren't tried together, nor the two caps)
+    #[derive(Clone, Copy, PartialEq)]
+    enum Phase {
+        Bars,
+        Ahead,
+        Here,
+        Reserve,
+    }
+    let (mut phase, mut step, mut bar_at) = (Phase::Bars, 0, 0);
+    let (mut here_cap, mut ahead_cap) = (least, 0);
+    // (whether a walk stopped at the fewest rerolls, under each bar: in the shop you're in, in
+    // one after a blind; the first doesn't depend on the second's cap, its shop comes first)
+    let mut capped_at = [[false; 2]; BUY_BARS.len()];
+    // With a boss reroll in hand (`Scores::with_reroll`): it's used at the boss's blind select
+    // where the money left pays its $10, and once the policy is chosen, that policy is tried
+    // once more keeping the $10 (`reserve`: every buy and reroll leaves it, and each buy is
+    // judged with the reroll used), the better of the two kept (a budget: one more policy)
+    let can_reroll = matches!(kept_as, Kept::Chances(s) if s.rerolls());
+    let (mut best_here, mut best_ahead) = (least, 0);
+    'policies: loop {
+        let reserve = phase == Phase::Reserve;
+        let bar = BUY_BARS[if phase == Phase::Bars { step } else { bar_at }];
+        let keep = if reserve { BOSS_REROLL_COST } else { 0.0 };
+        let mut totals = [0.0; 2];
+        tried.clear();
+        tried_paid.clear();
+        tried_paid.resize(1 + future, [0.0; 2]);
+        let (mut capped_here, mut capped_ahead) = (false, false);
+        for walk in 0..WALKS {
+            let mut m = money;
+            let mut rent = from.rent;
+            // (your jokers' sell values moved by the walk's buys and sales, for Temperance)
+            let mut sells = 0.0;
+            // (the money `paid`'s card used now would have grown to, through the same cash-outs)
+            let mut grown = paid_now;
+            kept.clear();
+            kept.extend_from_slice(&owned);
+            kept_at.clear();
+            kept_at.extend((0..owned.len()).map(|j| usize::MAX - j));
+            for s in 0..(in_shop as usize + future) {
+                let here = in_shop && s == 0;
+                cards.clear();
+                if !here {
+                    let after = s - in_shop as usize;
+                    // (a blind already counted in the money has its rent counted there too)
+                    if after >= prepaid {
+                        let before = m;
+                        m = lr.cashed_out(m, rent, rewards[after] as f64);
+                        if paid.is_some() {
+                            grown = lr.cashed_out(before + grown, rent, rewards[after] as f64) - m;
+                        }
+                    }
+                    draw(&mut cards, walk, s + left as usize + dropped, 0);
+                }
+                // (a money card: what it would pay used here, and used here where it's held to;
+                // the shops counted by the blinds played before them, `HeldMoney::at`)
+                let played = s + !in_shop as usize;
+                if let Some((p, _)) = paid.as_ref().filter(|_| walk % 2 == 1) {
+                    let there = p.paid(m, sells);
+                    tried_paid[played][0] += there;
+                    tried_paid[played][1] += paid_now + there - grown;
+                }
+                if let Some(c) = from.card.filter(|c| c.at == played) {
+                    m += c.pays.paid(m, sells);
+                }
+                let (free, start) = if here { (free_here, if free_here > 0 { run.base_reroll_cost } else { here_cost }) } else { (chaos, run.base_reroll_cost) };
+                let cap = if here { here_cap } else { ahead_cap };
+                let mut done = 0;
+                loop {
+                    // the best card first (on equal gains, the one that scores more), bought while
+                    // it adds to what's kept
+                    cards.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.total_cmp(&a.1)));
+                    for &(gain, x, cost, at) in cards.iter() {
+                        if cost > m - keep || kept_at.contains(&at) {
+                            continue;
+                        }
+                        let have = kept_as.together(&kept, from.ratio, share, &mut order, reserve);
+                        // in a free slot, else in place of the one whose loss costs least: of
+                        // yours, or of those found
+                        let full = kept.len() >= open_slots;
+                        let least = |mine: bool| (0..kept.len()).filter(|&k| kept[k].2 == mine).min_by(|&a, &b| kept_as.loss(&kept[a]).total_cmp(&kept_as.loss(&kept[b])));
+                        let places = if full { [least(true).map(Some), least(false).map(Some)] } else { [Some(None), None] };
+                        let mut pick: Option<(Option<usize>, f64)> = None;
+                        for i in places.into_iter().flatten() {
+                            trial.clear();
+                            trial.extend(kept.iter().enumerate().filter(|(k, _)| Some(*k) != i).map(|(_, k)| *k));
+                            trial.push((gain, x, false));
+                            let v = kept_as.together(&trial, from.ratio, share, &mut order, reserve);
+                            if v > have + 1e-9 && pick.is_none_or(|p| v > p.1) {
+                                pick = Some((i, v));
+                            }
+                        }
+                        // (worth its price: it adds at least the bar for each dollar it costs)
+                        if let Some((i, _)) = pick.filter(|p| p.1 - have >= bar * per_dollar * cost) {
+                            m -= cost;
+                            sells += sell_cost(cost);
+                            if let Some(i) = i {
+                                kept.swap_remove(i);
+                                let gone = kept_at.swap_remove(i);
+                                // (a joker of yours sold for it: card.lua `Card:sell_card`)
+                                if let Some(o) = from.owned.get(usize::MAX - gone) {
+                                    m += o.1;
+                                    rent -= o.2;
+                                    sells -= o.1;
+                                } else if let Some(c) = pool.get(gone) {
+                                    sells -= sell_cost(c.cost as f64);
+                                }
+                            }
+                            kept.push((gain, x, false));
+                            kept_at.push(at);
+                        }
+                    }
+                    let cost = if done < free { 0.0 } else { (start + (done - free) as i64).max(0) as f64 };
+                    let must = if here { forced } else { 0 };
+                    // (the reroll an option makes is made whatever is kept; the $10 held back
+                    // from the rerolls past it)
+                    if cost > m - if done < must { 0.0 } else { keep } {
+                        break;
+                    }
+                    if done >= (cap + free).max(must) {
+                        // (read on the walks the policy is chosen on: a higher cap can't change
+                        // their total once none of them stopped here)
+                        if walk % 2 == 0 {
+                            if here {
+                                capped_here |= cap + free >= must;
+                            } else {
+                                capped_ahead = true;
+                            }
+                        }
+                        break;
+                    }
+                    m -= cost;
+                    done += 1;
+                    draw(&mut cards, walk, s + left as usize + dropped, done);
+                }
+            }
+            // (a boss reroll in hand used at the boss's blind select, after the shops, where the
+            // money left pays for it)
+            let gain = kept_as.together(&kept, from.ratio, share, &mut order, can_reroll && m >= BOSS_REROLL_COST) - base;
+            totals[walk % 2] += gain;
+            if walk % 2 == 1 && gains.is_some() {
+                tried.push(gain);
+            }
+        }
+        if best.is_none_or(|b| totals[0] > b.0) {
+            if phase == Phase::Bars {
+                bar_at = step;
+            }
+            best = Some((totals[0], totals[1]));
+            (best_here, best_ahead) = (here_cap, ahead_cap);
+            if let Some(g) = gains.as_deref_mut() {
+                std::mem::swap(g, &mut tried);
+            }
+            if let Some((_, p)) = paid.as_mut() {
+                std::mem::swap(*p, &mut tried_paid);
+            }
+        }
+        // a higher cap changes nothing once no walk stopped at this one
+        match phase {
+            Phase::Reserve => break,
+            Phase::Bars => {
+                capped_at[step] = [capped_here, capped_ahead];
+                step += 1;
+                if step < BUY_BARS.len() {
+                    continue 'policies;
+                }
+                phase = Phase::Ahead;
+                if capped_at[bar_at][1] {
+                    ahead_cap += 1;
+                    continue 'policies;
+                }
+            }
+            Phase::Ahead if capped_ahead && ahead_cap < WALK_REROLLS => {
+                ahead_cap += 1;
+                continue 'policies;
+            }
+            Phase::Here if capped_here && here_cap < WALK_REROLLS.max(least) => {
+                here_cap += 1;
+                continue 'policies;
+            }
+            Phase::Ahead | Phase::Here => {}
+        }
+        // (the shop you're in's cap, once the shops ahead have theirs)
+        if phase == Phase::Ahead {
+            ahead_cap = best_ahead;
+            phase = Phase::Here;
+            if capped_at[bar_at][0] {
+                here_cap += 1;
+                continue 'policies;
+            }
+        }
+        if !can_reroll {
+            break;
+        }
+        (phase, here_cap, ahead_cap) = (Phase::Reserve, best_here, best_ahead);
+    }
+    if let Some((_, p)) = paid {
+        p.iter_mut().flatten().for_each(|x| *x /= (WALKS / 2) as f64);
+    }
+    now + best.map_or(0.0, |b| b.1) / (WALKS / 2) as f64
+}
+
+/// What a joker bought for `cost` sells for (card.lua `Card:set_cost`: half its price, at least $1)
+fn sell_cost(cost: f64) -> f64 {
+    (cost / 2.0).floor().max(1.0)
 }
 
 #[cfg(test)]
