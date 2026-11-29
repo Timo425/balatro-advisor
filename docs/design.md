@@ -2726,8 +2726,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    ×3.97 where adding within Mult says 4.8. One board, one pair a case, on a share cut at the
    target. (2) The version tried multiplies every joker with no scoring step of its own (Four
    Fingers, Mime, Hack, Dusk, Pareidolia: retriggers and rule changes). Queued: "The money's finds
-   combined on the hands they act on" (the patch, the engine's parts included, in the live page's
-   folder, `patches/gap17-finds-by-parts-57af726.diff`). No pick was judged: a reading that moves
+   combined on the hands they act on" (the patch, the engine's parts included, in the fixtures
+   repo: `tests/fixtures/private/patches/gap17-finds-by-parts-57af726.diff`). No pick was judged: a reading that moves
    away from the money played on in most shops wasn't run through the 144. The versions were compared in an earlier setup (the better of the judge's two
    policies with this shop's rerolls taken first, the advice's leaving made to take them too by
    a switch since removed): the pool screen has no winner's curse on average (2026-10-25: the 12
