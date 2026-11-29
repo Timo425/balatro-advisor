@@ -2874,8 +2874,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    place of jokers let go) and then main-hand levels (`walk`, gap 16), while survival
    values it as jokers found (two models of what money buys, multiplied in the ranking); skip-or-play, `Ahead`, `Spending` and `money_value` walk your board with no
    jokers to swap and, on a full board, one free slot it doesn't have (`Start::board`, the boss
-   reroll's and the Hermit's walks too; queued: "One estimate of what money buys: your board's
-   walk with your jokers to swap, for every caller"); an
+   reroll's and every money card's held to a shop ahead too: two estimates of what money buys,
+   a bend of rule 1's "Every value of money, planets, jokers or cards goes through
+   `advise/value.rs`", one measure; queued to replace it: "One estimate of what money buys: your
+   board's walk with your jokers to swap, for every caller"); an
    option's change to the board has been its own since 2026-11-29 (`BoardChange`, set where the
    option is made: a joker bought and the one it replaces, a sale, a Buffoon pack's pick, a
    joker Judgement, Wraith or The Soul creates in a free slot, Antimatter's slot, and Ankh's and
@@ -2885,7 +2887,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    edition isn't counted). Not seen yet: what an Arcana or Spectral pack's pick does to the row
    (Judgement, Wraith, Ankh, Hex among its cards: the pack's board is yours), and Ectoplasm's
    Negative slot (its option is "not valued"); Ankh on a full row isn't valued, as the game
-   refuses it (button_callbacks.lua `G.FUNCS.use_card`, `Card:check_use`); skip-or-play has
+   refuses it (button_callbacks.lua `G.FUNCS.use_card`, `Card:check_use`); on the 35 of the owner's 2,027
+   saved shops holding Judgement or The Fool (none holds a readable Wraith, The Soul, Ankh, Hex
+   or Antimatter) and the 144 judge shops, no top three options moved (277ce8d against
+   0a1b18b); skip-or-play has
    no next-ante strength.
    Earlier (2026-10-24): no over-buying on the owner's Gold Stake runs that ran low (144 first
    shops of each round at Antes 1-5 of 15 runs: joker buys +0.18 of the bosses' joint chance
