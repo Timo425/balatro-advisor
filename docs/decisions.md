@@ -277,7 +277,7 @@ model changes the trade.
 
 Approved by the owner 2026-10-09.
 
-## D12. Proof in two tiers; picks a change moves on the owner's history, judged by the oracle (accepted, amended 2026-10-23, 2026-11-03, 2026-11-14)
+## D12. Proof in two tiers; picks a change moves on the owner's history, judged by the oracle (accepted, amended 2026-10-23, 2026-11-03, 2026-11-14, 2026-11-29)
 
 **Decision.** Every change to how advice is decided or valued runs a fixed set of checks:
 tests, clippy, the snapshot diff, and the history check (`tests/history_picks.rs`, which
@@ -374,17 +374,39 @@ main PC, 2026-11-14), now the larger part of a filtered change's wait.
 Revisit if a full check finds a WORSE pick outside the filters of the checks before it, or the
 filtered checks keep needing most of the sample anyway.
 
+**Amended 2026-11-29: the after snapshot is the replay test's.** `cargo test`'s replay test
+(`replayed_states_give_the_expected_advice`) analyses every fixture at the snapshot's settings
+(300 simulations, seed 42) with a shop's first ranking caught (`snapshot` does that only with
+`BAV_SNAPSHOT_FIRST`); with `BAV_SNAPSHOT_DIR` set it writes the files through the same function,
+so the `cargo test` every change runs is also its after side. It refuses a seed, a deadline or a
+filter (`BAV_ONLY`, `BAV_HOLDS`) there: `snapshot` stays for those, and for the before side
+(release, in a worktree or before the edit). The diff now compares the base without a first
+ranking against the change with one: it shows what the change moves, and also a first ranking
+that changes the finished one (the live page's path against the command line's and the bot's);
+a change that moves only the plain path on a shop shows in `shop_picks` and in the lib test
+`a_shops_first_ranking_has_the_finished_numbers_and_changes_nothing` (one shop, every
+`cargo test`). Why: the after snapshot replayed all 56 fixtures a second time, about two hours
+on the Windows laptop, for analyses `cargo test` had just computed. The test profile (D13)
+with the first ranking and release without it gave byte-identical files on 8 fixtures of every
+kind (shop, pack, hands in a blind, blind select, face-down) and then on all of them
+(2026-11-29). The profiles differ only by checks that panic (overflow, `debug_assert`), which
+fail the test rather than move a file. Revisit if a snapshot diff shows a difference no code
+change explains: run `snapshot` on the change with and without `BAV_SNAPSHOT_FIRST=1` to tell
+the profile from the first ranking.
+
 Approved by the owner 2026-10-09; the limits amended with D17, approved 2026-10-23; the 2026-11-03
 amendment approved 2026-11-03; the 2026-11-14 amendment approved 2026-11-11 (D21's amendment, "ok
-with all 3").
+with all 3"); the 2026-11-29 amendment asked for by the owner
+2026-11-28 ("Yes, do it here").
 
-## D13. The test suite runs in the test profile, with overflow checks (accepted)
+## D13. The test suite runs in the test profile, with overflow checks (accepted, amended 2026-11-29)
 
 **Decision.** Step 4's test run is `cargo test`, not `cargo test --release`. The test profile
-(`Cargo.toml`: `opt-level = 3`) runs the same code as release (no `debug_assert` or
-debug-only paths), but an integer overflow panics instead of wrapping. The slower checks that
-compare outputs (the snapshot diff, the history check, the player benchmark,
-`search_against_reference`) stay on `--release`. The release profile keeps wrapping: it is the
+(`Cargo.toml`: `opt-level = 3`) runs the same code as release, but an integer overflow panics
+instead of wrapping and a `debug_assert` runs (both only panic; amended 2026-11-29: the earlier
+text said no `debug_assert` runs). The slower checks that compare outputs (the snapshot's before
+side, the history check, the player benchmark, `search_against_reference`) stay on `--release`;
+the snapshot's after side is `cargo test`'s replay test (D12, amended 2026-11-29). The release profile keeps wrapping: it is the
 binary the live page runs, and a panic mid-run loses the analysis on screen.
 
 **Why.** 446f0ea: the straight flush plan's room underflowed when a straight flush was held

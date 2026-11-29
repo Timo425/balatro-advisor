@@ -39,8 +39,18 @@ fn replayed_states_give_the_expected_advice() {
     let Ok(entries) = std::fs::read_dir(&dir) else { return };
     let mut files: Vec<_> = entries.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
     files.sort();
-    // (logged with each fixture's time, for `tools/checks.py --times`)
-    let stamped = stamp::start("replay_fixtures", None);
+    // `BAV_SNAPSHOT_DIR`: each fixture's analysis written there as `snapshot` writes it (its
+    // options, with a shop's first ranking caught, as `snapshot` does with `BAV_SNAPSHOT_FIRST`),
+    // so the "after" side of step 4's snapshot diff is this run's (D12, amended 2026-11-29);
+    // logged with each fixture's time, for `tools/checks.py --times`
+    let out = std::env::var_os("BAV_SNAPSHOT_DIR").map(std::path::PathBuf::from);
+    if let Some(o) = &out {
+        for k in ["BAV_SEED", "BAV_SNAPSHOT_DEADLINE", "BAV_ONLY", "BAV_HOLDS"] {
+            assert!(std::env::var_os(k).is_none(), "{k} is set: the replay test writes the snapshot of every fixture at seed 42 with no deadline; run `snapshot` for that");
+        }
+        std::fs::create_dir_all(o).unwrap();
+    }
+    let stamped = stamp::start("replay_fixtures", out.as_deref());
     let data = GameData::bundled();
     let opts = advise::Options { sims: 300, seed: 42, ..Default::default() };
     let mut failures = vec![];
@@ -58,6 +68,9 @@ fn replayed_states_give_the_expected_advice() {
             failures.extend(first::differences(early, &analysis).into_iter().map(|d| format!("{name}: first ranking: {d}")));
         }
         let a = serde_json::to_value(analysis).unwrap();
+        if let Some(o) = &out {
+            std::fs::write(o.join(f.file_name().unwrap()), snapshot_text(a.clone())).unwrap();
+        }
         // every target the advice names (a tarot's, a Best play "use X first"'s) is a place in
         // your hand labelled as the hand shows that card (`hand_labels`: debuffs marked, face-down
         // ones by place), one place a card, as a bot would select it. (Which deck card was valued
@@ -197,6 +210,15 @@ fn holds_terms() {
     assert!(std::panic::catch_unwind(|| parse("hand:many")).is_err());
 }
 
+/// An analysis as the snapshot holds it: the timing fields dropped, pretty JSON (written by
+/// `snapshot` and, with `BAV_SNAPSHOT_DIR` set, by the replay test, so the two compare)
+fn snapshot_text(mut a: Value) -> String {
+    for k in ["elapsed_ms", "steps_ms", "save_age_secs", "live"] {
+        a.as_object_mut().unwrap().remove(k);
+    }
+    serde_json::to_string_pretty(&a).unwrap()
+}
+
 /// For refactoring: writes the full analysis of every fixture (timing fields dropped) to
 /// `$BAV_SNAPSHOT_DIR`, so the output before and after a change can be compared with
 /// `diff -r`. Run: `BAV_SNAPSHOT_DIR=/tmp/before cargo test --release --test replay -- --ignored snapshot`
@@ -223,12 +245,9 @@ fn snapshot() {
         // pieces they could stop between, a first ranking is held)
         let deadline: Option<f64> = std::env::var("BAV_SNAPSHOT_DEADLINE").ok().and_then(|s| s.trim().parse().ok());
         let opts = advise::Options { progress: deadline.map(|d| balatro_advisor::progress::Progress::with_deadline(Some(std::time::Duration::from_secs_f64(d)))), ..opts };
-        let mut a = serde_json::to_value(advise::analyze(&run, GameData::bundled(), None, &opts)).unwrap();
+        let a = serde_json::to_value(advise::analyze(&run, GameData::bundled(), None, &opts)).unwrap();
         stamped.item(name, started.elapsed());
-        for k in ["elapsed_ms", "steps_ms", "save_age_secs", "live"] {
-            a.as_object_mut().unwrap().remove(k);
-        }
-        std::fs::write(out.join(f.file_name().unwrap()), serde_json::to_string_pretty(&a).unwrap()).unwrap();
+        std::fs::write(out.join(f.file_name().unwrap()), snapshot_text(a)).unwrap();
     }
 }
 

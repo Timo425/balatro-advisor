@@ -177,8 +177,9 @@ decides or values things follows these steps, in order:
      exits 0 (check the exit status), replay fixtures included; `cargo clippy --release
      --all-targets` reports no warnings from your change.
    - Snapshot diff, first and on every fixture: `BAV_SNAPSHOT_DIR=/tmp/before cargo test
-     --release --test replay -- --ignored snapshot` before, `/tmp/after` after, `diff -r`. A pure
-     restructuring leaves it unchanged; a behaviour change explains every difference.
+     --release --test replay -- --ignored snapshot` before; after, the `cargo test` above run with
+     `BAV_SNAPSHOT_DIR=/tmp/after` writes the same files (D12); `diff -r`. A pure restructuring
+     leaves it unchanged; a behaviour change explains every difference.
    - History check: `tests/history_picks.rs` before (in a `git worktree` of the base commit, started
      while you work) and after, then
      `history_judge` in `tests/history.rs` (each moved pick against the old one, the oracle playing
