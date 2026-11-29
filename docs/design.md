@@ -1230,7 +1230,8 @@ the same retriggered ×Mult.
   outlook move, Best play doesn't; on the one of the blind set again nothing moves.
   Worth: about 29 of the 2,347 saved in-blind states hold cards this round played at The Pillar,
   its cost one pass over the deck (not timed). The Pillar's cost in Best play's round tried and not kept: the judge can't
-  see it (gap 15, "Tried 2026-11-27"; the queue's judge card first).
+  see it (gap 15, "Tried 2026-11-27"); a judge that plays a pick on through The Pillar exists
+  since 2026-11-29 (`history_judge` with `BAV_JUDGE_CHAIN`), not yet run on the tried patch's picks.
 - **Done 2026-11-27:** the projection's keep-or-let-go (`LongRun::build`, `Fate`) judged jointly
   and by its noise (gap 33): each step sets `round` first (so hand-size, hands and discards jokers
   count their Blue Seal planets), evaluates remaining sellable lasting jokers against the fates
@@ -2412,11 +2413,34 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    can't see whether the cost is right (the largest: I6XKKH65's Steel Ace and two Stone cards
    kept out, +57%); both worse picks throw a card the simulated player would play later at a
    cost, which it's charged and never avoids (it weighs the cost only in its finish). Not kept
-   until a judge plays a line on through the Big Blind and The Pillar (the queue's "A judge that
-   plays a blind's line on through The Pillar"); what a measure then needs: a card's own share
+   until a judge plays a line on through the Big Blind and The Pillar. That judge exists since
+   2026-11-29 (`tests/history.rs` `history_judge` with `BAV_JUDGE_CHAIN=n`,
+   `advise::Options::judge_chain`, `value::Ahead::through`): each pick's round, once won, is
+   played on from the board it ends on (its jokers as it left them, the cards it played marked)
+   through the ante's blinds still ahead on `n` chained runs a round carrying the shops' find,
+   paired across the two picks, on the full analysis; the round goals' shift ahead from the
+   jokers is left out, their long-run value and what money and planets add ahead stay. It
+   shares `Ahead` and the simulated player with what it judges, so it tests a cost's per-card
+   reading, not whether the player plays to the cost or whether `Ahead` is right. The rest of
+   each pick's round is played by a player that doesn't weigh the cost, so a card kept out of
+   this hand and played by a later one gains nothing: each verdict says in what share of the
+   rounds both won the two boards marked different cards. Not counted: the board The Pillar's
+   round leaves (a joker's growth spent there, its money; the card asked for the line carried
+   on to the next ante's boss, but The Pillar's marks end with the ante, `Board::won_round`), and
+   a move with a consumable used first meets the blinds ahead on the save's deck, not the one
+   it changed. Its positive control (`the_judge_through_the_ante_sees_the_pillars_cost`): a Big
+   Blind any play wins before a Pillar only Aces not yet played this ante pass (debuffed, they
+   still make the hand but score no chips), the Aces played against a 2, even
+   by the round goals, far apart through the ante. A pilot on 3 states before The Pillar (n = 8,
+   400 rounds; picks written by hand, the pick against its runner-up): about 14 minutes a state
+   on the Windows laptop, ±1.5-2.5% a verdict, all three unclear (QBJCMCRM's play of 5 non-club
+   cards on a clubs Flush board over discarding them +2.40% ± 2.02%). The round goals' judge on
+   the same pairs read +0.46% ± 0.61% there, but on the quick pass and against the code's own
+   pick: not like for like. Run on the tried patch's 34 picks: the
+   queue's "The tried Pillar patch's picks judged through The Pillar". What a measure then needs: a card's own share
    (an additive fit over suit, rank and extras, Stone and Wild by the game's `Card:is_suit` and
    `Card:get_id`), the cost read at a play's size (a Flush board's isn't linear in the cards
-   lost), and the simulated player's own plays steered by it (rule 3); the queue's card says where
+   lost), and the simulated player's own plays steered by it (rule 3); that card says where
    the patch is.
    A card a tarot or spectral enhances loses `played_this_ante`, as in the game (card.lua
    `Card:set_ability` rebuilds `ability`; `consumable::apply`), and with it The Pillar's debuff

@@ -16,6 +16,27 @@
 //! the search's tie margin (`advise::TIE_MARGIN`); tie: within it both ways; unclear: neither;
 //! ?: can't be judged (a consumable's old target can't be rebuilt, or the move isn't one now);
 //! LOST: the change lost the pick. Every WORSE, unclear, ? and LOST is worth a look.
+//!
+//! Through the ante (`BAV_JUDGE_CHAIN=n`, e.g. 8): for a Small or Big Blind pick whose cost lies
+//! in the blinds after it (The Pillar debuffs the cards played this ante, gap 15; a pick in the
+//! boss has no blind ahead, and is judged as the round goals judge it). Each pick's
+//! round, once won, is played on from the board it ends on (its jokers as it left them, the
+//! cards it played marked) through this ante's blinds still ahead, on `n` chained runs a round
+//! carrying the shops' find, paired across the two picks (`advise::Options::judge_chain`,
+//! `value::Ahead::through`); its long-run value by Ante 8 and what its money and planets add
+//! ahead stay the round goals'. Run on the full analysis (not the quick pass), so the blinds
+//! ahead carry the shops before them as Best play's full pass counts them; the new pick is
+//! judged against the old one directly, so the code's own pick isn't the yardstick and the
+//! judge runs on any code, one without the change included, read as always (`BAV_PICKS_BEFORE`
+//! the base's picks, `BAV_PICKS_AFTER` the change's). It shares `value::Ahead`, the simulated player
+//! and the engine with the advice: it tests whether a cost read per card is right where the
+//! runs play it, not whether the player plays to the cost or whether `Ahead` is right. The rest
+//! of each pick's round is played by a player that doesn't weigh the cost (the oracle on the
+//! round goals), so a pick that keeps a card out of this hand gains nothing in the rounds where
+//! a later hand plays it anyway: each verdict says in what share of the rounds both won the two
+//! boards marked different cards (none: it can't speak to the cost). Stops at this ante's boss:
+//! the board The Pillar's round leaves (a joker's growth spent there, its money) isn't valued,
+//! the next ante is the round goals' long-run value.
 
 #[path = "history_picks.rs"]
 mod history_picks;
@@ -57,6 +78,7 @@ fn history_judge() {
     let _run = history_picks::stamp::start("history_judge", None);
     let (Ok(before), Ok(after)) = (std::env::var("BAV_PICKS_BEFORE"), std::env::var("BAV_PICKS_AFTER")) else { panic!("set BAV_PICKS_BEFORE and BAV_PICKS_AFTER") };
     let rounds: usize = std::env::var("BAV_JUDGE_ROUNDS").ok().and_then(|s| s.parse().ok()).unwrap_or(400);
+    let chain: usize = std::env::var("BAV_JUDGE_CHAIN").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
     let (before, after) = (picks(&before), picks(&after));
     let by_name: BTreeMap<String, PathBuf> = states().into_iter().map(|p| (name(&p), p)).collect();
     let consumable = |p: &Pick| !p.0.ends_with("[]") && p.0.contains(" [");
@@ -84,29 +106,38 @@ fn history_judge() {
             rows.push((f64::NEG_INFINITY, format!("{verdict:7} {line}: {why}")));
             continue;
         }
-        let today = if consumable(old) { " (its consumable's target as the code now chooses it)" } else { "" };
+        let today = if consumable(old) || (chain > 0 && consumable(new)) { " (its consumable's target as the code now chooses it)" } else { "" };
         let Some(p) = by_name.get(*k) else {
             *count.entry("state gone").or_default() += 1;
             rows.push((f64::NEG_INFINITY, format!("GONE    {line}: the state isn't in the history now")));
             continue;
         };
         let run = save::load(p, GameData::bundled()).unwrap();
-        let opts = advise::Options { quick: true, judge: vec![old.0.clone()], judge_rounds: rounds, ..Default::default() };
+        // through the ante: both picks named, the new judged against the old (the full analysis)
+        let opts = if chain > 0 {
+            advise::Options { judge: vec![old.0.clone(), new.0.clone()], judge_rounds: rounds, judge_chain: chain, ..Default::default() }
+        } else {
+            advise::Options { quick: true, judge: vec![old.0.clone()], judge_rounds: rounds, ..Default::default() }
+        };
         let bp = advise::analyze(&run, GameData::bundled(), None, &opts).best_play.unwrap();
-        let note = if by_positions(&bp) == new.0 { String::new() } else { format!(" (this code picks {}: not the code \"after\" was made on)", by_positions(&bp)) };
+        let note = if chain > 0 || by_positions(&bp) == new.0 { String::new() } else { format!(" (this code picks {}: not the code \"after\" was made on)", by_positions(&bp)) };
         // (the yardstick is this code's pick: an old pick that is it measures nothing)
-        if by_positions(&bp) == old.0 {
+        if chain == 0 && by_positions(&bp) == old.0 {
             *count.entry("judged against itself").or_default() += 1;
             rows.push((f64::NEG_INFINITY, format!("self    {line}: the old pick is this code's own pick: judged against itself, not a measurement{note}")));
             continue;
         }
-        let Some((_, Some((d, se)))) = bp.judged.first().cloned() else {
+        let judged = if chain > 0 { bp.judged.get(1).filter(|_| bp.judged[0].1.is_some()) } else { bp.judged.first() };
+        let Some((_, Some((d, se)), apart)) = judged.cloned() else {
+            // (through the ante the new pick is named too: say which can't be judged)
+            let which = if chain > 0 && bp.judged.first().is_some_and(|j| j.1.is_some()) { "new" } else { "old" };
             *count.entry("unjudged").or_default() += 1;
-            rows.push((f64::NEG_INFINITY, format!("?       {line}: the old pick isn't a move that can be judged now{note}")));
+            rows.push((f64::NEG_INFINITY, format!("?       {line}: the {which} pick isn't a move that can be judged now{note}")));
             continue;
         };
-        // the old pick's worth over the new one's, so the new pick's gain is its negative
-        let (gain, tie) = (-d, advise::TIE_MARGIN);
+        // against the pick, the old pick's worth over the new one's, so the new pick's gain is
+        // its negative; through the ante, the new one's over the old one's
+        let (gain, tie) = (if chain > 0 { d } else { -d }, advise::TIE_MARGIN);
         let verdict = if gain + 2.0 * se < 0.0 && gain < -tie {
             "WORSE"
         } else if gain - 2.0 * se > 0.0 && gain > tie {
@@ -117,7 +148,9 @@ fn history_judge() {
             "unclear"
         };
         *count.entry(verdict).or_default() += 1;
-        rows.push((gain, format!("{verdict:7} {line}: {:+.2}% ± {:.2}%{note}{today}", 100.0 * gain, 100.0 * se)));
+        // through the ante: how often the two lines left The Pillar different cards to debuff
+        let apart = apart.map_or(String::new(), |a| format!(" (marks apart in {:.0}% of the rounds both won)", 100.0 * a));
+        rows.push((gain, format!("{verdict:7} {line}: {:+.2}% ± {:.2}%{apart}{note}{today}", 100.0 * gain, 100.0 * se)));
     }
     rows.sort_by(|a, b| a.0.total_cmp(&b.0));
     for (_, r) in &rows {

@@ -2711,6 +2711,24 @@ impl<'a> Ahead<'a> {
         crate::sim::chained_runs(b, rounds, self.ctx.opts.sims, self.ctx.opts.seed).into_iter().map(|w| if w { 1.0 } else { 0.0 }).collect()
     }
 
+    /// The blinds still ahead as `through` plays them: each blind's round, every score ×its
+    /// shops' find (`find`)
+    pub fn through_rounds(&self) -> Vec<RoundStart> {
+        self.ctx.ahead.iter().zip(&self.find().at).map(|(spec, &x)| self.round(spec, &[], None, x)).collect()
+    }
+
+    /// The share of `runs` chained runs (from `seed`) in which `b`, a board a round ends on (its
+    /// jokers as the round left them, `Board::played_ante` the cards it played, which The
+    /// Pillar debuffs), gets through `rounds` (`through_rounds`), played by the simulated player
+    /// without goals as every change here is measured: two boards on the same seed are dealt
+    /// the same (each round's deal and deck order; their draws part once their choices do).
+    /// The judge's (`Options::judge_chain`), not the advice's
+    pub fn through(b: &Board, rounds: &[RoundStart], runs: usize, seed: u64) -> f64 {
+        let b = Board { goals: None, ..b.clone() };
+        let won = crate::sim::chained_runs(&b, rounds, runs, seed);
+        won.iter().filter(|&&w| w).count() as f64 / won.len().max(1) as f64
+    }
+
     /// Runs `with` against `against` (the same runs, both carrying the shops' find) as the shift
     /// of the log-odds between their chances, when the paired runs show them apart; nothing
     /// otherwise

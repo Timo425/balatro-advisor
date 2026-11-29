@@ -43,12 +43,19 @@ pub struct Options {
     /// (`PlayAdvice::reference`): what the search's pick is measured against. Slow; for tests.
     pub reference: bool,
     /// Best play also judges these moves ("action p,q,r [use first]", by positions in your hand
-    /// as the game orders it) against its pick, on `judge_rounds` rounds where the oracle
+    /// as the game orders it) against its pick (with `judge_chain`, against the first one named),
+    /// on `judge_rounds` rounds where the oracle
     /// (`sim::set_oracle`, `JUDGE_ROLLOUTS`) makes the policy's decisions that aren't a win on
     /// the table (with a face-down card in hand, a win in every draw of it): `PlayAdvice::judged`. Independent of the search and of those decisions, not of
     /// the valuation, the engine, the finish or consumable use (D12). Very slow; for tests.
     pub judge: Vec<String>,
     pub judge_rounds: usize,
+    /// With `judge`: each judged round, once won, played on through this ante's blinds still
+    /// ahead from the board it ends on (`value::Ahead::through`: its jokers as the round left
+    /// them, the cards it played marked for The Pillar), on this many chained runs per round,
+    /// paired across the moves; each move judged against the first one named, not the pick
+    /// (`PlayAdvice::judged`). 0: judged by the round's goals (`sim::RoundGoals::value`)
+    pub judge_chain: usize,
     /// Steps done, and a stop to ask for (`progress`): the live page stops an analysis when the
     /// game writes a newer state
     pub progress: Option<crate::progress::Progress>,
@@ -81,7 +88,7 @@ impl std::fmt::Debug for FirstSink {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { sims: 300, screen_sims: 60, hand_samples: 300, seed: 42, rescue_top: 12, quick: false, reference: false, judge: vec![], judge_rounds: 400, progress: None, first: None }
+        Options { sims: 300, screen_sims: 60, hand_samples: 300, seed: 42, rescue_top: 12, quick: false, reference: false, judge: vec![], judge_rounds: 400, judge_chain: 0, progress: None, first: None }
     }
 }
 
@@ -206,6 +213,10 @@ pub struct Growth {
     pub fades: bool,
 }
 
+/// One judged move in `PlayAdvice::judged`: the move, its value against the yardstick with its
+/// standard error, and the share of paired rounds whose boards marked different cards
+pub type JudgedMove = (String, Option<(f64, f64)>, Option<f64>);
+
 #[derive(Debug, Clone, Serialize)]
 pub struct PlayAdvice {
     /// Hands left over when it wins, and money earned during the round, on average
@@ -271,13 +282,17 @@ pub struct PlayAdvice {
     /// rounds (the best is chosen on the first block, so its luck there doesn't count)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reference_gap: Option<(f64, f64)>,
-    /// With `Options::judge`: each judged move, and how much more it's worth than the pick (a
+    /// With `Options::judge`: each judged move, and how much more it's worth than the pick
+    /// (with `Options::judge_chain`, than the first move named, itself 0 ± 0) (a
     /// share of the pick's value; negative: worth less) with the standard error, the rounds
     /// after it played as `Options::judge` says; `None` when it can't be judged: not a move the
     /// game allows, not in your hand, a consumable used first and no single move considered
     /// matching it, or `judge_rounds` 0
+    /// Third: with `Options::judge_chain`, of the paired rounds both moves won, the share whose
+    /// boards marked different cards played this ante (what The Pillar debuffs ahead): where
+    /// it's none, the verdict can't speak to their cost
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub judged: Vec<(String, Option<(f64, f64)>)>,
+    pub judged: Vec<JudgedMove>,
     /// Planets from Blue Seals held at the end, on average (counted in the ranking)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub planets: Option<f64>,
@@ -7732,7 +7747,7 @@ mod tests {
     }
 
     fn quick() -> Options {
-        Options { sims: 60, screen_sims: 20, hand_samples: 80, seed: 7, rescue_top: 2, quick: false, reference: false, judge: vec![], judge_rounds: 0, progress: None, first: None }
+        Options { sims: 60, screen_sims: 20, hand_samples: 80, seed: 7, rescue_top: 2, quick: false, reference: false, judge: vec![], judge_rounds: 0, judge_chain: 0, progress: None, first: None }
     }
 
     fn shop_action(owned: &[(&str, Option<Edition>, Option<i64>)], buy: &str) -> String {
@@ -9926,6 +9941,60 @@ mod tests {
         let bp = analyze(&r, GameData::bundled(), None, &opts).best_play.unwrap();
         assert!(!bp.alternatives.iter().any(|o| o.action == "discard" && { let mut v = o.indices.clone(); v.sort(); v == [0, 4, 9, 13] }));
         assert!(bp.judged[0].1.is_some_and(|(d, se)| d.is_finite() && se.is_finite()), "{:?}", bp.judged);
+    }
+
+    #[test]
+    fn the_judge_through_the_ante_judges_each_move_against_the_first_named() {
+        // `Options::judge_chain` (gap 15): a Small Blind before The Pillar, two named moves,
+        // each played through the Big Blind and The Pillar from the board its round ends on;
+        // the first named is the yardstick (0 ± 0), the others judged against it on paired runs:
+        // the first named again is exactly 0 ± 0. Fails if the yardstick is still the pick or the
+        // runs aren't paired (the boards the rounds end on:
+        // `sim::a_rounds_end_board_carries_the_cards_it_played_this_ante`).
+        let mut r = blind_run(&[("j_joker", None, None)], "AS AH AD KS KH QC 3D 2C", "", ("c_pluto", "Pluto", "Planet"), 300.0);
+        r.blinds[2].key = "bl_pillar".into();
+        r.blinds[2].name = "The Pillar".into();
+        r.blinds[2].target = 1600.0;
+        let judge = vec!["play 0,1,2 []".to_string(), "play 3,4 []".to_string(), "play 0,1,2 []".to_string()];
+        let opts = Options { quick: true, judge, judge_rounds: 16, judge_chain: 4, ..quick() };
+        let bp = analyze(&r, GameData::bundled(), None, &opts).best_play.unwrap();
+        assert_eq!(bp.judged[0].1, Some((0.0, 0.0)), "{:?}", bp.judged);
+        let through = bp.judged[1].1.expect("judged");
+        assert!(through.0.is_finite() && through.1.is_finite() && through != (0.0, 0.0), "{:?}", bp.judged);
+        assert_eq!(bp.judged[2].1, Some((0.0, 0.0)), "the yardstick against itself: {:?}", bp.judged);
+    }
+
+    #[test]
+    fn the_judge_through_the_ante_sees_the_pillars_cost() {
+        // The positive control for `Options::judge_chain` (gap 15): a Big Blind any play wins at
+        // once (the Joker's +4 Mult), before a Pillar at 1000 that only Aces not yet played this
+        // ante can pass. 13 cards: the four Aces and nine other ranks once each (2 3 4 6 7 8 10 J
+        // Q, at most 4 of a suit): no pair besides the Aces, no straight, no flush; the planet
+        // held (Neptune, Straight Flush) levels nothing. Debuffed cards still make the hand
+        // (`engine::hand::card_id`) but score no chips: the debuffed Aces' Four of a Kind is
+        // 60 x 11 = 660, three high cards about 75 each, about 875 in four hands; the Aces
+        // undebuffed are 1144 alone. Playing the Aces now leaves them debuffed there; playing
+        // the 2 doesn't. By the round goals the two are even (both win at once with the same
+        // hands left); through the ante the Aces lose the run, and the boards always marked
+        // different cards. Fails if the judge doesn't carry the cards a line played into The
+        // Pillar.
+        let mut r = blind_run(&[("j_joker", None, None)], "AS AH AD AC 2S 4D 6S 8D", "", ("c_neptune", "Neptune", "Planet"), 10.0);
+        r.draw_pile = Card::parse_list("3H 7C TH JC QH").unwrap();
+        r.blinds[0].state = "Defeated".into();
+        r.blinds[1].state = "Current".into();
+        r.current_blind = Some(crate::save::CurrentBlind { key: "bl_big".into(), name: "Big Blind".into(), target: 10.0, scored: 0.0, disabled: false, hands_seen: vec![], only_hand: None });
+        r.blinds[2].key = "bl_pillar".into();
+        r.blinds[2].name = "The Pillar".into();
+        r.blinds[2].target = 1000.0;
+        let judge = vec!["play 4 []".to_string(), "play 0,1,2,3 []".to_string()];
+        let judged = |chain: usize| analyze(&r, GameData::bundled(), None, &Options { quick: true, judge: judge.clone(), judge_rounds: 32, judge_chain: chain, ..quick() }).best_play.unwrap().judged;
+        let through = judged(8);
+        let (d, se) = through[1].1.expect("judged");
+        assert!(d + 2.0 * se < -0.5, "the Aces played over the 2, through The Pillar: {through:?}");
+        assert_eq!(through[1].2, Some(1.0), "{through:?}");
+        let goals = judged(0);
+        let (d0, se0) = goals[1].1.expect("judged");
+        assert!(d0.abs() <= 2.0 * se0 + 0.01 && goals[1].2.is_none(), "by the round goals: {goals:?}");
     }
 
     #[test]

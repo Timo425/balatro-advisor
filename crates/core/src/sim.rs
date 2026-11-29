@@ -847,93 +847,112 @@ pub fn chance_ratio(base: f64, by: f64, from: f64) -> f64 {
 /// The rounds numbered `range` after `first` (round i always draws the same cards, whatever
 /// the move, so moves compare on the same draws and more rounds can be added later).
 pub fn outcomes_after(b: &Board, start: &RoundStart, first: &Move, range: std::ops::Range<usize>, seed: u64, uses: &[Use]) -> Vec<Outcome> {
-    range
-        .map(|i| {
-            let mut rng = Rng::new(seed.wrapping_add(i as u64 * 7919));
-            // the face-down cards drawn anew for this round (the same for every move on it)
-            let dealt = deal_hidden(b, start, &rng);
-            let start = dealt.as_ref().unwrap_or(start);
-            // the consumables held, on the cards this round dealt
-            let uses = &uses_on(b, uses, &start.hand);
-            // a fresh round's blind set per round (its random part drawn from the round's own)
-            let set;
-            let (b, start) = if start.fresh {
-                set = b.at_blind_set_drawn(start, set_seed(&rng));
-                (&set.0, &set.1)
-            } else {
-                (b, start)
-            };
-            let size = start.hand_size.max(1) as usize;
-            let (hands, discards) = (start.hands, start.discards);
-            let mut deck = start.deck.clone();
-            shuffle(&mut deck, &mut rng);
-            let mut hand = start.hand.clone();
-            let mut bb = b.clone();
-            // the draw owed before the first move (`RoundStart::first_fill`): a hand short since
-            // its last draw plays as it is, and the draw after the move fills it
-            let fill = start.first_fill(&hand, size);
-            draw(&mut bb, &mut hand, &mut deck, fill, &mut flip_stream(&rng));
-            bb.hands_left = hands;
-            bb.discards_left = discards;
-            bb.deck_remaining = deck.len() as i64;
-            // valued against the analysis start: the jokers' numbers as the round so far left them
-            let mut o = Outcome { grown: bb.goals.as_ref().map_or(Grown::default(), |g| g.at(&bb)), ..Default::default() };
-            // the sale the player would make first (Verdant Leaf), so every first move is played
-            // on the board the rest of its round is (selling isn't a move of its own yet, gap 15)
-            if bb.sale_lifts_blind() {
-                let was = jokers_now(&bb);
-                o.cash += leaf_sale(&mut bb, &mut hand, &mut deck, size, hands);
-                o.grown += grown_since(&bb, &was);
+    range.map(|i| round_after(b, start, first, i, seed, uses, false).0).collect()
+}
+
+/// `outcomes_after`, each won round with the board it ends on (its jokers as the round left
+/// them, the cards it played this ante in `Board::played_ante`, a boss beaten ending the ante:
+/// `Board::won_round`, as `play_round` leaves it); a lost round's board is none
+pub fn outcomes_and_boards_after(b: &Board, start: &RoundStart, first: &Move, range: std::ops::Range<usize>, seed: u64, uses: &[Use]) -> Vec<(Outcome, Option<Board>)> {
+    range.map(|i| round_after(b, start, first, i, seed, uses, true)).collect()
+}
+
+/// Round `i` of `outcomes_after`, with the board a won round ends on when `keep`
+fn round_after(b: &Board, start: &RoundStart, first: &Move, i: usize, seed: u64, uses: &[Use], keep: bool) -> (Outcome, Option<Board>) {
+    let mut rng = Rng::new(seed.wrapping_add(i as u64 * 7919));
+    // the face-down cards drawn anew for this round (the same for every move on it)
+    let dealt = deal_hidden(b, start, &rng);
+    let start = dealt.as_ref().unwrap_or(start);
+    // the consumables held, on the cards this round dealt
+    let uses = &uses_on(b, uses, &start.hand);
+    // a fresh round's blind set per round (its random part drawn from the round's own)
+    let set;
+    let (b, start) = if start.fresh {
+        set = b.at_blind_set_drawn(start, set_seed(&rng));
+        (&set.0, &set.1)
+    } else {
+        (b, start)
+    };
+    let size = start.hand_size.max(1) as usize;
+    let (hands, discards) = (start.hands, start.discards);
+    let mut deck = start.deck.clone();
+    shuffle(&mut deck, &mut rng);
+    let mut hand = start.hand.clone();
+    let mut bb = b.clone();
+    // the draw owed before the first move (`RoundStart::first_fill`): a hand short since
+    // its last draw plays as it is, and the draw after the move fills it
+    let fill = start.first_fill(&hand, size);
+    draw(&mut bb, &mut hand, &mut deck, fill, &mut flip_stream(&rng));
+    bb.hands_left = hands;
+    bb.discards_left = discards;
+    bb.deck_remaining = deck.len() as i64;
+    // valued against the analysis start: the jokers' numbers as the round so far left them
+    let mut o = Outcome { grown: bb.goals.as_ref().map_or(Grown::default(), |g| g.at(&bb)), ..Default::default() };
+    // the sale the player would make first (Verdant Leaf), so every first move is played
+    // on the board the rest of its round is (selling isn't a move of its own yet, gap 15)
+    if bb.sale_lifts_blind() {
+        let was = jokers_now(&bb);
+        o.cash += leaf_sale(&mut bb, &mut hand, &mut deck, size, hands);
+        o.grown += grown_since(&bb, &was);
+    }
+    let next = match first {
+        Move::Play(idx) => {
+            let played: Vec<Card> = idx.iter().filter_map(|&k| hand.get(k).copied()).collect();
+            let mut held: Vec<Card> = (0..hand.len()).filter(|k| !idx.contains(k)).map(|k| hand[k]).collect();
+            let was = jokers_now(&bb);
+            o.cash += boss_takes_held(&mut bb, &mut held, &rng);
+            let s = score::score_pressed(&bb, &played, &held, &mut rng, false);
+            o.cash += s.dollars;
+            let total = start.scored + s.score;
+            let _ = bb.after_hand(&s);
+            o.grown += grown_since(&bb, &was);
+            // the cards played this ante, as `play_round` marks them
+            if keep {
+                bb.played_ante.extend(played.iter().filter(|c| !c.played_this_ante).map(|c| Card { played_this_ante: true, debuff: false, ..*c }));
             }
-            let next = match first {
-                Move::Play(idx) => {
-                    let played: Vec<Card> = idx.iter().filter_map(|&k| hand.get(k).copied()).collect();
-                    let mut held: Vec<Card> = (0..hand.len()).filter(|k| !idx.contains(k)).map(|k| hand[k]).collect();
-                    let was = jokers_now(&bb);
-                    o.cash += boss_takes_held(&mut bb, &mut held, &rng);
-                    let s = score::score_pressed(&bb, &played, &held, &mut rng, false);
-                    o.cash += s.dollars;
-                    let total = start.scored + s.score;
-                    let _ = bb.after_hand(&s);
-                    o.grown += grown_since(&bb, &was);
-                    if total >= start.target || hands <= 1 {
-                        if total >= start.target {
-                            o.won = 1.0;
-                            o.spare = (hands - 1) as f64;
-                            o.last = Some(s.hand);
-                            o.seen = bb.goals.as_ref().map_or(0.0, |g| g.seen_gain(&hand).max(g.carried.iter().map(|e| e.1).fold(0.0, f64::max)));
-                            o.planets = seal_planets(&bb, &held);
-                            o.cash += won_money(&bb, &held);
-                        }
-                        o.total = total;
-                        return o;
+            if total >= start.target || hands <= 1 {
+                let mut end = None;
+                if total >= start.target {
+                    o.won = 1.0;
+                    o.spare = (hands - 1) as f64;
+                    o.last = Some(s.hand);
+                    o.seen = bb.goals.as_ref().map_or(0.0, |g| g.seen_gain(&hand).max(g.carried.iter().map(|e| e.1).fold(0.0, f64::max)));
+                    o.planets = seal_planets(&bb, &held);
+                    o.cash += won_money(&bb, &held);
+                    if keep {
+                        // the round ends here: no draw owed (`BlindRules::prepped`)
+                        bb.blind.prepped = false;
+                        bb.won_round();
+                        end = Some(bb);
                     }
-                    RoundStart { hand: held, deck, hands: hands - 1, discards, scored: total, fresh: false, hidden: None, changes: vec![], short: 0, ..start.clone() }
                 }
-                Move::Discard(idx) => {
-                    let was = jokers_now(&bb);
-                    o.cash += bb.discard(&picked(&hand, idx));
-                    o.grown += grown_since(&bb, &was);
-                    let kept: Vec<Card> = (0..hand.len()).filter(|k| !idx.contains(k)).map(|k| hand[k]).collect();
-                    RoundStart { hand: kept, deck, hands, discards: (discards - 1).max(0), fresh: false, hidden: None, changes: vec![], short: 0, ..start.clone() }
-                }
-            };
-            // the rest of the round plays on the board the first move left
-            let r = sim_round_uses(&bb, &next, &mut rng, uses);
-            o.won = r.won as u8 as f64;
-            if r.won {
-                o.spare = r.hands_left as f64;
+                o.total = total;
+                return (o, end);
             }
-            o.cash += r.money;
-            o.total = r.total;
-            o.planets = r.planets;
-            o.next = r.plays.iter().find(|p| !p.2).map(|p| (p.0, p.1));
-            o.last = r.plays.last().map(|p| p.0);
-            o.seen = r.seen;
-            o.grown += r.grown;
-            o
-        })
-        .collect()
+            RoundStart { hand: held, deck, hands: hands - 1, discards, scored: total, fresh: false, hidden: None, changes: vec![], short: 0, ..start.clone() }
+        }
+        Move::Discard(idx) => {
+            let was = jokers_now(&bb);
+            o.cash += bb.discard(&picked(&hand, idx));
+            o.grown += grown_since(&bb, &was);
+            let kept: Vec<Card> = (0..hand.len()).filter(|k| !idx.contains(k)).map(|k| hand[k]).collect();
+            RoundStart { hand: kept, deck, hands, discards: (discards - 1).max(0), fresh: false, hidden: None, changes: vec![], short: 0, ..start.clone() }
+        }
+    };
+    // the rest of the round plays on the board the first move left
+    let (r, end) = play_round(&bb, &next, &mut rng, uses);
+    o.won = r.won as u8 as f64;
+    if r.won {
+        o.spare = r.hands_left as f64;
+    }
+    o.cash += r.money;
+    o.total = r.total;
+    o.planets = r.planets;
+    o.next = r.plays.iter().find(|p| !p.2).map(|p| (p.0, p.1));
+    o.last = r.plays.last().map(|p| p.0);
+    o.seen = r.seen;
+    o.grown += r.grown;
+    (o, (keep && r.won).then_some(end))
 }
 
 /// What the boss does to the cards held once the played ones have left your hand, before the
@@ -5584,6 +5603,35 @@ mod tests {
             if hands > 1 {
                 let on = playing_on(&b, &hand, &best, hands);
                 assert!((v[1] - on).abs() <= 1e-6 * on, "{cards} {jokers:?}: {} against playing on {on}", v[1]);
+            }
+        }
+    }
+
+    #[test]
+    fn a_rounds_end_board_carries_the_cards_it_played_this_ante() {
+        // `outcomes_and_boards_after` (the history judge through the ante, gap 15): the same
+        // rounds as `outcomes_after`, and a won round's board holds every card its first move
+        // played marked for The Pillar, as the rest of its round's are (`play_round`), a lost
+        // round none. Fails if the first move's cards aren't marked (a first hand that wins at
+        // once included) or the rounds differ.
+        let hand = Card::parse_list("AS AH AD KS KH QC 3D 2C").unwrap();
+        let deck: Vec<Card> = standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.same_kind(c))).collect();
+        let b = sample_board(&["j_joker"]);
+        for target in [60.0, 900.0, 5000.0] {
+            let start = RoundStart { hand: hand.clone(), deck: deck.clone(), hand_size: 8, hands: 4, discards: 3, scored: 0.0, target, fresh: false, ..Default::default() };
+            let first = Move::Play(vec![0, 1, 2]);
+            let plain = outcomes_after(&b, &start, &first, 0..24, 5, &[]);
+            let kept = outcomes_and_boards_after(&b, &start, &first, 0..24, 5, &[]);
+            for (o, (k, end)) in plain.iter().zip(&kept) {
+                assert_eq!((o.won, o.total, o.cash, o.spare), (k.won, k.total, k.cash, k.spare), "{target}");
+                assert_eq!(end.is_some(), o.won > 0.0, "{target}");
+                if let Some(e) = end {
+                    let aces = e.played_ante.iter().filter(|c| c.rank == hand[0].rank && c.played_this_ante).count();
+                    assert!(aces >= 3, "{target}: {:?}", e.played_ante);
+                }
+            }
+            if target == 60.0 {
+                assert!(kept.iter().all(|(_, e)| e.as_ref().is_some_and(|e| e.played_ante.len() == 3)), "a first hand that wins at once");
             }
         }
     }

@@ -344,18 +344,48 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
         // the yardstick for a pick a change moved (`Options::judge`): each named move against
         // the pick on rounds the race and the reference didn't use, paired, with the oracle on
         // in each worker (thread-local): it makes the policy's decisions that aren't a win on
-        // the table; the finish, consumables and valuation stay the code's own
-        let oracle_block = |m: &sim::Move, b: &Board, st: &RoundStart, u: &[sim::Use]| -> Vec<f64> {
+        // the table; the finish, consumables and valuation stay the code's own. With
+        // `Options::judge_chain`, a won round is valued without its goals' shift in the blinds
+        // still ahead from the jokers (`Grown::ahead`), the board it ends on played through them
+        // instead (`value::Ahead::through`, on chained runs from a seed of the round's own, so
+        // both moves of a pair meet the same draws there); its long-run value by Ante 8 and the
+        // shifts its money and planets give the blinds ahead stay the round goals' (the played
+        // runs carry neither into the shops before them)
+        let chain = ctx.opts.judge_chain;
+        let rounds_ahead = ahead.filter(|_| chain > 0 && ctx.opts.judge_rounds > 0).map(|a| a.through_rounds());
+        let through = |o: &sim::Outcome, end: Option<&Board>, i: usize| -> f64 {
+            let Some(end) = end else { return 0.0 };
+            let rest = goals.value(&sim::Outcome { grown: sim::Grown { ahead: 0.0, ..o.grown }, ..*o });
+            let s = seed ^ (i as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0x7468_726f;
+            rest * rounds_ahead.as_ref().map_or(1.0, |r| value::Ahead::through(end, r, chain, s))
+        };
+        // each round's value and, through the ante, the cards a won round's board has marked
+        // played this ante (sorted: which The Pillar debuffs ahead)
+        type Block = (Vec<f64>, Vec<Option<Vec<String>>>);
+        let oracle_block = |m: &sim::Move, b: &Board, st: &RoundStart, u: &[sim::Use]| -> Block {
             let from = 3 * compare::MAX;
             let n = ctx.opts.judge_rounds;
             let chunks: Vec<usize> = (0..n.div_ceil(8)).collect();
-            par_map(&chunks, |&k| {
+            let parts = par_map(&chunks, |&k| {
+                let range = from + 8 * k..from + (8 * k + 8).min(n);
                 sim::set_oracle(JUDGE_ROLLOUTS);
-                let v: Vec<f64> = sim::outcomes_after(b, st, m, from + 8 * k..from + (8 * k + 8).min(n), seed, u).iter().map(utility).collect();
+                let v: Vec<(f64, Option<Vec<String>>)> = if chain == 0 {
+                    sim::outcomes_after(b, st, m, range, seed, u).iter().map(|o| (utility(o), None)).collect()
+                } else {
+                    let played = sim::outcomes_and_boards_after(b, st, m, range.clone(), seed, u);
+                    // the blinds ahead by the simulated player, as `value::Ahead` plays them
+                    sim::set_oracle(0);
+                    let marks = |e: &Board| {
+                        let mut v: Vec<String> = e.played_ante.iter().map(|c| format!("{c:?}")).collect();
+                        v.sort();
+                        v
+                    };
+                    played.iter().zip(range).map(|((o, end), i)| (through(o, end.as_ref(), i), end.as_ref().map(marks))).collect()
+                };
                 sim::set_oracle(0);
                 v
-            })
-            .concat()
+            });
+            parts.into_iter().flatten().unzip()
         };
         // a judged move by your hand's positions: one of the moves considered (with a
         // consumable used first, by its name: what it changes or adds is today's choice), else,
@@ -386,17 +416,33 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             }
         };
         let to_judge: Vec<(String, Option<Judged>)> = ctx.opts.judge.iter().map(|j| (j.clone(), judge_move(j))).collect();
-        let pick_block = if ctx.opts.judge_rounds == 0 || to_judge.iter().all(|t| t.1.is_none()) {
-            vec![]
+        // the yardstick: the pick, or with `judge_chain` the first move named
+        let (pick_block, pick_marks) = if ctx.opts.judge_rounds == 0 || to_judge.iter().all(|t| t.1.is_none()) {
+            (vec![], vec![])
+        } else if chain > 0 {
+            to_judge[0].1.as_ref().map_or((vec![], vec![]), |(m, b, st, u)| oracle_block(m, b, st, u))
         } else {
             let (m, b, st, u, _) = &cands[first];
             oracle_block(m, b, st, u)
         };
-        let judged: Vec<(String, Option<(f64, f64)>)> = to_judge
+        // through the ante, of the paired rounds both won, the share whose boards marked
+        // different cards for The Pillar: where none, the verdict can't speak to their cost
+        let apart = |marks: &[Option<Vec<String>>]| -> Option<f64> {
+            let both: Vec<bool> = marks.iter().zip(&pick_marks).filter_map(|(a, b)| Some(a.as_ref()? != b.as_ref()?)).collect();
+            (chain > 0 && !both.is_empty()).then(|| both.iter().filter(|&&x| x).count() as f64 / both.len() as f64)
+        };
+        let judged: Vec<JudgedMove> = to_judge
             .into_iter()
-            .map(|(j, mv)| {
+            .enumerate()
+            .map(|(n, (j, mv))| {
+                if chain > 0 && n == 0 {
+                    let r = mv.filter(|_| !pick_block.is_empty()).map(|_| (0.0, 0.0));
+                    return (j, r, r.and(apart(&pick_marks)));
+                }
+                let mut marks_apart = None;
                 let r = mv.filter(|_| !pick_block.is_empty()).map(|(m, b, st, u)| {
-                    let q = oracle_block(&m, &b, &st, &u);
+                    let (q, marks) = oracle_block(&m, &b, &st, &u);
+                    marks_apart = apart(&marks);
                     let d: Vec<f64> = q.iter().zip(&pick_block).map(|(x, y)| x - y).collect();
                     let k = d.len() as f64;
                     let mean = d.iter().sum::<f64>() / k;
@@ -404,7 +450,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
                     let scale = pick_block.iter().sum::<f64>() / k;
                     (mean / scale.max(1e-9), se / scale.max(1e-9))
                 });
-                (j, r)
+                (j, r, marks_apart)
             })
             .collect();
         // exact ties by the cards themselves (`ck`, as the race), not by the labels, which say a
