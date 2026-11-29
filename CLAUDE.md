@@ -208,7 +208,9 @@ decides or values things follows these steps, in order:
      no shops: tell by what the quick pass runs, not by the file), unless the snapshot moves a Best
      play pick (D12).
    - Shop check, for a change that can move a shop's top pick (the history check counts no
-     shops): `shop_picks` on each side, then `shop_judge` on the moved picks (commands in gap 17),
+     shops): `shop_picks` on each side, on the states the change can reach told as the history
+     check's (an open pack is one the ranking runs on; the default 144 judge shops hold none:
+     `BAV_SHOP_STATES` for others), then `shop_judge` on the moved picks (commands in gap 17),
      every WORSE or unclear pick explained or fixed. The commit message names it in a line of its
      own, `Shop-check: 144 shops, 3 moved (0 worse)` or `Shop-check: skipped (why)`;
      `tools/status.py` lists the stage commits since the last one that name none.
