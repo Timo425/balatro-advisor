@@ -126,7 +126,9 @@ background, the main PC's run data (history, bot runs, calibration) from its liv
 Syncthing brings (WSL mounts its Windows side's copy read-only). Bot runs go back through a
 send-only Syncthing folder `bot-<machine>/` (`BAV_BOT_DIR`). A captured or changed fixture is pushed
 to its repo in the same sitting as its advisor commit, its message naming that commit. A fixture named
-by a claim in `advisor-active/` is that claim's until it's done. A cloud session has none of this (step 4).
+by a claim in `advisor-active/` is that claim's until it's done. A change tried and not kept is saved
+as a patch in its `patches/` and pushed with the commit that records it, never only on one machine. A
+cloud session has none of this (step 4).
 
 Local data in `~/.local/share/balatro-advisor/` (from the live page): `calibration.jsonl` (predicted
 vs actual blinds, every shop: evidence for replacing a register entry), `timings.jsonl`, and
