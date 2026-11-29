@@ -17,7 +17,9 @@ Four parts:
   last hand with the target not reached and nothing after it, and "left" when the saves stop
   between hands or with hands left (a restart, a quit, or the run still going). Ante 1 runs that
   ended are counted apart: the owner restarts weak starts there. The runs span many advisor
-  versions.
+  versions. And the engine's score against the game's on every hand the history pairs, the
+  mismatches with no known cause flagged (`balatro-advisor hands --history`, kept until the
+  history or the installed binary changes).
 - the bot, from ~/.local/share/balatro-advisor/bot/runs.jsonl and every other machine's
   bot-<machine>/runs.jsonl (synced in by Syncthing), `void` runs left out (see tools/botrun.py's
   docstring), by the machine and the commit each run played: a series never mixes machines.
@@ -247,6 +249,61 @@ def owner(args):
     if late:
         print(f"saved from mid-run only (the live page started late): {', '.join(late)}")
     print("last 8 runs: " + "; ".join(f"{day(r['start'])} {r['seed']} a{r['ante']} {r['ended']}" for r in rows[-8:]))
+    hands_check(runs)
+
+
+# handlog.rs `Hand::cause`: the one cause that is the save's rounding, not the engine (the game
+# floors a float the save writes rounded, so the engine can't see it); every other cause names
+# where to look for an engine bug
+ROUNDING = "off by one chip"
+
+
+def hands_check(runs):
+    """The engine's score against the game's on every hand the history pairs (`balatro-advisor
+    hands --history`), so a scoring bug in real play shows where work is picked: only the
+    mismatches with no known cause count. The scan takes minutes, so its counts are kept in the
+    temp folder and reused while the history and the installed binary are the same."""
+    exe = shutil.which("balatro-advisor")
+    if not exe:
+        print("hands vs engine: not available here (balatro-advisor isn't installed)")
+        return
+    files = [f for d in runs for f in d.glob("*.jkr")]
+    b = os.stat(exe)
+    key = [len(files), max(f.stat().st_mtime for f in files), b.st_size, b.st_mtime]
+    cache = pathlib.Path(os.environ.get("TEMP") or os.environ.get("TMPDIR") or "/tmp") / "balatro-advisor-status-hands.json"
+    got = None
+    try:
+        got = json.loads(cache.read_text(encoding="utf-8"))
+        if got.get("key") != key:
+            got = None
+    except (OSError, ValueError):
+        pass
+    if got is None:
+        print("hands vs engine: pairing the history's hands (a few minutes; kept until the history or the binary changes)...", flush=True)
+        low = {"creationflags": subprocess.IDLE_PRIORITY_CLASS} if os.name == "nt" else {}
+        cmd = [exe, "--json", "hands", "--history"]
+        if os.name != "nt" and shutil.which("nice"):
+            cmd = ["nice", "-n", "19", *cmd]
+        out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", **low)
+        try:
+            hands = json.loads(out.stdout)["hands"]
+        except (ValueError, KeyError, TypeError):
+            print(f"hands vs engine: the scan failed (exit {out.returncode}): {out.stderr.strip()[:200]}")
+            return
+        bad = [h["cause"] for h in hands if h["verdict"] == "mismatch"]
+        got = {"key": key, "when": datetime.datetime.now().timestamp(), "compared": len(hands),
+               "rounding": sum(c.startswith(ROUNDING) for c in bad),
+               "unexplained": dict(collections.Counter(c for c in bad if not c.startswith(ROUNDING)))}
+        cache.write_text(json.dumps(got), encoding="utf-8")
+    n = sum(got["unexplained"].values())
+    head = f"hands vs engine: {got['compared']} of the history's hands compared ({day(got['when'])})"
+    rounding = f"; {got['rounding']} off by a chip, the save's rounding" if got["rounding"] else ""
+    if n:
+        print(f"{head}: {n} UNEXPLAINED MISMATCH{'ES' if n > 1 else ''} ("
+              + ", ".join(f"{c} {k}" for c, k in got["unexplained"].items()) + f"){rounding}."
+              " `balatro-advisor hands --history` lists them; `--capture N --name NAME` makes one a golden case")
+    else:
+        print(f"{head}: no unexplained mismatch{rounding}")
 
 
 def bot(args):

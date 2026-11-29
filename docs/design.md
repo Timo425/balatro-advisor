@@ -68,7 +68,8 @@ discard pile, in play order; The Hook's reach the pile first), the cards held an
 the game gave (the round's chips moved); the engine scores the same cards from the board
 before. The live page logs each hand to `hands.jsonl` from a thread of its own, off the
 analysis' path; `balatro-advisor hands` lists the mismatches (`--history`: the saved history
-paired the same way) and `--capture` saves one to `tests/golden/` (`pending` while it shows a
+paired the same way; `tools/status.py` counts its mismatches with no known cause, so one shows
+where work is picked) and `--capture` saves one to `tests/golden/` (`pending` while it shows a
 known engine bug, D14's pattern). A hand with a roll (Lucky, Misprint, Bloodstone…) only has
 to land between every roll failing and every roll hitting. On 2026-10-23 the history paired
 863 of 1,434 hands: 742 exact, 120 in range, one off by a chip (Ramen's ×Mult drifts in floating
