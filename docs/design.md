@@ -4374,9 +4374,26 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    whose money the engine doesn't pay says "not modelled" (`engine::PAYS_MONEY`: Gift Card,
    Credit Card, Matador; a label only); the empty slots' stand-ins earn no money while a joker
    bought into one earns its hands left; the rounds are played by the simulated player without
-   the round's goals (`RoundGoals`, as `value::Growths`' first pass), so the money a goals player
-   plays for (a paying discard cashed before the winning hand, discards kept for Delayed
-   Gratification) is measured as the plain policy makes it; Green Deck's discards left pay in
+   the round's goals (`RoundGoals`, as `value::Growths`' first pass). The plain policy cashes a
+   paying discard too (`sim::policy_core`), so the two differ only while a card that pays at
+   round end is in hand (a Gold card, a Blue Seal: the plain player then plays the win keeping
+   it, `win_keeping_seals`, where the goals player cashes the discard first) and in the finish the
+   goals player picks by what it makes (`finish_play`). Measured 2026-11-29 on 0a1b18b and not
+   built (D21), with goals of a dollar at 0.01 of the run's value and a hand left, no joker's
+   worth or planet (`whatif`'s money, 2,000 rounds, a scratch switch): on 23 of the owner's shops
+   with Delayed Gratification, Mail-In Rebate, Faceless Joker or Trading Card owned or on offer
+   (one per run, joker and owned or on offer, of 89 such shop visits) a joker's money a round moved
+   on 4, all Mail-In or Faceless on offer on decks with Gold cards or Blue Seals, by +$0.2 to +$1.2
+   (Mail-In on 7JR7ZTZ6's Ante 6 shop $3.6 → $4.8), the rest within $0.05; on all 22 visits with
+   one owned on such a deck, by +$0.05 and +$0.21 (Mail-In, F26FRJ8U), the rest within $0.08
+   (Delayed Gratification: no part of the player keeps a discard for it, and a paying discard is
+   cashed without netting what it costs it). On the 4 that moved and two more on offer, the full
+   analysis kept every shop's top three: Mail-In ×0.876 → ×0.895 (13th either way), every other
+   option's rank within 0.6%. Trading Card measured exactly $0 a round, less its rent, on both
+   players on its 3 shops: both cash a paying discard only when discarding the whole hand would
+   pay (`discard_money` on every card, in `policy_core` and `decide_step_open`), which Trading
+   Card's one-card pay never meets unless another joker's discard pays too, or the hand is one
+   card (the queue's "Found along the way"). Green Deck's discards left pay in
    the measure, not in `RoundGoals::value`. (c) Mr. Bones' save counts
    in the race only at the two bosses it plays: a save on the rounds between them (this ante's
    Big Blind, the next ante's Small and Big) neither counts nor uses him up there. Since
