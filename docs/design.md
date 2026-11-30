@@ -2442,7 +2442,12 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    printed; under 2 min a state at antes 1-3 on the Windows laptop, the ante 4-5 ones up to 14):
    6 better, 2 worse, 8 tie, 18 unclear (unclear: the judge can't tell at n = 8, ±0.1-2.2%; 10
    lean better, 8 worse). Of the 23 the patch's own judge called better, at most 6 hold through
-   the ante and the rest aren't shown either way. The two lines' boards marked different cards in
+   the ante and the rest aren't shown either way. Pick for pick (the old judge rerun on the WSL
+   laptop on the same picks, its counts the 11-27 ones): of its 23 better, 6 stay better, 6 tie,
+   11 are unclear (−0.8% to +2.0%), none worse; the six ties are its Ante 1-2 picks 2.5-10.7%
+   ahead (2BTAA2XK twice, 35K1TYBU, M9T2ND47, 545MMUWQ, B43IFPN9; three ± 0.00, the same gap in
+   every round, as a fixed cost gives), so the cost credited on easy boards doesn't show through
+   the blinds, and does no harm there. The two lines' boards marked different cards in
    80-100% of the rounds both won in all but 4 picks, so the judge sees a difference of cards
    there. Two picks read far better: I6XKKH65's Small Blind on its last hand, 23256 of 25000,
    where the base plays a Steel Ace and two Stone cards and 10♠ 2♣ wins as well, +50.08% ± 2.09%
@@ -2450,8 +2455,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    so it's The Pillar's), cards played past what the hand needs, the player's fillers' kind (the
    card's (c)); and QBJCMCRM's Big Blind (the clubs Flush board, 3 hands and a discard left),
    discarding three clubs and the J♦ over playing the five off-suit cards, +80.91% ± 6.30%,
-   though the round goals (quick pass, not like for like) read the play +9.24% ± 2.70% better.
-   The five off-suit cards cost little at The Pillar on a clubs board; likely, not traced, the
+   though the round goals (quick pass, not like for like) read the play +9.24% ± 2.70% better
+   and the full analysis has it winning the Big Blind slightly more often (0.894 against the
+   discard's 0.853): the gain lies in the blinds ahead. The five off-suit cards cost little at The Pillar on a clubs board; likely, not traced, the
    base's line then wins the round with a club Flush and marks the clubs, the patch's another way,
    both played on by a player that ignores the cost (a Best play that weighs it at the next hand
    could win part back). The other seven picks on those two boards read within ±4.3%, one
@@ -2460,7 +2466,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    P4NKP4S7's Small Blinds +3.1% and +1.5%. Both worse picks swap one card in the same move at
    antes 1-2 (892GTHNB's Two Pair played with the 3♣ for the K♣ −1.57% ± 0.69%; M9T2ND47's
    discard with the K♣ for the K♥ −1.54% ± 0.59%), not the old judge's kind (a card thrown that
-   the player plays later); whether they're the same two picks isn't recorded. So: one clean case
+   the player plays later). M9T2ND47's is worse by both judges (old −1.48% ± 0.64%), 892GTHNB's
+   was unclear (−0.84% ± 0.52%); the old judge's other worse is I6XKKH65's Gold K♦ discard above
+   (old −5.42% ± 2.40%), now unclear. The old judge's others: unclear → tie 1, → unclear 6, tie
+   → tie 1. So: one clean case
    of a real, large cost (cards spent where the hand didn't need them), one large case not
    traced, the rest small or unseen at this n. What a measure then needs: a card's own share
    (an additive fit over suit, rank and extras, Stone and Wild by the game's `Card:is_suit` and
