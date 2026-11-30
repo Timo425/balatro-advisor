@@ -93,8 +93,10 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
     // (`LongRun::joker_worth`). A move that grows one is worth that much more. Each goal also
     // counts what it does in the blinds still ahead in this ante (`ahead`, `value::Ahead`).
     // The round's goals: those and the planets, a dollar and a hand left (`LongRun::round_goals`)
-    let goals = sim::RoundGoals { seen: seen.clone(), ..lr.round_goals(has_seals, dollar_gain, true, ahead, &ctx.base) };
-    let counts_ahead = goals.dollar_ahead > 0.0 || goals.planet_ahead.iter().any(|&x| x > 0.0) || seen_ahead || goals.jokers.iter().any(|w| w.ahead.counts());
+    // (and the cards in hand by what playing them does in the blinds ahead: The Pillar)
+    let cards = ctx.specs.iter().find(|x| x.in_progress()).map_or((&[][..], &[][..]), |x| (&x.start.hand[..], &x.start.deck[..]));
+    let goals = sim::RoundGoals { seen: seen.clone(), ..lr.round_goals(has_seals, dollar_gain, true, ahead, &ctx.base, cards) };
+    let counts_ahead = goals.dollar_ahead > 0.0 || goals.planet_ahead.iter().any(|&x| x > 0.0) || seen_ahead || goals.jokers.iter().any(|w| w.ahead.counts()) || !goals.played_ahead.is_empty();
     // one more of each, by what it adds to a won round in both parts (`RoundGoals::value`)
     let one_more = |w: &sim::JokerWorth, f: usize| goals.value(&sim::Outcome { won: 1.0, grown: sim::Grown { long: (1.0 + w.per[f]).ln(), ahead: w.ahead.up[f] }, ..Default::default() }) - 1.0;
     let grows: Vec<(String, [f64; 3])> = goals.jokers.iter().map(|w| (data.name(&w.key).to_string(), std::array::from_fn(|f| one_more(w, f)))).collect();

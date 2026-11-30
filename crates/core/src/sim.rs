@@ -687,7 +687,8 @@ fn could_all_score(hand: &[Card], mask: u32, n: usize, flags: hand::RuleFlags) -
 /// extra cards don't score, so they cycle out for new draws). Only when kickers can't
 /// matter (no Half Joker, Square, Psychic, held-card jokers…), never cards worth holding
 /// (Steel, Gold, seals, editions, the suit you hold most of, ranks that pair with another
-/// held card), lowest first, and only fillers that leave the score unchanged.
+/// held card, a card a blind ahead charges for playing: The Pillar), lowest first, and only
+/// fillers that leave the score unchanged.
 pub fn with_fillers(b: &Board, hand: &[Card], play: &[usize]) -> Vec<usize> {
     let mut out = play.to_vec();
     if out.len() >= 5 || kickers_matter(b) {
@@ -702,7 +703,9 @@ pub fn with_fillers(b: &Board, hand: &[Card], play: &[usize]) -> Vec<usize> {
         .copied()
         .filter(|&i| {
             let c = &hand[i];
-            c.enhancement.is_none() && c.seal.is_none() && c.edition.is_none() && !c.debuff && Some(c.suit) != flush_suit && !pairs(i)
+            // (and free where a blind ahead reads what was played: no cost there, The Pillar's
+            // `RoundGoals::played_shift`)
+            c.enhancement.is_none() && c.seal.is_none() && c.edition.is_none() && !c.debuff && Some(c.suit) != flush_suit && !pairs(i) && b.goals.as_ref().is_none_or(|g| g.played_shift(std::slice::from_ref(c)) >= 0.0)
         })
         .collect();
     junk.sort_by(|&a, &c| hand[a].rank.chips().total_cmp(&hand[c].rank.chips()));
@@ -905,7 +908,7 @@ fn round_after(b: &Board, start: &RoundStart, first: &Move, i: usize, seed: u64,
             o.cash += s.dollars;
             let total = start.scored + s.score;
             let _ = bb.after_hand(&s);
-            o.grown += grown_since(&bb, &was);
+            o.grown += grown_since(&bb, &was) + played_grown(&bb, &played);
             // the cards played this ante, as `play_round` marks them
             if keep {
                 bb.played_ante.extend(played.iter().filter(|c| !c.played_this_ante).map(|c| Card { played_this_ante: true, debuff: false, ..*c }));
@@ -3742,6 +3745,11 @@ pub struct RoundGoals {
     /// What the numbers each joker a round changes (`engine::CHANGE_IN_ROUND`) leave at its end
     /// are worth (`grown`); empty: none counted
     pub jokers: std::sync::Arc<Vec<JokerWorth>>,
+    /// The cards of the hand and the draw pile the analysis started from that a blind still
+    /// ahead reads once played this ante (The Pillar's debuff), each kind with the shift playing
+    /// one gives the log-odds of getting through those blinds (`value::Ahead::played`): added to
+    /// the round's `Grown::ahead` as each is played (`played_shift`). Empty: none counted
+    pub played_ahead: std::sync::Arc<Vec<(Card, f64)>>,
 }
 
 /// What a joker's numbers left at a round's end are worth (`RoundGoals::jokers`), against its
@@ -3919,6 +3927,12 @@ fn grown_since(b: &Board, was: &Option<JokersNow>) -> Grown {
     }
 }
 
+/// `RoundGoals::played_shift` on the board's goals: what a hand's `played` cards do in the
+/// blinds still ahead, as `Grown::ahead`
+fn played_grown(b: &Board, played: &[Card]) -> Grown {
+    Grown { long: 0.0, ahead: b.goals.as_ref().map_or(0.0, |g| g.played_shift(played)) }
+}
+
 impl RoundGoals {
     /// A simulated round's value: 0 if lost, else what it leaves you as a choice is worth (the
     /// chance to get through, times the long-run value of what it leaves): 1 plus its planets,
@@ -3999,6 +4013,15 @@ impl RoundGoals {
             s + Grown { long: d.long.min(0.0), ahead: d.ahead.min(0.0) }
         });
         self.gain(self.at_now(was), Outcome { grown: lost, ..Default::default() }).min(0.0)
+    }
+
+    /// What playing `cards` does in the blinds still ahead (`played_ahead`): the shifts of those
+    /// not played this ante yet, added as the jokers' are (linear in the log-odds, heuristic)
+    pub fn played_shift(&self, cards: &[Card]) -> f64 {
+        if self.played_ahead.is_empty() {
+            return 0.0;
+        }
+        cards.iter().filter(|c| !c.played_this_ante && !c.face_down).filter_map(|c| self.played_ahead.iter().find(|(k, _)| k.like(c)).map(|e| e.1)).sum()
     }
 
     /// The most a card in `cards` adds (`seen`); a face-down card none (you can't tell it's the
@@ -4305,11 +4328,12 @@ fn finish_value(b: &Board, g: &RoundGoals, hand: &[Card], win: &[usize], hands: 
     let played: Vec<Card> = win.iter().map(|&i| hand[i]).collect();
     let held: Vec<Card> = (0..hand.len()).filter(|i| !win.contains(i)).map(|i| hand[i]).collect();
     let value = |s: &crate::engine::Outcome, money: f64, planets: f64| {
-        // the jokers as the hand leaves them, against the analysis start
+        // the jokers as the hand leaves them, against the analysis start, and what its cards do
+        // in the blinds still ahead once played (The Pillar)
         let grown = {
             let mut after = b.clone();
             let _ = after.after_hand(s);
-            g.at(&after)
+            g.at(&after) + Grown { long: 0.0, ahead: g.played_shift(&played) }
         };
         let o = Outcome { won: 1.0, spare: (hands - 1) as f64, cash: s.dollars + money, planets, last: Some(s.hand), seen, grown, ..Default::default() };
         g.value(&o)
@@ -4993,7 +5017,7 @@ fn play_round(board: &Board, start: &RoundStart, rng: &mut Rng, uses: &[Use]) ->
                 best_hand = best_hand.max(o.score);
                 plays.push((o.hand, o.score, dig));
                 let _ = b.after_hand(&o);
-                grown += grown_since(&b, &was);
+                grown += grown_since(&b, &was) + played_grown(&b, &played);
                 hand = held;
                 hands -= 1;
                 if total >= start.target {
@@ -5148,38 +5172,68 @@ pub fn chained_through(b: &Board, rounds: &[RoundStart], sims: usize, seed: u64)
 /// The chained runs: a lost round ends a run unless `saves` and a joker saves it. A round in
 /// progress keeps its round targets; a fresh one draws them anew.
 fn chained(b: &Board, rounds: &[RoundStart], sims: usize, seed: u64, saves: bool) -> Vec<(usize, u64)> {
-    let run_one = |i: usize| {
-        let mut board = b.clone();
-        let mut saved = 0u64;
-        for (k, start) in rounds.iter().enumerate() {
-            let mut rng = Rng::new(seed.wrapping_add(i as u64 * 7919).wrapping_add(k as u64 * 0x9e37_79b9) ^ 0x6168_6561);
-            if start.fresh {
-                board.draw_round_targets(&start.deck, &mut rng);
-            }
-            let (r, end) = play_round(&board, start, &mut rng, &[]);
-            if !r.won && !(saves && r.saved) {
-                return (k, saved);
-            }
-            if !r.won {
-                saved |= 1 << k.min(63);
-            }
-            board = end;
+    over_runs(sims, |i| match chain_from(b.clone(), rounds, 0, i, seed, saves) {
+        Ok((_, saved)) => (rounds.len(), saved),
+        Err(at) => at,
+    })
+}
+
+/// Run `i` of `chained` from `board` through `rounds[from..]`: the board the last leaves and
+/// the rounds saved (bit `k` for round `k`), or the round lost at and those saved before it
+fn chain_from(mut board: Board, rounds: &[RoundStart], from: usize, i: usize, seed: u64, saves: bool) -> Result<(Board, u64), (usize, u64)> {
+    let mut saved = 0u64;
+    for (k, start) in rounds.iter().enumerate().skip(from) {
+        let mut rng = Rng::new(seed.wrapping_add(i as u64 * 7919).wrapping_add(k as u64 * 0x9e37_79b9) ^ 0x6168_6561);
+        if start.fresh {
+            board.draw_round_targets(&start.deck, &mut rng);
         }
-        (rounds.len(), saved)
-    };
+        let (r, end) = play_round(&board, start, &mut rng, &[]);
+        if !r.won && !(saves && r.saved) {
+            return Err((k, saved));
+        }
+        if !r.won {
+            saved |= 1 << k.min(63);
+        }
+        board = end;
+    }
+    Ok((board, saved))
+}
+
+/// `chained_runs` of `b` with each set of `played` cards played this ante too (added to
+/// `Board::played_ante`, as a round's start marks them: `Board::at_blind_set`), on the same
+/// draws, the rounds before `from` (none of which reads what was played: The Pillar is round
+/// `from`) played once for every set: for each set, whether each run gets through
+pub fn chained_runs_played(b: &Board, rounds: &[RoundStart], from: usize, played: &[Vec<Card>], sims: usize, seed: u64) -> Vec<Vec<bool>> {
+    let runs = over_runs(sims, |i| match chain_from(b.clone(), &rounds[..from.min(rounds.len())], 0, i, seed, false) {
+        Err(_) => vec![false; played.len()],
+        Ok((before, _)) => played
+            .iter()
+            .map(|set| {
+                let mut board = before.clone();
+                board.played_ante.extend(set.iter().map(|c| Card { played_this_ante: true, debuff: false, ..*c }));
+                chain_from(board, rounds, from, i, seed, false).is_ok()
+            })
+            .collect(),
+    });
+    (0..played.len()).map(|s| runs.iter().map(|r| r[s]).collect()).collect()
+}
+
+/// `f` on each of the runs `0..sims`, split between the cores in runs of one thread each (the
+/// analysis' progress carried into them)
+fn over_runs<T: Send>(sims: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(sims / 8).max(1);
     if threads <= 1 {
-        return (0..sims).map(run_one).collect();
+        return (0..sims).map(&f).collect();
     }
     let chunk = sims.div_ceil(threads);
     let p = crate::progress::current();
     std::thread::scope(|sc| {
         let hs: Vec<_> = (0..threads)
             .map(|t| {
-                let (p, run_one) = (p.clone(), &run_one);
+                let (p, f) = (p.clone(), &f);
                 sc.spawn(move || {
                     let _p = crate::progress::enter(p);
-                    (t * chunk..((t + 1) * chunk).min(sims)).map(run_one).collect::<Vec<_>>()
+                    (t * chunk..((t + 1) * chunk).min(sims)).map(f).collect::<Vec<_>>()
                 })
             })
             .collect();
@@ -7986,6 +8040,27 @@ mod tests {
         // less −1: two
         let (b, needle_zero) = for_blind(&[], "bl_needle");
         assert_eq!(RoundStart { hands: 0, ..needle_zero }.hands_on(&b), (2, 3));
+    }
+
+    #[test]
+    fn a_play_counts_what_its_cards_do_at_the_pillar_ahead() {
+        // `RoundGoals::played_ahead`: each card not played this ante yet by its kind's shift, once
+        // a card; one played already, face down, or of a kind not counted adds nothing
+        let cards = Card::parse_list("QH QH 10D 2C").unwrap();
+        let g = RoundGoals { played_ahead: std::sync::Arc::new(vec![(cards[0], -0.3), (cards[2], -0.1)]), ahead: log_odds(0.5, 300), ..Default::default() };
+        assert!((g.played_shift(&cards) - -0.7).abs() < 1e-12);
+        let mut seen = cards.clone();
+        seen[0].played_this_ante = true;
+        seen[1].face_down = true;
+        assert!((g.played_shift(&seen) - -0.1).abs() < 1e-12);
+        let mut bonus = cards[2];
+        bonus.perma_bonus = 5.0;
+        assert_eq!(g.played_shift(&[bonus, cards[3]]), 0.0);
+        // in a round's value as a shift of the blinds ahead: a won round playing the Queens is
+        // worth less than one that doesn't
+        let won = |grown: f64| g.value(&Outcome { won: 1.0, grown: Grown { long: 0.0, ahead: grown }, ..Default::default() });
+        assert!(won(g.played_shift(&cards[..2])) < won(g.played_shift(&cards[3..])));
+        assert_eq!(won(g.played_shift(&cards[3..])), 1.0);
     }
 
     #[test]

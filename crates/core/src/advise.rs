@@ -1459,7 +1459,7 @@ fn fresh_deck_of(run: &RunState) -> Vec<Card> {
     // `Card:add_to_deck`, which returns first for a playing card, and `Card:remove_from_deck`) and
     // debuffs this round's played cards too: those still read as played before it. (A card
     // enhanced loses its mark: `Card:set_ability`.)
-    let pillar = run.blind_in_play().is_some_and(|b| b.key == "bl_pillar" && !b.disabled);
+    let pillar = run.blind_in_play().is_some_and(|b| crate::engine::score::debuffs_played(&b.key) && !b.disabled);
     for c in &mut fresh_deck {
         c.played_this_ante &= !(pillar && !c.debuff);
         c.face_down = false;
@@ -3570,7 +3570,7 @@ fn analysis_notes(ctx: &Ctx, run: &RunState, skips: bool, holds: bool, grows: bo
             "Best play counts what the round's hands and discards leave the jokers that grow or fade in a round, by what one more Mult, ×Mult or Chip adds by Ante 8 (measured on a step of +2 Mult, +×0.25 or +10 Chips, taken as linear; a fall never costs more than losing the joker; several jokers' factors multiplied, heuristic) and, in this ante, by what they do to the chance of getting through the blinds still ahead (see the note on those); the simulated player aims for it in how it finishes the round (the winning play worth most, or playing on for growth on a few simulated futures) and, with no win on the table, in a play that grows them more while it keeps pace and scores as much over the hands left as its own pick (weighed on 16 simulated futures), not in its digs or discards, and what they do to your cards (Vampire's enhancements, Glass breaking) isn't counted. The blind odds shown still play your jokers as they are now.",
         ))
         .chain(counts_ahead.then_some(
-            "Best play also counts what the round leaves (the jokers' numbers, Blue Seal planets, money, cards worth drawing) by what it does to the chance of getting through this ante's blinds still ahead (the Big Blind taken as played, then the boss), each from the board the one before leaves: each change but the money's counted only where the paired simulated runs show it, measured on your board carrying what the shops before each blind find, as the shop ranking counts them for the boss (none in the quick pass), put on as a multiplier on every score sized so the boss gets through that often (heuristic), and raised where your board gets through these blinds less than 10% of the time (heuristic); each sized by a search of at most 6 sets of runs, ×1000 at most, ended by two steps that change nothing (a budget), and where that falls short, measured at the chance it reaches, as the change of the odds there, and the changes combined in the odds, so together they stay between none and a sure pass; a joker's numbers stepped up, a step down and down to none (linear in the odds between the steps), apart from its Ante 8 worth (the two multiplied); a joker's counter the round moves (Loyalty Card's place in its cycle, Yorick's discards to its next step, Seltzer's hands left) at each value the round can leave it at, so the hands a round takes land Loyalty Card's ×Mult in the blinds ahead or off them (at most 8 values measured, the rest read between them: a budget; counted only there); a card worth drawing once its Ante 8 worth passed; money by how much more often your board gets through with what the shop estimate says $10 more adds before each blind, from where the shops' find put the boss: with the boss alone ahead that much more, with two blinds on the same runs carrying the find raised for it, read off the find's own search (heuristic: linear between the points it tried, past them its slope; where it tried none, a search to within a standard error); counted wherever the estimate shows it, not by the paired runs (none in the quick pass). Not counted: the next ante, the game's round-end steps between the blinds (Popcorn, Turtle Bean, Gros Michel, perishables, the round's money).",
+            "Best play also counts what the round leaves (the jokers' numbers, Blue Seal planets, money, cards worth drawing) by what it does to the chance of getting through this ante's blinds still ahead (the Big Blind taken as played, then the boss), each from the board the one before leaves: each change but the money's counted only where the paired simulated runs show it, measured on your board carrying what the shops before each blind find, as the shop ranking counts them for the boss (none in the quick pass), put on as a multiplier on every score sized so the boss gets through that often (heuristic), and raised where your board gets through these blinds less than 10% of the time (heuristic); each sized by a search of at most 6 sets of runs, ×1000 at most, ended by two steps that change nothing (a budget), and where that falls short, measured at the chance it reaches, as the change of the odds there, and the changes combined in the odds, so together they stay between none and a sure pass; a joker's numbers stepped up, a step down and down to none (linear in the odds between the steps), apart from its Ante 8 worth (the two multiplied); a joker's counter the round moves (Loyalty Card's place in its cycle, Yorick's discards to its next step, Seltzer's hands left) at each value the round can leave it at, so the hands a round takes land Loyalty Card's ×Mult in the blinds ahead or off them (at most 8 values measured, the rest read between them: a budget; counted only there); a card worth drawing once its Ante 8 worth passed; before The Pillar, each card in your hand and the draw pile by what playing it this round does there (debuffed as played this ante): random sets of 5 of those cards played (a budget), each card's share fitted as what any card played, its suit, rank, enhancement, edition and seal each add, linear at a play's size, shrunk toward nothing where a group was seen in few sets and kept only where it's two standard errors from nothing (heuristic; counted only where the paired runs show the sets together; a face-down card counts nothing), and the simulated player's fillers kept out where they cost; money by how much more often your board gets through with what the shop estimate says $10 more adds before each blind, from where the shops' find put the boss: with the boss alone ahead that much more, with two blinds on the same runs carrying the find raised for it, read off the find's own search (heuristic: linear between the points it tried, past them its slope; where it tried none, a search to within a standard error); counted wherever the estimate shows it, not by the paired runs (none in the quick pass). Not counted: the next ante, the game's round-end steps between the blinds (Popcorn, Turtle Bean, Gros Michel, perishables, the round's money).",
         ))
         // the note of the path Best play took: the look-ahead's simulated rounds, or with no
         // round to simulate (`play::best_play`'s fallback) the draws' score alone
@@ -6137,7 +6137,7 @@ fn played_for(ctx: &Ctx, hand_mix: &[HandShare], growths: value::Growths, pool: 
         // a dollar as Best play values one, without what money held buys (`Spending` needs the
         // shop and tarot values that come after the projection)
         let dollar = ((lr.value(&value::Gain::money(10.0)) - 1.0) / 10.0).max(0.0);
-        lr.round_goals(planets, dollar, false, None, &bb)
+        lr.round_goals(planets, dollar, false, None, &bb, (&[], &[]))
     };
     let mut played = growths.clone();
     // a joker still let go by the projection built on what the runs leave is worth nothing to
@@ -8214,6 +8214,40 @@ mod tests {
     }
 
     #[test]
+    fn the_cards_a_hand_plays_before_the_pillar_cost_what_their_debuff_does_there() {
+        // The Pillar ahead, past about half the rounds the board plays: the Aces and Kings in hand,
+        // played this ante, are debuffed there (blind.lua `Blind:debuff_card`), and the board gets
+        // through less often; each kind's share adds up to the hand's together
+        let data = GameData::bundled();
+        let r = shop_run(&[("j_joker", None, None)], &[]);
+        let mut fresh_deck = r.full_deck();
+        fresh_deck.sort_by_key(Card::order_key);
+        let spec = |key: &str, target: f64| {
+            let start = blind_from_start(key, target, &r, &fresh_deck);
+            Spec { label: key.into(), blind_key: key.into(), blind_name: key.into(), start, horizon: false }
+        };
+        let mut ctx = Ctx { run: &r, removal_rank: Default::default(), next_bosses: Default::default(), reroll_into: Default::default(), arrange: false, orders: Default::default(), data, base: Board::from_run(&r, data), specs: vec![], ahead: vec![], before: vec![], fresh_deck: fresh_deck.clone(), opts: Options { sims: 200, ..quick() } };
+        let (_, all) = ctx.odds_one(&ctx.base, &spec("bl_pillar", 1e15), 200);
+        ctx.ahead = vec![spec("bl_pillar", all.p50)];
+        let mut hand = Card::parse_list("AS AH AC AD KS KH KC KD").unwrap();
+        let a = value::Ahead::new(&ctx, None).unwrap();
+        let each = a.played(&hand, &[]);
+        // (each a cost within the fit's noise: a plain Joker reads no suit, so the suits' shares
+        // differ only by the runs' noise)
+        assert!(!each.is_empty() && each.iter().all(|e| e.1 < 0.05), "{each:?}");
+        let sum: f64 = each.iter().map(|e| e.1).sum();
+        assert!(sum < -0.2, "{each:?}");
+        // a card already played this ante, or face down, isn't measured
+        hand[0].played_this_ante = true;
+        hand[1].face_down = true;
+        let fewer = a.played(&hand, &[]);
+        assert!(fewer.iter().all(|(c, _)| !c.like(&hand[0]) && !c.like(&hand[1])), "{fewer:?}");
+        // a boss that doesn't read what was played: nothing measured
+        ctx.ahead = vec![spec("bl_hook", all.p50)];
+        assert!(value::Ahead::new(&ctx, None).unwrap().played(&hand, &[]).is_empty());
+    }
+
+    #[test]
     fn the_shops_find_is_sized_shop_by_shop_on_the_boss() {
         // a Small Blind's blinds ahead: the Big Blind, which the board gets through most of the
         // time, then a boss past nearly every round it plays as it is
@@ -9974,10 +10008,11 @@ mod tests {
         // (`engine::hand::card_id`) but score no chips: the debuffed Aces' Four of a Kind is
         // 60 x 11 = 660, three high cards about 75 each, about 875 in four hands; the Aces
         // undebuffed are 1144 alone. Playing the Aces now leaves them debuffed there; playing
-        // the 2 doesn't. By the round goals the two are even (both win at once with the same
-        // hands left); through the ante the Aces lose the run, and the boards always marked
-        // different cards. Fails if the judge doesn't carry the cards a line played into The
-        // Pillar.
+        // the 2 doesn't. Through the ante the Aces lose the run, and the boards always marked
+        // different cards; the round goals, which count each card's cost there (`Ahead::played`),
+        // put them far behind too (both win at once with the same hands left: without that cost
+        // they'd be even). Fails if the judge doesn't carry the cards a line played into The
+        // Pillar, or the round goals don't charge them.
         let mut r = blind_run(&[("j_joker", None, None)], "AS AH AD AC 2S 4D 6S 8D", "", ("c_neptune", "Neptune", "Planet"), 10.0);
         r.draw_pile = Card::parse_list("3H 7C TH JC QH").unwrap();
         r.blinds[0].state = "Defeated".into();
@@ -9994,7 +10029,7 @@ mod tests {
         assert_eq!(through[1].2, Some(1.0), "{through:?}");
         let goals = judged(0);
         let (d0, se0) = goals[1].1.expect("judged");
-        assert!(d0.abs() <= 2.0 * se0 + 0.01 && goals[1].2.is_none(), "by the round goals: {goals:?}");
+        assert!(d0 + 2.0 * se0 < -0.5 && goals[1].2.is_none(), "by the round goals: {goals:?}");
     }
 
     #[test]

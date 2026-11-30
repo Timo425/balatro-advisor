@@ -1405,9 +1405,10 @@ impl<'a> LongRun<'a> {
     /// left at the run's money per hand, and the jokers a round changes (`round_worths`, `floor`,
     /// on `board`). With `ahead` (Best play's round), each also counts what it does in the blinds
     /// still ahead in this ante (`Ahead`: a planet's level, a dollar, the jokers' numbers, as
-    /// shifts from the chance there, `RoundGoals::ahead`). Cards worth drawing (`seen`) are Best
-    /// play's own.
-    pub fn round_goals(&self, planets: bool, dollar: f64, floor: bool, ahead: Option<&Ahead>, board: &Board) -> crate::sim::RoundGoals {
+    /// shifts from the chance there, `RoundGoals::ahead`), and so does each card of `hand` and the
+    /// draw pile played where a blind ahead reads what was played (`Ahead::played`, The Pillar). Cards worth
+    /// drawing (`seen`) are Best play's own.
+    pub fn round_goals(&self, planets: bool, dollar: f64, floor: bool, ahead: Option<&Ahead>, board: &Board, (hand, pile): (&[Card], &[Card])) -> crate::sim::RoundGoals {
         let (planet, planet_ahead): (Vec<f64>, Vec<f64>) = if planets {
             let ahead_levels = ahead.map_or(vec![0.0; 12], |a| par_map(&HandType::ALL, |&h| a.level(h)));
             (HandType::ALL.iter().map(|&h| (self.planet(h) - 1.0).max(0.0)).collect(), ahead_levels)
@@ -1416,8 +1417,9 @@ impl<'a> LongRun<'a> {
         };
         let dollar_ahead = ahead.map_or(0.0, |a| a.dollar());
         let jokers = self.round_worths(floor, ahead, board);
+        let played_ahead = ahead.map_or(vec![], |a| a.played(hand, pile));
         // the chance the shifts are taken from, once one counts
-        let counted = dollar_ahead > 0.0 || planet_ahead.iter().any(|&x| x > 0.0) || jokers.iter().any(|w| w.ahead.counts());
+        let counted = dollar_ahead > 0.0 || planet_ahead.iter().any(|&x| x > 0.0) || jokers.iter().any(|w| w.ahead.counts()) || !played_ahead.is_empty();
         let base = ahead.filter(|_| counted).map_or(0.0, |a| a.base());
         crate::sim::RoundGoals {
             planet: std::array::from_fn(|i| planet[i]),
@@ -1427,6 +1429,7 @@ impl<'a> LongRun<'a> {
             ahead: base,
             per_hand: self.run.money_per_hand,
             jokers: std::sync::Arc::new(jokers),
+            played_ahead: std::sync::Arc::new(played_ahead),
             ..Default::default()
         }
     }
@@ -2385,6 +2388,48 @@ const FIND_MAX: f64 = 1000.0;
 /// hands left (at most the round's hands) fit; Yorick's discards (up to 23) are read between.
 pub(super) const COUNTER_POINTS: usize = 8;
 
+/// Before The Pillar, how a card's cost there is measured (`Ahead::played`): the random sets of
+/// cards played this ante (a budget, in the register), their size (a play's most cards: the
+/// cost read at a play's step, heuristic), and how far the fit shrinks a group's weight toward
+/// nothing, in sets: a group seen in one set is halved, one seen in many barely (heuristic)
+pub(super) const PILLAR_SETS: usize = 32;
+pub(super) const PILLAR_SET_SIZE: usize = 5;
+pub(super) const PILLAR_RIDGE: f64 = 1.0;
+
+/// Least squares shrunk toward nothing (ridge): the weights `w` minimising |rows·w − y|² +
+/// `lambda`·|w|², and each weight's standard error where each `y` has variance `var`
+/// (Cov(w) = var·A⁻¹·XᵀX·A⁻¹, A = XᵀX + `lambda`·I), by Gauss-Jordan elimination (A is positive
+/// definite for any `lambda` above 0)
+fn ridge(rows: &[Vec<f64>], y: &[f64], lambda: f64, var: f64) -> (Vec<f64>, Vec<f64>) {
+    let p = rows.first().map_or(0, Vec::len);
+    let xtx: Vec<Vec<f64>> = (0..p).map(|i| (0..p).map(|j| rows.iter().map(|r| r[i] * r[j]).sum()).collect()).collect();
+    // [A | I] reduced to [I | A⁻¹]
+    let mut a: Vec<Vec<f64>> = (0..p).map(|i| (0..2 * p).map(|j| if j < p { xtx[i][j] + if i == j { lambda } else { 0.0 } } else if j - p == i { 1.0 } else { 0.0 }).collect()).collect();
+    for k in 0..p {
+        let piv = (k..p).max_by(|&x, &z| a[x][k].abs().total_cmp(&a[z][k].abs())).unwrap();
+        a.swap(k, piv);
+        let d = a[k][k];
+        a[k].iter_mut().for_each(|x| *x /= d);
+        for i in (0..p).filter(|&i| i != k) {
+            let f = a[i][k];
+            if f != 0.0 {
+                let pivot = a[k].clone();
+                a[i].iter_mut().zip(&pivot).for_each(|(x, y)| *x -= f * y);
+            }
+        }
+    }
+    let inv: Vec<&[f64]> = a.iter().map(|r| &r[p..]).collect();
+    let xty: Vec<f64> = (0..p).map(|i| rows.iter().zip(y).map(|(r, y)| r[i] * y).sum()).collect();
+    let w: Vec<f64> = (0..p).map(|i| (0..p).map(|j| inv[i][j] * xty[j]).sum()).collect();
+    let se: Vec<f64> = (0..p)
+        .map(|i| {
+            let m: Vec<f64> = (0..p).map(|j| (0..p).map(|k| inv[i][k] * xtx[k][j]).sum()).collect();
+            (var * (0..p).map(|j| m[j] * inv[j][i]).sum::<f64>()).max(0.0).sqrt()
+        })
+        .collect();
+    (w, se)
+}
+
 /// What the board a round leaves is worth in the blinds still ahead in this ante (`Ctx::ahead`:
 /// the Big Blind's if it's still to come (taken as played, not skipped), then the boss's), for
 /// Best play's round. A choice is worth its chance to get through times the long-run value of
@@ -2835,6 +2880,120 @@ impl<'a> Ahead<'a> {
         levels[h as usize] = 1;
         let planet = crate::sim::Use { levels, planet: true, ..Default::default() };
         planet.apply(&self.ctx.base, &[]).map_or(0.0, |(b, _)| self.shift(&b, &[]).max(0.0))
+    }
+
+    /// Each card of `hand` and of the draw pile (`pile`) not played this ante yet, as the shift
+    /// playing it this round gives the blinds still ahead (`sim::RoundGoals::played_ahead`),
+    /// where one of them debuffs the cards played this ante (The Pillar: blind.lua
+    /// `Blind:debuff_card`, `ability.played_this_ante`). Measured at a play's size: `PILLAR_SETS`
+    /// sets of `PILLAR_SET_SIZE` of those cards drawn at random, each played this ante on the
+    /// same chained runs (`sim::chained_runs_played`: the rounds before that blind played once,
+    /// then each set's from the board they leave, the first set none), your board carrying the
+    /// shops' find as every change is measured; each set's shift of the log-odds there taken as
+    /// it comes, unrounded by a test, and a card's share fitted over all of them as the sum of
+    /// what each group the game defines for it adds (every card played, the group The Pillar
+    /// reads, so a cost common to all cards isn't split between suits and ranks; its suit, by
+    /// `Card:is_suit`: none for a
+    /// Stone card, every suit for a Wild card, which its enhancement carries; its rank, by
+    /// `Card:get_id`: none for a Stone card; its enhancement, edition and seal), by least
+    /// squares shrunk toward nothing by `PILLAR_RIDGE`, each group's weight counted only where
+    /// it's two standard errors from nothing (each set's noise from its paired runs' differences
+    /// from yours), so the runs' noise on a board through those blinds anyway moves no pick
+    /// (2026-11-30: without it, 6 of 43 picks moved judged worse through The Pillar, one adding
+    /// junk cards a noisy weight read as a gain) (heuristic: linear in the cards at a
+    /// play's size, so a Flush board losing its suit's cards one play at a time reads the step
+    /// of a play, not of every card of the suit at once). So two cards alike cost the same; an
+    /// off-suit card can still carry a little of a suit's cost through the every-card group, as
+    /// each group is tested on its own (gap 15, "Left": a test of each card's own cost). None where the sets together
+    /// don't move the runs (the paired test, `compare::better_by`, on each run's share of sets
+    /// that get through against your board's), so a board through those blinds anyway counts
+    /// nothing; either sign (a debuffed face card doesn't reset Ride the Bus). A face-down card
+    /// none (you can't tell which it is). One entry a kind of card (`Card::like`). None where no
+    /// blind ahead reads what was played.
+    pub fn played(&self, hand: &[Card], pile: &[Card]) -> Vec<(Card, f64)> {
+        use crate::model::Enhancement;
+        let Some(from) = self.ctx.ahead.iter().position(|s| crate::engine::score::debuffs_played(&s.start.blind) && !s.start.disabled) else { return vec![] };
+        let open = |c: &&Card| !c.played_this_ante && !c.face_down;
+        if !hand.iter().any(|c| open(&c)) {
+            return vec![];
+        }
+        let mut cards: Vec<Card> = hand.iter().chain(pile).filter(open).map(|c| Card { debuff: false, ..*c }).collect();
+        // in one fixed order before the sets are drawn, however they came
+        cards.sort_by_key(Card::order_key);
+        // a card's groups, as the game reads them (card.lua `Card:is_suit`, `Card:get_id`)
+        let groups = |c: &Card| -> Vec<String> {
+            let (stone, wild) = (c.enhancement == Some(Enhancement::Stone), c.enhancement == Some(Enhancement::Wild));
+            // every card played: what The Pillar's debuff costs whatever the card is
+            let mut g = vec!["played".to_string()];
+            if !stone && !wild {
+                g.push(format!("suit {:?}", c.suit));
+            }
+            if !stone {
+                g.push(format!("rank {}", c.rank.0));
+            }
+            g.extend(c.enhancement.map(|e| format!("enhancement {e:?}")));
+            g.extend(c.edition.map(|e| format!("edition {e:?}")));
+            g.extend(c.seal.map(|e| format!("seal {e:?}")));
+            g
+        };
+        let mut names: Vec<String> = cards.iter().flat_map(groups).collect();
+        names.sort();
+        names.dedup();
+        // the sets: none first, then random ones at a play's size (seeded: the same every time)
+        let size = PILLAR_SET_SIZE.min(cards.len());
+        let mut rng = crate::engine::rng::Rng::new(self.ctx.opts.seed ^ 0x7069_6c6c_6172);
+        let sets: Vec<Vec<Card>> = std::iter::once(vec![])
+            .chain((0..PILLAR_SETS).map(|_| {
+                let mut idx: Vec<usize> = (0..cards.len()).collect();
+                for k in 0..size {
+                    let j = k + rng.below(idx.len() - k);
+                    idx.swap(k, j);
+                }
+                idx[..size].iter().map(|&i| cards[i]).collect()
+            }))
+            .collect();
+        let rounds: Vec<RoundStart> = self.ctx.ahead.iter().zip(&self.find().at).map(|(spec, &x)| self.round(spec, &[], None, x)).collect();
+        let runs = crate::sim::chained_runs_played(&self.ctx.base, &rounds, from, &sets, self.n(), self.ctx.opts.seed);
+        let as_f = |r: &[bool]| r.iter().map(|&w| if w { 1.0 } else { 0.0 }).collect::<Vec<f64>>();
+        let none = as_f(&runs[0]);
+        // the gate: each run's share of the sets that get through, against your board's
+        let share: Vec<f64> = (0..none.len()).map(|i| runs[1..].iter().filter(|r| r[i]).count() as f64 / PILLAR_SETS as f64).collect();
+        use super::compare::better_by;
+        if better_by(&share, &none, false) <= 0.0 && better_by(&none, &share, false) <= 0.0 {
+            return vec![];
+        }
+        let n = self.n();
+        let at_none = crate::sim::log_odds(mean(&none), n);
+        let shifts: Vec<f64> = runs[1..].iter().map(|r| crate::sim::log_odds(mean(&as_f(r)), n) - at_none).collect();
+        // the fit: each set's shift as the sum over its cards of their groups' weights
+        let rows: Vec<Vec<f64>> = sets[1..]
+            .iter()
+            .map(|set| names.iter().map(|g| set.iter().filter(|c| groups(c).contains(g)).count() as f64).collect())
+            .collect();
+        // each set's shift as noisy as the paired runs make it: the variance of its runs'
+        // differences from yours, put in log-odds at the chance between the two (the delta
+        // method), averaged over the sets
+        let var_of = |r: &[bool]| {
+            let d: Vec<f64> = r.iter().zip(&runs[0]).map(|(&a, &b)| f64::from(u8::from(a)) - f64::from(u8::from(b))).collect();
+            let m = mean(&d);
+            let v = d.iter().map(|x| (x - m) * (x - m)).sum::<f64>() / (n as f64 - 1.0).max(1.0) / n as f64;
+            let p = (mean(&as_f(r)) + mean(&none)) / 2.0;
+            let p = (p * n as f64 + 0.5) / (n as f64 + 1.0);
+            v / (p * (1.0 - p)).powi(2)
+        };
+        let var = runs[1..].iter().map(|r| var_of(r)).sum::<f64>() / PILLAR_SETS as f64;
+        let (w, se) = ridge(&rows, &shifts, PILLAR_RIDGE, var);
+        // a group's weight counted only where the runs show it: two standard errors from nothing
+        let w: Vec<f64> = w.iter().zip(&se).map(|(&w, &se)| if w.abs() > 2.0 * se { w } else { 0.0 }).collect();
+        let cost = |c: &Card| -> f64 { groups(c).iter().filter_map(|g| names.iter().position(|x| x == g)).map(|i| w[i]).sum() };
+        let mut kinds: Vec<(Card, f64)> = vec![];
+        for c in &cards {
+            if !kinds.iter().any(|(k, _)| k.like(c)) {
+                kinds.push((*c, cost(c)));
+            }
+        }
+        kinds.retain(|(_, s)| *s != 0.0);
+        kinds
     }
 
     /// The runs with your deck as `deck` (your fresh deck with a consumable used on a card)
@@ -3800,6 +3959,22 @@ fn sell_cost(cost: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pillars_fit_reads_each_group_and_shrinks_one_seen_once() {
+        // `ridge`: sets of cards by group (club, rank 3, rank 9), each set's shift the sum of its
+        // cards' groups' weights (a club -0.3, a 3 nothing, a 9 -0.1): the fit gives them back
+        // with no shrinking, and with it, a group seen in one set loses about half its weight
+        let rows = vec![vec![2.0, 1.0, 0.0], vec![1.0, 0.0, 1.0], vec![0.0, 1.0, 1.0], vec![3.0, 1.0, 1.0], vec![1.0, 1.0, 0.0]];
+        let truth = [-0.3, 0.0, -0.1];
+        let y: Vec<f64> = rows.iter().map(|r| r.iter().zip(truth).map(|(x, w)| x * w).sum()).collect();
+        let (w, se) = ridge(&rows, &y, 1e-12, 0.0);
+        assert!(w.iter().zip(truth).all(|(a, b)| (a - b).abs() < 1e-9) && se.iter().all(|&e| e == 0.0), "{w:?} {se:?}");
+        let (once, se) = ridge(&[vec![1.0]], &[-0.4], PILLAR_RIDGE, 0.04);
+        assert!((once[0] - -0.2).abs() < 1e-12, "{once:?}");
+        // its standard error: var·x²/(x² + λ)² = 0.04 / 4
+        assert!((se[0] - 0.1).abs() < 1e-12, "{se:?}");
+    }
 
     #[test]
     fn the_find_is_sized_to_the_shops_and_a_shift_stays_between_none_and_a_sure_pass() {

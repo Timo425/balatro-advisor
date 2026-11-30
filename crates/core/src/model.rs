@@ -187,6 +187,12 @@ impl Card {
         self.rank == other.rank && self.suit == other.suit && self.enhancement == other.enhancement && self.seal == other.seal && self.edition == other.edition
     }
 
+    /// The same kind (`same_kind`) with the same bonus chips: how a card played this ante is
+    /// found again among the cards (`Board::played_ante`, `sim::RoundGoals::played_ahead`)
+    pub fn like(&self, other: &Card) -> bool {
+        self.same_kind(other) && self.perma_bonus == other.perma_bonus
+    }
+
     /// A fixed order over every field (rank high first, then suit, then the rest): whatever
     /// order cards come in, sorting by this gives the same result, so the advice never
     /// depends on how a hand or pile happened to be ordered.

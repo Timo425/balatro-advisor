@@ -171,6 +171,12 @@ pub struct Board {
     pub pool_flags: Vec<String>,
 }
 
+/// Whether the blind `key` debuffs every card played this ante (blind.lua `Blind:debuff_card`:
+/// The Pillar, `ability.played_this_ante`), whatever the card: the one place the advice reads it
+pub fn debuffs_played(key: &str) -> bool {
+    key == "bl_pillar"
+}
+
 impl Board {
     /// A plain board: level 1 hands, no jokers, 4 hands / 3 discards, $0.
     pub fn empty() -> Board {
@@ -814,7 +820,7 @@ impl Board {
             c.played_this_ante &= !(b.ante_over || new_ante);
         }
         for p in &b.played_ante {
-            if let Some(c) = s.hand.iter_mut().chain(s.deck.iter_mut()).find(|c| !c.played_this_ante && c.same_kind(p) && c.perma_bonus == p.perma_bonus) {
+            if let Some(c) = s.hand.iter_mut().chain(s.deck.iter_mut()).find(|c| !c.played_this_ante && c.like(p)) {
                 c.played_this_ante = true;
             }
         }
@@ -960,7 +966,7 @@ impl Board {
         };
         c.debuff = suit.is_some_and(|suit| hand::is_suit(c, suit, true, false, flags.smeared))
             || (key == "bl_plant" && hand::is_face(c, i, flags.pareidolia, true))
-            || (key == "bl_pillar" && c.played_this_ante)
+            || (debuffs_played(key) && c.played_this_ante)
             || key == "bl_final_leaf";
     }
 
