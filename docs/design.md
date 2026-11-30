@@ -2495,17 +2495,21 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    Stones kept out, +48%; QBJCMCRM's Big Blind discard, +41%; its Flush of clubs playing the 2♣
    for the Q♣, +12.6%; 545MMUWQ's Ante 1 Pair of 2s, +3.1%), 2 worse (M9T2ND47's K♣-for-K♥
    discard, moved by every version, −1.5%; I6XKKH65's play with a 7♣ added, −1.3%), 6 tie, 26
-   unclear (−4.5% to +2.2%, averaging −0.3%). The judge isn't wholly apart from it: the rest of
+   unclear (−4.5% to +2.2%, averaging −0.45%, 15 of them below nothing: within noise each, but
+   leaning worse together, about −12 points over the 32 against the four better's +105). The judge isn't wholly apart from it: the rest of
    each round finishes through `finish_value` and the oracle's fillers, both with the fitted
    cost, on both sides of a verdict. How it got there: the fit with no gate moved 43 (5 better,
    6 worse, one adding junk cards a noisy weight read as a gain); a gate on unpaired noise moved
    12 (1 better, 1 worse) and lost QBJCMCRM's +41%; the paired gate without the every-card group
-   33 (3 better, 1 worse). Fixture `ride_the_bus_queens_dig` holds (Best play discards both
-   Queens, 93% this round against 96%); `pillar_last_hand_keeps_steel_and_stones` (I6XKKH65's
+   33 (3 better, 1 worse). Fixture `ride_the_bus_queens_dig` holds on its replay seed (Best play discards both
+   Queens, 93% this round against 96%), not on every seed: `search_against_reference`'s seed 43
+   still plays both, the sets showing nothing there; `pillar_last_hand_keeps_steel_and_stones` (I6XKKH65's
    last hand) keeps the Steel Ace out, but plays a Stone K♣ alone where the 2♣ would cost less:
-   one Stone's cost is inside the fit's noise there (`pending_expect`, all three Stones). Time:
+   one Stone's cost is inside the fit's noise there (`pending_expect`, all three Stones; the
+   reference search puts K♣ 2♣ about 0.5% above the Stone alone on one seed, tied on two). Time:
    on 8 Pillar states (quick pass, `tools/timing.py`, load 7.7 on both sides) 34.7 → 45.8 s, +32%
-   (I6XKKH65's slowest 21.6 → 26.8 s); every set is played even where the gate then counts
+   (I6XKKH65's slowest 21.6 → 26.8 s, near the live page's 30 s quick-pass limit on a busy PC);
+   every set is played even where the gate then counts
    nothing. Left (the reviews, 2026-11-30): (1) each card's own fitted cost tested, with its
    standard error from the fit's covariance, instead of each group's weight: the every-card
    group overlaps the suits and ranks (it is their sum), so the split between them is the fit's,
