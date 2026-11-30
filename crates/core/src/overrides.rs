@@ -281,7 +281,7 @@ fn order_grade(run: &save::RunState, order: &[String], data: &GameData) -> (Stri
 fn by_positions(bp: &advise::PlayAdvice) -> String {
     let mut ix = bp.indices.clone();
     ix.sort();
-    format!("{} {} [{}]", bp.action, ix.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(","), bp.use_first.clone().unwrap_or_default())
+    format!("{} {} [{}]", bp.action, ix.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(","), bp.first_steps())
 }
 
 fn shop_grade(a: &Analysis, choice: &Choice) -> (String, Option<String>, Grade) {

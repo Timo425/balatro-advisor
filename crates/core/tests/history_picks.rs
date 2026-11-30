@@ -76,11 +76,23 @@ pub fn name(p: &Path) -> String {
 }
 
 /// A pick by positions in your hand, sorted: the same move whatever order its cards are played
-/// in ("action p,q,r [use first]")
+/// in ("action p,q,r [first steps]")
 pub fn by_positions(bp: &advise::PlayAdvice) -> String {
     let mut ix = bp.indices.clone();
     ix.sort();
-    format!("{} {} [{}]", bp.action, ix.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(","), bp.use_first.clone().unwrap_or_default())
+    format!("{} {} [{}]", bp.action, ix.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(","), first_steps(bp))
+}
+
+/// The steps a pick takes before its move, as `advise::first_steps` names them (a joker sold,
+/// then a consumable used), read through the pick's JSON so this file still builds on a base
+/// older than `sell_first` (2026-11-30)
+fn first_steps(bp: &advise::PlayAdvice) -> String {
+    let json = serde_json::to_value(bp).unwrap_or_default();
+    match (json["sell_first"].as_str(), bp.use_first.as_deref()) {
+        (Some(s), Some(u)) => format!("sell {s}, {u}"),
+        (Some(s), None) => format!("sell {s}"),
+        (None, u) => u.unwrap_or_default().to_string(),
+    }
 }
 
 /// Writes Best play's pick on every saved state in a blind to `$BAV_PICKS/picks.tsv`: the
@@ -118,7 +130,7 @@ fn history_picks() {
         times += &format!("{}\t{}\t{}\n", name(&p), t.elapsed().as_millis(), a.time_limit.as_ref().map_or(String::new(), |l| l.note.clone()));
         n += 1;
         lines += &match a.best_play {
-            Some(bp) => format!("{}\t{}\t{} {} [{}]\n", name(&p), by_positions(&bp), bp.action, bp.cards.join(" "), bp.use_first.clone().unwrap_or_default()),
+            Some(bp) => format!("{}\t{}\t{} {} [{}]\n", name(&p), by_positions(&bp), bp.action, bp.cards.join(" "), first_steps(&bp)),
             None => format!("{}\tnone\tno Best play\n", name(&p)),
         };
     }

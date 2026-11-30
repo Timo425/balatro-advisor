@@ -81,7 +81,9 @@ fn history_judge() {
     let chain: usize = std::env::var("BAV_JUDGE_CHAIN").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
     let (before, after) = (picks(&before), picks(&after));
     let by_name: BTreeMap<String, PathBuf> = states().into_iter().map(|p| (name(&p), p)).collect();
-    let consumable = |p: &Pick| !p.0.ends_with("[]") && p.0.contains(" [");
+    // a consumable used first: a first step that isn't only a joker sold ("[sell X]", Verdant
+    // Leaf: its sale is rebuilt by name; "[sell X, Y]" sells then uses Y)
+    let consumable = |p: &Pick| p.0.split_once(" [").and_then(|(_, f)| f.strip_suffix(']')).is_some_and(|f| !f.is_empty() && (!f.starts_with("sell ") || f.contains(", ")));
     let moved: Vec<(&String, &Pick, &Pick)> = after
         .iter()
         .filter_map(|(k, new)| before.get(k).filter(|old| old.0 != new.0 || (consumable(old) && cards_of(&old.1) != cards_of(&new.1))).map(|old| (k, old, new)))

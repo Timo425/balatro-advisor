@@ -244,6 +244,14 @@ pub struct PlayAdvice {
     /// Chance to win the round making this move first, then playing on (look-ahead).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub p_win: Option<f64>,
+    /// A joker to sell before the move (`PlayOption::sell_first`), its place in your joker row
+    /// (the save's order, which is the game's) and its key, for bots
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sell_first: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sell_index: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sell_key: Option<String>,
     /// A consumable to use before the move (its effect is in the win chance).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub use_first: Option<String>,
@@ -344,6 +352,15 @@ pub struct PlayOption {
     pub sure: f64,
     pub p_win: f64,
     pub mean_total: f64,
+    /// A joker to sell before the move, by name: under Verdant Leaf, whose debuffs a sale lifts
+    /// (`play.rs` `leaf_sales`); its place in your joker row (the save's order, which is the
+    /// game's) and its key, for bots. Before a consumable used first, if both.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sell_first: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sell_index: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sell_key: Option<String>,
     /// A consumable to use before the move.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub use_first: Option<String>,
@@ -375,6 +392,31 @@ pub struct PlayOption {
     /// share of simulated rounds it's played in
     #[serde(skip_serializing_if = "Option::is_none")]
     pub then: Option<(String, f64, f64)>,
+}
+
+/// The steps a move takes before it, as a pick's label names them (`[...]` in "play 0,1
+/// [...]": the history check, the judge, overrides): a joker sold ("sell Egg"), then a
+/// consumable used; empty for none
+pub fn first_steps(sell: Option<&str>, use_first: Option<&str>) -> String {
+    match (sell, use_first) {
+        (Some(s), Some(u)) => format!("sell {s}, {u}"),
+        (Some(s), None) => format!("sell {s}"),
+        (None, u) => u.unwrap_or_default().to_string(),
+    }
+}
+
+impl PlayOption {
+    /// `first_steps` of this move
+    pub fn first_steps(&self) -> String {
+        first_steps(self.sell_first.as_deref(), self.use_first.as_deref())
+    }
+}
+
+impl PlayAdvice {
+    /// `first_steps` of the pick
+    pub fn first_steps(&self) -> String {
+        first_steps(self.sell_first.as_deref(), self.use_first.as_deref())
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1649,6 +1691,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 disabled: cb.disabled,
                 juggle: 0,
                 short: 0,
+                keep_jokers: false,
                 pool: None,
             }
             .dealt(),
@@ -1705,6 +1748,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 hidden: None,
                 changes: vec![],
                 short: 0,
+                keep_jokers: false,
                 pool: Some(pool),
             },
             horizon: true,
@@ -3665,8 +3709,9 @@ const TURNED_DOWN_NOTE: &str = "Under The House, The Mark, The Wheel or The Fish
 
 /// What a blind row's round doesn't model, for its round: a boss disabled as its blind is set
 /// (the save's, or Chicot's: `Board::at_blind_set`, as the round is simulated) nothing; in play,
-/// The Pillar its replays from the start and Verdant Leaf the sale its odds assume
-/// (`sim::leaf_choice`, named); else the boss's (`unmodelled_boss`)
+/// The Pillar its replays from the start and Verdant Leaf the simulated player's sale its odds
+/// assume, by points (`sim::leaf_choice`, named; Best play races each); else the boss's
+/// (`unmodelled_boss`)
 fn round_unmodelled(ctx: &Ctx, s: &Spec) -> Option<String> {
     // a boss not drawn yet (the next ante's): what isn't simulated of the bosses it can be
     if let Some(pool) = s.start.pool.as_deref() {
@@ -3683,8 +3728,8 @@ fn round_unmodelled(ctx: &Ctx, s: &Spec) -> Option<String> {
         "bl_final_leaf" if s.in_progress() => {
             let (b, st) = ctx.base.at_blind_set(&s.start);
             let sold = sim::leaf_choice(&b, &st.hand, &st.deck, st.hand_size.max(1) as usize, st.hands).map(|j| ctx.data.name(&b.jokers[j].key).to_string());
-            let first = sold.map_or("keeping every joker".into(), |n| format!("selling {n} first"));
-            Some(format!("not simulated: selling a joker as a move of Best play's; its odds and this blind's assume {first} (the simulated player's pick, heuristic: its pace over 8 deals)"))
+            let first = sold.map_or("keeping every joker (no sale keeps more points)".into(), |n| format!("selling {n} first, the sale that keeps the most points"));
+            Some(format!("not simulated: this blind's odds assume {first} (heuristic: over 8 deals); Best play below compares every sale"))
         }
         _ => unmodelled_boss(&s.blind_key),
     }
@@ -3692,14 +3737,13 @@ fn round_unmodelled(ctx: &Ctx, s: &Spec) -> Option<String> {
 
 /// What isn't simulated of the bosses a round not drawn yet can meet (`RoundStart::pool`: the
 /// next ante's), each boss's as `unmodelled_boss` says it but for the next ante: The Pillar's
-/// cards played there before it, Verdant Leaf's sale a simulated round makes first (no move of
-/// Best play's is shown there)
+/// cards played there before it, Verdant Leaf's sale a simulated round makes by points
 pub fn pool_unmodelled(pool: &[(String, f64)]) -> Option<String> {
     let not: Vec<String> = pool
         .iter()
         .filter_map(|(k, _)| match k.as_str() {
             "bl_pillar" => Some("The Pillar's debuffs on the cards that ante's blinds before it will play".to_string()),
-            "bl_final_leaf" => Some("Verdant Leaf played with a joker sold first (the simulated player's pick)".to_string()),
+            "bl_final_leaf" => Some("Verdant Leaf's sale picked by points (heuristic: its pace over 8 deals)".to_string()),
             _ => unmodelled_boss(k).map(|r| r.trim_start_matches("not simulated: ").to_string()),
         })
         .collect();
@@ -3713,8 +3757,9 @@ fn unmodelled_boss(key: &str) -> Option<String> {
         "bl_serpent" => "The Serpent's 3-card draws",
         // the save's cards played this ante are debuffed; the blinds before it aren't played first
         "bl_pillar" => "The Pillar's debuffs on the cards this ante's blinds before it will still play",
-        // the simulated rounds sell a joker first (`sim` `leaf_sale`); Best play's moves don't
-        "bl_final_leaf" => "selling a joker to lift Verdant Leaf, as a move of Best play's (the simulated rounds sell one first)",
+        // the simulated rounds sell the player's pick, by points (`sim` `leaf_sale`); Best play
+        // races each sale once the blind is played
+        "bl_final_leaf" => "Verdant Leaf's sale picked by points (heuristic: its pace over 8 deals)",
         "bl_final_heart" => "Crimson Heart's disabled joker",
         "bl_final_bell" => "Cerulean Bell's forced card",
         "bl_final_acorn" => "Amber Acorn's joker shuffle",
@@ -6091,6 +6136,7 @@ fn blind_from_start(key: &str, target: f64, run: &RunState, deck: &[Card]) -> Ro
         hidden: None,
         changes: vec![],
         short: 0,
+        keep_jokers: false,
         pool: None,
     }
 }
@@ -6945,6 +6991,7 @@ fn archetype_outlook(
             hidden: None,
             changes: vec![],
             short: 0,
+            keep_jokers: false,
             pool: None,
         },
         horizon: true,
@@ -9911,6 +9958,43 @@ mod tests {
     }
 
     #[test]
+    fn best_play_races_each_sale_under_verdant_leaf() {
+        // Verdant Leaf debuffs every card until a joker is sold (blind.lua `Blind:debuff_card`,
+        // card.lua `Card:sell_card`). Joker (+4 Mult) and Jolly Joker (+8 on a Pair), one hand
+        // left, a Pair of Aces the only hand: kept debuffed it scores 10 × 14 = 140, after Jolly's
+        // sale 32 × 6 = 192, after Joker's 32 × 10 = 320. At 300 only selling Joker first wins:
+        // Best play says so, its move shown on the lifted board (no card debuffed, the Pair's
+        // 320). At 100 the debuffed Pair wins too: a sale nothing needs isn't made (it can't be
+        // told from keeping them all), the move shown debuffed. With Joker eternal it's
+        // never named. Fails while the sale isn't a step Best play races (its moves played after
+        // the simulated player's sale but shown debuffed), when a sale nothing needs is made, or
+        // when it names a joker that can't be sold.
+        let leaf = |eternal: bool, target: f64| {
+            let mut r = blind_run(&[("j_joker", None, None), ("j_jolly", None, None)], "AS AH 2C 5D 7H 9S JC 4D", "", ("c_pluto", "Pluto", "Planet"), target);
+            r.consumables.clear();
+            // (the board reads it from the card's ability, as the game saves it)
+            r.jokers[0].eternal = eternal;
+            r.jokers[0].ability["eternal"] = serde_json::Value::Bool(eternal);
+            r.hands_left = 1;
+            r.discards_left = 0;
+            r.current_blind = Some(crate::save::CurrentBlind { key: "bl_final_leaf".into(), name: "Verdant Leaf".into(), target, scored: 0.0, disabled: false, hands_seen: vec![], only_hand: None });
+            r.hand.iter_mut().chain(r.draw_pile.iter_mut()).for_each(|c| c.debuff = true);
+            analyze(&r, GameData::bundled(), None, &Options { quick: true, ..quick() }).best_play.unwrap()
+        };
+        let bp = leaf(false, 300.0);
+        assert_eq!((bp.sell_first.as_deref(), bp.sell_index, bp.sell_key.as_deref()), (Some("Joker"), Some(0), Some("j_joker")), "{bp:?}");
+        assert_eq!((bp.action.as_str(), bp.hand.as_str(), bp.score), ("play", "Pair", 320.0), "{bp:?}");
+        assert!(bp.p_win.is_some_and(|p| p > 0.99) && bp.cards.iter().all(|c| !c.contains("DEBUFFED")), "{bp:?}");
+        assert_eq!(bp.first_steps(), "sell Joker");
+        let bp = leaf(false, 100.0);
+        assert!(bp.sell_first.is_none() && bp.p_win.is_some_and(|p| p > 0.99), "{bp:?}");
+        assert!(bp.action == "play" && bp.cards.iter().all(|c| c.contains("DEBUFFED")) && bp.score == 140.0, "{bp:?}");
+        let bp = leaf(true, 300.0);
+        assert!(bp.sell_first.as_deref() != Some("Joker") && bp.alternatives.iter().all(|o| o.sell_first.as_deref() != Some("Joker")), "{bp:?}");
+        assert!(bp.p_win.is_some_and(|p| p < 0.01), "{bp:?}");
+    }
+
+    #[test]
     fn the_judge_plays_named_moves_against_the_pick_by_their_places_in_hand() {
         // `Options::judge` (D12), on a hand out of the sorted order (positions aren't the
         // search's indices): the pick judged against itself is a tie by construction (the same
@@ -9921,7 +10005,7 @@ mod tests {
         let base = analyze(&r, GameData::bundled(), None, &Options { quick: true, ..quick() }).best_play.unwrap();
         let mut ix = base.indices.clone();
         ix.sort();
-        let me = format!("{} {} [{}]", base.action, ix.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(","), base.use_first.clone().unwrap_or_default());
+        let me = format!("{} {} [{}]", base.action, ix.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(","), base.first_steps());
         let judge = vec![me, "discard 0 []".to_string(), "play 0,1 [Nowhere]".to_string(), "play 0,0 []".to_string(), "play 0,1,2,3,4,5 []".to_string()];
         let opts = Options { quick: true, judge, judge_rounds: 16, ..quick() };
         let bp = analyze(&r, GameData::bundled(), None, &opts).best_play.unwrap();
@@ -10633,7 +10717,7 @@ mod tests {
                 assert!(a.tarots.iter().any(|t| t.key == key && t.simulated), "{key}");
             }
             let (pa, pb) = (a.best_play.as_ref().unwrap(), b.best_play.unwrap());
-            let moves = |p: &PlayOption| (p.action.clone(), p.cards.clone(), p.use_first.clone(), p.p_win);
+            let moves = |p: &PlayOption| (p.action.clone(), p.cards.clone(), p.first_steps(), p.p_win);
             assert_eq!(pa.alternatives.iter().map(moves).collect::<Vec<_>>(), pb.alternatives.iter().map(moves).collect::<Vec<_>>(), "against {other}");
         }
         // Ouija: valued over its 13 ranks with its −1 hand size for the rest of the run

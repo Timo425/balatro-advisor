@@ -244,6 +244,7 @@ pub fn run(run: &RunState, data: &GameData, plan: &Plan, sims: usize, seed: u64)
                     disabled: cb.is_some_and(|c| c.disabled),
                     juggle: 0,
                     short: 0,
+                    keep_jokers: false,
                     pool: None,
                 }
                 // a hand short since its last draw waits for the draw after its next move
@@ -265,6 +266,7 @@ pub fn run(run: &RunState, data: &GameData, plan: &Plan, sims: usize, seed: u64)
                     hidden: None,
                     changes: vec![],
                     short: 0,
+                    keep_jokers: false,
                     pool: None,
                 };
                 // the plan's jokers; all of blind.lua Blind:set_blind, then the jokers',

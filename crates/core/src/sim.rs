@@ -850,18 +850,26 @@ pub fn chance_ratio(base: f64, by: f64, from: f64) -> f64 {
 /// The rounds numbered `range` after `first` (round i always draws the same cards, whatever
 /// the move, so moves compare on the same draws and more rounds can be added later).
 pub fn outcomes_after(b: &Board, start: &RoundStart, first: &Move, range: std::ops::Range<usize>, seed: u64, uses: &[Use]) -> Vec<Outcome> {
-    range.map(|i| round_after(b, start, first, i, seed, uses, false).0).collect()
+    range.map(|i| round_after(b, start, Some(first), i, seed, uses, false).0).collect()
+}
+
+/// `outcomes_after` with the simulated player making the first move too: the round as the player
+/// plays it from `start` on the same draws (round i as `outcomes_after`'s round i), for comparing
+/// boards a step before the move leaves (Best play's first steps, `advise/play.rs`)
+pub fn outcomes_played(b: &Board, start: &RoundStart, range: std::ops::Range<usize>, seed: u64, uses: &[Use]) -> Vec<Outcome> {
+    range.map(|i| round_after(b, start, None, i, seed, uses, false).0).collect()
 }
 
 /// `outcomes_after`, each won round with the board it ends on (its jokers as the round left
 /// them, the cards it played this ante in `Board::played_ante`, a boss beaten ending the ante:
 /// `Board::won_round`, as `play_round` leaves it); a lost round's board is none
 pub fn outcomes_and_boards_after(b: &Board, start: &RoundStart, first: &Move, range: std::ops::Range<usize>, seed: u64, uses: &[Use]) -> Vec<(Outcome, Option<Board>)> {
-    range.map(|i| round_after(b, start, first, i, seed, uses, true)).collect()
+    range.map(|i| round_after(b, start, Some(first), i, seed, uses, true)).collect()
 }
 
-/// Round `i` of `outcomes_after`, with the board a won round ends on when `keep`
-fn round_after(b: &Board, start: &RoundStart, first: &Move, i: usize, seed: u64, uses: &[Use], keep: bool) -> (Outcome, Option<Board>) {
+/// Round `i` of `outcomes_after`, with the board a won round ends on when `keep`; with no
+/// `first` move, the simulated player makes it (`outcomes_played`)
+fn round_after(b: &Board, start: &RoundStart, first: Option<&Move>, i: usize, seed: u64, uses: &[Use], keep: bool) -> (Outcome, Option<Board>) {
     let mut rng = Rng::new(seed.wrapping_add(i as u64 * 7919));
     // the face-down cards drawn anew for this round (the same for every move on it)
     let dealt = deal_hidden(b, start, &rng);
@@ -891,15 +899,12 @@ fn round_after(b: &Board, start: &RoundStart, first: &Move, i: usize, seed: u64,
     bb.deck_remaining = deck.len() as i64;
     // valued against the analysis start: the jokers' numbers as the round so far left them
     let mut o = Outcome { grown: bb.goals.as_ref().map_or(Grown::default(), |g| g.at(&bb)), ..Default::default() };
-    // the sale the player would make first (Verdant Leaf), so every first move is played
-    // on the board the rest of its round is (selling isn't a move of its own yet, gap 15)
-    if bb.sale_lifts_blind() {
-        let was = jokers_now(&bb);
-        o.cash += leaf_sale(&mut bb, &mut hand, &mut deck, size, hands);
-        o.grown += grown_since(&bb, &was);
-    }
+    // the first move is played on the board as given: under Verdant Leaf a sale before it is a
+    // step of its own that Best play races (`advise/play.rs`, the board handed in already sold),
+    // and a round's later hands weigh one again (`play_round`'s `leaf_sale`)
     let next = match first {
-        Move::Play(idx) => {
+        None => RoundStart { hand, deck, hands, discards, fresh: false, hidden: None, changes: vec![], short: 0, ..start.clone() },
+        Some(Move::Play(idx)) => {
             let played: Vec<Card> = idx.iter().filter_map(|&k| hand.get(k).copied()).collect();
             let mut held: Vec<Card> = (0..hand.len()).filter(|k| !idx.contains(k)).map(|k| hand[k]).collect();
             let was = jokers_now(&bb);
@@ -932,14 +937,14 @@ fn round_after(b: &Board, start: &RoundStart, first: &Move, i: usize, seed: u64,
                 o.total = total;
                 return (o, end);
             }
-            RoundStart { hand: held, deck, hands: hands - 1, discards, scored: total, fresh: false, hidden: None, changes: vec![], short: 0, ..start.clone() }
+            RoundStart { hand: held, deck, hands: hands - 1, discards, scored: total, fresh: false, hidden: None, changes: vec![], short: 0, keep_jokers: false, ..start.clone() }
         }
-        Move::Discard(idx) => {
+        Some(Move::Discard(idx)) => {
             let was = jokers_now(&bb);
             o.cash += bb.discard(&picked(&hand, idx));
             o.grown += grown_since(&bb, &was);
             let kept: Vec<Card> = (0..hand.len()).filter(|k| !idx.contains(k)).map(|k| hand[k]).collect();
-            RoundStart { hand: kept, deck, hands, discards: (discards - 1).max(0), fresh: false, hidden: None, changes: vec![], short: 0, ..start.clone() }
+            RoundStart { hand: kept, deck, hands, discards: (discards - 1).max(0), fresh: false, hidden: None, changes: vec![], short: 0, keep_jokers: false, ..start.clone() }
         }
     };
     // the rest of the round plays on the board the first move left
@@ -1212,6 +1217,10 @@ pub struct RoundStart {
     /// `CardArea:change_size`: those cards). None: the hand is filled as the round starts (a
     /// fresh round's first deal, or the draw after the move before).
     pub short: usize,
+    /// Under Verdant Leaf, the first hand decided with every joker kept, no sale before it (Best
+    /// play's step of keeping them all, screened against its sales: `outcomes_played`); a sale is
+    /// weighed again before the hands after it (`leaf_sale`)
+    pub keep_jokers: bool,
     /// A fresh round whose boss isn't drawn yet (the next ante's): the bosses the game can draw
     /// there, each as likely (common_events.lua `get_new_boss`: `pseudorandom_element` over the
     /// least drawn), each with its target; each simulated round plays one, picked from its
@@ -4493,15 +4502,14 @@ const LEAF_DEALS: usize = 8;
 
 /// Verdant Leaf (blind.lua `Blind:debuff_card`: every card debuffed until a joker is sold, card.lua
 /// `Card:sell_card`): the joker the player sells (`leaf_choice`), sold, and the blind's debuffs set
-/// again on every card (`Board::debuff_cards`). Returns the money.
-fn leaf_sale(b: &mut Board, hand: &mut [Card], deck: &mut [Card], size: usize, hands: i64) -> f64 {
-    match leaf_choice(b, hand, deck, size, hands) {
-        Some(j) => {
-            let money = b.sell_joker(j);
-            b.debuff_cards(hand, deck);
-            money
-        }
-        None => 0.0,
+/// again on every card (`Board::debuff_cards`). The sale is worth only what it does to the round:
+/// the Leaf comes only at the win ante's showdown or past it, where winning the round wins the
+/// run, so its money and what the joker would leave the run after the round lie past the run's
+/// end (gap 15, gap 13), and Best play's sales are valued alike (`advise/play.rs` `leaf_sales`).
+fn leaf_sale(b: &mut Board, hand: &mut [Card], deck: &mut [Card], size: usize, hands: i64) {
+    if let Some(j) = leaf_choice(b, hand, deck, size, hands) {
+        b.sell_joker(j);
+        b.debuff_cards(hand, deck);
     }
 }
 
@@ -4985,13 +4993,15 @@ fn play_round(board: &Board, start: &RoundStart, rng: &mut Rng, uses: &[Use]) ->
     // consumable used during the round (on its own fixed targets) takes its gain with it.
     let mut seen_by: Vec<(String, f64)> = b.goals.as_ref().map_or(vec![], |g| g.carried.clone());
     note_seen(&b, &hand, &mut seen_by);
+    // (the first hand with every joker kept, when the start says so: `RoundStart::keep_jokers`)
+    let mut keep_jokers = start.keep_jokers;
     while hands > 0 && !hand.is_empty() {
         b.hands_left = hands;
         b.discards_left = discards;
         b.deck_remaining = deck.len() as i64;
-        if b.sale_lifts_blind() {
+        if b.sale_lifts_blind() && !std::mem::take(&mut keep_jokers) {
             let was = jokers_now(&b);
-            money += leaf_sale(&mut b, &mut hand, &mut deck, size, hands);
+            leaf_sale(&mut b, &mut hand, &mut deck, size, hands);
             grown += grown_since(&b, &was);
         }
         // the player's decision, on the cards it sees (`decide_unseen` while one in hand is face down)
@@ -8191,20 +8201,25 @@ mod tests {
         assert!(!cards.iter().any(|c| c.debuff));
 
         // the player sells the joker whose sale leaves the best play scoring most (Joker, keeping
-        // Jolly Joker's +8 for the Pair), never an eternal one, and is paid for it
+        // Jolly Joker's +8 for the Pair), never an eternal one; the sale's money isn't the round's (it lies
+        // past the run's end at the Leaf's ante)
         let pair = RoundStart { hand: Card::parse_list("AS AH 2C 5D 7H 9S JC 4D").unwrap(), deck: vec![], hands: 1, ..fresh.clone() };
         let mut sell = sample_board(&["j_joker", "j_jolly"]);
         sell.jokers.iter_mut().for_each(|j| j.sell_value = 3.0);
         let (r, end) = play_round(&sell, &pair, &mut Rng::new(1), &[]);
-        assert!(r.won && r.money == 3.0 && end.jokers.len() == 1 && end.jokers[0].key == "j_jolly" && end.blind.disabled);
+        assert!(r.won && r.money == 0.0 && end.jokers.len() == 1 && end.jokers[0].key == "j_jolly" && end.blind.disabled);
         assert_eq!(r.plays[0].1, (10.0 + 11.0 + 11.0) * (2.0 + 8.0));
         sell.jokers[0].eternal = true;
         let (_, end) = play_round(&sell, &pair, &mut Rng::new(1), &[]);
         assert_eq!(end.jokers.iter().map(|j| j.key.as_str()).collect::<Vec<_>>(), ["j_joker"]);
-        // Best play's first move is played on the board the sale leaves, as the rest of its round
-        // (Joker eternal: Jolly Joker sold, Joker's +4 kept)
+        // a first move is played on the board as given, no sale before it (Best play races the
+        // sale as a step of its own): the Pair's Aces debuffed, both jokers' Mult kept
         let o = &outcomes_after(&sell, &RoundStart { target: 1e9, ..pair.clone() }, &Move::Play(vec![0, 1]), 0..1, 3, &[])[0];
-        assert_eq!((o.total, o.cash), ((10.0 + 11.0 + 11.0) * (2.0 + 4.0), 3.0));
+        assert_eq!((o.total, o.cash), (10.0 * (2.0 + 4.0 + 8.0), 0.0));
+        // every joker kept for the first hand (`RoundStart::keep_jokers`, Best play's step of
+        // keeping them all): no sale before it, the Pair debuffed with both jokers' Mult
+        let (r, end) = play_round(&sell, &RoundStart { keep_jokers: true, ..pair.clone() }, &mut Rng::new(1), &[]);
+        assert!(end.jokers.len() == 2 && !end.blind.disabled && r.plays[0].1 == 10.0 * (2.0 + 4.0 + 8.0), "{r:?}");
         // nothing to sell: the round is played with every card debuffed
         let (r, end) = play_round(&sample_board(&[]), &pair, &mut Rng::new(1), &[]);
         assert!(!end.blind.disabled && r.plays[0].1 == 10.0 * 2.0);
