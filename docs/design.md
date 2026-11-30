@@ -1231,7 +1231,8 @@ the same retriggered ×Mult.
   Worth: about 29 of the 2,347 saved in-blind states hold cards this round played at The Pillar,
   its cost one pass over the deck (not timed). The Pillar's cost in Best play's round tried and not kept: the judge can't
   see it (gap 15, "Tried 2026-11-27"); a judge that plays a pick on through The Pillar exists
-  since 2026-11-29 (`history_judge` with `BAV_JUDGE_CHAIN`), not yet run on the tried patch's picks.
+  since 2026-11-29 (`history_judge` with `BAV_JUDGE_CHAIN`); on the tried patch's 34 picks it
+  read 6 better, 2 worse, 8 tie, 18 unclear, two far better (gap 15).
 - **Done 2026-11-27:** the projection's keep-or-let-go (`LongRun::build`, `Fate`) judged jointly
   and by its noise (gap 33): each step sets `round` first (so hand-size, hands and discards jokers
   count their Blue Seal planets), evaluates remaining sellable lasting jokers against the fates
@@ -2436,8 +2437,32 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    on the Windows laptop, ±1.5-2.5% a verdict, all three unclear (QBJCMCRM's play of 5 non-club
    cards on a clubs Flush board over discarding them +2.40% ± 2.02%). The round goals' judge on
    the same pairs read +0.46% ± 0.61% there, but on the quick pass and against the code's own
-   pick: not like for like. Run on the tried patch's 34 picks: the
-   queue's "The tried Pillar patch's picks judged through The Pillar". What a measure then needs: a card's own share
+   pick: not like for like. Run on the tried patch's 34 picks on 2026-11-30 (162aa61, n = 8, the
+   base's picks against the patch's, a share of the base's value; the chances themselves aren't
+   printed; under 2 min a state at antes 1-3 on the Windows laptop, the ante 4-5 ones up to 14):
+   6 better, 2 worse, 8 tie, 18 unclear (unclear: the judge can't tell at n = 8, ±0.1-2.2%; 10
+   lean better, 8 worse). Of the 23 the patch's own judge called better, at most 6 hold through
+   the ante and the rest aren't shown either way. The two lines' boards marked different cards in
+   80-100% of the rounds both won in all but 4 picks, so the judge sees a difference of cards
+   there. Two picks read far better: I6XKKH65's Small Blind on its last hand, 23256 of 25000,
+   where the base plays a Steel Ace and two Stone cards and 10♠ 2♣ wins as well, +50.08% ± 2.09%
+   (the patch's own judge +57%; the round goals on the quick pass 0.00% ± 0.00%: any play wins,
+   so it's The Pillar's), cards played past what the hand needs, the player's fillers' kind (the
+   card's (c)); and QBJCMCRM's Big Blind (the clubs Flush board, 3 hands and a discard left),
+   discarding three clubs and the J♦ over playing the five off-suit cards, +80.91% ± 6.30%,
+   though the round goals (quick pass, not like for like) read the play +9.24% ± 2.70% better.
+   The five off-suit cards cost little at The Pillar on a clubs board; likely, not traced, the
+   base's line then wins the round with a club Flush and marks the clubs, the patch's another way,
+   both played on by a player that ignores the cost (a Best play that weighs it at the next hand
+   could win part back). The other seven picks on those two boards read within ±4.3%, one
+   leaning worse (I6XKKH65's Big Blind discard of the Gold K♦ over a pair of 8s, −4.33% ± 2.22%).
+   Smaller betters: I6XKKH65 +3.8% and +6.0% (Gold and Stone cards kept out), 545MMUWQ and
+   P4NKP4S7's Small Blinds +3.1% and +1.5%. Both worse picks swap one card in the same move at
+   antes 1-2 (892GTHNB's Two Pair played with the 3♣ for the K♣ −1.57% ± 0.69%; M9T2ND47's
+   discard with the K♣ for the K♥ −1.54% ± 0.59%), not the old judge's kind (a card thrown that
+   the player plays later); whether they're the same two picks isn't recorded. So: one clean case
+   of a real, large cost (cards spent where the hand didn't need them), one large case not
+   traced, the rest small or unseen at this n. What a measure then needs: a card's own share
    (an additive fit over suit, rank and extras, Stone and Wild by the game's `Card:is_suit` and
    `Card:get_id`), the cost read at a play's size (a Flush board's isn't linear in the cards
    lost), and the simulated player's own plays steered by it (rule 3); that card says where
