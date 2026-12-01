@@ -3019,13 +3019,19 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    leaving over Walkie Talkie (Foil) in place of Hit the Road, −0.082 ± 0.016: that board makes
    $0.54 a round less on this ante's plain blinds, which takes Walkie Talkie's lead over leaving
    from 0.051 to 0.044 against the 0.045 a finding needs, where the judge puts it at 0.082: the
-   advice reads Walkie Talkie low at the next ante's boss, older than the change, one shop); on
+   change tipped it, the advice having read Walkie Talkie's lead low before it, one shop); on the
+   card's own shop (F67C37FV a3-r6 at $60, fixture `shop_mail_in_sold_rich`) selling Mail-In
+   Rebate no longer beats leaving: it is below leaving, in its tie (by value still 0.290 against
+   leaving's 0.278, and reroll's 0.282 below it, the fixture's pending gap 36); on
    the 117 open packs in the owner's history (102 Buffoon, 15 Spectral holding Ankh or Hex), 5
-   top picks moved, none judged (the shop judge can't play a pick from an open pack): 3 where a
-   joker's money now counts (Golden Joker over a Celestial Pack, N2ELPHBR a1-r1, the next ante's
-   boss 0.72 → 0.88; Business Card over Square Joker, A2LFYPWG a1-r1; Seeing Double over Credit
-   Card, 35K1TYBU a1-r1, the hands a stronger board leaves paying), 2 ties that swapped places
-   (Half Joker and Blackboard, GA74B7U3 a1-r1; Crafty Joker and Green Joker, Z1I5TR1A a1-r1); but a
+   top picks moved, none judged (the shop judge can't play a pick from an open pack): Business
+   Card over Square Joker (A2LFYPWG a1-r1, its money now counted, against skipping 0.021 →
+   0.178); Seeing Double over Credit Card (35K1TYBU a1-r1, a rental paying no money itself: the
+   hands its stronger board leaves pay, the next ante's boss 0.61 → 0.70); Golden Joker over a
+   Jumbo Celestial Pack the $1 doesn't buy (N2ELPHBR a1-r1, the best pick there before too, only
+   its margin over skipping up, 0.073 → 0.347); and 2 inside a tie, the new top gaining more
+   than the old (Half Joker and Blackboard, GA74B7U3 a1-r1; Crafty Joker +0.106 and Green Joker
+   +0.024, Z1I5TR1A a1-r1, both rentals on an empty board at $3, the cause not isolated); but a
    Buffoon pack's unseen pick, a joker Judgement, Wraith or The Soul creates and the walk's own finds pay nothing (a
    money joker bought now pays in the walk, the same one found a shop later doesn't; queued: "The
    money's walk: each board it holds paid its own round money"), a perishable joker's money counts
