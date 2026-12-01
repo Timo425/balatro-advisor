@@ -60,7 +60,10 @@ if [ -z "$dt" ]; then
   say "no clone of balatro-advisor-data: add it to the environment's repositories (no history or bot runs here)"
 else
   git -C "$dt" fetch -q origin 2>/dev/null || say "data fetch failed: $dt may be stale"
-  git -C "$dt" reset -q --hard origin/HEAD 2>/dev/null || git -C "$dt" reset -q --hard "@{u}" 2>/dev/null
+  # origin/main by name: a session's clone can sit on a branch of its own with no upstream and no
+  # origin/HEAD, where both left the data as first cloned, silently (2026-12-01)
+  git -C "$dt" checkout -q -B main origin/main 2>/dev/null || git -C "$dt" reset -q --hard origin/HEAD 2>/dev/null \
+    || say "data reset failed: $dt stays at its own commit, may be stale"
   mkdir -p "$data"
   # the folders the main PC prunes or edits (saved games, bot runs, the queue and its claims) exactly
   # as pushed, since the history check samples every saved game there; the loose files on top
