@@ -154,14 +154,19 @@ timer), with the work queue and its claims, read-only, in that folder's `vault/`
 - **Long checks run detached** (`setsid nohup <check> > <log> 2>&1 &`), split as anywhere by "Split
   runs over ~50 minutes", a part sized at 1.5-3x the main PC's time (the first cloud snapshot took 1.5x, one run) (its `tools/checks.py --times`
   log is copied to the data folder as `main-pc-checks.tsv`: `--log` reads it). Poll the log every few
-  minutes within the turn and don't end the turn while a check runs (the docs say an idle VM pauses).
-  The VM can be replaced under a running check: the first cloud session's was, about an hour after
-  it booted (one data point), every process killed, the disk kept. The snapshot, the history
-  check and the shop check carry on where they stopped when the same command runs again
-  (`common/stamp.rs` `Partial`), so after a restart rerun the step that was cut, not the whole
-  chain; `cargo test` doesn't, so in the cloud its replay fixtures run in parts by `BAV_ONLY`.
-  The final report says how long the checks took and what stopped one, so this section can be
-  corrected.
+  minutes within the turn and don't end the turn while a check runs: the VM stops a few minutes
+  after a turn ends (2026-12-01: a run went on 4 minutes past the turn's end, then nothing until
+  the next message), so a question to the owner mid-check stops the checks, and says so. The VM can
+  also be replaced mid-turn (2026-12-01: 64 and 35 minutes after boot), every process killed, the
+  disk kept. The snapshot, the history check and the shop check carry on where they stopped when
+  the same command runs again (`common/stamp.rs` `Partial`); `cargo test` doesn't, so its replay
+  fixtures run in parts by `BAV_ONLY` (`cargo test -- --skip replayed_states_give_the_expected_advice`
+  for the rest). What worked: one script running the steps in order, each leaving a done marker,
+  rerun as it is after a restart (finished steps skipped, the cut one carried on). A before-side
+  `git worktree` needs `tests/fixtures/private` linked by hand (`cloud-setup.sh` links only the
+  checkout), and on an older base the checks' test files copied in (`history_picks.rs`,
+  `shop_picks.rs`, `common/`). The final report says how long the checks took and what stopped
+  one, so this section can be corrected.
 - **The vault is out of reach, so the claims go through the fixtures repo.** Asked for the next
   card, the session picks it by the queue's header from the `vault/` copy (say its age), counting
   as taken also every `cloud-outbox/claim-<card>.md` in `tests/fixtures/private` (pulled first).
