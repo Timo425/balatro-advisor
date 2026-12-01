@@ -162,7 +162,8 @@ timer), with the work queue and its claims, read-only, in that folder's `vault/`
   as taken also every `cloud-outbox/claim-<card>.md` in `tests/fixtures/private` (pulled first).
   Before any work it claims the card there: `cloud-outbox/claim-<card>.md` (a short slug of the
   title), holding the claim and the card as the header says, committed and pushed alone. A rejected
-  push means another session moved first: pull, and pick again if it took the same card. The main
+  push means another session pushed first: pull, read the claims again, and pick again if one now
+  takes the card or overlaps it (never just rebase and push). The main
   PC copies each such file into the vault's `advisor-active/` as `cloud-<card>.md` within 10
   minutes and removes it once the file is gone, so local chats see the card as taken. The header's
   re-checks of the claims (before heavy runs, before committing) rerun `tools/cloud-setup.sh`
