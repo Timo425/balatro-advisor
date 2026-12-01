@@ -5,7 +5,8 @@
 # main PC pushes: tools/push-data.sh). This links the fixtures in as tests/fixtures/private,
 # brings both up to date and copies the run data into ~/.local/share/balatro-advisor, where every
 # tool and check reads it. A session with several repos runs no repo hooks, so the chat runs this
-# itself (CLAUDE.md), and the environment's setup script runs it once for the cached toolchain.
+# itself (CLAUDE.md). The environment needs no setup script: one that ran this would only cache
+# the toolchain it installs, if the image lacks one.
 # Safe to run again. Never fails: it says what's missing instead.
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 say() { echo "cloud-setup: $*"; }
