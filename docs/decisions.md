@@ -726,13 +726,22 @@ goal, the balance of speed and strength, and the queue stacked on one task's sub
   alongside, and the box is there to keep a card a manageable piece, not to hurry it; the owner,
   2026-11-20, `docs/owner-view.md`.) Six task chats on the main
   PC (2026-11-04..07, all face-down work) took 3.4-8.3 hours each, nearly all of it waiting on
-  the checks before and after.
+  the checks before and after. (Amended 2026-12-01: no hours. A card goes on in the same chat while what is left changes
+  the same code and needs the same checks, and splits off what is left when it moves to another
+  area or needs its own checks, or when only edge cases remain: CLAUDE.md, "A card is one piece of
+  work, not a time slot". The hours were a stand-in for that, and they cut the wrong things: a
+  chat that has the code fresh and the checks set up hands its next step in the same function to a
+  new chat that reads it all again and runs the checks a second time, while a long card that has
+  moved to another area went on until the hours ran out. A long chat loses detail too, to its
+  summaries, so splitting where the work changes loses less than splitting by the clock. The owner,
+  2026-11-28 and 2026-12-01, `docs/owner-view.md`. Revisit if cards grow into commits too big to
+  review or check apart.)
 - The checks may run on just the states a change can reach (done 2026-11-14: D12's amendment of
   that date).
 
 Parking isn't free: a parked card done later is read into anew. It pays when the card is never
 needed, which is what an edge case's leftovers should mostly be; a card's main effect isn't
-parked by the time box.
+parked.
 
 Approved by the owner 2026-11-11 ("order without me is better yes, but just order and dont
 randomly throw cards at the top. ok with all 3").

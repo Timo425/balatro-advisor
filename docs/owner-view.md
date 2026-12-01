@@ -73,6 +73,10 @@ said. `tools/status.py` reads the ratings below; CLAUDE.md says when to read thi
   but i suspect tasks get longer and longer as the work gets deeper"; on choosing what runs: "by
   cutting things our or cutting them shorter we miss missing regression, by running too many
   things, the run times get lower and lower".
+- **2026-12-01** On the card's time box coming back after that: "i dont even understand the
+  distinction, this comes off as lawyering to me. the rule upgrade seems sensible rather than some
+  random 8 hour scissors" (the upgrade: a card goes on in the same chat while what is left is the
+  same code and the same checks, and splits where the work changes).
 
 ## The state, in the owner's words
 

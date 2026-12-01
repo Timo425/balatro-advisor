@@ -77,15 +77,13 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   judge that can't see the change, an engine step not modelled), don't iterate on a proof that
   can't see it: tell the owner in one line, queue the prerequisite ahead of the rest, commit only
   what's proven (the rest named in its gap) and move on.
-- **A card has a time box**, to keep a card a manageable piece, not a deadline: the owner uses the
-  PC alongside, and a card that takes long on a busy PC is fine. It counts the work, not the clock:
-  a check at the length it takes on a quiet PC (this file's figures), however long a busy one makes
-  it. At about four hours of that on one card, say in one line what is proven, what is left and how
-  long that takes. Go on only when what is left is the card's main effect; edge cases, ties and
-  reads wrong in the safe direction become the gap's parked card (the queue's "Placing a card") and
-  the proven part is committed. At about eight hours, commit what's proven, put the rest back as the
-  card with what was learned, tell the owner in one line why it ran long, and take the next card
-  (D21).
+- **A card is one piece of work, not a time slot**: a card that takes long is fine (the owner uses
+  the PC alongside). Go on in the same chat while what is left changes the same code and needs the
+  same checks: one round of checks instead of two, the code still fresh. Split off what is left
+  when it moves to another area or needs its own checks, or when the card's main effect is proven
+  and only edge cases, ties or reads wrong in the safe direction remain, each worth doing only by
+  what step 2 says it can move: commit what's proven, and what's left goes to the gap's parked card
+  (the queue's "Placing a card") with what was learned (D21).
 
 ## Working on the owner's PC
 
