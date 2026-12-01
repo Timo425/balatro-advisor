@@ -3158,9 +3158,14 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      leaves the jokers, the money it makes and the Blue Seals and Gold cards left in hand; the
      highest floor on a tie); and it looks ahead (`play_on_instead`) at the play that doesn't win
      yet and grows the jokers most (`growth_play`, topped up with fillers when they leave its
-     growth and the winning cards alone), when that growth, plus what winning now takes off the
-     jokers joker by joker (a reset playing on spares; since 2026-10-22), is worth more than a
-     spare hand's money by 1% of a won round, and at keeping every card that pays at round end (not only
+     growth and the winning cards alone), when what it adds over the win it puts off is worth
+     more than a spare hand's money by 1% of a won round (since 2026-12-01 `playing_on_adds`:
+     the counted jokers after it and then the winning play against after the winning play
+     alone, joker by joker, what the win's numbers take off after it left out, as playing on
+     can win with a play that spares a reset, what it moves a counter by kept, as every hand
+     moves it; the win after it is the winning play's cards as they are, those it spent
+     included, the gate's estimate, as the futures play the real one; before, what the play
+     alone changed, plus what winning now took off joker by joker since 2026-10-22), and at keeping every card that pays at round end (not only
      those the finish keeps), winning now valued on the same 8 futures as playing on and an
      alternative taken only when clearly better, paired (`paired_pick`, the oracle's test). This
      replaced two rules: the finish kept those cards only when a win without them was there
@@ -3426,7 +3431,13 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
        0.41 against 0.09 there); one set of runs a value, at most `COUNTER_POINTS` (register).
        Measured against playing every simulated round's board on through the blinds ahead
        instead (each outcome with its own counters and more): that costs 2-4× the race's CPU and
-       a 0/1 outcome a round, much noisier (register). Gemini's PR (#9, not merged) measured a
+       a 0/1 outcome a round, much noisier (register). Since 2026-12-01 the simulated player's look-ahead weighs it
+       too (above: what the hand more adds over the win it puts off): inside its rounds it
+       spends a hand where that lands the ×4 on the boss and wins now where a hand more takes it
+       past (`the_simulated_player_spends_a_hand_to_land_loyalty_cards_x_mult_in_the_boss`);
+       before, it opened on what one play changed, which winning now changes alike for a
+       counter, so it looked where winning now already landed the phase and not where the hand
+       more did, and such a line was found only at Best play's own move. Gemini's PR (#9, not merged) measured a
        spread of 0.000 on 34 of 35 saved Loyalty states and concluded it didn't matter; every one
        of those states gets through its boss whatever the phase, so the history can't tell, and
        on boards scaled to about half the phases moved the boss's chance by 0.35-0.80 (register).
@@ -3436,12 +3447,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
        counter is one no won round leaves (the round takes at least a hand: Loyalty Card one on,
        Seltzer one down), so every other change, the find and `AHEAD_FLOOR` are measured where
        no outcome lands, and each value of the counter is gated against it, not against the
-       others (Loyalty Card one hand on against two, what a choice parts); the simulated
-       player's look-ahead (`growth_play`) opens on what one play changes on the jokers, which
-       winning now changes alike for a counter every hand moves, not on what playing on adds
-       over the win it puts off: inside its rounds it looks where winning now already lands the
-       phase and not where the hand more is what lands it, so such a line is found only at Best
-       play's own move; the shops' find for the boss is sized on your board as it is, its counter as
+       others (Loyalty Card one hand on against two, what a choice parts); the shops' find for the boss is sized on your board as it is, its counter as
        if the Big Blind took no hands either; nothing by Ante 8 (Loyalty Card's cycle turns
        many times by then and Seltzer runs out, `LongRun::lasts`, but Yorick's count is progress
        to its next ×Mult step, which its numbers give whole to the discard that crosses it:
