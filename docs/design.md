@@ -3033,8 +3033,15 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    than the old (Half Joker and Blackboard, GA74B7U3 a1-r1; Crafty Joker +0.106 and Green Joker
    +0.024, Z1I5TR1A a1-r1, both rentals on an empty board at $3, the cause not isolated); but a
    Buffoon pack's unseen pick, a joker Judgement, Wraith or The Soul creates and the walk's own finds pay nothing (a
-   money joker bought now pays in the walk, the same one found a shop later doesn't; queued: "The
-   money's walk: each board it holds paid its own round money"), a perishable joker's money counts
+   money joker bought now pays in the walk, the same one found a shop later doesn't; queued with
+   the rest of this list as "What's left of gap 17" (c)), the joker on offer measured as its key
+   builds it, not as the shop's card (its edition left off: F67C37FV a6-r13's Walkie Talkie
+   (Foil) measured without its +50 Chips; To Do List's hand none, so it pays nothing), what the
+   long run's `payout_besides` adds beyond Egg's sell value missing (To the Moon's interest: the
+   walk's cash-out reads the run's interest rate, so selling To the Moon keeps it; Rocket's rise),
+   a voucher's hands, discards or hand size not in its walk's round money (`BoardChange::voucher`;
+   Grabber's move in `shop_golden_kept_by_name` isn't the money: its own rank fell, 0.419 → 0.390,
+   leaving's more), a perishable joker's money counts
    past its last round (`money_mask` reads the board as it is), a joker of yours the walk sells
    for a find stops paying what it adds on your board as it is (`Owned::money`), the one the
    option bought what it adds on your board without the one it replaced (`AddedJoker::money`),
