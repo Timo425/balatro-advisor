@@ -13,6 +13,8 @@ elif timeout 60 git -C "$d" pull --ff-only -q 2>/dev/null; then
   [ "$dirty" -gt 0 ] && msg="$msg $dirty uncommitted change(s) in tests/fixtures/private."
   [ "$ahead" -gt 0 ] && msg="$msg $ahead commit(s) not pushed."
   echo "$msg"
+  out=$(ls "$d"/cloud-outbox/*.md 2>/dev/null | wc -l)
+  [ "${CLAUDE_CODE_REMOTE:-}" != true ] && [ "$out" -gt 0 ] && echo "CLOUD RESULTS WAITING: $out file(s) in tests/fixtures/private/cloud-outbox/ to apply to the vault first (CLAUDE.md, \"Cloud sessions\")."
 else
   echo "WARNING: fixture pull failed (offline, or local changes in the way): tests/fixtures/private may be stale; see git status there."
 fi
@@ -56,5 +58,20 @@ if [ -n "$pull" ]; then
     fi
   else
     echo "Run data (history, bot runs): no finished pull yet on this machine.${started:-}"
+  fi
+fi
+
+# The main PC (the one with the data repo's mirror, tools/push-data.sh) mirrors the run data to the
+# private repo cloud sessions clone, in the background, at most once an hour.
+mirror="$HOME/.local/share/balatro-advisor-mirror"
+if [ -z "$pull" ] && [ "${CLAUDE_CODE_REMOTE:-}" != true ] && [ -d "$mirror/.git" ]; then
+  pstamp="$mirror/.git/last-push"
+  # the previous push's result, read before a new one overwrites its log
+  [ ! -f "$mirror/.git/last-push.log" ] || grep -q '^push-data: \(pushed\|nothing new\)' "$mirror/.git/last-push.log" \
+    || echo "WARNING: the last run-data push to the cloud's data repo failed: see $mirror/.git/last-push.log"
+  if [ ! -f "$pstamp" ] || [ $(( $(date +%s) - $(date -r "$pstamp" +%s) )) -ge 3600 ]; then
+    touch "$pstamp"
+    ( nice -n 19 bash "${CLAUDE_PROJECT_DIR:-.}/tools/push-data.sh" >"$mirror/.git/last-push.log" 2>&1 ) </dev/null >/dev/null 2>&1 &
+    disown 2>/dev/null
   fi
 fi

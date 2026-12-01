@@ -43,7 +43,7 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   fixtures from them, and the history check pointed at them (`BAV_HISTORY`) when a change is about
   such spots; since 2026-11-02 they also carry what the bot saw, for `tools/botcheck.py`.
   Fixtures, from either, are what must stay right, on every commit.
-- **Never commit real game files** (`*.jkr`, snapshots of them, extracted game source). Read them
+- **Never commit real game files** to this public repo (`*.jkr`, snapshots of them, extracted game source; the private fixtures and data repos hold saves, never game source). Read them
   in place. Private fixtures go in `tests/fixtures/private/` ("Private fixtures").
 - **Ground truth is the game source.** `Balatro.exe` is a zip: `unzip -p
   ~/.steam/debian-installation/steamapps/common/Balatro/Balatro.exe functions/state_events.lua`.
@@ -110,8 +110,9 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   only on Profile 3, never the owner's Profile 1.
 - **Normal play runs Lovely with only `Mods/advisor-live`.** Never put Steamodded back (it turns
   achievements off); `balatro-agent/tools/mods.sh bot|play` switches.
-- **A cloud session's PR** is reviewed and its fixture checks run here, then merged by rebasing onto
-  main and a fast-forward push, never a force-push; delete the agent's branches once merged.
+- **A cloud session's PR** (one outside the data environment, "Cloud sessions") is reviewed and its
+  fixture checks run here, then merged by rebasing onto main and a fast-forward push, never a
+  force-push; delete the agent's branches once merged.
 
 ## Private fixtures
 
@@ -126,7 +127,7 @@ send-only Syncthing folder `bot-<machine>/` (`BAV_BOT_DIR`). A captured or chang
 to its repo in the same sitting as its advisor commit, its message naming that commit. A fixture named
 by a claim in `advisor-active/` is that claim's until it's done. A change tried and not kept is saved
 as a patch in its `patches/` and pushed with the commit that records it, never only on one machine. A
-cloud session has none of this (step 4).
+cloud session gets the fixtures and the run data through `tools/cloud-setup.sh` ("Cloud sessions").
 
 Local data in `~/.local/share/balatro-advisor/` (from the live page): `calibration.jsonl` (predicted
 vs actual blinds, every shop: evidence for replacing a register entry), `timings.jsonl`, and
@@ -137,6 +138,38 @@ capture reported advice from there (`state --file <jkr> --json`; `analyze --file
 against the blinds ahead, next to the board as it is; `--help` for the flags (`--jokers a,b,b`,
 `--sell`, `--add`, `--card "OLD=NEW"`, `--add-cards`, `--remove-cards`, `--json`). Spotting the line
 is your part.
+
+## Cloud sessions
+
+A cloud session (Claude Code on the web) in the environment that clones this repo, the private
+`Timo425/balatro-advisor-fixtures` and the private `Timo425/balatro-advisor-data` works a card as a
+local machine does, on about 4 vCPUs (a third of the main PC). Its first step is `bash
+tools/cloud-setup.sh` (a session with several repos runs no repo hooks): it links the fixtures in
+as `tests/fixtures/private` and copies the run data into `~/.local/share/balatro-advisor`. The data
+is the main PC's as of its last `tools/push-data.sh` (at a chat's start there, at most hourly),
+with the work queue and its claims, read-only, in that folder's `vault/`.
+- **Any card but one that needs bot runs or the parity tier** (both need the game, which stays off
+  GitHub; `tools/botcheck.py` needs neither); timing runs old against new, but the cloud has no
+  budget line of the owner's.
+- **Long checks run detached** (`setsid nohup <check> > <log> 2>&1 &`), split as anywhere by "Split
+  runs over ~50 minutes", a part sized at about 3x the main PC's time (its `tools/checks.py --times`
+  log is copied to the data folder as `main-pc-checks.tsv`: `--log` reads it). Poll the log every few
+  minutes within the turn and don't end the turn while a check runs: the docs say an idle VM pauses
+  after a few minutes and a command stops about 40 minutes in (both unverified here). The final
+  report says how long the checks took and what stopped one, so this section can be corrected.
+- **The vault is out of reach.** A local chat claims the card for it as the queue's header says
+  (`advisor-active/cloud-<card>.md`) and gives the owner the text to paste: the card, and "a cloud
+  session: run `tools/cloud-setup.sh` first". The session reads the queue and the claims in the
+  data folder's `vault/` (as of the last push: say how old when it matters). The vault edits a
+  chat makes (a claim widened, its claim deleted, follow-up cards, the `Finished since` line, a
+  relay) it writes instead to `tests/fixtures/private/cloud-outbox/<date>-<card>.md`, each edit
+  given exactly, and pushes at once (a widened claim) or with its fixtures. A local chat whose start
+  reports cloud results waiting takes them first, as a claim: `git rm` the file, commit and push;
+  only if that push goes through does it apply the edits (from `git show HEAD~1:<file>`), by the
+  queue's rules.
+- **Both repos push to main** (`git fetch`, rebase, `git push origin HEAD:main`), with no PR, also
+  when the session was started on a branch of its own. Work that landed on another branch
+  anyway is merged as "A cloud session's PR" says.
 
 ## Refining the advice (required workflow)
 
@@ -238,7 +271,7 @@ decides or values things follows these steps, in order:
      search_against_reference --nocapture` before and after (slow: split with `BAV_ONLY`/`BAV_SEEDS`),
      judged by how close each pick is to the best, not by which fixture flips; other changes run it on
      the fixtures whose Best play moved in the snapshot diff.
-   - Without the fixtures and the history (a cloud session), prove values with tests that build the
+   - Without the fixtures and the history (a cloud session outside the data environment), prove values with tests that build the
      state in code and say in the PR which checks weren't run; they run here before merging.
 5. **Review.** Spawn the `advisor-reviewer` agent on the change (it hasn't seen your reasoning).
    Check its claims in the code, apply what holds up, then run it once more on the fixes. Step 4's

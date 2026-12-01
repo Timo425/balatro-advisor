@@ -8,7 +8,7 @@
 *.run
 /local/
 /snapshots/
-tests/fixtures/private/
+tests/fixtures/private
 
 # Extracted game source (proprietary; used only locally as a reference)
 /game-src/
