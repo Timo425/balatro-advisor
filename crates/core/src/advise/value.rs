@@ -1088,6 +1088,49 @@ impl<'a> LongRun<'a> {
         *self.round_money.get_or_init(|| won_mean(&self.money_board(&|_| true, None, (0, 0, 0), true)) + self.ctx.base.jokers.iter().map(Joker::sell_value_a_round).sum::<f64>())
     }
 
+    /// What board `to` makes a round more than board `from`, each your board as it is with your
+    /// jokers at its list taken off and its joker put on (`round_money_now`'s measure): the one
+    /// difference between them on the rounds both win (`money_difference`, past the draws'
+    /// threshold once) and the sell value a round each adds (Egg). The one measure of a change in
+    /// a round's money between two boards: `owned_round_money`, `added_round_money`,
+    /// `left_round_money` say which two
+    fn money_between(&self, to: (&[usize], Option<&Joker>), from: (&[usize], Option<&Joker>)) -> f64 {
+        let board = |(off, add): (&[usize], Option<&Joker>)| self.money_board(&|k: usize| !off.contains(&k), add, (0, 0, 0), true);
+        let sells = |off: &[usize]| off.iter().filter_map(|&i| self.money_rounds.0.jokers.get(i)).map(Joker::sell_value_a_round).sum::<f64>();
+        let adds = |add: Option<&Joker>| add.map_or(0.0, Joker::sell_value_a_round);
+        money_difference(&board(to), &board(from)) + (adds(to.1) - adds(from.1)) + (sells(from.0) - sells(to.0))
+    }
+
+    /// What your joker `i` adds to a round's money on your board as it is: your board against it
+    /// without `i` (`money_between`). What a board that loses it stops being paid (a sale, a
+    /// joker bought in its place, one the money's walk sells for a find)
+    pub fn owned_round_money(&self, i: usize) -> f64 {
+        if i >= self.money_rounds.0.jokers.len() {
+            return 0.0;
+        }
+        self.money_between((&[], None), (&[i], None))
+    }
+
+    /// What joker `key` put on your board as it is, without your jokers at `without` (the one it
+    /// replaces), adds to a round's money there: that board with it against without it
+    /// (`money_between`)
+    pub fn added_round_money(&self, without: &[usize], key: &str) -> f64 {
+        let Some(j) = Joker::from_key(key, self.data) else { return 0.0 };
+        self.money_between((without, Some(&j)), (without, None))
+    }
+
+    /// What your board with your jokers at `without` taken off and joker `key` put on (a sale: none;
+    /// a joker bought into a free slot: no `without`; one bought in place of one sold: both) makes
+    /// a round against your board as it is, as one difference (`money_between`): the money a shop
+    /// option leaves (`advise::BoardChange::money`). Not a sum of `added_round_money` and the sold
+    /// ones' `owned_round_money`: each of those passes the draws' threshold or not on its own, so
+    /// a loss that clears it beside a gain that doesn't would count the loss alone. A joker the
+    /// game data doesn't know is left off (the sale still counted)
+    pub fn left_round_money(&self, without: &[usize], key: Option<&str>) -> f64 {
+        let j = key.and_then(|k| Joker::from_key(k, self.data));
+        self.money_between((without, j.as_ref()), (&[], None))
+    }
+
     /// The money you hold after a round you play, from `held` before its end: its `rent` off
     /// (card.lua `Card:calculate_rental`, at the round's end in state_events.lua `end_round`,
     /// before the cash-out), then the cash-out (`evaluate_round`): the blind's `reward`, the
@@ -1095,20 +1138,24 @@ impl<'a> LongRun<'a> {
     /// on your board as it is (`round_money_now`: hands and discards left, the cards' and the
     /// jokers' money, at this ante's plain blinds' rate, a boss's rule not counted). The one
     /// measure of the money a round brings before the shop after it: the money's walk
-    /// (`advise::money_value_with`), skip-or-play's play side and an ante's money
-    /// (`ante_money`). Not as the game: what the round pays while it's played (scoring,
-    /// discards, Gold cards held at its end: `end_round` pays them before the cash-out) earns
-    /// no interest here, as `sim::RoundResult::money` holds it with the cash-out's (gap 17).
+    /// (`advise::money_value_with`, on the board it holds: `cash_out` with that board's round
+    /// money), skip-or-play's play side and an ante's money (`ante_money`). Not as the game:
+    /// what the round pays while it's played (scoring, discards, Gold cards held at its end:
+    /// `end_round` pays them before the cash-out) earns no interest here, as `sim::RoundResult::money` holds it with the cash-out's (gap 17).
     pub fn cashed_out(&self, held: f64, rent: f64, reward: f64) -> f64 {
         self.cash_out(held, rent, reward, self.round_money_now())
     }
 
     /// A round's end from `held`: its `rent` off, then the cash-out: the blind's `reward`, the
     /// interest on what's left (a debt pays none) and `round`, what the round pays besides
-    /// (`cashed_out`, and the finds' walk, `walk`)
+    /// (`cashed_out`, and the finds' walk, `walk`), never below nothing: the game pays no plain
+    /// blind less than $0 besides its rent, the rate `round` is measured at (a boss's rule can:
+    /// The Tooth's $1 a card played, not counted; a board's round money less a joker's, each
+    /// measured on the rounds it wins, can fall below it: a scoring joker sold on a board that
+    /// earns little)
     fn cash_out(&self, held: f64, rent: f64, reward: f64, round: f64) -> f64 {
         let m = held - rent;
-        m + reward + interest(m, self.run.interest_amount, self.run.interest_cap) as f64 + round
+        m + reward + interest(m, self.run.interest_amount, self.run.interest_cap) as f64 + round.max(0.0)
     }
 
     /// What an ante of rounds you play brings from `held` with nothing spent: `cashed_out` for
@@ -3473,19 +3520,33 @@ impl Kept<'_> {
 /// Where the money's walk starts (`money_value_with`): the board a shop option leaves, its
 /// scores against yours (`ratio`, its own chance being the walk's `now`: the floor a find must
 /// beat), the free slots it changes (`slots`: a joker bought or a Buffoon pack's pick −1, a
-/// sale +1), the jokers on it a find may take the place of (`owned`: each its scores against
-/// that board without it, its sale's money and its rent a round; the joker it buys among them),
-/// so a full board swaps as a player sells one of their jokers for a better one, and the rent a
+/// sale +1), the jokers on it a find may take the place of (`owned`, the joker it buys among
+/// them), so a full board swaps as a player sells one of their jokers for a better one, the rent a
 /// round that board pays (`rent`: your rentals, a rental bought, less a rental sold; every
-/// caller passes its board's, `Start::BOARD` is the tests' board with none)
+/// caller passes its board's, `Start::BOARD` is the tests' board with none) and what a round
+/// pays on it more than on yours (`money`: a money joker sold stops paying, one bought pays;
+/// `LongRun::round_money_now`'s measure)
 #[derive(Clone, Copy)]
 pub(super) struct Start<'a> {
     pub(super) ratio: f64,
     pub(super) slots: i64,
-    pub(super) owned: &'a [(f64, f64, f64)],
+    pub(super) owned: &'a [Owned],
     pub(super) rent: f64,
+    pub(super) money: f64,
     /// A money consumable held on that board, used at a shop ahead (`HeldMoney`)
     pub(super) card: Option<HeldMoney>,
+}
+
+/// A joker on the board a walk starts from that a find may take the place of (`Start::owned`):
+/// its scores against that board without it (`ratio`), its sale's money (`sells`), its rent a
+/// round (`rent`) and what it adds to a round's money (`money`: `LongRun::owned_round_money`), the
+/// last two stopping with its sale
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Owned {
+    pub(super) ratio: f64,
+    pub(super) sells: f64,
+    pub(super) rent: f64,
+    pub(super) money: f64,
 }
 
 /// What a money consumable pays when it's used (card.lua `Card:use_consumeable`), its cap from
@@ -3543,7 +3604,7 @@ pub struct HeldMoney {
 
 impl Start<'static> {
     /// Your board as it is, none of its jokers swapped, no rent (the tests' board)
-    pub(super) const BOARD: Start<'static> = Start { ratio: 1.0, slots: 0, owned: &[], rent: 0.0, card: None };
+    pub(super) const BOARD: Start<'static> = Start { ratio: 1.0, slots: 0, owned: &[], rent: 0.0, money: 0.0, card: None };
 
     /// Your board as it is, paying `rent` a round
     pub(super) fn board(rent: f64) -> Start<'static> {
@@ -3608,9 +3669,10 @@ pub(super) const RARITY_ODDS: [f64; 4] = [0.0, 0.7, 0.25, 0.05];
 /// in, only its rerolls (its cards are the options); then each shop after a blind: the rent of
 /// the rentals on the board (card.lua `Card:calculate_rental`, at the round's end in
 /// state_events.lua `end_round`, before the cash-out; it stops when the walk sells one for a
-/// find), then the cash-out (`LongRun::cashed_out`: the blind's reward, what a round pays on
-/// your board for how it's played and the interest on what you hold; a debt pays no interest
-/// and is paid back from them), its free cards, then its
+/// find), then the cash-out (`LongRun::cashed_out`: the blind's reward, what a round pays for how
+/// it's played on the board the walk holds (yours, `Start::money`'s change for the board the option
+/// leaves, less what a joker of yours sold for a find paid, `Owned::money`) and the interest on
+/// what you hold; a debt pays no interest and is paid back from them), its free cards, then its
 /// rerolls (common_events.lua `calculate_reroll_cost`: one free for each Chaos the Clown, the
 /// shop you're in only while its price shows it unused, then each paid one $1 more, from the
 /// shop's price). In each shop the jokers are looked at best first, and one is bought when the
@@ -3665,6 +3727,8 @@ pub(super) fn money_walks(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now:
     let slots = run.shop_rates.slots.max(1) as usize;
     let share = run.shop_rates.joker_share();
     let here_cost = run.shop.as_ref().map_or(run.base_reroll_cost, |s| s.reroll_cost);
+    // (what a round pays on your board besides its reward and interest: `LongRun::cashed_out`)
+    let round_now = lr.round_money_now();
     // The rewards before each shop ahead: this ante's blinds before its boss, then (for the
     // shops past it) the boss's and the next ante's blinds, as this ante pays them
     let before: Vec<i64> = run.blinds.iter().filter(|b| b.slot != "Boss" && matches!(b.state.as_str(), "Select" | "Upcoming" | "Current")).map(|b| b.reward).collect();
@@ -3714,8 +3778,8 @@ pub(super) fn money_walks(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now:
     let mut cards: Vec<Card> = Vec::with_capacity(slots);
     // the jokers of yours a find may take the place of, kept from the start (at no place in the
     // pool); the share of the scores they add
-    let owned: Vec<KeptJoker> = from.owned.iter().map(|o| kept_as.owned(o.0)).collect();
-    let share: f64 = from.owned.iter().map(|o| 1.0 - 1.0 / o.0.max(1e-9)).sum();
+    let owned: Vec<KeptJoker> = from.owned.iter().map(|o| kept_as.owned(o.ratio)).collect();
+    let share: f64 = from.owned.iter().map(|o| 1.0 - 1.0 / o.ratio.max(1e-9)).sum();
     let base = kept_as.together(&owned, from.ratio, share, &mut order, false);
     // What a joker a shop shows adds per dollar of its price, on average over what the shops
     // show (each rarity at the odds `draw` rolls it, its jokers alike; each joker on its own
@@ -3780,6 +3844,9 @@ pub(super) fn money_walks(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now:
         for walk in 0..WALKS {
             let mut m = money;
             let mut rent = from.rent;
+            // (what a round pays on the board the walk holds besides its reward and interest: the
+            // start's, less a joker of yours sold for a find)
+            let mut round = round_now + from.money;
             // (your jokers' sell values moved by the walk's buys and sales, for Temperance)
             let mut sells = 0.0;
             // (the money `paid`'s card used now would have grown to, through the same cash-outs)
@@ -3796,9 +3863,9 @@ pub(super) fn money_walks(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now:
                     // (a blind already counted in the money has its rent counted there too)
                     if after >= prepaid {
                         let before = m;
-                        m = lr.cashed_out(m, rent, rewards[after] as f64);
+                        m = lr.cash_out(m, rent, rewards[after] as f64, round);
                         if paid.is_some() {
-                            grown = lr.cashed_out(before + grown, rent, rewards[after] as f64) - m;
+                            grown = lr.cash_out(before + grown, rent, rewards[after] as f64, round) - m;
                         }
                     }
                     draw(&mut cards, walk, s + left as usize + dropped, 0);
@@ -3850,9 +3917,10 @@ pub(super) fn money_walks(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now:
                                 let gone = kept_at.swap_remove(i);
                                 // (a joker of yours sold for it: card.lua `Card:sell_card`)
                                 if let Some(o) = from.owned.get(usize::MAX - gone) {
-                                    m += o.1;
-                                    rent -= o.2;
-                                    sells -= o.1;
+                                    m += o.sells;
+                                    rent -= o.rent;
+                                    round -= o.money;
+                                    sells -= o.sells;
                                 } else if let Some(c) = pool.get(gone) {
                                     sells -= sell_cost(c.cost as f64);
                                 }
