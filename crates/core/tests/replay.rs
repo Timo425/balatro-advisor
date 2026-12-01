@@ -35,18 +35,18 @@ fn fixtures() -> Vec<(std::path::PathBuf, String, Value)> {
 
 #[test]
 fn replayed_states_give_the_expected_advice() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/private");
-    let Ok(entries) = std::fs::read_dir(&dir) else { return };
-    let mut files: Vec<_> = entries.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
-    files.sort();
+    // the fixtures `BAV_ONLY` and `BAV_HOLDS` keep (`fixtures`), so a cloud session runs them in
+    // parts that a VM replaced midway doesn't lose together (CLAUDE.md, "Cloud sessions")
+    let files = fixtures();
     // `BAV_SNAPSHOT_DIR`: each fixture's analysis written there as `snapshot` writes it (its
     // options, with a shop's first ranking caught, as `snapshot` does with `BAV_SNAPSHOT_FIRST`),
-    // so the "after" side of step 4's snapshot diff is this run's (D12, amended 2026-11-29);
-    // logged with each fixture's time, for `tools/checks.py --times`
+    // so the "after" side of step 4's snapshot diff is this run's (D12, amended 2026-11-29),
+    // parts by `BAV_ONLY` or `BAV_HOLDS` writing theirs into the same folder (`tools/checks.py`
+    // counts them as its runs); logged with each fixture's time, for `tools/checks.py --times`
     let out = std::env::var_os("BAV_SNAPSHOT_DIR").map(std::path::PathBuf::from);
     if let Some(o) = &out {
-        for k in ["BAV_SEED", "BAV_SNAPSHOT_DEADLINE", "BAV_ONLY", "BAV_HOLDS"] {
-            assert!(std::env::var_os(k).is_none(), "{k} is set: the replay test writes the snapshot of every fixture at seed 42 with no deadline; run `snapshot` for that");
+        for k in ["BAV_SEED", "BAV_SNAPSHOT_DEADLINE"] {
+            assert!(std::env::var_os(k).is_none(), "{k} is set: the replay test writes each fixture's snapshot at seed 42 with no deadline; run `snapshot` for that");
         }
         std::fs::create_dir_all(o).unwrap();
     }
@@ -54,9 +54,8 @@ fn replayed_states_give_the_expected_advice() {
     let data = GameData::bundled();
     let opts = advise::Options { sims: 300, seed: 42, ..Default::default() };
     let mut failures = vec![];
-    for f in &files {
-        let name = f.file_stem().unwrap().to_string_lossy().to_string();
-        let v: Value = serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
+    for (f, name, v) in &files {
+        let name = name.clone();
         let run: RunState = serde_json::from_value(v["state"].clone()).unwrap_or_else(|e| panic!("{name}: {e}"));
         // (with a shop's first ranking asked for: each option in it must have the numbers the
         // finished analysis gives it, `advise::FirstSink`)
