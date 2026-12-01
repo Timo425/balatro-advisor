@@ -13,7 +13,7 @@ elif timeout 60 git -C "$d" pull --ff-only -q 2>/dev/null; then
   [ "$dirty" -gt 0 ] && msg="$msg $dirty uncommitted change(s) in tests/fixtures/private."
   [ "$ahead" -gt 0 ] && msg="$msg $ahead commit(s) not pushed."
   echo "$msg"
-  out=$(ls "$d"/cloud-outbox/*.md 2>/dev/null | wc -l)
+  out=$(ls "$d"/cloud-outbox/*.md 2>/dev/null | grep -vc '/claim-[^/]*\.md$')
   [ "${CLAUDE_CODE_REMOTE:-}" != true ] && [ "$out" -gt 0 ] && echo "CLOUD RESULTS WAITING: $out file(s) in tests/fixtures/private/cloud-outbox/ to apply to the vault first (CLAUDE.md, \"Cloud sessions\")."
 else
   echo "WARNING: fixture pull failed (offline, or local changes in the way): tests/fixtures/private may be stale; see git status there."
@@ -61,17 +61,11 @@ if [ -n "$pull" ]; then
   fi
 fi
 
-# The main PC (the one with the data repo's mirror, tools/push-data.sh) mirrors the run data to the
-# private repo cloud sessions clone, in the background, at most once an hour.
-mirror="$HOME/.local/share/balatro-advisor-mirror"
-if [ -z "$pull" ] && [ "${CLAUDE_CODE_REMOTE:-}" != true ] && [ -d "$mirror/.git" ]; then
-  pstamp="$mirror/.git/last-push"
-  # the previous push's result, read before a new one overwrites its log
-  [ ! -f "$mirror/.git/last-push.log" ] || grep -q '^push-data: \(pushed\|nothing new\)' "$mirror/.git/last-push.log" \
-    || echo "WARNING: the last run-data push to the cloud's data repo failed: see $mirror/.git/last-push.log"
-  if [ ! -f "$pstamp" ] || [ $(( $(date +%s) - $(date -r "$pstamp" +%s) )) -ge 3600 ]; then
-    touch "$pstamp"
-    ( nice -n 19 bash "${CLAUDE_PROJECT_DIR:-.}/tools/push-data.sh" >"$mirror/.git/last-push.log" 2>&1 ) </dev/null >/dev/null 2>&1 &
-    disown 2>/dev/null
-  fi
+# The main PC mirrors the run data and the cloud's claims every 10 minutes (tools/push-data.sh, by
+# a systemd user timer): say when its last run failed or it stopped running.
+log="$HOME/.local/share/balatro-advisor-mirror/.git/last-push.log"
+if [ -z "$pull" ] && [ "${CLAUDE_CODE_REMOTE:-}" != true ] && [ -d "${log%/*}" ]; then
+  [ -f "$log" ] && grep -q '^push-data: \(pushed\|nothing new\)' "$log" \
+    || echo "WARNING: the last run-data push to the cloud's data repo failed or never ran: see $log"
+  [ -n "$(find "$log" -mmin -30 2>/dev/null)" ] || echo "WARNING: the run-data push hasn't run for 30 minutes: install or check its timer (tools/push-data.sh --install; systemctl --user status balatro-push-data.timer)"
 fi

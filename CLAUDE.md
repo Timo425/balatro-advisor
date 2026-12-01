@@ -146,8 +146,8 @@ A cloud session (Claude Code on the web) in the environment that clones this rep
 local machine does, on about 4 vCPUs (a third of the main PC). Its first step is `bash
 tools/cloud-setup.sh` (a session with several repos runs no repo hooks): it links the fixtures in
 as `tests/fixtures/private` and copies the run data into `~/.local/share/balatro-advisor`. The data
-is the main PC's as of its last `tools/push-data.sh` (at a chat's start there, at most hourly),
-with the work queue and its claims, read-only, in that folder's `vault/`.
+is the main PC's as of its last `tools/push-data.sh` (every 10 minutes there, by a systemd user
+timer), with the work queue and its claims, read-only, in that folder's `vault/`.
 - **Any card but one that needs bot runs or the parity tier** (both need the game, which stays off
   GitHub; `tools/botcheck.py` needs neither); timing runs old against new, but the cloud has no
   budget line of the owner's.
@@ -157,16 +157,21 @@ with the work queue and its claims, read-only, in that folder's `vault/`.
   minutes within the turn and don't end the turn while a check runs: the docs say an idle VM pauses
   after a few minutes and a command stops about 40 minutes in (both unverified here). The final
   report says how long the checks took and what stopped one, so this section can be corrected.
-- **The vault is out of reach.** A local chat claims the card for it as the queue's header says
-  (`advisor-active/cloud-<card>.md`) and gives the owner the text to paste: the card, and "a cloud
-  session: run `tools/cloud-setup.sh` first". The session reads the queue and the claims in the
-  data folder's `vault/` (as of the last push: say how old when it matters). The vault edits a
-  chat makes (a claim widened, its claim deleted, follow-up cards, the `Finished since` line, a
-  relay) it writes instead to `tests/fixtures/private/cloud-outbox/<date>-<card>.md`, each edit
-  given exactly, and pushes at once (a widened claim) or with its fixtures. A local chat whose start
-  reports cloud results waiting takes them first, as a claim: `git rm` the file, commit and push;
-  only if that push goes through does it apply the edits (from `git show HEAD~1:<file>`), by the
-  queue's rules.
+- **The vault is out of reach, so the claims go through the fixtures repo.** Asked for the next
+  card, the session picks it by the queue's header from the `vault/` copy (say its age), counting
+  as taken also every `cloud-outbox/claim-<card>.md` in `tests/fixtures/private` (pulled first).
+  Before any work it claims the card there: `cloud-outbox/claim-<card>.md` (a short slug of the
+  title), holding the claim and the card as the header says, committed and pushed alone. A rejected
+  push means another session moved first: pull, and pick again if it took the same card. The main
+  PC copies each such file into the vault's `advisor-active/` as `cloud-<card>.md` within 10
+  minutes and removes it once the file is gone, so local chats see the card as taken. The header's
+  re-checks of the claims (before heavy runs, before committing) rerun `tools/cloud-setup.sh`
+  first; a widened claim is the same file, changed and pushed. Finishing, the session deletes its
+  claim file and writes `cloud-outbox/<date>-<card>.md` with the vault edits a finishing chat makes
+  (the card cut from the queue, follow-up cards, the `Finished since` line, a relay), each given
+  exactly, pushed with its fixtures. A local chat whose start reports cloud results waiting takes
+  them first, as a claim: `git rm` the file, commit and push; only if that push goes through does
+  it apply the edits (from `git show HEAD~1:<file>`), by the queue's rules.
 - **Both repos push to main** (`git fetch`, rebase, `git push origin HEAD:main`), with no PR, also
   when the session was started on a branch of its own. Work that landed on another branch
   anyway is merged as "A cloud session's PR" says.
