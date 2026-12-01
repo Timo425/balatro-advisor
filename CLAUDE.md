@@ -152,7 +152,7 @@ timer), with the work queue and its claims, read-only, in that folder's `vault/`
   GitHub; `tools/botcheck.py` needs neither); timing runs old against new, but the cloud has no
   budget line of the owner's.
 - **Long checks run detached** (`setsid nohup <check> > <log> 2>&1 &`), split as anywhere by "Split
-  runs over ~50 minutes", a part sized at about 3x the main PC's time (its `tools/checks.py --times`
+  runs over ~50 minutes", a part sized at 1.5-3x the main PC's time (the first cloud snapshot took 1.5x, one run) (its `tools/checks.py --times`
   log is copied to the data folder as `main-pc-checks.tsv`: `--log` reads it). Poll the log every few
   minutes within the turn and don't end the turn while a check runs: the docs say an idle VM pauses
   after a few minutes and a command stops about 40 minutes in (both unverified here). The final
