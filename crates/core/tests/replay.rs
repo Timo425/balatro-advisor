@@ -224,7 +224,8 @@ fn snapshot_text(mut a: Value) -> String {
 /// `diff -r`. Run: `BAV_SNAPSHOT_DIR=/tmp/before cargo test --release --test replay -- --ignored snapshot`
 /// (`BAV_ONLY=a,b` for the fixtures whose name contains any of these, `BAV_HOLDS` for those
 /// holding what a change can reach, `common/filter.rs`; `BAV_SEED` for another seed than 42:
-/// what noise alone changes; `BAV_SNAPSHOT_FIRST`, `BAV_SNAPSHOT_DEADLINE` below)
+/// what noise alone changes; `BAV_SNAPSHOT_FIRST`, `BAV_SNAPSHOT_DEADLINE` below). Killed midway,
+/// the same command run again carries on where it stopped (`stamp::Partial`)
 #[test]
 #[ignore]
 fn snapshot() {
@@ -233,7 +234,12 @@ fn snapshot() {
     std::fs::create_dir_all(&out).unwrap();
     let stamped = stamp::start("snapshot", Some(&out));
     let seed: u64 = std::env::var("BAV_SEED").ok().and_then(|s| s.trim().parse().ok()).unwrap_or(42);
+    // the fixtures written so far kept by name: the same command run again carries on (stamp::Partial)
+    let mut part = stamp::Partial::open(&out, "snapshot", &stamped);
     for (f, name, v) in &fixtures() {
+        if part.get(name).is_some() && out.join(f.file_name().unwrap()).exists() {
+            continue;
+        }
         let started = std::time::Instant::now();
         let run: RunState = serde_json::from_value(v["state"].clone()).unwrap();
         // `BAV_SNAPSHOT_FIRST=1`: with a shop's first ranking asked for (discarded), so the
@@ -248,7 +254,9 @@ fn snapshot() {
         let a = serde_json::to_value(advise::analyze(&run, GameData::bundled(), None, &opts)).unwrap();
         stamped.item(name, started.elapsed());
         std::fs::write(out.join(f.file_name().unwrap()), snapshot_text(a)).unwrap();
+        part.put(name, &[]);
     }
+    part.finish();
 }
 
 /// An analysis past its deadline answers with what it has, labelled (D22): with a deadline of

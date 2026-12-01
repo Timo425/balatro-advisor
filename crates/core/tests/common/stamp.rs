@@ -117,3 +117,100 @@ pub fn set_aside(dir: &Path, file: &str) {
         let _ = std::fs::rename(&p, dir.join(to));
     }
 }
+
+/// A long check's progress kept as it goes, so the same command run again after the run died
+/// (a cloud VM replaced midway, a laptop asleep, a kill) carries on where it stopped: each
+/// item's output is appended to `<out>/<check>.partial.tsv` as it's made, and the file goes when
+/// the check finishes. A run takes an earlier run's items only when that run was this same
+/// test program (the library's inputs and the program's build) with the same `BAV_*` settings;
+/// otherwise it starts over. Logged as `resumed`, so `tools/checks.py --times` leaves the run's
+/// shorter time out.
+pub struct Partial {
+    path: PathBuf,
+    done: std::collections::HashMap<String, Vec<String>>,
+    file: std::fs::File,
+}
+
+/// What a partial file must match to be carried on: the code, the program and the settings
+fn partial_key() -> String {
+    let built = std::env::current_exe().ok().and_then(|e| std::fs::metadata(e).ok()).and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+    let mut settings: Vec<String> = std::env::vars().filter(|(k, _)| k.starts_with("BAV_")).map(|(k, v)| format!("{k}={v}")).collect();
+    settings.sort();
+    format!("# {} {built} {}", source_hash(Path::new(env!("CARGO_MANIFEST_DIR"))), settings.join(" "))
+}
+
+fn escape(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n")
+}
+
+fn unescape(s: &str) -> String {
+    let (mut out, mut it) = (String::new(), s.chars());
+    while let Some(c) = it.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match it.next() {
+            Some('t') => out.push('\t'),
+            Some('n') => out.push('\n'),
+            Some(o) => out.push(o),
+            None => {}
+        }
+    }
+    out
+}
+
+impl Partial {
+    /// Opens `check`'s partial file in `out`, carrying on an earlier run's items when it matches
+    /// (see `Partial`); `run` is this run, logged as resumed when it does
+    pub fn open(out: &Path, check: &str, run: &Run) -> Partial {
+        let path = out.join(format!("{check}.partial.tsv"));
+        let key = partial_key();
+        let mut done: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            let mut lines = text.lines();
+            if lines.next() == Some(key.as_str()) {
+                // a line cut short by the kill has no newline: it's left out and done again
+                let whole = if text.ends_with('\n') { text.lines().count() } else { text.lines().count() - 1 };
+                for line in text.lines().take(whole).skip(1) {
+                    let mut f = line.split('\t');
+                    if let Some(item) = f.next() {
+                        done.insert(unescape(item), f.map(unescape).collect());
+                    }
+                }
+            }
+        }
+        let carried = !done.is_empty();
+        if carried {
+            eprintln!("{check}: carrying on an earlier run's {} items ({})", done.len(), path.display());
+            log(&format!("{}\tresumed\t{}\t{}\n", now(), run.id, done.len()));
+        }
+        // rewritten whole: the key, then the items kept (a cut-short last line dropped)
+        let mut body = format!("{key}\n");
+        for (item, outs) in &done {
+            body += &std::iter::once(escape(item)).chain(outs.iter().map(|o: &String| escape(o))).collect::<Vec<_>>().join("\t");
+            body.push('\n');
+        }
+        std::fs::write(&path, body).unwrap();
+        let file = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        Partial { path, done, file }
+    }
+
+    /// An earlier run's outputs for `item`, in the order `put` was given them
+    pub fn get(&self, item: &str) -> Option<&[String]> {
+        self.done.get(item).map(Vec::as_slice)
+    }
+
+    /// Keeps `item`'s outputs, on disk at once
+    pub fn put(&mut self, item: &str, outs: &[&str]) {
+        let line = std::iter::once(escape(item)).chain(outs.iter().map(|o| escape(o))).collect::<Vec<_>>().join("\t");
+        self.file.write_all(format!("{line}\n").as_bytes()).unwrap();
+        self.file.sync_data().unwrap();
+        self.done.insert(item.to_string(), outs.iter().map(|o| o.to_string()).collect());
+    }
+
+    /// The check finished: its outputs are written, so the partial file goes
+    pub fn finish(self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}

@@ -18,7 +18,8 @@
 //! and whether it answered at the limit in `$BAV_PICKS/times.tsv`. A pick moved at a limit is
 //! partly the machine's load (how many rounds fit by then): say the load with the result (D22); such
 //! picks are judged against waiting as `BAV_PICKS_BEFORE` (`history.rs`: the judge's yardstick is
-//! the code's own pick with no limit).
+//! the code's own pick with no limit). Killed midway, the same command run again carries on
+//! where it stopped (`stamp::Partial`).
 
 #![allow(dead_code)]
 
@@ -112,29 +113,36 @@ fn history_picks() {
     let mut times = String::new();
     let mut lines = String::new();
     let mut n = 0;
+    // each state's row and time kept as it's made: the same command run again carries on (stamp::Partial)
+    let mut part = stamp::Partial::open(&out, "history_picks", &_run);
     for p in states() {
-        let run = match save::load(&p, GameData::bundled()) {
-            Ok(r) => r,
-            Err(e) => {
-                lines += &format!("{}\tload error\t{e}\n", name(&p));
-                continue;
-            }
-        };
-        if !run.screen.in_blind() || run.hand.is_empty() {
+        let item = name(&p);
+        if let Some([line, time]) = part.get(&item) {
+            n += usize::from(!time.is_empty());
+            (lines, times) = (lines + line, times + time);
             continue;
         }
-        let t = std::time::Instant::now();
-        let progress = deadline.map(|d| balatro_advisor::progress::Progress::with_deadline(Some(std::time::Duration::from_secs_f64(d))));
-        let a = advise::analyze(&run, GameData::bundled(), None, &advise::Options { quick: true, seed: std::env::var("BAV_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(advise::Options::default().seed), progress, ..Default::default() });
-        eprintln!("{} {:.1?}", name(&p), t.elapsed());
-        times += &format!("{}\t{}\t{}\n", name(&p), t.elapsed().as_millis(), a.time_limit.as_ref().map_or(String::new(), |l| l.note.clone()));
-        n += 1;
-        lines += &match a.best_play {
-            Some(bp) => format!("{}\t{}\t{} {} [{}]\n", name(&p), by_positions(&bp), bp.action, bp.cards.join(" "), first_steps(&bp)),
-            None => format!("{}\tnone\tno Best play\n", name(&p)),
+        let (line, time) = match save::load(&p, GameData::bundled()) {
+            Err(e) => (format!("{item}\tload error\t{e}\n"), String::new()),
+            Ok(run) if !run.screen.in_blind() || run.hand.is_empty() => (String::new(), String::new()),
+            Ok(run) => {
+                let t = std::time::Instant::now();
+                let progress = deadline.map(|d| balatro_advisor::progress::Progress::with_deadline(Some(std::time::Duration::from_secs_f64(d))));
+                let a = advise::analyze(&run, GameData::bundled(), None, &advise::Options { quick: true, seed: std::env::var("BAV_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(advise::Options::default().seed), progress, ..Default::default() });
+                eprintln!("{item} {:.1?}", t.elapsed());
+                n += 1;
+                let line = match a.best_play {
+                    Some(bp) => format!("{item}\t{}\t{} {} [{}]\n", by_positions(&bp), bp.action, bp.cards.join(" "), first_steps(&bp)),
+                    None => format!("{item}\tnone\tno Best play\n"),
+                };
+                (line, format!("{item}\t{}\t{}\n", t.elapsed().as_millis(), a.time_limit.as_ref().map_or(String::new(), |l| l.note.clone())))
+            }
         };
+        part.put(&item, &[&line, &time]);
+        (lines, times) = (lines + &line, times + &time);
     }
     std::fs::write(out.join("picks.tsv"), lines).unwrap();
     std::fs::write(out.join("times.tsv"), times).unwrap();
+    part.finish();
     println!("{n} states ({:.0?})", t0.elapsed());
 }

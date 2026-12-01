@@ -10,7 +10,8 @@
 //! (`BAV_HISTORY`, else the live page's folder), so a list made on another machine runs here.
 //! `BAV_ONLY=a,b` keeps the states whose path contains any of these. Each state is analysed as
 //! `balatro-advisor analyze --file` does (`advise::Options::default()`, the full analysis),
-//! about 10-60 s a shop. `BAV_SHOP_TOP` options a state (default 3).
+//! about 10-60 s a shop. `BAV_SHOP_TOP` options a state (default 3). Killed midway, the same
+//! command run again carries on where it stopped (`stamp::Partial`).
 //!
 //! The judge's option is read from the option's own fields and the shop it's in (its kind, key,
 //! price, the joker it sells; a joker's edition from the shop's card of that key; a pack's
@@ -150,7 +151,14 @@ fn shop_picks() {
     let t0 = std::time::Instant::now();
     let (mut lines, mut times) = (String::new(), String::new());
     let mut n = 0;
+    // each state's rows and time kept as they're made: the same command run again carries on (stamp::Partial)
+    let mut part = stamp::Partial::open(&out, "shop_picks", &_run);
     for (name, path) in states() {
+        if let Some([rows, time]) = part.get(&name) {
+            n += usize::from(!time.is_empty());
+            (lines, times) = (lines + rows, times + time);
+            continue;
+        }
         let Some(path) = path else {
             lines += &format!("{name}\t0\t-\t\tnot found on this machine\n");
             continue;
@@ -165,20 +173,24 @@ fn shop_picks() {
         let t = std::time::Instant::now();
         let a = advise::analyze(&run, data, None, &advise::Options::default());
         eprintln!("{name} {:.1?}", t.elapsed());
-        times += &format!("{name}\t{}\n", t.elapsed().as_millis());
+        let time = format!("{name}\t{}\n", t.elapsed().as_millis());
         n += 1;
+        let mut rows = String::new();
         if a.options.is_empty() {
-            lines += &format!("{name}\t0\t-\t\tno shop options\n");
+            rows += &format!("{name}\t0\t-\t\tno shop options\n");
         }
         for (i, o) in a.options.iter().take(top).enumerate() {
             let (judged, why) = match judge_option(o, &run, data) {
                 Ok(s) => (s, String::new()),
                 Err(e) => ("-".into(), e),
             };
-            lines += &format!("{name}\t{}\t{judged}\t{}\t{why}\n", i + 1, o.label.replace('\t', " "));
+            rows += &format!("{name}\t{}\t{judged}\t{}\t{why}\n", i + 1, o.label.replace('\t', " "));
         }
+        part.put(&name, &[&rows, &time]);
+        (lines, times) = (lines + &rows, times + &time);
     }
     std::fs::write(out.join("picks.tsv"), lines).unwrap();
     std::fs::write(out.join("times.tsv"), times).unwrap();
+    part.finish();
     println!("{n} states ({:.0?})", t0.elapsed());
 }

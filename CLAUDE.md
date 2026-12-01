@@ -154,9 +154,14 @@ timer), with the work queue and its claims, read-only, in that folder's `vault/`
 - **Long checks run detached** (`setsid nohup <check> > <log> 2>&1 &`), split as anywhere by "Split
   runs over ~50 minutes", a part sized at 1.5-3x the main PC's time (the first cloud snapshot took 1.5x, one run) (its `tools/checks.py --times`
   log is copied to the data folder as `main-pc-checks.tsv`: `--log` reads it). Poll the log every few
-  minutes within the turn and don't end the turn while a check runs: the docs say an idle VM pauses
-  after a few minutes and a command stops about 40 minutes in (both unverified here). The final
-  report says how long the checks took and what stopped one, so this section can be corrected.
+  minutes within the turn and don't end the turn while a check runs (the docs say an idle VM pauses).
+  The VM can be replaced under a running check: the first cloud session's was, about an hour after
+  it booted (one data point), every process killed, the disk kept. The snapshot, the history
+  check and the shop check carry on where they stopped when the same command runs again
+  (`common/stamp.rs` `Partial`), so after a restart rerun the step that was cut, not the whole
+  chain; `cargo test` doesn't, so in the cloud its replay fixtures run in parts by `BAV_ONLY`.
+  The final report says how long the checks took and what stopped one, so this section can be
+  corrected.
 - **The vault is out of reach, so the claims go through the fixtures repo.** Asked for the next
   card, the session picks it by the queue's header from the `vault/` copy (say its age), counting
   as taken also every `cloud-outbox/claim-<card>.md` in `tests/fixtures/private` (pulled first).

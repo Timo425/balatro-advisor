@@ -22,6 +22,7 @@ saved history) isn't stamped: a fixture changed since shows nowhere here.
     tools/checks.py                      the last day's runs
     tools/checks.py --hours 3
     tools/checks.py --times              how long each check took here: its last finished run
+                                         that didn't carry on a killed one's items
                                          for each scope (the settings that pick what it runs,
                                          SCOPE below), the one before, and the date and commit
     tools/checks.py --times snapshot     and the items (fixtures, states) of that check's last
@@ -102,7 +103,7 @@ def git(*args):
 
 
 def read_log(path):
-    starts, ends, items = [], {}, {}
+    starts, ends, items, resumed = [], {}, {}, set()
     try:
         lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
     except FileNotFoundError:
@@ -111,6 +112,8 @@ def read_log(path):
         f = line.split("\t")
         if len(f) >= 4 and f[1] == "end":
             ends[f[2]] = (f[3], int(f[0]))
+        elif len(f) >= 3 and f[1] == "resumed":
+            resumed.add(f[2])
         elif len(f) >= 5 and f[1] == "item":
             try:
                 items.setdefault(f[2], {})[f[3]] = float(f[4])
@@ -122,6 +125,7 @@ def read_log(path):
     for s in starts:
         s["end"], s["ended"] = ends.get(s["id"], ("no end logged", None))
         s["items"] = items.get(s["id"], {})
+        s["resumed"] = s["id"] in resumed
     return starts
 
 
@@ -143,7 +147,8 @@ def took(seconds):
 def times(runs, check):
     """Each check's last finished run here for each scope, against the one before; with `check`,
     that check's items that grew most"""
-    done = [r for r in runs if r["end"] == "done" and r["ended"]]
+    # a run that carried on a killed one's items (stamp.rs `Partial`) took only part of the time
+    done = [r for r in runs if r["end"] == "done" and r["ended"] and not r["resumed"]]
     if check:
         done = [r for r in done if r["check"] == check]
         if not done:
@@ -226,6 +231,8 @@ def main():
         mine = []
         for check in dict.fromkeys(r["check"] for r in here):
             its = [r for r in here if r["check"] == check]
+            # a killed run whose items a later run carried on (stamp.rs `Partial`) is that run's part
+            its = [r for i, r in enumerate(its) if not (r["end"] == "no end logged" and any(q["resumed"] for q in its[i + 1:]))]
             full = [i for i, r in enumerate(its) if not any(s.startswith(FILTERS) for s in r["settings"].split())]
             mine += its[full[-1]:] if full else its
         if not mine:
