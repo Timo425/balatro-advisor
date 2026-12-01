@@ -47,12 +47,13 @@ fn mean_score(b: &Board, hand: &[Card], play: &[usize], floor: f64) -> f64 {
     (0..MEAN_ROLLS).map(|_| score::score_detected(b, &played, &held, info.clone(), &mut rolls, false).score).sum::<f64>() / MEAN_ROLLS as f64
 }
 
-/// Whether the board has jokers that care about unscored kickers (so kicker choices matter).
+/// Whether the board has jokers, or a boss, that care about unscored kickers (so kicker choices
+/// matter): only the ones that act this round (`Board::has`, `BlindRules::active`): a debuffed
+/// joker (perished; a boss's only for the hand in play, Crimson Heart not modelled) or a
+/// disabled Psychic does nothing in the game, so it neither widens the plays tried nor stops a
+/// play's fillers
 fn kickers_matter(b: &Board) -> bool {
-    b.blind.key == "bl_psychic"
-        || b.jokers.iter().any(|j| {
-            matches!(j.kind, Kind::Half | Kind::Square | Kind::Blackboard | Kind::RaisedFist | Kind::Splash | Kind::Hiker)
-        })
+    b.blind.active("bl_psychic") || [Kind::Half, Kind::Square, Kind::Blackboard, Kind::RaisedFist, Kind::Splash, Kind::Hiker].into_iter().any(|k| b.has(k))
 }
 
 /// Order a play the way a player would: +Chips/+Mult cards first, ×Mult cards (Glass,
@@ -1006,24 +1007,6 @@ fn boss_takes_held(b: &mut Board, held: &mut Vec<Card>, rng: &Rng) -> f64 {
     gone.sort_unstable();
     let out: Vec<Card> = gone.iter().rev().map(|&i| held.remove(i)).collect();
     b.discard_by(&out, true)
-}
-
-/// The suit worth keeping: the one a suit joker rewards (Wrathful, Greedy, Lusty,
-/// Gluttonous, Arrowhead, Onyx Agate, Bloodstone, Rough Gem), else your deck's commonest.
-pub fn keep_suit(b: &Board, hand: &[Card], deck: &[Card]) -> Option<Suit> {
-    for j in &b.jokers {
-        let s = match j.key.as_str() {
-            "j_wrathful_joker" | "j_arrowhead" => Some(Suit::Spades),
-            "j_greedy_joker" | "j_rough_gem" => Some(Suit::Diamonds),
-            "j_lusty_joker" | "j_bloodstone" => Some(Suit::Hearts),
-            "j_gluttenous_joker" | "j_onyx_agate" => Some(Suit::Clubs),
-            _ => None,
-        };
-        if s.is_some() {
-            return s;
-        }
-    }
-    Suit::ALL.into_iter().max_by_key(|&s| hand.iter().chain(deck).filter(|c| c.suit == s).count())
 }
 
 /// Planets the Blue Seal cards still in hand at the end of a won round make: one each while
@@ -7784,6 +7767,37 @@ mod tests {
         for (w, o) in with.iter().zip(&without) {
             assert!(w.total >= 3.0 * o.total - 1.0, "×3 after four Jacks: {} vs {}", w.total, o.total);
         }
+    }
+
+    #[test]
+    fn a_debuffed_joker_steers_no_play() {
+        // A Half Joker reads how many cards are played, so a short play isn't topped up with
+        // junk while it acts; debuffed (perished) it does nothing in the game (card.lua
+        // `Card:calculate_joker` returns nothing for a debuffed card), so the play takes the
+        // same fillers as with no such joker (`kickers_matter`, `Board::has`)
+        let hand = Card::parse_list("AS AH 7D 5C 3H 9S KC 2D").unwrap();
+        let half = sample_board(&["j_half"]);
+        assert_eq!(with_fillers(&half, &hand, &[0, 1]), vec![0, 1]);
+        let mut dead = half.clone();
+        dead.jokers[0].debuff = true;
+        let filled = with_fillers(&dead, &hand, &[0, 1]);
+        assert_eq!(filled.len(), 5, "{filled:?}");
+        let plain = sample_board(&["j_joker"]);
+        assert_eq!(filled, with_fillers(&plain, &hand, &[0, 1]));
+        // The Psychic needs five cards while it acts; disabled (Chicot, Luchador) it doesn't
+        // (blind.lua `Blind:debuff_hand` returns early on a disabled blind)
+        let mut psychic = plain.clone();
+        psychic.new_round("bl_psychic");
+        assert_eq!(with_fillers(&psychic, &hand, &[0, 1]), vec![0, 1]);
+        psychic.blind.disabled = true;
+        assert_eq!(with_fillers(&psychic, &hand, &[0, 1]), filled);
+        // A Raised Fist reads the held cards, so which ones a play keeps can matter; debuffed it
+        // reads nothing (`score::held_read`, through the engine's `Answers`)
+        let held = Card::parse_list("KS 9H 4C").unwrap();
+        let mut fist = sample_board(&["j_raised_fist"]);
+        assert!(score::held_read(&fist, &held));
+        fist.jokers[0].debuff = true;
+        assert!(!score::held_read(&fist, &held));
     }
 
     #[test]

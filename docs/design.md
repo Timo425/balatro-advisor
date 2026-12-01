@@ -438,10 +438,10 @@ add to this list's kind; remove from it.
 
 | Rule | Where | General replacement |
 |---|---|---|
-| Suit-joker map, `kickers_matter` list | `sim.rs` `keep_suit`, `advise.rs` | game facts: move to `data/` or the engine; or work out what to keep by scoring with and without a card |
+| `kickers_matter` list (the jokers and the boss that read unscored kickers) | `sim.rs` `kickers_matter` | game facts: move to `data/` or the engine; or work out what to keep by scoring with and without a card |
 | Played cards ordered with Glass and Polychrome last (`sim::arrange`; a face-down card by nothing), the order the engine's arrangement starts from and falls back to | `sim.rs` `arrange` | the engine's arrangement from the cards in a fixed order (the fallback then matters only where an effect reads a card's place: gap 19) |
 | The engine's arrangement keeps a face-down card in its place among the scoring cards and takes it as doing nothing (most cards add only chips), in its choice and, where the maps aren't exact, in the check of that choice | `engine/score.rs` `Ops::best_order`, `score_arranged` (`Pass::mask_down`) | an order chosen over what the card could be (the draws), with what you know of it (under The Mark a face card) (gap 25 (h)) |
-| Constellation grows from planets in several places | `value.rs` `add_planets`, `spend_once`; `advise.rs` Meteor tag, `grow_constellation` | a planet used as an event in `engine::RunEvent`, applied by `Board::after` (`xmult_from`), counted through `Gain::planets`; `bought_event` then compares what money buys by measured value, not Mult per dollar |
+| Constellation grows from planets in several places (debuffed or not) | `value.rs` `add_planets`, `spend_once`; `advise.rs` Meteor tag, `grow_constellation`; `sim.rs` `Use::apply` (a planet used in the simulated round) | a planet used as an event in `engine::RunEvent`, applied by `Board::after` (`xmult_from`), counted through `Gain::planets`; `bought_event` then compares what money buys by measured value, not Mult per dollar |
 | A short perishable's price dropped from its value | `advise.rs` (`long_mult = 1 + unlock`) | `LongRun::value` with its price |
 | What a joker adds to a round (hand size, hands, discards) as a table (its `add_to_deck` effects, taken back by `remove_from_deck`, which the save's `round_resets` holds once it's yours; the `setting_blind` context is the engine's, `Board::at_blind_set`, set on each fresh round from the board played, after the boss's own rule: card.lua `calculate_joker`, checked 2026-10-19 and 2026-10-27; the jokers that context makes give theirs through this table, none while debuffed), and Turtle Bean's shrink by name | `engine/joker.rs` `Joker::round_mods` (read by `advise.rs` `apply_mods` and `Board::at_blind_set`), `value.rs` `long_spec_for` | the center's config in `data/` (`h_size`, `d_size`, `extra`) as game facts; a fading joker's state projected as growth is (`value::Growths`, `grow_antes`) |
 | A fresh round's blind beside `fresh` (`RoundStart::blind`, `disabled`: ignored on a round in progress, whose board has its blind), named again by `Spec::blind_key`; and `RoundStart::hands_on`, two of the three numbers `Board::at_blind_set` sets, next to the hand size before it's set (`value.rs` `lr.round` once paired them) | `sim.rs` `RoundStart`; `advise.rs` `Spec`, `fresh_round`, `boss_reroll_option` | a start that is either fresh, with its blind, or in progress (an enum), the spec reading the blind from it; callers read what a round is played with off `at_blind_set`'s start |
@@ -1261,6 +1261,10 @@ the same retriggered ×Mult.
   Flush planet and a reroll swap places). `timing.py` on `479d2ca`'s code at load 4.5 (new
   build only): quick 31.2 s (budget 33), full 127.8 s (budget 130); not measured quietly against
   `2ce0cde` (the chat's own run against it was at load 35.6: quick +3%, full +1%).
+- **Done 2026-12-01:** a joker that does nothing this round (debuffed) or a disabled Psychic
+  steers no play of the simulated player (gap 7: `kickers_matter`, the engine's `Answers`); on
+  the 35 saved states it reaches, 3 discards moved (ties) and 6 shop picks (2 worse by the
+  judge, both Blue Joker in one shop, inside the tie band: gap 7).
 - **Next:** a free hand banked before the
   hand that wins (gap 34); Ceremonial Dagger's value (gap 8); the blind odds shown and the
   outlook chained as Best play's blinds ahead are (gap 28).
@@ -1863,9 +1867,38 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      options are close" isn't carried out in the shop: the error is read, not raced down.
    - *Skip-or-play still ties within 3%.*
    - Since 2026-10-26 a sale's score ratio also scales what its money finds (gap 17), so what
-     moves that ratio moves near-ties too: a dead suit joker's sale scores 3% under your board
-     at the next ante, as the simulated player's suit map (`sim::keep_suit`, retire list) still
-     chases its suit while it's debuffed.
+     moves that ratio moves near-ties too. The debuffed suit joker that showed it (a perished
+     rental Greedy's sale 3% under your board, blamed in ff02159 on the simulated player's suit
+     map `sim::keep_suit`) no longer does: that map had no caller since e20f9df (so the blame
+     was wrong; removed 2026-12-01), and the sale ranks above leaving again at 7176fde (0.288
+     against 0.230: the unit test's full expectation, restored; what restored it isn't
+     bisected). Since 2026-12-01 the simulated player's play rules read only the jokers and the
+     boss that act this round (`Board::has`, `BlindRules::active`): `kickers_matter`, the
+     engine's `Answers` with what reads it (`held_read`, The Hook's pick), and
+     `retriggers_played`. A debuffed Half Joker or Raised Fist had stopped its short plays'
+     free fillers (35 of the owner's 6,296 readable saved states hold one: 8 in a blind, 11
+     shops, 7 open packs, 9 round ends and blind selects; and 9 of the bot's 4,672, shops and
+     packs); no saved state holds a debuffed joker of the other kinds those read, or Chicot
+     (which disables the Psychic in the simulated rounds, `Board::at_blind_set`) or a disabled
+     Psychic; The Soul's worth, whose legendary may be Chicot, moved by up to 0.003 of reach in
+     11 fixtures. Measured on all of them (2026-12-01): 3 of the 8 blind states' discards
+     moved, all ties by the judge. On the owner's 18 shops and packs, at 99a71d4 (after gap
+     17's money walk; at 7176fde only the first of these moved), 4 top picks moved: in run
+     P4NKP4S7's Ante 3 shop, two saves of it, Blue Joker → Arcana Pack and Blue Joker →
+     leaving, which the shop judge calls worse (0.053 ± 0.019, 0.042 ± 0.018), and Turtle Bean
+     → Arcana Pack (P4NKP4S7, Ante 3) and The Tribe → Green Joker (RB51DNGQ, Ante 3), even by
+     it. Blue Joker is in the tie band both times: at 7176fde 0.797 against the pack's 0.796
+     before and 0.809 against 0.803 after; at 99a71d4 it still ranks above leaving (0.704
+     against 0.646) but no longer clears it by two standard errors. At 7176fde Blue Joker
+     gained least from the change (+0.006 against the pack's +0.013 and leaving's +0.012),
+     consistent with, not proof of, this cause: the fillers this turns on cycle the draw pile,
+     which Blue Joker reads (`deck_remaining`), and a filler counts as free when this hand's
+     score is unchanged (gap 15's open item (2)). On the bot's 9, 2 top picks moved (Ante 5,
+     selling the dead Half → a Celestial Pack, → a reroll), even by the judge; the 2 blind
+     selects of the owner's keep their verdicts. Still reading a debuffed joker:
+     Constellation's growth from planets (the retire list's row, in five places); the jokers'
+     order search tries moving one (a dead joker isn't `order_free`, so it's moved: only orders
+     tried, as it scores the same anywhere but right of a Blueprint).
    What's left but the first is one parked card, "What's left of gap 7".
 8. **The policy weighs what a discard does to the jokers only in this round's points, and only in
    its digs.** The simulated round plays on the board each discard leaves (`Board::discard`), so
@@ -3660,9 +3693,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    it: the state and the page show the front (in Best play's cards and its "Arrange your
    hand" order too, where an instruction names a card you can't find), and code that
    counts suits or ranks over the
-   hand and deck counts Stone cards' hidden fronts (`sim::keep_suit`'s commonest suit; to be
-   audited elsewhere). What the player knows depends on how the Stone was made: The Tower on a
-   card you chose, you saw (raised in play 2026-10-11: Anaglyph Deck run 2BTAA2XK, the 7♥ in
+   hand and deck counts Stone cards' hidden fronts (to be audited). What the player knows
+   depends on how the Stone was made: The Tower on a card you chose, you saw (raised in play
+   2026-10-11: Anaglyph Deck run 2BTAA2XK, the 7♥ in
    hand turned Stone during the Ante 4 Spectral Pack, shown as `7♥ [stone]` at Ante 5); one
    Marble Joker adds is a random front over all 52 (card.lua: `pseudorandom_element(G.P_CARDS)`),
    never shown (the simulated rounds' own, since 2026-10-27 `Board::at_blind_set`, are all A♠: a

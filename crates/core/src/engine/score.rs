@@ -219,8 +219,9 @@ impl Board {
         }
     }
 
-    /// `find_joker(name)`: only non-debuffed copies count.
-    fn has(&self, k: Kind) -> bool {
+    /// `find_joker(name)`: only non-debuffed copies count (the jokers that act this round,
+    /// for every rule that reads what the jokers do, the simulated player's too)
+    pub(crate) fn has(&self, k: Kind) -> bool {
         self.jokers.iter().any(|j| j.kind == k && !j.debuff)
     }
 
@@ -492,15 +493,20 @@ struct Answers {
 }
 
 impl Board {
-    /// Whether a joker on the board retriggers played cards (`PLAY_REPETITION`)
+    /// Whether a joker on the board retriggers played cards (`PLAY_REPETITION`): only one that
+    /// acts (`Board::has`: a debuffed one does nothing)
     pub fn retriggers_played(&self) -> bool {
-        self.jokers.iter().any(|j| PLAY_REPETITION.contains(&j.kind))
+        self.jokers.iter().any(|j| !j.debuff && PLAY_REPETITION.contains(&j.kind))
     }
 }
 
 impl Answers {
+    /// Only jokers that act count: a debuffed one answers no context (card.lua
+    /// `Card:calculate_joker` returns nothing for it, and a Blueprint or Brainstorm copying it
+    /// gets nothing: `Pass::calc`), so it neither runs a context nor turns on a reader of one
+    /// (`held_read`)
     fn of(b: &Board) -> Answers {
-        let any = |kinds: &[Kind]| b.jokers.iter().any(|j| kinds.contains(&j.kind));
+        let any = |kinds: &[Kind]| b.jokers.iter().any(|j| !j.debuff && kinds.contains(&j.kind));
         Answers { held_individual: any(HELD_INDIVIDUAL), play_repetition: any(PLAY_REPETITION), held_repetition: any(HELD_REPETITION), other_joker: any(OTHER_JOKER) }
     }
 }

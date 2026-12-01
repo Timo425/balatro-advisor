@@ -8776,12 +8776,10 @@ mod tests {
     fn a_rental_that_does_nothing_is_offered_for_sale_and_one_that_helps_is_kept() {
         // A perished Greedy Joker with the rental sticker scores nothing and still pays $3 at
         // each round's end (card.lua `Card:calculate_rental`): selling it is an option, its
-        // rounds this ante the same as leaving's; selling the Joker that scores is below it.
-        // Not asserted: the dead sale above leaving. The simulated player's suit map
-        // (`sim::keep_suit`) still reads the debuffed Greedy and chases Diamonds, which on the
-        // next ante's fresh deck scores 3% more with it than without, and since 2026-10-26 that
-        // ratio also scales what the sale's money finds (gap 17), so the sale's $1 and rent no
-        // longer clear it (a debuffed joker steering the player is the simulated player's to fix)
+        // rounds this ante the same as leaving's, and above leaving (its money and no more
+        // rent); selling the Joker that scores is below both. (Narrowed in ff02159, blamed on
+        // the simulated player's suit map `sim::keep_suit`, which had no caller since e20f9df;
+        // the full order holds again at 7176fde, by a change not bisected: gap 7.)
         let mut r = shop_run(&[("j_joker", None, None), ("j_greedy_joker", Some(Edition::Negative), Some(0))], &[]);
         r.jokers[1].rental = true;
         let a = analyze(&r, GameData::bundled(), None, &quick());
@@ -8789,7 +8787,7 @@ mod tests {
         let (dead, live, leave) = (pos("sell Greedy Joker"), pos("sell Joker"), pos("next round"));
         assert!((a.options[dead].p_win - a.options[leave].p_win).abs() < 0.02);
         assert!(a.options[dead].reach == a.options[leave].reach.or(a.rounds.get(a.options_round).map(|r| r.reach)));
-        assert!(dead < live && leave < live, "{:?}", a.options.iter().map(|o| (&o.label, o.rank)).collect::<Vec<_>>());
+        assert!(dead < leave && leave < live, "{:?}", a.options.iter().map(|o| (&o.label, o.rank)).collect::<Vec<_>>());
         assert_eq!(a.options[dead].sell_key.as_deref(), Some("j_greedy_joker"));
     }
 
