@@ -2228,12 +2228,8 @@ fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
     // estimate, the estimates can't tell the plans apart, though the round still can be won (a
     // completion counts only its plan's own hand, not a pair among the cards drawn or the cards
     // held a later dig gathers, and the policy's fallback discard isn't valued, gap 6): they are
-    // weighed in points, which say which comes nearest. Where completions are scored on drawn
-    // held cards (`ends`), so too where every chase is worth `HELD_REACH_FLOOR` of the score
-    // needed or less (playing now's share is 0 or at least 1/`MEAN_ROLLS`, `play_reach`, above
-    // the floor while `MEAN_ROLLS` is 16 or fewer)
-    let nothing = if ends.is_some() { need * HELD_REACH_FLOOR } else { 0.0 };
-    if last.is_some() && round.now <= 0.0 && !plan.is_empty() && plan.iter().all(|(_, c)| c.value <= nothing) {
+    // weighed in points, which say which comes nearest
+    if last.is_some() && round.now <= 0.0 && !plan.is_empty() && plan.iter().all(|(_, c)| c.value <= 0.0) {
         return Act(decide_cards_with(b, hand, deck, hands, discards, need, size, burn, Some(parts), false));
     }
     let plan = plan
@@ -3304,20 +3300,9 @@ const HELD_DRAWS: usize = 4;
 /// often decide that, so on 4 draws a plan reads in quarters of the score needed (on
 /// held_1h3d's traced rounds every plan 0 or a quarter), tying a likely plan with an unlikely
 /// one. Only there: in points 16 moved nothing (2026-10-16), and each draw costs every plan's
-/// estimate (heuristic, in the register; 16 draws alone: 8 draws −1.2 and 16 +0.2 points
-/// against 736d196 on held_1h3d, 32 as 16; with `HELD_REACH_FLOOR`, +0.5)
+/// estimate (heuristic, in the register; 8 draws −1.2 and 16 +0.2 points against 736d196 on
+/// held_1h3d, 32 as 16)
 const HELD_DRAWS_LAST: usize = 16;
-
-/// On the round's last hand where completions are scored on drawn held cards (`Ends`): a share
-/// of the score needed at or below which every chase counts as reaching nothing and the plans
-/// are weighed in points (`policy_core`). A small chance there rests on a few held draws, which
-/// also leave out the held cards a later dig gathers and a pair among the cards drawn, so points
-/// guide better (heuristic, in the register; 20,000 rounds, 2026-12-02: 1/16 lifted every
-/// held-card board that moved, enhanced_1h3d −0.3 → +0.3 against 4 draws; ⅛ about the same
-/// there (held_1h3d +3.0, enhanced_1h3d +0.6, trousers_goad_1h3d +0.1); on every
-/// board it lost, straight_easy_1h3d −1.9, where the estimate draws nothing; on the completion
-/// estimate instead of the chase, enhanced_1h3d +0.0)
-const HELD_REACH_FLOOR: f64 = 1.0 / 16.0;
 
 /// The cards held beside a plan's completion `cards`: `kept` (what its dig leaves in hand beside
 /// the plan) and `rest` (the plan's cards beyond the five played), and, when the score reads held
@@ -5715,8 +5700,8 @@ mod tests {
         // hand, three discards, 2844 needed): the Full House from 8s and 10s reaches beside the
         // Queen held and high cards drawn. On 4 held draws every plan read 0 or a quarter of the
         // score needed and the first discard broke the Two Pair for a two-card diamond flush
-        // draw (gap 6, 2026-12-01); on the last hand's draws (`HELD_DRAWS_LAST`) and its floor
-        // (`HELD_REACH_FLOOR`) the Two Pair and the Queen are kept
+        // draw (gap 6, 2026-12-01); on the last hand's draws (`HELD_DRAWS_LAST`) the Two Pair
+        // and the Queen are kept
         let mut b = sample_board(&["j_baron", "j_shoot_the_moon", "j_raised_fist"]);
         let hand = Card::parse_list("6S 8H TC 8D TD QC 9C AC").unwrap();
         let deck: Vec<Card> = standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.same_kind(c))).collect();
