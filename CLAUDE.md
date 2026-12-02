@@ -172,7 +172,9 @@ timer), with the work queue and its claims, read-only, in that folder's `vault/`
   one, so this section can be corrected.
 - **The vault is out of reach, so the claims go through the fixtures repo.** Asked for the next
   card, the session picks it by the queue's header from the `vault/` copy (say its age), counting
-  as taken also every `cloud-outbox/claim-<card>.md` in `tests/fixtures/private` (pulled first).
+  as taken also every `cloud-outbox/claim-<card>.md` in `tests/fixtures/private` (pulled first),
+  and as done every card a `cloud-outbox/<date>-<card>.md` there cuts (its results wait for a
+  local chat, so the queue still holds it).
   Before any work it claims the card there: `cloud-outbox/claim-<card>.md` (a short slug of the
   title), holding the claim and the card as the header says, committed and pushed alone. A rejected
   push means another session pushed first: pull, read the claims again, and pick again if one now
