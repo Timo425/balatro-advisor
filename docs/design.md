@@ -334,7 +334,9 @@ The engineering practices behind the stages, in plain words:
    `advise/value.rs` (`Gain` → `LongRun::value`, `LongRun::planet`, `Spending`; in Best play's
    round also `Ahead`, what it does in this ante's blinds still ahead). What money buys in
    the shops ahead is one walk (`money_value_with`), from the board each choice leaves with the
-   jokers on it a find may take the place of (`BoardChange::start`), read in each caller's units. A new kind
+   jokers on it a find may take the place of (`BoardChange::start`), read in each caller's units
+   (skip-or-play's and money past the cap's walks still have none to swap: gap 17's bend, for
+   now). A new kind
    of gain is a new field in `Gain`, not a new formula somewhere else.
 2. **Search, don't pick.** A new kind of decision generates all its candidates and lets
    simulation narrow them down. Where they are more than the race can take, they come from a
@@ -3158,7 +3160,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    `shop_third_rental_into_debt`'s leaving above Mad Joker waits on it; gap 16 says how);
    By Ante 8 values money as the finds it buys first (the slots to fill and the finds put in
    place of jokers let go) and then main-hand levels (`walk`, gap 16), while survival
-   values it as jokers found (two models of what money buys, multiplied in the ranking); since 2026-12-01 every
+   values it as jokers found (two models of what money buys, multiplied in the ranking); since 2026-12-02 every
    walk of what money buys starts through one constructor, the board the choice leaves
    (`BoardChange::start`; `Start::BOARD` is the tests' alone), and all but skip-or-play's and
    `Spending`'s with its jokers to swap, each read in its caller's units: the boss reroll and
@@ -3170,7 +3172,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    board reads stronger without credits the find that replaces it), and of your jokers costing
    alike the walk sells the one that pays least a round (its money less its rent), the first in
    your row when that's alike too (most pay nothing; the sale's own money not weighed). Before, these walked your board with no jokers to
-   swap and, on a full board, one free slot it doesn't have. Skip-or-play and `Spending`'s
+   swap, on every board (a find went only in a free slot), and on a full board in one free slot it
+   doesn't have. Skip-or-play and `Spending`'s
    rerolls still do: a bend of rule 1's "What money buys in the shops ahead is one walk (`money_value_with`),
    from the board each choice leaves with the jokers on it a find may take the place of", for
    now.
@@ -3214,8 +3217,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    boss reroll on the 15 saved blind selects holding Director's Cut or Retcon (every one a full
    row; a 16th panics on both versions, the queue's "The analysis panics on the save between
    selecting the boss and its first hand"), of which 2 have a next ante the walk reads (at Ante 8
-   there's none; 7 keep it already sure), moved no verdict, one value (GA74B7U3 a7-r19, keeping
-   0.227 → 0.252, rerolled 0.066 → 0.067). The
+   there's none; 7 keep it already sure), moved no verdict and one value past 0.001 (GA74B7U3
+   a7-r19, keeping 0.227 → 0.252, rerolled 0.066 → 0.067; five others by less). The
    double count on a full board now reaches these walks too; an earlier
    try gave skip-or-play and `Ahead` your jokers to swap with the review's accounting (above),
    so its judged picks don't say what this one alone does; an
