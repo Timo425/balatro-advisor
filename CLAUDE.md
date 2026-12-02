@@ -294,14 +294,16 @@ decides or values things follows these steps, in order:
      the fixtures whose Best play moved in the snapshot diff.
    - Without the fixtures and the history (a cloud session outside the data environment), prove values with tests that build the
      state in code and say in the PR which checks weren't run; they run here before merging.
-5. **Review.** Spawn the `advisor-reviewer` agent on the change (it hasn't seen your reasoning).
+5. **Review.** Spawn the `advisor-reviewer` agent on the change, with the commit message as you'd
+   write it now, as claims to check (it hasn't seen how you got there); after its fixes, the
+   message as it then stands.
    Check its claims in the code, apply what holds up, then run it once more on the fixes. Step 4's
    checks run once before the first review; after its fixes, cargo test, clippy and only the checks
    whose inputs the fixes changed (the diff or their snapshot says which); `cargo install` once, at
    the end. Skip only
    for changes that don't touch how advice is decided or valued. A change touching many places also
    gets 4–8 Haiku checkers with the first review (same agent, `model: haiku`, effort high), each with
-   ONE bounded check and the files it may read (game fidelity, callers reached, determinism, edge
+   ONE bounded check and the files it may read (game fidelity, readers reached, determinism, edge
    cases, tests that fail without the change, docs and labels); findings need file:line, a failing
    scenario, severity, confidence and evidence, and each is verified before acting (D11).
 6. **Record.** The commit message starts with the stage (`valuation: …`, `simulated player: …`,

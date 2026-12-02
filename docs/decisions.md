@@ -245,7 +245,7 @@ the best `BIG_HAND_PLAYS` by score now, or a discard outside the structure's), o
 
 Approved by the owner 2026-10-08.
 
-## D11. Review: the Opus reviewer, plus narrow Haiku checks on changes that touch many places (accepted)
+## D11. Review: the Opus reviewer, plus narrow Haiku checks on changes that touch many places (accepted, amended 2026-12-02)
 
 **Decision.** Step 5 of the workflow keeps one `advisor-reviewer` on the model the session
 runs (Opus), open-ended over the whole change, and once more on the fixes. A change to how
@@ -276,6 +276,14 @@ findings cost more verification than their finds save, or a cheaper or stronger 
 model changes the trade.
 
 Approved by the owner 2026-10-09.
+
+**Amended 2026-12-02: the reviewer gets the commit message as claims.** Step 5 hands the reviewer
+the commit message as it would be written then, and its check 10 tests each claim in it against
+the diff; check 2 also looks for every reader of a value whose meaning moved (cache keys,
+comparisons, copies), and check 7 for tests that assert on what the advice reads. Why: on gap 17's
+money walk (99a71d4, 71f96d9) two reviews and an outside one found a cache key, a lookup by key and
+a double count the commit message said were handled, and tests on helpers that passed with the bug.
+Revisit if check 10 finds nothing over several reviews. Approved by the owner 2026-12-02.
 
 ## D12. Proof in two tiers; picks a change moves on the owner's history, judged by the oracle (accepted, amended 2026-10-23, 2026-11-03, 2026-11-14, 2026-11-29)
 
