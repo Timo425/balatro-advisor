@@ -298,7 +298,11 @@ decides or values things follows these steps, in order:
    write it now, as claims to check (it hasn't seen how you got there); after its fixes, the
    message as it then stands.
    Check its claims in the code, apply what holds up, then run it once more on the fixes. Step 4's
-   checks run once before the first review; after its fixes, cargo test, clippy and only the checks
+   checks run once before the first review, except for a change that gets Haiku checkers (below):
+   there the first review and its checkers run on the diff and the message while the base side
+   runs, told the checks are still to come (nothing heavy of their own), then cargo test and clippy,
+   then the rest of step 4, and a review after them judges their results with any fixes; after its
+   fixes, cargo test, clippy and only the checks
    whose inputs the fixes changed (the diff or their snapshot says which); `cargo install` once, at
    the end. Skip only
    for changes that don't touch how advice is decided or valued. A change touching many places also
