@@ -2362,14 +2362,8 @@ impl Spending {
         // + $30 alone, so its interest is that money's, not the cap's you'd earn on all you hold:
         // gap 36 (a). The long run this factor scales counts the money too, as levels: gap 17's
         // two models of what money buys)
-        // From your board with none of its jokers to swap (on a full board, one free slot it
-        // doesn't have): this walk is one per state, carried into every option's long run, so
-        // your jokers to swap would be the wrong board for an option that changes the row, and
-        // with them money past the cap reads lower on every board while a sale's projection
-        // fills the slot it frees (fixture `shop_mail_in_sold_rich`: selling Mail-In Rebate
-        // rose above leaving). Gap 17: the bend of rule 1 left, and what replaces it
         let rent = super::board_rent(lr.run) - key.1 as f64 / 3.0;
-        let v = money_value_with(lr, &self.curve.pool, &Kept::Weighted(&|c: &Candidate| c.long_mult.unwrap_or(1.0)), 1.0, key.0 as f64 * 5.0, Shops::after(self.shops), super::BoardChange::default().start(&[], 1.0, rent, None));
+        let v = money_value_with(lr, &self.curve.pool, &Kept::Weighted(&|c: &Candidate| c.long_mult.unwrap_or(1.0)), 1.0, key.0 as f64 * 5.0, Shops::after(self.shops), Start::board(rent));
         self.rerolls.lock().unwrap().insert(key, v);
         v
     }
@@ -3551,7 +3545,7 @@ impl Kept<'_> {
 /// sale +1), the jokers on it a find may take the place of (`owned`, the joker it buys among
 /// them), so a full board swaps as a player sells one of their jokers for a better one, the rent a
 /// round that board pays (`rent`: your rentals, a rental bought, less a rental sold; every
-/// caller passes its board's through `BoardChange::start`, `Start::BOARD` is the tests' board with none) and what a round
+/// caller passes its board's, `Start::BOARD` is the tests' board with none) and what a round
 /// pays on it more than on yours (`money`: a money joker sold stops paying, one bought pays;
 /// `LongRun::round_money_now`'s measure) and how it changes the interest a round pays per $5
 /// held (`interest`: To the Moon sold −1, bought +1; `LongRun::cash_out`)
@@ -3633,11 +3627,14 @@ pub struct HeldMoney {
     pub worth: f64,
 }
 
-#[cfg(test)]
 impl Start<'static> {
-    /// Your board as it is, none of its jokers swapped, no rent (the tests' board: every caller
-    /// starts from its board's change, `BoardChange::start`)
+    /// Your board as it is, none of its jokers swapped, no rent (the tests' board)
     pub(super) const BOARD: Start<'static> = Start { ratio: 1.0, slots: 0, owned: &[], rent: 0.0, money: 0.0, interest: 0.0, card: None };
+
+    /// Your board as it is, paying `rent` a round
+    pub(super) fn board(rent: f64) -> Start<'static> {
+        Start { rent, ..Start::BOARD }
+    }
 }
 
 /// The shops a walk goes through (`money_value_with`): whether you're in one now (`here`), how many
@@ -3924,11 +3921,9 @@ pub(super) fn money_walks(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now:
                         }
                         let have = kept_as.together(&kept, from.ratio, share, &mut order, reserve);
                         // in a free slot, else in place of the one whose loss costs least: of
-                        // yours, or of those found; of yours costing alike, the one that pays
-                        // least a round (its money less its rent), not the first in your row
+                        // yours, or of those found
                         let full = kept.len() >= open_slots;
-                        let pays = |k: usize| from.owned.get(usize::MAX - kept_at[k]).map_or(0.0, |o| o.money - o.rent);
-                        let least = |mine: bool| (0..kept.len()).filter(|&k| kept[k].2 == mine).min_by(|&a, &b| kept_as.loss(&kept[a]).total_cmp(&kept_as.loss(&kept[b])).then(pays(a).total_cmp(&pays(b))));
+                        let least = |mine: bool| (0..kept.len()).filter(|&k| kept[k].2 == mine).min_by(|&a, &b| kept_as.loss(&kept[a]).total_cmp(&kept_as.loss(&kept[b])));
                         let places = if full { [least(true).map(Some), least(false).map(Some)] } else { [Some(None), None] };
                         let mut pick: Option<(Option<usize>, f64)> = None;
                         for i in places.into_iter().flatten() {
