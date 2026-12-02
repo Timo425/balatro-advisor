@@ -407,20 +407,31 @@ amendment approved 2026-11-03; the 2026-11-14 amendment approved 2026-11-11 (D21
 with all 3"); the 2026-11-29 amendment asked for by the owner
 2026-11-28 ("Yes, do it here").
 
-**Amended 2026-12-02: a change that gets Haiku checkers is reviewed before its heavy checks.** The
-2026-11-03 amendment's "the checks run once before the first review, so the reviewer judges their
-results" holds for other changes. For a change touching many places (the Haiku checkers' case,
-D11), the first review and its checkers read the diff and the commit message while the base side
-runs, told the checks are still to come and running nothing heavy themselves; then cargo test and
-clippy, the rest of step 4, and a review after them that judges their results with any fixes, so
-the results are still judged. Why: on the WSL laptop's "One estimate of what money buys" card
-(2026-12-01..02) every first-review finding came from reading the code (`Spending`'s walk carried
-into every option's long run, skip-or-play's floor protecting only the play side, the money tarots
-read by every unopened Arcana and Spectral pack), and two rounds of after sides and a judge run,
-about 3 to 5 hours, ran on code the review then reshaped: the reruns came from findings a review
-could make before the chain, which is the 2026-11-03 reason (reruns make cards long) answered, not
-reversed. Revisit if a review before the checks misses what their results would have shown it, or
-the review after them finds nothing over several such changes. Asked for by the owner 2026-12-02.
+**Amended 2026-12-02: reviewed before the heavy after sides, and measured once.** The 2026-11-03
+amendment's "the checks run once before the first review, so the reviewer judges their results"
+is replaced for every change, not only one with Haiku checkers (the first form of this amendment,
+46b807c): the first review and its checkers read the diff and the commit message while the before
+sides run, told the checks are still to come, and the after sides run once, on the code after
+that review's fixes; the review after them judges their results. After a later fix, cargo test
+and clippy always run, and a check (the shop judge included) reruns only on the states the fix
+reaches, told by its code and by the snapshot's diff against the run before; a run it can't reach
+stands, its commit named in the check line. A path the change alters that no check ran on is run
+on the states that reach it, however few. A rebase onto commits touching code the change touches
+or calls is a new base, both sides again. Why: on the WSL laptop's "One estimate of what money
+buys" card (2026-12-01..02) every first-review finding came from reading the code (`Spending`'s
+walk carried into every option's long run, skip-or-play's floor protecting only the play side,
+the money tarots read by every unopened Arcana and Spectral pack), yet the first review came only
+after two rounds of after sides, and an overnight shop judge then ran on code that review
+reshaped; its own account was "three full rounds where one and a half would have done".
+`tools/checks.py` calls every run before any edit under `src/` "older code", which read as an
+order to rerun whole checks. The rebase that reran both sides was a real new base (main had
+another card's change to the same money's walk, 71f96d9), and a review's finding of a path no
+check covered (16 blind selects with a boss reroll, 16 minutes) was the reach rule working; about
+2 hours of after sides ran on a base main had already left, which the queue's fetch before heavy
+runs is for. Revisit if a run left standing misses a pick the change moved, a review before the
+checks misses what their results would have shown it, or the review after them finds nothing
+over several changes. Asked for by the owner 2026-12-02 ("minimal semi pointless running,
+rerunning and midtask churns").
 
 ## D13. The test suite runs in the test profile, with overflow checks (accepted, amended 2026-11-29)
 

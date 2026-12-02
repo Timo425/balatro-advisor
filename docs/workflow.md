@@ -72,10 +72,17 @@ decides or values things follows these steps, in order:
      every WORSE or unclear pick explained or fixed. The commit message names it in a line of its
      own, `Shop-check: 144 shops, 3 moved (0 worse)` or `Shop-check: skipped (why)`;
      `tools/status.py` lists the stage commits since the last one that name none.
-   - Each check refuses to start on a test program older than the code (run it through `cargo
-     test`). Before comparing results or committing, `tools/checks.py <after folders>` tells
-     whether every run in them finished on the code you commit; one on older code names what
-     changed since (step 5 says what to run again).
+   - **Measure once.** Before sides run on the base while you work; after sides run once, on the
+     code you mean to commit, after the first review's fixes (step 5). After every later fix,
+     cargo test (its snapshot diffed against the last one's) and clippy; a check, the shop judge
+     included, reruns only on the states the fix reaches, told by its code and that diff, and a
+     run it can't reach stands, its commit named in the check line. A path the change alters that
+     no check ran on is run on the states that reach it, however few; a claim past what the change
+     is committed for that no run measured is written as not measured. A rebase onto commits that
+     touch code your change touches or calls is a new base: both sides again, on what either
+     reaches; onto others, the snapshot diff as after a fix. Checks refuse a test program older
+     than the code (run them through `cargo test`); `tools/checks.py <after folders>` names runs on
+     other code and what changed since: a question, not a rerun order.
    - The advice's time: `tools/timing.py --old <the base's build> --new <yours>` (about 10
      minutes; `cargo build --release` in both) times both on the same saved states, one after the
      other. Inside its limit, nothing to say. Over the limit, the commit says what the time buys,
@@ -103,14 +110,10 @@ decides or values things follows these steps, in order:
 5. **Review.** Spawn the `advisor-reviewer` agent on the change, with the commit message as you'd
    write it now, as claims to check (it hasn't seen how you got there); after its fixes, the
    message as it then stands.
-   Check its claims in the code, apply what holds up, then run it once more on the fixes. Step 4's
-   checks run once before the first review, except for a change that gets Haiku checkers (below):
-   there the first review and its checkers run on the diff and the message while the base side
-   runs, told the checks are still to come (nothing heavy of their own), then cargo test and clippy,
-   then the rest of step 4, and a review after them judges their results with any fixes; after its
-   fixes, cargo test, clippy and only the checks
-   whose inputs the fixes changed (the diff or their snapshot says which); `cargo install` once, at
-   the end. Skip only
+   Check its claims in the code, apply what holds up, then run it once more on the fixes. The
+   first review (and its checkers) reads the diff and the message before step 4's after sides,
+   told the checks are still to come (nothing heavy of its own); the second also judges their
+   results. `cargo install` once, at the end. Skip only
    for changes that don't touch how advice is decided or valued. A change touching many places also
    gets 4–8 Haiku checkers with the first review (same agent, `model: haiku`, effort high), each with
    ONE bounded check and the files it may read (game fidelity, readers reached, determinism, edge

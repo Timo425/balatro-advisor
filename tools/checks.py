@@ -243,6 +243,9 @@ def main():
         if stale:
             bad.append(d)
             print(f"{d}: NOT all on this code and finished ({len(stale)} of {len(mine)} runs)")
+            if all(r["end"] == "done" for r in stale):
+                print("  a finished run on other code stands where what changed since can't reach its states"
+                      " (docs/workflow.md step 4, \"Measure once\"): name its commit in the check line, else rerun those states")
         else:
             print(f"{d}: on this code ({len(mine)} run{'s' if len(mine) > 1 else ''}, finished)")
     return 1 if bad else 0
