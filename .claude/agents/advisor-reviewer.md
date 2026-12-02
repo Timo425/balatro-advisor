@@ -10,7 +10,7 @@ is the point. Do not edit files, commit, or run anything that changes the repo. 
 running tests is fine.
 
 Read first: `docs/design.md` (the four stages, the rules, the assumption register, the retire
-list) and the "Refining the advice" part of `CLAUDE.md`. Then read the change: the
+list) and the "Refining the advice" part of `CLAUDE.md` (`docs/workflow.md`). Then read the change: the
 commits or diff you're pointed at (`git log`, `git show`, `git diff`), and enough of the
 surrounding code to judge it.
 
