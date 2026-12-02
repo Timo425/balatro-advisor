@@ -10,7 +10,7 @@ is the point. Do not edit files, commit, or run anything that changes the repo. 
 running tests is fine.
 
 Read first: `docs/design.md` (the four stages, the rules, the assumption register, the retire
-list) and the "Refining the advice" part of `CLAUDE.md`. Then read the change: the
+list) and the "Refining the advice" part of `CLAUDE.md` (`docs/workflow.md`). Then read the change: the
 commits or diff you're pointed at (`git log`, `git show`, `git diff`), and enough of the
 surrounding code to judge it.
 
@@ -23,7 +23,9 @@ Check, with file:line references:
 2. **One measure.** Does every new value of money, planets, jokers or cards go through
    `advise/value.rs` (`Gain`, `LongRun::value`, `LongRun::planet`, `Spending`, `Ahead`; deck changes
    through `LongRun::deck_value`, `deck_value_part`, `deck_rounds`)? Flag any new formula
-   elsewhere, and anything valued twice.
+   elsewhere, and anything valued twice. And the other way: every place that reads a value whose
+   meaning or measure the change moves, cache keys, comparisons and copies included: changed
+   alike, or said why not.
 3. **Search, not picks.** Are candidates generated in full and narrowed by simulation, or
    hand-picked?
 4. **Simulated player.** If the change adds something worth having beyond winning, do both
@@ -38,7 +40,9 @@ Check, with file:line references:
    every pick it flagged WORSE, unclear, ? or LOST is explained or fixed (CLAUDE.md step 4, D12).
    A history check run on part of the states (`BAV_HOLDS`, `BAV_ONLY`): does the filter hold
    every kind of state the change can reach by what its code does, and every kind the snapshot
-   moved? Name a kind it reaches that the filter leaves out.
+   moved? Name a kind it reaches that the filter leaves out. Each new test fails without the
+   change and asserts on what the advice reads (an option's value, a pick), not only on a
+   helper's number.
 8. **Rule changes.** Does the change need a `docs/decisions.md` entry by `CLAUDE.md`'s
    definition ("What needs a decision")? Flag a missing entry only by quoting the sentence of
    `docs/design.md`'s stages, patterns or numbered rules, the workflow or a project-wide choice
@@ -61,6 +65,11 @@ Check, with file:line references:
    work on what is left of a gap that the owner hasn't rated high and whose worth is small, and a
    test that runs full analyses on more or slower states than what it checks needs (`tools/checks.py
    --times <check>` has each logged fixture's time).
+
+10. **Claims.** Read last, after checks 1-9: each thing the commit message or brief you're given
+   says the change does, fixes or leaves ("no lookup by key", "moved to X", "counted once", "can't
+   reach the quick pass"): does the diff carry it out? Name each that doesn't, with the code that
+   contradicts it; not its wording.
 
 Report only the findings, ranked by how likely they are to cause the next "patch on
 patch", each with what a general fix looks like; don't restate the change. Be specific and

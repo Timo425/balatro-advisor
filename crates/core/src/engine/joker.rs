@@ -332,9 +332,26 @@ impl Joker {
         let rarity = data.center(&j.key).and_then(|c| c.rarity).unwrap_or(0);
         let mut out = Joker::from_ability(&j.key, &j.ability, rarity);
         out.edition = j.edition.or(j.pending_tag_edition);
+        out.eternal = j.eternal;
         out.debuff = j.debuff;
         out.sell_value = j.sell_value as f64;
         out
+    }
+
+    /// A joker in an open pack as the game has it: its saved `ability` (To Do List's hand, as
+    /// `from_save` reads the row's), edition and Eternal sticker, its sale the game data's
+    /// (`from_key`, the pack card free); the game data's joker where the save holds no ability
+    /// (a state saved before it was read)
+    pub fn from_pack(c: &crate::save::ItemCard, data: &crate::data::GameData) -> Option<Joker> {
+        let mut j = Joker::from_key(&c.key, data)?;
+        if c.ability.is_object() {
+            let sell_value = j.sell_value;
+            j = Joker::from_ability(&c.key, &c.ability, j.rarity);
+            j.sell_value = sell_value;
+        }
+        j.edition = c.edition;
+        j.eternal = c.eternal;
+        Some(j)
     }
 
     /// From a key with shop defaults (for candidates not in the save).

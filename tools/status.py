@@ -9,8 +9,8 @@ Run it, and read docs/owner-view.md, before brainstorming, judging a gap or pick
 Four parts:
 - code: HEAD and the recent commits, counted by their stage prefix; the history and shop checks
   their messages name (CLAUDE.md step 4); how long `cargo test`'s logged steps took last against
-  the time before (D21, amended 2026-11-28); CLAUDE.md's size against what Antigravity reads of it
-  (GEMINI.md includes it).
+  the time before (D21, amended 2026-11-28); CLAUDE.md's and docs/workflow.md's sizes against what
+  Antigravity reads of each (GEMINI.md and AGENTS.md include them).
 - the owner's play, from ~/.local/share/balatro-advisor/history/<seed>/ (the live page's saved
   states). The game deletes its save on a game over, so no state shows the loss: a run is
   "won" when its last state has `won` set, "lost" (most likely) when its last state is a blind's
@@ -178,12 +178,14 @@ def shop_checks():
 
 def rules_size():
     """Antigravity reads a rule file up to 24,000 bytes, includes expanded (its agy-customizations
-    skill, docs/rules.md), and cuts the rest: GEMINI.md includes CLAUDE.md, so past that the end
-    of this file's rules never reaches it"""
-    n = (REPO / "CLAUDE.md").stat().st_size
-    if n > 23000:
-        print(f"CLAUDE.md: {n} bytes, {'over' if n > 24000 else 'near'} the 24,000 Antigravity reads (GEMINI.md): "
-              "past it the end of the file (steps 4-6) is cut")
+    skill, docs/rules.md), and cuts the rest: GEMINI.md includes CLAUDE.md, AGENTS.md includes
+    docs/workflow.md (its steps, which CLAUDE.md imports), so past that a file's end never
+    reaches it"""
+    for name, via in (("CLAUDE.md", "GEMINI.md"), ("docs/workflow.md", "AGENTS.md")):
+        n = (REPO / name).stat().st_size
+        if n > 23000:
+            print(f"{name}: {n} bytes, {'over' if n > 24000 else 'near'} the 24,000 Antigravity reads ({via}): "
+                  "past it the end of the file is cut")
 
 
 def run_state(path):

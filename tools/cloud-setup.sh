@@ -72,5 +72,14 @@ else
   done
   rsync -a --exclude .git --exclude '*/' "$dt/" "$data/"
   say "run data: $(git -C "$dt" log -1 --format='%s (pushed %cr)'), $(find "$data/history" -name '*.jkr' | wc -l) saved states"
+  # The skills CLAUDE.md names (/fan-out-review), from the owner's vault by push-data.sh: a cloud
+  # session doesn't read the owner's ~/.claude/skills. A link there (a local machine's, into the
+  # vault) is left alone, never written through.
+  for s in "$dt"/skills/*/; do
+    [ -d "$s" ] || continue
+    t="$HOME/.claude/skills/$(basename "$s")"
+    [ -L "$t" ] && continue
+    mkdir -p "$t" && rsync -a --delete "$s" "$t/" && say "skill $(basename "$s") in ~/.claude/skills"
+  done
 fi
 exit 0

@@ -234,6 +234,11 @@ pub struct ItemCard {
     /// Rounds left if perishable
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub perishable: Option<i64>,
+    /// A joker's raw `ability` table, which the game saves for a pack's cards as for the row's
+    /// (card.lua `Card:save`): To Do List's hand, a counter set as it's made; `Null` for other
+    /// cards (`JokerCard::ability`)
+    #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
+    pub ability: serde_json::Value,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -453,6 +458,7 @@ fn item_card(c: &Value, data: &GameData) -> ItemCard {
     let key = center_key(c);
     let set = c.at("ability.set").str().unwrap_or_default().to_string();
     let is_playing = matches!(set.as_str(), "Default" | "Enhanced");
+    let is_joker = set == "Joker";
     ItemCard {
         name: data.center(&key).map_or_else(
             || c.get("label").str().or(c.at("ability.name").str()).unwrap_or(&key).to_string(),
@@ -465,6 +471,7 @@ fn item_card(c: &Value, data: &GameData) -> ItemCard {
         rental: c.at("ability.rental").truthy(),
         eternal: c.at("ability.eternal").truthy(),
         perishable: c.at("ability.perishable").truthy().then(|| int(c.at("ability.perish_tally"))),
+        ability: if is_joker { c.get("ability").to_json() } else { serde_json::Value::Null },
         key,
     }
 }

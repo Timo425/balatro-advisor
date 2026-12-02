@@ -245,7 +245,7 @@ the best `BIG_HAND_PLAYS` by score now, or a discard outside the structure's), o
 
 Approved by the owner 2026-10-08.
 
-## D11. Review: the Opus reviewer, plus narrow Haiku checks on changes that touch many places (accepted)
+## D11. Review: the Opus reviewer, plus narrow Haiku checks on changes that touch many places (accepted, amended 2026-12-02)
 
 **Decision.** Step 5 of the workflow keeps one `advisor-reviewer` on the model the session
 runs (Opus), open-ended over the whole change, and once more on the fixes. A change to how
@@ -277,7 +277,15 @@ model changes the trade.
 
 Approved by the owner 2026-10-09.
 
-## D12. Proof in two tiers; picks a change moves on the owner's history, judged by the oracle (accepted, amended 2026-10-23, 2026-11-03, 2026-11-14, 2026-11-29)
+**Amended 2026-12-02: the reviewer gets the commit message as claims.** Step 5 hands the reviewer
+the commit message as it would be written then, and its check 10 tests each claim in it against
+the diff; check 2 also looks for every reader of a value whose meaning moved (cache keys,
+comparisons, copies), and check 7 for tests that assert on what the advice reads. Why: on gap 17's
+money walk (99a71d4, 71f96d9) two reviews and an outside one found a cache key, a lookup by key and
+a double count the commit message said were handled, and tests on helpers that passed with the bug.
+Revisit if check 10 finds nothing over several reviews. Approved by the owner 2026-12-02.
+
+## D12. Proof in two tiers; picks a change moves on the owner's history, judged by the oracle (accepted, amended 2026-10-23, 2026-11-03, 2026-11-14, 2026-11-29, 2026-12-02)
 
 **Decision.** Every change to how advice is decided or valued runs a fixed set of checks:
 tests, clippy, the snapshot diff, and the history check (`tests/history_picks.rs`, which
@@ -398,6 +406,21 @@ Approved by the owner 2026-10-09; the limits amended with D17, approved 2026-10-
 amendment approved 2026-11-03; the 2026-11-14 amendment approved 2026-11-11 (D21's amendment, "ok
 with all 3"); the 2026-11-29 amendment asked for by the owner
 2026-11-28 ("Yes, do it here").
+
+**Amended 2026-12-02: a change that gets Haiku checkers is reviewed before its heavy checks.** The
+2026-11-03 amendment's "the checks run once before the first review, so the reviewer judges their
+results" holds for other changes. For a change touching many places (the Haiku checkers' case,
+D11), the first review and its checkers read the diff and the commit message while the base side
+runs, told the checks are still to come and running nothing heavy themselves; then cargo test and
+clippy, the rest of step 4, and a review after them that judges their results with any fixes, so
+the results are still judged. Why: on the WSL laptop's "One estimate of what money buys" card
+(2026-12-01..02) every first-review finding came from reading the code (`Spending`'s walk carried
+into every option's long run, skip-or-play's floor protecting only the play side, the money tarots
+read by every unopened Arcana and Spectral pack), and two rounds of after sides and a judge run,
+about 3 to 5 hours, ran on code the review then reshaped: the reruns came from findings a review
+could make before the chain, which is the 2026-11-03 reason (reruns make cards long) answered, not
+reversed. Revisit if a review before the checks misses what their results would have shown it, or
+the review after them finds nothing over several such changes. Asked for by the owner 2026-12-02.
 
 ## D13. The test suite runs in the test profile, with overflow checks (accepted, amended 2026-11-29)
 
