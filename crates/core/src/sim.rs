@@ -4084,13 +4084,14 @@ const LOOKAHEAD_MIN: f64 = 0.01;
 /// consumables still held after them), when there is one, else winning now with `win`;
 /// `seen_by`: the round's `seen` credit so far.
 #[allow(clippy::type_complexity)]
-fn play_on_instead(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i64, scored: f64, target: f64, size: usize, win: &[usize], finish: Option<(&Board, &[Card], &[usize], &[Use])>, seen_by: &[(String, f64)], uses: &[Use], rng: &Rng) -> Option<Action> {
+fn play_on_instead(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i64, scored: f64, target: f64, size: usize, win: &[usize], finish: Option<(&Board, &[Card], &[usize], &[Use], &[Use])>, seen_by: &[(String, f64)], uses: &[Use], rng: &Rng) -> Option<Action> {
     let g = b.goals.as_ref()?;
     if hands <= 1 || g.no_lookahead {
         return None;
     }
-    // the finish as it would be played (with its uses)
-    let (fb, fh, fw, fu) = finish.map_or((b, hand, win, uses), |f| (f.0, f.1, f.2, f.3));
+    // the finish as it would be played (with its uses: those it leaves, `fu`, and those it
+    // used, in order, `fused`)
+    let (fb, fh, fw, fu, fused) = finish.map_or((b, hand, win, uses, &[][..]), |f| (f.0, f.1, f.2, f.3, f.4));
     let played: Vec<Card> = fw.iter().map(|&i| fh[i]).collect();
     let held: Vec<Card> = (0..fh.len()).filter(|i| !fw.contains(i)).map(|i| fh[i]).collect();
     let h = score::score(fb, &played, &held, &mut Unlucky, false).hand;
@@ -4104,7 +4105,7 @@ fn play_on_instead(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards
     // what this finish keeps of them once the press-play step went (The Hook), on average
     let kept = over_hook_sets(fb, &held, |left| (g.planet_worth(h, g.at(fb)) * seal_planets(fb, left) + dollar * held_dollars(left), 0.0)).0;
     let for_held = most - kept >= LOOKAHEAD_MIN;
-    let for_growth = growth_play(b, g, hand, target - scored, win);
+    let for_growth = growth_play(b, g, hand, target - scored, win, (fb, fh, fw, fused));
     if !for_held && for_growth.is_none() {
         return None;
     }
@@ -4211,10 +4212,11 @@ fn paired_pick(vals: &[Vec<f64>]) -> Option<usize> {
 /// `best_play` tries in `hand` that don't surely win yet (floor below `need`), the one that
 /// grows them most (`RoundGoals::grown`), then one that leaves the winning play `win` in hand,
 /// then the highest floor; only when what playing it before the win adds over winning now
-/// (`playing_on_adds`) is worth more than the hand it spends (a spare hand's money) by
-/// `LOOKAHEAD_MIN`, the most playing on could add; topped up with fillers (`with_fillers`) when
-/// they leave its growth as it is. None without such jokers.
-fn growth_play(b: &Board, g: &RoundGoals, hand: &[Card], need: f64, win: &[usize]) -> Option<Vec<usize>> {
+/// (`playing_on_adds`; `finish`: winning now as it would be played, its board after the
+/// consumables it uses, its hand, the play and those consumables) is worth more than the hand it spends (a spare
+/// hand's money) by `LOOKAHEAD_MIN`, the most playing on could add; topped up with fillers
+/// (`with_fillers`) when they leave its growth as it is. None without such jokers.
+fn growth_play(b: &Board, g: &RoundGoals, hand: &[Card], need: f64, win: &[usize], finish: (&Board, &[Card], &[usize], &[Use])) -> Option<Vec<usize>> {
     let was = g.jokers_now(b)?;
     let mut best: Option<(f64, bool, f64, Vec<usize>)> = None;
     for &(mask, _, _, _, floor, _) in plays_tried(b, hand).iter().filter(|s| s.5 < need) {
@@ -4235,7 +4237,7 @@ fn growth_play(b: &Board, g: &RoundGoals, hand: &[Card], need: f64, win: &[usize
         }
     }
     let (grown, keeps, _, idx) = best?;
-    let (adds, won) = playing_on_adds(b, g, hand, &idx, win)?;
+    let (adds, won) = playing_on_adds(b, g, hand, &idx, win, finish)?;
     if adds - g.dollar_worth(g.at_now(&won)) * g.per_hand < LOOKAHEAD_MIN {
         return None;
     }
@@ -4251,10 +4253,15 @@ fn growth_play(b: &Board, g: &RoundGoals, hand: &[Card], need: f64, win: &[usize
 /// and then the win against the board after the win alone, each hand scored with every roll
 /// failing and stepped (`Board::after_hand`). So a counter every hand moves alike (Loyalty Card's
 /// place in its cycle) counts by where the hand more puts it, not by the step winning now takes
-/// too. The win after the play is `win`'s cards as they are, those the play spent included, an
-/// estimate for the gate (the futures play the real one). With the counted jokers after the win
-/// alone; `None` without counted jokers.
-fn playing_on_adds(b: &Board, g: &RoundGoals, hand: &[Card], idx: &[usize], win: &[usize]) -> Option<(f64, JokersNow)> {
+/// too. Winning now is the finish as it would be played (`finish`: its board after the
+/// consumables it uses, its hand, its play and those consumables), and the win after the play
+/// the same: those consumables used again on the board the play leaves and the whole hand, then
+/// the finish's cards, so what they do to the jokers is on both sides; the cards the play spent
+/// are used and played again as they are, the estimate's convention (where a consumable can't
+/// be used again, both sides are the plain win, `win`). An estimate for the gate: the futures
+/// play the real win.
+/// With the counted jokers after winning now; `None` without counted jokers.
+fn playing_on_adds(b: &Board, g: &RoundGoals, hand: &[Card], idx: &[usize], win: &[usize], finish: (&Board, &[Card], &[usize], &[Use])) -> Option<(f64, JokersNow)> {
     let cards = |v: &[usize]| -> Vec<Card> { v.iter().map(|&i| hand[i]).collect() };
     let rest = |out: &[usize]| -> Vec<Card> { (0..hand.len()).filter(|i| !out.contains(i)).map(|i| hand[i]).collect() };
     let step = |from: &Board, played: &[Card], held: &[Card]| {
@@ -4262,10 +4269,31 @@ fn playing_on_adds(b: &Board, g: &RoundGoals, hand: &[Card], idx: &[usize], win:
         let _ = after.after_hand(&score::score(from, played, held, &mut Unlucky, false));
         after
     };
-    let won = step(b, &cards(win), &rest(win));
+    let (fb, fh, fw, fused) = finish;
+    let split = |h: &[Card], v: &[usize]| -> (Vec<Card>, Vec<Card>) { (v.iter().map(|&i| h[i]).collect(), (0..h.len()).filter(|i| !v.contains(i)).map(|i| h[i]).collect()) };
     let played = step(b, &cards(idx), &rest(idx));
-    let both: Vec<usize> = idx.iter().chain(win).copied().collect();
-    let then = step(&played, &cards(win), &rest(&both));
+    // the finish's consumables used again on the board the play leaves, in order, on the whole
+    // hand (the cards the play spent included, as the estimate plays them): the hand the finish
+    // was played from, its places as they were, so its play `fw` is the same cards
+    let replayed = || -> Option<(Board, Vec<Card>)> {
+        let (mut pb, mut h) = (played.clone(), hand.to_vec());
+        for u in fused {
+            (pb, h) = u.apply(&pb, &h)?;
+        }
+        Some((pb, h))
+    };
+    let (won, then) = match replayed().filter(|(_, h)| h.len() == fh.len()) {
+        Some((pb, h)) => {
+            let (fp, fk) = split(fh, fw);
+            let held: Vec<Card> = (0..h.len()).filter(|i| !fw.contains(i) && !idx.contains(i)).map(|i| h[i]).collect();
+            (step(fb, &fp, &fk), step(&pb, &split(&h, fw).0, &held))
+        }
+        // a consumable that can't be used again there: both sides the plain win
+        None => {
+            let both: Vec<usize> = idx.iter().chain(win).copied().collect();
+            (step(b, &cards(win), &rest(win)), step(&played, &cards(win), &rest(&both)))
+        }
+    };
     let (won, played, then) = (g.jokers_now(&won)?, g.jokers_now(&played)?, g.jokers_now(&then)?);
     Some((g.added_over(&won, &played, &then), won))
 }
@@ -4676,7 +4704,9 @@ fn decide_step_open(b: &mut Board, hand: &mut Vec<Card>, deck: &[Card], used: &m
             let unused: Vec<Use> = uses.iter().zip(used.iter()).filter(|(_, u)| !**u).map(|(x, _)| x.clone()).collect();
             // the finish's own: without the ones it uses
             let fin_unused: Vec<Use> = fin.as_ref().map_or(vec![], |f| uses.iter().enumerate().filter(|(k, _)| !used[*k] && !f.3.contains(k)).map(|(_, x)| x.clone()).collect());
-            let finish = fin.as_ref().map(|f| (&f.0, f.1.as_slice(), f.2.as_slice(), fin_unused.as_slice()));
+            // and the ones it uses, in the order it uses them
+            let fin_used: Vec<Use> = fin.as_ref().map_or(vec![], |f| f.3.iter().map(|&k| uses[k].clone()).collect());
+            let finish = fin.as_ref().map(|f| (&f.0, f.1.as_slice(), f.2.as_slice(), fin_unused.as_slice(), fin_used.as_slice()));
             match play_on_instead(b, hand, deck, hands, discards, total, target, size, &v, finish, seen_by, &unused, rng) {
                 Some(a) => a,
                 None => match fin {
@@ -7474,7 +7504,7 @@ mod tests {
         let mut g = worths(&mut b, &[([0.0, 0.0, 0.01], -1.0)]);
         let win = finish_play(&b, &g, &hand, need, 3).unwrap();
         assert_eq!(win.len(), 5);
-        let grow = growth_play(&b, &g, &hand, need, &win).expect("a growing play");
+        let grow = growth_play(&b, &g, &hand, need, &win, (&b, &hand, &win, &[])).expect("a growing play");
         assert_eq!(grow.len(), 4);
         // no 4-card play leaves the Flush whole: the highest-scoring one, Two Pair
         let cards: Vec<Card> = grow.iter().map(|&i| hand[i]).collect();
@@ -7482,9 +7512,9 @@ mod tests {
         // a spare hand worth as much as the growth: no look-ahead for it
         g.dollar = 0.01;
         g.per_hand = 4.0;
-        assert_eq!(growth_play(&b, &g, &hand, need, &win), None);
+        assert_eq!(growth_play(&b, &g, &hand, need, &win, (&b, &hand, &win, &[])), None);
         // nor without growing jokers
-        assert_eq!(growth_play(&b, &RoundGoals::default(), &hand, need, &win), None);
+        assert_eq!(growth_play(&b, &RoundGoals::default(), &hand, need, &win, (&b, &hand, &win, &[])), None);
     }
 
     #[test]
@@ -7513,7 +7543,7 @@ mod tests {
         let need = best_play(&b, &hand).unwrap().floor - 1.0;
         let g = worths(&mut b, &[([0.0, 0.0, 0.01], -1.0)]);
         let win = finish_play(&b, &g, &hand, need, 3).unwrap();
-        let grow = growth_play(&b, &g, &hand, need, &win).unwrap();
+        let grow = growth_play(&b, &g, &hand, need, &win, (&b, &hand, &win, &[])).unwrap();
         assert_eq!(grow.len(), 4);
         let low: Vec<Card> = grow.iter().map(|&i| hand[i]).collect();
         let ace = Card::parse_list("AS 2H 5D 3C").unwrap();
@@ -7763,7 +7793,7 @@ mod tests {
         b.jokers[1].mult = 10.0;
         let g = worths(&mut b, &[([0.0, 0.0, 0.01], -1.0), ([0.001, 0.0, 0.0], -0.1)]);
         let grow = [2, 3, 4, 5];
-        let adds = playing_on_adds(&b, &g, &hand, &grow, &[0, 1, 2, 3]).unwrap().0;
+        let adds = playing_on_adds(&b, &g, &hand, &grow, &[0, 1, 2, 3], (&b, &hand, &[0, 1, 2, 3], &[])).unwrap().0;
         let mut spared = b.clone();
         (spared.jokers[0].extra.chips, spared.jokers[1].mult) = (8.0, 11.0);
         let mut won = b.clone();
@@ -7776,8 +7806,62 @@ mod tests {
         (then.jokers[0].extra.chips, then.jokers[1].mult) = (8.0, 12.0);
         (won.jokers[0].extra.chips, won.jokers[1].mult) = (4.0, 11.0);
         let want = g.gain(g.at(&won), Outcome { grown: g.at(&then) - g.at(&won), ..Default::default() });
-        let adds = playing_on_adds(&b, &g, &hand, &[0, 2, 3, 4], &grow).unwrap().0;
+        let adds = playing_on_adds(&b, &g, &hand, &[0, 2, 3, 4], &grow, (&b, &hand, &grow, &[])).unwrap().0;
         assert!(adds > 0.0 && (adds - want).abs() < 1e-12, "{adds} {want}");
+    }
+
+    #[test]
+    fn the_gate_plays_the_finishs_consumables_after_the_play_too() {
+        // Square Joker (0.01 a Chip) and Constellation (0.01 a ×Mult). Winning now is the
+        // finish as it would be played: a Planet used first (Constellation ×0.1), then Two Pair.
+        // The win after a 4-card play uses the Planet too, so playing on adds Square's 4 Chips
+        // and not less by the Planet's ×0.1, which both sides get.
+        let hand = Card::parse_list("KS KH 9S 9D 2C 3H 4D 7C").unwrap();
+        let mut b = sample_board(&["j_square", "j_constellation"]);
+        b.jokers[1].x_mult = 1.0;
+        let mut g = worths(&mut b, &[([0.0, 0.0, 0.01], -1.0), ([0.0, 0.01, 0.0], -0.1)]);
+        g.dollar = 0.0;
+        b.goals = Some(g.clone());
+        let planet = Use { name: "Jupiter".into(), key: "c_jupiter".into(), planet: true, ..Default::default() };
+        let (fb, fh) = planet.apply(&b, &hand).unwrap();
+        assert!((fb.jokers[1].x_mult - 1.1).abs() < 1e-12);
+        let (two_pair, junk) = ([0, 1, 2, 3], [4, 5, 6, 7]);
+        let adds = playing_on_adds(&b, &g, &hand, &junk, &two_pair, (&fb, &fh, &two_pair, std::slice::from_ref(&planet))).unwrap().0;
+        let (mut won, mut then, mut unplanned) = (b.clone(), b.clone(), b.clone());
+        (won.jokers[0].extra.chips, won.jokers[1].x_mult) = (4.0, 1.1);
+        (then.jokers[0].extra.chips, then.jokers[1].x_mult) = (8.0, 1.1);
+        (unplanned.jokers[0].extra.chips, unplanned.jokers[1].x_mult) = (8.0, 1.0);
+        let want = g.gain(g.at(&won), Outcome { grown: g.at(&then) - g.at(&won), ..Default::default() });
+        assert!((adds - want).abs() < 1e-12, "{adds} {want}");
+        // the Planet on winning now's side alone would count against playing on
+        let one_sided = g.gain(g.at(&won), Outcome { grown: g.at(&unplanned) - g.at(&won), ..Default::default() });
+        assert!(adds > one_sided + 1e-6, "{adds} {one_sided}");
+        // a play that spends a card the finish plays: the win after it plays that card again
+        // (the estimate's convention), the Planet on both sides still
+        let spent = playing_on_adds(&b, &g, &hand, &[0, 4, 5, 6], &two_pair, (&fb, &fh, &two_pair, std::slice::from_ref(&planet))).unwrap().0;
+        assert!((spent - adds).abs() < 1e-12, "{spent} {adds}");
+        // A consumable that changes cards: two 8s made Queens, so the finish (Two Pair, 9s and
+        // Queens, as the hand the consumable left) scores face cards and resets Ride the Bus at
+        // +10. Playing on uses it again before its win; the reset there is the one playing on
+        // can spare, so it adds Ride the Bus's +11 over the reset, as the gate before 2642a81
+        // counted the finish's reset. Indexed into the hand before the consumable, the finish
+        // would be the 8s' Two Pair and reset nothing.
+        let hand = Card::parse_list("9S 9D 8C 8D 2C 3H 4D 7C").unwrap();
+        let mut b = sample_board(&["j_ride_the_bus"]);
+        b.jokers[0].mult = 10.0;
+        let g = worths(&mut b, &[([0.001, 0.0, 0.0], -0.1)]);
+        b.goals = Some(g.clone());
+        let queens = Use { name: "Queens".into(), key: "c_test".into(), swap: vec![(Card::parse("8C").unwrap(), Card::parse("QC").unwrap()), (Card::parse("8D").unwrap(), Card::parse("QD").unwrap())], ..Default::default() };
+        let (fb, fh) = queens.apply(&b, &hand).unwrap();
+        assert_ne!(fh, hand);
+        let adds = playing_on_adds(&b, &g, &hand, &[4, 5, 6, 7], &[0, 1, 2, 3], (&fb, &fh, &[0, 1, 2, 3], std::slice::from_ref(&queens))).unwrap().0;
+        let (mut won, mut spared) = (b.clone(), b.clone());
+        (won.jokers[0].mult, spared.jokers[0].mult) = (0.0, 11.0);
+        let want = g.gain(g.at(&won), Outcome { grown: g.at(&spared) - g.at(&won), ..Default::default() });
+        assert!((adds - want).abs() < 1e-12, "{adds} {want}");
+        // the plain win (no consumable on either side): the hand more's +1 alone
+        let plain = playing_on_adds(&b, &g, &hand, &[4, 5, 6, 7], &[0, 1, 2, 3], (&b, &hand, &[0, 1, 2, 3], &[])).unwrap().0;
+        assert!(adds > plain + 1e-6, "{adds} {plain}");
     }
 
     /// Loyalty Card (×4 on every 6th hand) with Joker, after `played` hands, counted only by its
@@ -7812,7 +7896,7 @@ mod tests {
             let (b, g) = loyalty_board(counter);
             assert_eq!(b.jokers[0].counter(b.hands_played), Some(counter as f64));
             let need = score::score(&b, &Card::parse_list("AS AH").unwrap(), &hand[2..], &mut Unlucky, false).score - 1.0;
-            let grow = growth_play(&b, &g, &hand, need, &win);
+            let grow = growth_play(&b, &g, &hand, need, &win, (&b, &hand, &win, &[]));
             assert_eq!(grow.is_some(), opens, "counter {counter}: {grow:?}");
             if let Some(v) = grow {
                 assert!(v.iter().all(|i| !win.contains(i)), "{v:?}");

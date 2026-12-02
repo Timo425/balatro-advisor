@@ -3215,8 +3215,11 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      yet and grows the jokers most (`growth_play`, topped up with fillers when they leave its
      growth and the winning cards alone), when what it adds over the win it puts off is worth
      more than a spare hand's money by 1% of a won round (since 2026-12-01 `playing_on_adds`:
-     the counted jokers after it and then the winning play against after the winning play
-     alone, joker by joker, what the win's numbers take off after it left out, as playing on
+     the counted jokers after it and then the winning play against after winning now as it
+     would be played, with the consumables it uses, those used again on the board the play
+     leaves before the win after it too, so both sides have what they do to the jokers (since
+     2026-12-02; the plain win on both sides before, and still where one can't be used again),
+     joker by joker, what the win's numbers take off after it left out, as playing on
      can win with a play that spares a reset (a fade every hand takes is left out too: below,
      the counters' paragraph), what it moves a counter by kept, as every hand
      moves it; the win after it is the winning play's cards as they are, those it spent
@@ -3507,7 +3510,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
        What's left of the look-ahead's gate (since 2026-12-01): it looks one hand deep (the
        play, then the win), so at Loyalty Card's counter 0 it stays shut where two hands more
        would land the ×4 (Best play's own first move adds one); the win after the play is the
-       winning play's cards again, and a drop in a joker's numbers on it is taken as a reset
+       winning play's cards again (with no draw between, and The Hook's discard after the play, which
+       can take the winning cards, missed; The Eye or The Mouth can refuse it after the play,
+       which can shut the gate where a different winning hand would do), and a drop in a joker's numbers on it is taken as a reset
        playing on can spare (the max with the play's numbers), so a fade every hand takes (Ice
        Cream's −5 Chips) is counted as spared, as the gate before did too (it only opens the
        paired futures, which value the fade: mostly time, each extra opening one more paired
