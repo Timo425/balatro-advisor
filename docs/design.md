@@ -410,7 +410,7 @@ vs actual blind results and every shop seen).
 | Random effects (Immolate, Familiar, Grim, Incantation, Aura, Sigil, Ouija) and the shop's sampled hands: valued over several outcomes (6 for the destroyers; Aura's 3 editions at the game's chances, on the target its search chose; Sigil's 4 suits, Ouija's 13 ranks with its −1 hand size this blind, next ante and in the projection's round: `TarotValue::round`), the projection's 300 rounds split between them (however many outcomes: the target search picks on the rounds after them), each outcome on rounds of its own (`deck_value_part`, through `decks_value`), against your deck on the rounds they cover together (100 rounds for a tarot no option takes as its own value: `TarotBudget`; outcomes of unequal chances aren't weighted the same way below, so each slice's luck is left in by its chance less its share); this round's odds for the destroyers come from one outcome | `advise.rs` `RANDOM_OUTCOMES`, `value.rs` `LongRun::decks_value` | the average outcome | — |
 | DNA (a joker that changes a card each round): one sampled opening hand a round (3 rounds an ante; discarding first to dig isn't tried; when it isn't offered now, only in the dig list's pool, one race an ante, its pick made in each of the ante's rounds: a third of the cost, a coarser deck), drawn from the deck with the copies so far, each round's race on rounds of its own, its best set copied as a consumable's is (a set that leads on noise included); what comes round by round is a flow, in the race (`UsePrice`) and the value alike: the hand a copy spends (that round's share of a hand fewer every round, measured once on your projected board, the Blue Seals it sees fewer included: `hand_cost`) and the planets its Blue Seal cards make (from the round it's made); the deck valued as the one it ends with by Ante 8 (as a grower's state) | `value.rs` `round_decks`, `round_effect_long`, `hand_cost`; `advise.rs` `UsePrice` | the cards you'd copy, and when | logged runs with DNA |
 | Typical hands with jokers that pay by discards left: scored with your discards and with none, the better counts (only when a reference Pair scores differently) | `advise.rs` `Ctx::typical_n` | you'd keep or burn them | — |
-| Look-ahead: 8 futures (one step: they don't look ahead again; seeded from the round's stream without drawing from it, `lookahead_seed`), each line on the same futures, winning now included, an alternative taken only when its paired gain is above 2 standard errors (`paired_pick`, as the oracle; a loss rarer than 1 in 8 can still go unseen), only when it could add ≥ 1% of a won round (`LOOKAHEAD_MIN`): with a win on the table, in the cards that pay at round end (every Blue Seal in hand at the best hand's planet, every Gold card's money, against what the finish keeps) or in growth (the play that doesn't win yet and grows the jokers most, plus what winning now takes off them joker by joker, over a spare hand's money: one play tried, the one that grows most, then keeps the winning play's cards, then scores most); with no win on the table, the highest-floor play that grows the jokers by ≥ `LOOKAHEAD_MIN` more than the policy's (one tried), looked at only when the round played on after it keeps pace and scores at least what it would after the policy's play (`line_pace`: each once, then the policy's best play on the stepped board, `playing_on`: a budget, measured below), on 16 futures (`SPARE_ROLLOUTS`), the second 8 only when the first show a gain (a budget: it only rejects); `sparing_play` is also among the oracle's alternatives | `sim.rs` `play_on_instead`, `growth_play`, `spare_instead`, `line_pace`, `paired_pick`, `LOOKAHEAD_ROLLOUTS`, `SPARE_ROLLOUTS`, `LOOKAHEAD_MIN` | cost vs. depth | `player_values` in `tests/player.rs` (the round's value and win rate on boards with fixed goals); replay fixtures; 2026-10-17 `spare_instead` against the player before (2,000 rounds a board): with the pace alone and no futures the Square board lost 7.6 points of win rate (500 rounds); with 8 futures and no "as much as the policy's play" screen, Square −0.0026 ± 0.0016 of a round, with 16 −0.0008 ± 0.0007 (8 took the 4-card play on noise) but a Square board's quick pass 6 → 20 s; as built, Spare Trousers +0.0119 ± 0.0027 and +0.0181 ± 0.0036 (win +1.1, +1.7 points), growers +0.0006 and +0.0012, Square, seals and seals_growers unchanged; a screen at 80% of the policy's pace instead kept the same gains with growers +0.0019 and +0.0020 but made a Square board's quick pass 6 → 16 s; 2026-10-22 (8,000 rounds a board): the line played on as the pace plays it instead of the same cards every hand, Spare Trousers +0.0031 ± 0.0009 and +0.0035 ± 0.0009 (win +0.27, +0.33 points), the rest unchanged, the Square and seals_growers boards ~35% slower, quick passes on the fixtures as before but `ride_the_bus_queens_dig` 3.3 → 4.0 s and `square_four_card_two_pair` 2.6 → 2.7 s; tested against the policy's line alone, Trousers +0.0041 and +0.0051 but that quick pass 7.6 s; the finish's growth counting what winning now takes off the jokers opened the look-ahead once in 80,000 rounds |
+| Look-ahead: 8 futures (one step: they don't look ahead again; seeded from the round's stream without drawing from it, `lookahead_seed`), each line on the same futures, winning now included, an alternative taken only when its paired gain is above 2 standard errors (`paired_pick`, as the oracle; a loss rarer than 1 in 8 can still go unseen), only when it could add ≥ 1% of a won round (`LOOKAHEAD_MIN`): with a win on the table, in the cards that pay at round end (every Blue Seal in hand at the best hand's planet, every Gold card's money, against what the finish keeps) or in growth (the play that doesn't win yet and grows the jokers most, then keeps the winning play's cards, then scores most, one play tried, gated since 2026-12-01 on what it adds over the win it puts off, it and then the winning play against the winning play alone, `playing_on_adds`, over a spare hand's money); with no win on the table, the highest-floor play that grows the jokers by ≥ `LOOKAHEAD_MIN` more than the policy's (one tried), looked at only when the round played on after it keeps pace and scores at least what it would after the policy's play (`line_pace`: each once, then the policy's best play on the stepped board, `playing_on`: a budget, measured below), on 16 futures (`SPARE_ROLLOUTS`), the second 8 only when the first show a gain (a budget: it only rejects); `sparing_play` is also among the oracle's alternatives | `sim.rs` `play_on_instead`, `growth_play`, `spare_instead`, `line_pace`, `paired_pick`, `LOOKAHEAD_ROLLOUTS`, `SPARE_ROLLOUTS`, `LOOKAHEAD_MIN` | cost vs. depth | `player_values` in `tests/player.rs` (the round's value and win rate on boards with fixed goals); replay fixtures; 2026-10-17 `spare_instead` against the player before (2,000 rounds a board): with the pace alone and no futures the Square board lost 7.6 points of win rate (500 rounds); with 8 futures and no "as much as the policy's play" screen, Square −0.0026 ± 0.0016 of a round, with 16 −0.0008 ± 0.0007 (8 took the 4-card play on noise) but a Square board's quick pass 6 → 20 s; as built, Spare Trousers +0.0119 ± 0.0027 and +0.0181 ± 0.0036 (win +1.1, +1.7 points), growers +0.0006 and +0.0012, Square, seals and seals_growers unchanged; a screen at 80% of the policy's pace instead kept the same gains with growers +0.0019 and +0.0020 but made a Square board's quick pass 6 → 16 s; 2026-10-22 (8,000 rounds a board): the line played on as the pace plays it instead of the same cards every hand, Spare Trousers +0.0031 ± 0.0009 and +0.0035 ± 0.0009 (win +0.27, +0.33 points), the rest unchanged, the Square and seals_growers boards ~35% slower, quick passes on the fixtures as before but `ride_the_bus_queens_dig` 3.3 → 4.0 s and `square_four_card_two_pair` 2.6 → 2.7 s; tested against the policy's line alone, Trousers +0.0041 and +0.0051 but that quick pass 7.6 s; the finish's growth counting what winning now takes off the jokers opened the look-ahead once in 80,000 rounds |
 | Consumable used in a simulated round when it lifts the best play by > 1%; one that would put a card that pays at round end in hand (counted on the board after it's used: the slot any use frees doesn't count) is held while the best hand times hands left covers what's still needed (on pace); equal gains by key, not slot order | `sim.rs` `use_if_better`, `finish_with_uses` | when a player uses one | — |
 | Verdant Leaf's sale in the simulated round: the joker whose sale leaves the most pace (`playing_on` over the hands left) on the hand held and 8 deals of the round's cards (`LEAF_DEALS`, a fixed order and seed), none when keeping them all scores more; equal ones by money, then key (it's named on the blind; Best play races each sale as its first step since 2026-11-30) | `sim.rs` `leaf_choice`, `LEAF_DEALS` | which joker a player sells to lift Verdant Leaf (gap 15) | racing each sale on paired rounds. 2026-10-27, 40 Ante 6-9 boards from the saves played at the Leaf (300 rounds each): 0.012 below the best of every sale and keeping them all on average, 3 more than 0.05 below; the hand held alone sold the wrong joker on a saved Leaf state (2.3% where Swashbuckler's sale wins 57%) |
 | Best play's first steps at Verdant Leaf (keeping every joker, each sale) screened before every move after them is raced: each step with the simulated player playing the round on from it, on the race's rounds, dropped when clearly worse than the leader, at most 256 rounds a step (`STEP_SCREEN_MAX`; a step still in then gets every move) | `advise/play.rs` `best_play`, `STEP_SCREEN_MAX` | the steps worth trying every move after | every move after every step: 2026-11-30, P6TPNC3T's quick pass 47 → 188 s and, at the page's 30 s limit, 4 rounds raced against the base's 144; screened, 47 s and 112 rounds. A step the player's own line after it shows clearly worse can still hold a better move (not measured) |
@@ -1265,6 +1265,10 @@ the same retriggered ×Mult.
   steers no play of the simulated player (gap 7: `kickers_matter`, the engine's `Answers`); on
   the 35 saved states it reaches, 3 discards moved (ties) and 6 shop picks (2 worse by the
   judge, both Blue Joker in one shop, inside the tie band: gap 7).
+- **Done 2026-12-01:** the simulated player's look-ahead opens on what the hand more adds over
+  the win it puts off (gap 18: `playing_on_adds`), so inside its rounds it spends a hand to land
+  Loyalty Card's ×4 on the boss; on the saved games almost nothing moved (1 of 57 fixtures'
+  numbers, 1 of 134 history picks, a tie; 0 of 50 shops), `player_values` unchanged.
 - **Next:** a free hand banked before the
   hand that wins (gap 34); Ceremonial Dagger's value (gap 8); the blind odds shown and the
   outlook chained as Best play's blinds ahead are (gap 28).
@@ -3158,9 +3162,15 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      leaves the jokers, the money it makes and the Blue Seals and Gold cards left in hand; the
      highest floor on a tie); and it looks ahead (`play_on_instead`) at the play that doesn't win
      yet and grows the jokers most (`growth_play`, topped up with fillers when they leave its
-     growth and the winning cards alone), when that growth, plus what winning now takes off the
-     jokers joker by joker (a reset playing on spares; since 2026-10-22), is worth more than a
-     spare hand's money by 1% of a won round, and at keeping every card that pays at round end (not only
+     growth and the winning cards alone), when what it adds over the win it puts off is worth
+     more than a spare hand's money by 1% of a won round (since 2026-12-01 `playing_on_adds`:
+     the counted jokers after it and then the winning play against after the winning play
+     alone, joker by joker, what the win's numbers take off after it left out, as playing on
+     can win with a play that spares a reset (a fade every hand takes is left out too: below,
+     the counters' paragraph), what it moves a counter by kept, as every hand
+     moves it; the win after it is the winning play's cards as they are, those it spent
+     included, the gate's estimate, as the futures play the real one; before, what the play
+     alone changed, plus what winning now took off joker by joker since 2026-10-22), and at keeping every card that pays at round end (not only
      those the finish keeps), winning now valued on the same 8 futures as playing on and an
      alternative taken only when clearly better, paired (`paired_pick`, the oracle's test). This
      replaced two rules: the finish kept those cards only when a win without them was there
@@ -3426,22 +3436,42 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
        0.41 against 0.09 there); one set of runs a value, at most `COUNTER_POINTS` (register).
        Measured against playing every simulated round's board on through the blinds ahead
        instead (each outcome with its own counters and more): that costs 2-4× the race's CPU and
-       a 0/1 outcome a round, much noisier (register). Gemini's PR (#9, not merged) measured a
+       a 0/1 outcome a round, much noisier (register). Since 2026-12-01 the simulated player's look-ahead weighs it
+       too (above: what the hand more adds over the win it puts off): inside its rounds it
+       spends a hand where that lands the ×4 on the boss and wins now where a hand more takes it
+       past (`the_simulated_player_spends_a_hand_to_land_loyalty_cards_x_mult_in_the_boss`);
+       before, it opened on what one play changed, which winning now changes alike for a
+       counter, so it looked where winning now already landed the phase and not where the hand
+       more did, and such a line was found only at Best play's own move. Measured 2026-12-01
+       (against 3d919f9): `player_values` the same round by round on its 18 boards (the gate
+       opens there 387 times in 9,000 rounds and closes 236, each as before: there a grower adds about
+       as much a hand from where the win leaves it as from the board as it is); one fixture of
+       57 moved, `ride_the_bus_queens_dig`, its pick the same (Ride the Bus grows on the winning
+       play too, so the hand more's +1 is weighed from where the win leaves it, whose worth
+       saturates: 0.0099 a hand against the 0.01 bar, 0.0122 before); the full history check 1 of 134 picks (a tie);
+       0 of 50 shops; time +0-1%. Gemini's PR (#9, not merged) measured a
        spread of 0.000 on 34 of 35 saved Loyalty states and concluded it didn't matter; every one
        of those states gets through its boss whatever the phase, so the history can't tell, and
        on boards scaled to about half the phases moved the boss's chance by 0.35-0.80 (register).
-       What's left: the counter's shift is measured from your board as it is (its numbers at the
+       What's left of the look-ahead's gate (since 2026-12-01): it looks one hand deep (the
+       play, then the win), so at Loyalty Card's counter 0 it stays shut where two hands more
+       would land the ×4 (Best play's own first move adds one); the win after the play is the
+       winning play's cards again, and a drop in a joker's numbers on it is taken as a reset
+       playing on can spare (the max with the play's numbers), so a fade every hand takes (Ice
+       Cream's −5 Chips) is counted as spared, as the gate before did too (it only opens the
+       paired futures, which value the fade: mostly time, each extra opening one more paired
+       test on 8 futures, where an alternative can still be taken on noise); the plays are ranked by what
+       each changes from your board (`play_growth`) and only the top one is gated. Finding the
+       win after the play by `finish_play` on the board it leaves would answer the fade and the
+       reused cards, and ranking the plays by what each adds the ranking (not measured; the gate
+       is reached about 600 times in 9,000 `player_values` rounds); the depth stays.
+       What's left of the counters: the counter's shift is measured from your board as it is (its numbers at the
        start, the chance there the reference), added to the numbers' in the odds, not measured
        with them (and floored at losing the joker where that loss was measured); the reference's
        counter is one no won round leaves (the round takes at least a hand: Loyalty Card one on,
        Seltzer one down), so every other change, the find and `AHEAD_FLOOR` are measured where
        no outcome lands, and each value of the counter is gated against it, not against the
-       others (Loyalty Card one hand on against two, what a choice parts); the simulated
-       player's look-ahead (`growth_play`) opens on what one play changes on the jokers, which
-       winning now changes alike for a counter every hand moves, not on what playing on adds
-       over the win it puts off: inside its rounds it looks where winning now already lands the
-       phase and not where the hand more is what lands it, so such a line is found only at Best
-       play's own move; the shops' find for the boss is sized on your board as it is, its counter as
+       others (Loyalty Card one hand on against two, what a choice parts); the shops' find for the boss is sized on your board as it is, its counter as
        if the Big Blind took no hands either; nothing by Ante 8 (Loyalty Card's cycle turns
        many times by then and Seltzer runs out, `LongRun::lasts`, but Yorick's count is progress
        to its next ×Mult step, which its numbers give whole to the discard that crosses it:
