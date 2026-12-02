@@ -2228,8 +2228,12 @@ fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
     // estimate, the estimates can't tell the plans apart, though the round still can be won (a
     // completion counts only its plan's own hand, not a pair among the cards drawn or the cards
     // held a later dig gathers, and the policy's fallback discard isn't valued, gap 6): they are
-    // weighed in points, which say which comes nearest
-    if last.is_some() && round.now <= 0.0 && !plan.is_empty() && plan.iter().all(|(_, c)| c.value <= 0.0) {
+    // weighed in points, which say which comes nearest. Where completions are scored on drawn
+    // held cards (`ends`), so too where every chase is worth `HELD_REACH_FLOOR` of the score
+    // needed or less (playing now's share is 0 or at least 1/`MEAN_ROLLS`, `play_reach`, above
+    // the floor while `MEAN_ROLLS` is 16 or fewer)
+    let nothing = if ends.is_some() { need * HELD_REACH_FLOOR } else { 0.0 };
+    if last.is_some() && round.now <= 0.0 && !plan.is_empty() && plan.iter().all(|(_, c)| c.value <= nothing) {
         return Act(decide_cards_with(b, hand, deck, hands, discards, need, size, burn, Some(parts), false));
     }
     let plan = plan
@@ -3295,6 +3299,26 @@ struct Ends<'a> {
 /// draw used (more when the rolls ask for more; heuristic, in the register)
 const HELD_DRAWS: usize = 4;
 
+/// `HELD_DRAWS` on the round's last hand, where a completion counts only when it reaches the
+/// score needed (`reached`): the cards drawn beside it (Raised Fist's lowest, Baron's Kings)
+/// often decide that, so on 4 draws a plan reads in quarters of the score needed (on
+/// held_1h3d's traced rounds every plan 0 or a quarter), tying a likely plan with an unlikely
+/// one. Only there: in points 16 moved nothing (2026-10-16), and each draw costs every plan's
+/// estimate (heuristic, in the register; 16 draws alone: 8 draws −1.2 and 16 +0.2 points
+/// against 736d196 on held_1h3d, 32 as 16; with `HELD_REACH_FLOOR`, +0.5)
+const HELD_DRAWS_LAST: usize = 16;
+
+/// On the round's last hand where completions are scored on drawn held cards (`Ends`): a share
+/// of the score needed at or below which every chase counts as reaching nothing and the plans
+/// are weighed in points (`policy_core`). A small chance there rests on a few held draws, which
+/// also leave out the held cards a later dig gathers and a pair among the cards drawn, so points
+/// guide better (heuristic, in the register; 20,000 rounds, 2026-12-02: 1/16 lifted every
+/// held-card board that moved, enhanced_1h3d −0.3 → +0.3 against 4 draws; ⅛ about the same
+/// there (held_1h3d +3.0, enhanced_1h3d +0.6, trousers_goad_1h3d +0.1); on every
+/// board it lost, straight_easy_1h3d −1.9, where the estimate draws nothing; on the completion
+/// estimate instead of the chase, enhanced_1h3d +0.0)
+const HELD_REACH_FLOOR: f64 = 1.0 / 16.0;
+
 /// The cards held beside a plan's completion `cards`: `kept` (what its dig leaves in hand beside
 /// the plan) and `rest` (the plan's cards beyond the five played), and, when the score reads held
 /// cards (`ends`), the hand filled to its size from the pile: draw `s` of `held_draws`, without
@@ -3418,11 +3442,13 @@ fn aim_completions_held(b: &Board, aim: &Aim, hand: &[Card]) -> Vec<(Vec<Card>, 
 }
 
 /// What completing `aim` is expected to score: the weighted average over its completions
-/// (`aim_completions`), random effects at their average (`MEAN_ROLLS` rolls in all) when the
+/// (`aim_completions`), random effects at their average (`MEAN_ROLLS` rolls in all, or one a held
+/// draw where those are more) when the
 /// middle completion or any Lucky card in it is random. Held beside it: `held`, and when the
 /// score reads held cards (`ends`), the hand as it is then (`held_beside`: what the dig leaves
-/// and the draws into the rest, `HELD_DRAWS` of them over the completions). `last`: the score
-/// still needed when the hand is the round's last, where only reaching it counts (`chase`): each
+/// and the draws into the rest, `HELD_DRAWS` of them over the completions, `HELD_DRAWS_LAST` on
+/// the last hand). `last`: the score still needed when the hand is the round's last, where only
+/// reaching it counts (`chase`): each
 /// completion is then worth that score if it reaches it, else nothing. `burns`: each completion
 /// scored at the better of the board's discards left and none, as the policy burns them before
 /// playing it when that scores more (`burn_pays`).
@@ -3460,14 +3486,15 @@ fn aim_score(b: &Board, aim: &Aim, hand: &[Card], held: &[usize], ends: Option<E
     let mut rolls = Rng::new(0x1d1e);
     let per = if random { MEAN_ROLLS.div_ceil(all.len()) } else { 1 };
     // with drawn cards held, every completion one draw at least, and every one of the
-    // `HELD_DRAWS` draws used
-    let per = if ends.is_some() { per.max(HELD_DRAWS.div_ceil(all.len())) } else { per };
+    // `HELD_DRAWS` draws used (`HELD_DRAWS_LAST` on the last hand)
+    let draws = if last.is_some() { HELD_DRAWS_LAST } else { HELD_DRAWS };
+    let per = if ends.is_some() { per.max(draws.div_ceil(all.len())) } else { per };
     let (mut total, mut weight) = (0.0, 0.0);
     let mut s = 0;
     for (k, ((cards, w, rest), info)) in all.iter().zip(&infos).enumerate() {
         for r in 0..per {
-            // every plan, and the hand a dig leaves, on the same `HELD_DRAWS` draws
-            let held = held_beside(aim, hand, cards, rest, &kept, ends, s % HELD_DRAWS);
+            // every plan on the same draws (the hand a dig leaves on the first `HELD_DRAWS`)
+            let held = held_beside(aim, hand, cards, rest, &kept, ends, s % draws);
             s += 1;
             let same = random.then(|| rolls.clone());
             let x = match (random, mid_floor) {
@@ -5650,6 +5677,23 @@ mod tests {
         assert!((v[0] - on).abs() <= 1e-6 * on, "{} against playing on {on}", v[0]);
         assert!(v[1] > v[0], "{v:?}");
         assert!(v[2] < v[1], "{v:?}");
+    }
+
+    #[test]
+    fn the_last_hand_keeps_a_two_pair_whose_full_house_reaches_with_the_cards_held() {
+        // The player benchmark's held_1h3d round 0 (Baron, Shoot the Moon, Raised Fist; one
+        // hand, three discards, 2844 needed): the Full House from 8s and 10s reaches beside the
+        // Queen held and high cards drawn. On 4 held draws every plan read 0 or a quarter of the
+        // score needed and the first discard broke the Two Pair for a two-card diamond flush
+        // draw (gap 6, 2026-12-01); on the last hand's draws (`HELD_DRAWS_LAST`) and its floor
+        // (`HELD_REACH_FLOOR`) the Two Pair and the Queen are kept
+        let mut b = sample_board(&["j_baron", "j_shoot_the_moon", "j_raised_fist"]);
+        let hand = Card::parse_list("6S 8H TC 8D TD QC 9C AC").unwrap();
+        let deck: Vec<Card> = standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.same_kind(c))).collect();
+        (b.hands_left, b.discards_left, b.deck_remaining) = (1, 3, deck.len() as i64);
+        let act = decide_cards(&b, &hand, &deck, 1, 3, 2844.0, 8, true);
+        let Action::Discard(v) = &act else { panic!("{act:?}: no dig") };
+        assert!([1, 2, 3, 4, 5].iter().all(|i| !v.contains(i)), "{act:?}: the Two Pair or the Queen thrown");
     }
 
     #[test]
