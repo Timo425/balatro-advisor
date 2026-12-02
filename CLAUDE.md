@@ -145,7 +145,10 @@ A cloud session (Claude Code on the web) in the environment that clones this rep
 `Timo425/balatro-advisor-fixtures` and the private `Timo425/balatro-advisor-data` works a card as a
 local machine does, on about 4 vCPUs (a third of the main PC). Its first step is `bash
 tools/cloud-setup.sh` (a session with several repos runs no repo hooks): it links the fixtures in
-as `tests/fixtures/private` and copies the run data into `~/.local/share/balatro-advisor`. The data
+as `tests/fixtures/private`, copies the run data into `~/.local/share/balatro-advisor` and puts
+the skills this file names (`/fan-out-review`) in `~/.claude/skills`, which a cloud session
+otherwise lacks; a skill not in the session's list after that is run by reading its `SKILL.md`
+there. The data
 is the main PC's as of its last `tools/push-data.sh` (every 10 minutes there, by a systemd user
 timer), with the work queue and its claims, read-only, in that folder's `vault/`.
 - **Any card but one that needs bot runs or the parity tier** (both need the game, which stays off

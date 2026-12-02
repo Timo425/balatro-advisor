@@ -69,6 +69,12 @@ rsync -a --delete --prune-empty-dirs \
 [ -d "$vault" ] && rsync -a --delete --exclude '*.sync-conflict-*' --include advisor-queue.md \
   --include 'advisor-active/***' --exclude '*' "$vault/" "$mirror/vault/"
 
+# The skills this repo's CLAUDE.md names, which a cloud session lacks (it doesn't read the owner's
+# ~/.claude/skills, links into the vault): tools/cloud-setup.sh installs them there
+skills="fan-out-review"
+inc=(); for s in $skills; do inc+=(--include "/$s/***"); done
+[ -d "$HOME/.claude/skills" ] && rsync -aL --delete "${inc[@]}" --exclude '*' "$HOME/.claude/skills/" "$mirror/skills/"
+
 # The main PC's check times, so a cloud session can size its parts (CLAUDE.md, "Cloud sessions")
 t="${TMPDIR:-/tmp}/balatro-advisor-checks.tsv"
 [ -f "$t" ] && cp "$t" "$mirror/main-pc-checks.tsv"
