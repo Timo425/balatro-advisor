@@ -4153,22 +4153,30 @@ fn lookahead_values(moves: &[(&Board, &RoundStart, Move, &[Use])], seen_by: &[(S
 /// `lookahead_values` on the futures numbered `range`
 #[allow(clippy::type_complexity)]
 fn lookahead_values_in(moves: &[(&Board, &RoundStart, Move, &[Use])], seen_by: &[(String, f64)], seed: u64, range: std::ops::Range<usize>) -> Vec<Vec<f64>> {
-    moves
-        .iter()
-        .map(|(b, start, m, uses)| {
-            let Some(g) = b.goals.as_ref() else { return vec![0.0; LOOKAHEAD_ROLLOUTS] };
-            let mut fb = (*b).clone();
-            if let Some(pg) = fb.goals.as_mut() {
-                pg.no_lookahead = true;
-            }
-            let mut carried = seen_by.to_vec();
-            drop_used_seen(&fb, &mut carried);
-            if let Some(pg) = fb.goals.as_mut() {
-                pg.carried = carried;
-            }
-            policy_outcomes(&fb, start, m, range.clone(), seed, uses).iter().map(|o| g.value(o)).collect()
-        })
-        .collect()
+    moves.iter().map(|(b, start, m, uses)| future_values(&future_board(b, seen_by), b, start, m, uses, seed, range.clone())).collect()
+}
+
+/// The board a move's futures play on (`lookahead_values_in`): `b` with its goals told not to
+/// look ahead again and carrying the round's `seen` credit so far (`seen_by`, less what `b` has
+/// used up)
+fn future_board(b: &Board, seen_by: &[(String, f64)]) -> Board {
+    let mut fb = b.clone();
+    if let Some(pg) = fb.goals.as_mut() {
+        pg.no_lookahead = true;
+    }
+    let mut carried = seen_by.to_vec();
+    drop_used_seen(&fb, &mut carried);
+    if let Some(pg) = fb.goals.as_mut() {
+        pg.carried = carried;
+    }
+    fb
+}
+
+/// The futures numbered `range` of move `m` from `start`, played on `fb` (`future_board` of
+/// `b`), each valued by `b`'s goals (0 without goals)
+fn future_values(fb: &Board, b: &Board, start: &RoundStart, m: &Move, uses: &[Use], seed: u64, range: std::ops::Range<usize>) -> Vec<f64> {
+    let Some(g) = b.goals.as_ref() else { return vec![0.0; range.len()] };
+    policy_outcomes(fb, start, m, range, seed, uses).iter().map(|o| g.value(o)).collect()
 }
 
 /// Of moves valued on the same rounds (`vals[i]`: move i's value on each), the one clearly
@@ -4298,23 +4306,34 @@ fn play_growth(b: &Board, g: &RoundGoals, was: &[Option<JokerNow>], hand: &[Card
 /// (`spare_instead`): twice the look-ahead's, as 8 took Square's 4-card play on noise
 /// (`player_values` against the player before, before the pace screen: the Square board −0.0026
 /// ± 0.0016 of a round with 8, −0.0008 ± 0.0007 with 16; Spare Trousers +0.0067 and +0.0104 with
-/// 8, +0.0132 and +0.0183 with 16); the second half only when the first shows a gain (a budget:
-/// it only ever rejects)
+/// 8, +0.0132 and +0.0183 with 16); run in the steps `SPARE_STEPS`
 const SPARE_ROLLOUTS: usize = 16;
+
+/// The futures `spare_instead` runs before all `SPARE_ROLLOUTS`: after the first 4 the sparing
+/// play is turned down when it's worth less than the policy's play over them, after 8 when it's
+/// worth no more (a budget: a step only ever rejects; 2026-12-02 on e155b88, `player_values` at
+/// 8,000 rounds a board against one step of 8: the same values within noise, though a step can
+/// turn down a play all 16 would take; the fixture `ride_the_bus_queens_dig`'s quick pass
+/// 10.5 → 9.5 s; turning it down at 4 on a tie too lost most of Spare Trousers' gain, +0.0003
+/// and −0.0001 of a round against +0.0011 and +0.0016, as both lines are often worth the same
+/// over 4 futures, both lost)
+const SPARE_STEPS: [usize; 2] = [4, 8];
+const _: () = assert!(SPARE_STEPS[0] < SPARE_STEPS[1] && SPARE_STEPS[1] <= SPARE_ROLLOUTS);
 
 /// No win on the table: is a play that grows the jokers the round's goals count clearly more
 /// worth more than the policy's `chosen` play (chosen by points: the best play, or a junk hand
 /// that digs)? The play `sparing_play` gives (Ride the Bus spared a scored face card, Obelisk its
 /// reset, Square's 4 cards, Spare Trousers' Two Pair), looked at only when the round played on
-/// after it keeps pace and scores at least what it would after `chosen` (`line_pace`, both alike:
-/// each once, then the policy's best play on the board it leaves, so what a reset or a growth
-/// does to this round's later hands is in it; a budget, in the register: a play that gives up
-/// points by the policy's own measure isn't weighed), then weighed against
-/// `chosen` as `play_on_instead` weighs a finish: by `RoundGoals::value` on the same futures
-/// (`SPARE_ROLLOUTS`, `lookahead_values_in`: they play on by the policy without looking ahead, so
-/// a growth a later play would reset is weighed as the policy would reset it), taken only when
-/// clearly better (`paired_pick`). None without goals that count jokers, inside a future, or
-/// without such a play.
+/// after it scores at least what it would after `chosen` (`line_pace`, both alike: each once,
+/// then the policy's best play on the board it leaves, so what a reset or a growth does to this
+/// round's later hands is in it; a budget, in the register: a play that gives up points by the
+/// policy's own measure isn't weighed; since 2026-12-03 also where both fall short of the
+/// target, as the round can still be won by the draws), then weighed against `chosen` as
+/// `play_on_instead` weighs a finish: by `RoundGoals::value` on the same futures
+/// (`SPARE_ROLLOUTS` in the steps `SPARE_STEPS`, `lookahead_values_in`: they play on by the
+/// policy without looking ahead, so a growth a later play would reset is weighed as the policy
+/// would reset it), taken only when clearly better (`paired_pick`). None without goals that
+/// count jokers, inside a future, or without such a play.
 #[allow(clippy::too_many_arguments)]
 fn spare_instead(b: &Board, parts: &HandParts, deck: &[Card], hands: i64, discards: i64, scored: f64, target: f64, size: usize, chosen: &[usize], seen_by: &[(String, f64)], uses: &[Use], rng: &Rng) -> Option<Vec<usize>> {
     let g = b.goals.as_ref().filter(|g| !g.no_lookahead)?;
@@ -4324,23 +4343,42 @@ fn spare_instead(b: &Board, parts: &HandParts, deck: &[Card], hands: i64, discar
         return None;
     }
     let (idx, spare) = sparing_play(b, g, &was, hand, &parts.plays(), chosen, hands)?;
-    let pace = line_pace(b, hand, &idx, hands);
-    if pace < target - scored || pace < line_pace(b, hand, chosen, hands) {
+    if line_pace(b, hand, &idx, hands) < line_pace(b, hand, chosen, hands) {
         return None;
     }
-    // the second half of the futures only when the first shows a gain
     let round = RoundStart::at_decision(hand, deck, size, hands, discards, scored, target);
-    let moves = [(b, &round, Move::Play(chosen.to_vec()), uses), (b, &round, Move::Play(spare.clone()), uses)];
     let seed = lookahead_seed(rng, hands, discards);
-    let half = SPARE_ROLLOUTS / 2;
-    let mut vals = lookahead_values_in(&moves, seen_by, seed, 0..half);
-    if vals[1].iter().sum::<f64>() <= vals[0].iter().sum::<f64>() {
-        return None;
-    }
-    for (v, more) in vals.iter_mut().zip(lookahead_values_in(&moves, seen_by, seed, half..SPARE_ROLLOUTS)) {
-        v.extend(more);
-    }
+    let fb = future_board(b, seen_by);
+    let (kept, spared) = (Move::Play(chosen.to_vec()), Move::Play(spare.clone()));
+    let vals = spare_futures(|r| future_values(&fb, b, &round, &spared, uses, seed, r), |i| future_values(&fb, b, &round, &kept, uses, seed, i..i + 1)[0])?;
     paired_pick(&vals).map(|_| spare)
+}
+
+/// The futures `spare_instead` weighs the sparing play on, in the steps `SPARE_STEPS`: the
+/// policy's line's (`kept(i)`, future i) and the sparing line's (`spared(range)`), all
+/// `SPARE_ROLLOUTS` of each, or None once a step turns the sparing play down. Each step runs
+/// the sparing line's futures first, then the policy's a future at a time, stopped as soon as
+/// the step turns it down whatever the policy's futures still to come are worth (a round's
+/// value is never below 0, `RoundGoals::value`), so the result is the steps' on all futures.
+fn spare_futures(mut spared: impl FnMut(std::ops::Range<usize>) -> Vec<f64>, mut kept: impl FnMut(usize) -> f64) -> Option<[Vec<f64>; 2]> {
+    let mut vals = [vec![], vec![]];
+    for (step, &upto) in SPARE_STEPS.iter().enumerate() {
+        let from = vals[1].len();
+        vals[1].extend(spared(from..upto));
+        let spared: f64 = vals[1].iter().sum();
+        for i in from..upto {
+            vals[0].push(kept(i));
+            let kept: f64 = vals[0].iter().sum();
+            // after the first step only when worth less, after the second when worth no more
+            if kept > spared || (step > 0 && kept >= spared) {
+                return None;
+            }
+        }
+    }
+    let from = vals[1].len();
+    vals[1].extend(spared(from..SPARE_ROLLOUTS));
+    vals[0].extend((from..SPARE_ROLLOUTS).map(kept));
+    Some(vals)
 }
 
 /// The play `spare_instead` weighs against `chosen` (and the oracle tries): of `plays` (the
@@ -4721,8 +4759,8 @@ fn decide_step_open(b: &mut Board, hand: &mut Vec<Card>, deck: &[Card], used: &m
                 })
                 .flatten();
             // the whole hand's search shared with the decision (made above for the win test);
-            // with goals, a play that grows the jokers less than another that keeps pace may
-            // give way to it (`spare_instead`)
+            // with goals, a play that grows the jokers less than another that scores as much
+            // over the hands left may give way to it (`spare_instead`)
             oracle.unwrap_or_else(|| {
                 let need = target - total;
                 match decide_with(b, hand, deck, hands, discards, need, size, Some(&parts)) {
@@ -7966,6 +8004,69 @@ mod tests {
         assert!(spare.len() > idx.len() && spare.iter().all(|&i| i >= 2), "{:?}", named(&spare));
         // a play that already grows it has nothing clearly better beside it
         assert!(sparing_play(&b, &g, &was, &hand, &plays_tried(&b, &hand), &[2, 3], 3).is_none());
+    }
+
+    #[test]
+    fn the_spare_steps_decide_as_the_rule_on_all_futures() {
+        // the steps' rule read on all 16 futures of each line: turned down after 4 when worth
+        // less than the policy's play over them, after 8 when worth no more; the policy's
+        // futures stopped early never change that (values from a few levels, so ties and the
+        // lost rounds' 0 come up often)
+        let mut rng = Rng::new(0x5ba2e);
+        let (mut stopped, mut taken) = ([0; 2], 0);
+        for _ in 0..4000 {
+            let levels = [0.0, 0.0, 1.0, 1.02, 1.5];
+            let mut draw = || levels[rng.below(levels.len())];
+            let (k, sp): (Vec<f64>, Vec<f64>) = (0..SPARE_ROLLOUTS).map(|_| (draw(), draw())).unzip();
+            let sum = |v: &[f64], n: usize| v[..n].iter().sum::<f64>();
+            let want = !(sum(&sp, 4) < sum(&k, 4) || sum(&sp, 8) <= sum(&k, 8));
+            // the policy's futures the steps need: up to the first whose partial sum turns the
+            // sparing play down
+            let first = (0..4).find(|&i| sum(&k, i + 1) > sum(&sp, 4)).or_else(|| (sum(&sp, 4) >= sum(&k, 4)).then(|| (4..8).find(|&i| sum(&k, i + 1) >= sum(&sp, 8))).flatten());
+            let mut asked = 0;
+            let got = spare_futures(|r| sp[r].to_vec(), |i| {
+                asked += 1;
+                k[i]
+            });
+            assert_eq!(got.is_some(), want, "{k:?} {sp:?}");
+            if let Some([gk, gs]) = got {
+                assert_eq!((gk, gs), (k.clone(), sp.clone()));
+                taken += 1;
+            } else {
+                let i = first.expect("turned down by a step");
+                assert_eq!(asked, i + 1, "stopped at the policy's future that decides: {k:?} {sp:?}");
+                if i % 4 < 3 {
+                    stopped[i / 4] += 1;
+                }
+            }
+        }
+        // stops before a step's last future come up in both steps
+        assert!(stopped.iter().all(|&n| n > 0) && taken > 0, "{stopped:?} {taken}");
+    }
+
+    #[test]
+    fn the_sparing_play_is_weighed_behind_the_target() {
+        // Ride the Bus at +30 (0.01 a Mult): the policy's Pair of Kings resets it; with the
+        // round's target past what either line scores by the pace (`line_pace`), so the round
+        // wins only by its draws, the sparing play (the Nines, no face card) is still weighed
+        // and taken: it keeps the Mult in the rounds that are won (the target test turned it
+        // down before 2026-12-03)
+        let mut b = sample_board(&["j_ride_the_bus"]);
+        b.jokers[0].mult = 30.0;
+        let g = worths(&mut b, &[([0.01, 0.0, 0.0], -0.3)]);
+        b.goals = Some(g);
+        let hand = Card::parse_list("KS KH 9S 9D 2C 3H 5D 7C").unwrap();
+        let deck: Vec<Card> = standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.rank == c.rank && h.suit == c.suit)).collect();
+        let parts = HandParts::new(&b, &hand);
+        let kings = [0, 1];
+        let nines = [2, 3];
+        let (hands, discards) = (3, 1);
+        let paces = (line_pace(&b, &hand, &nines, hands), line_pace(&b, &hand, &kings, hands));
+        assert!(paces.0 >= paces.1, "{paces:?}");
+        let target = 1.1 * paces.0;
+        let spare = spare_instead(&b, &parts, &deck, hands, discards, 0.0, target, 8, &kings, &[], &[], &Rng::new(7));
+        let spare = spare.expect("the sparing play weighed and taken behind the target");
+        assert!(spare.iter().all(|&i| hand[i].rank.0 < 11), "{spare:?}");
     }
 
     #[test]
