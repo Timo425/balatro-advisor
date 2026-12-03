@@ -492,6 +492,16 @@ struct Answers {
     other_joker: bool,
 }
 
+/// Whether `jk` acts when another joker, `other`, is scored (the `other_joker` context, card.lua
+/// `Card:calculate_joker`: Baseball Card's ×Mult for each Uncommon joker), so `other`'s place
+/// changes a score
+pub fn acts_on_joker(jk: &Joker, other: &Joker) -> bool {
+    OTHER_JOKER.contains(&jk.kind) && match jk.kind {
+        Kind::Baseball => other.rarity == 2,
+        _ => false,
+    }
+}
+
 impl Board {
     /// Whether a joker on the board retriggers played cards (`PLAY_REPETITION`): only one that
     /// acts (`Board::has`: a debuffed one does nothing)
@@ -2040,7 +2050,7 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
             }
             Ctx::OtherJoker(o) => {
                 let other = &self.b.jokers[o];
-                (jk.kind == Kind::Baseball && other.rarity == 2 && o != j).then_some(Eff { x: x.n, ..NONE })
+                (o != j && acts_on_joker(jk, other)).then_some(Eff { x: x.n, ..NONE })
             }
             Ctx::Main => self.main(j, st),
         }
