@@ -677,7 +677,7 @@ check misses what live runs then catch.
 Approved by the owner 2026-11-02 ("bot running is proportional to the task and to the bot's
 current state"; the plan with the three levels and per-card preconditions).
 
-## D21. The advice's time is weighed against what a change moves; work is placed by what it's worth to the goal (accepted, amended 2026-11-11, 2026-11-28)
+## D21. The advice's time is weighed against what a change moves; work is placed by what it's worth to the goal (accepted, amended 2026-11-11, 2026-11-28, 2026-12-03)
 
 **What.** Four changes to the workflow, and the goal said as the owner means it.
 - The goal (CLAUDE.md's first line, `docs/owner-view.md` 2026-11-10): advice that beats Gold
@@ -804,6 +804,17 @@ if a test's cheap states stop reaching what it checks (it falls back to others, 
 Asked for by the owner 2026-11-28 ("sounds reasonable to fill that gap a bit better"), in this
 shape after "i also dont like plugging gaps in rules that werent happened to be followed with more
 rules".
+
+**Amended 2026-12-03: a rating the owner wasn't sure of.** Step 2's "a small ceiling on a gap
+the owner hasn't rated high is recorded and not built" closed gap 28 (dd0eb08) on a medium the
+owner gave with "not sure i understood"; 6 of the 11 gaps rated medium carry such a note
+(`docs/owner-view.md`'s table), and the owner said of the ratings "i barely understand most of
+them at this stage". A rating given unsure isn't the owner's judgement of the effect, so it can't
+stand in for one: before closing such a gap as not worth it, the chat asks the owner one question
+in game terms (what they'd see, what it would change), with its own recommendation. Revisit if
+the questions pile up faster than the owner wants to answer them. Approved by the owner
+2026-12-03 (chose "Ask me in game terms" over "a measured bound instead of the rating" and "keep
+D21 as is", after their Antigravity review of gap 28's close-out).
 
 ## D22. An answer by a deadline (accepted 2026-11-23)
 

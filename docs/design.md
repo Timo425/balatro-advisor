@@ -1277,8 +1277,8 @@ the same retriggered ×Mult.
   their Juggle Small selects get a verdict, and no shop option or Best play pick moved.
 - **Measured 2026-12-03:** this ante's blinds chained (gap 28): your board's chance is off by
   more than 0.05 in roughly 11% of the owner's shops (boards with a joker a round fades or
-  grows), but the shop's top pick moved outside a tie in about 1%; not worth a fix on its own,
-  what's left parked.
+  grows), and the shop's top pick moves in about 2%, toward a grower bought early; not judged
+  yet (the shop judge has the same gap).
 - **Done 2026-12-03:** the simulated player weighs a play that grows the jokers more also
   where the round is behind its target on both lines (gap 18: the target test, a cost budget,
   dropped; the futures in steps of 4 and 8, the policy's line stopped once a step decides).
@@ -1288,7 +1288,8 @@ the same retriggered ×Mult.
   the saved games nothing moved (1 of 57 fixtures' numbers, 0 of 68 history picks, 0 of 50
   shops); `ride_the_bus_queens_dig`'s quick pass +25%, the rest about the same.
 - **Next:** a free hand banked before the
-  hand that wins (gap 34); Ceremonial Dagger's value (gap 8).
+  hand that wins (gap 34); Ceremonial Dagger's value (gap 8); a shop judge that plays the
+  blinds before each boss chained, then this ante's blinds chained in the shop (gap 28).
 - **Not built yet** (ideas, not gaps): a rush check ("skip every small and big blind to Ante
   8", with perishables that age only on played rounds, separate from the options ranking); a
   chance to beat the next boss after the shops before it (a separate forecast line, never part
@@ -1866,9 +1867,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      leaves out is what a blind leaves the next: the jokers it changes (Ice Cream's chips, a
      grower, a Gros Michel lost), the cards The Pillar reads, and the money (how far: gap 28,
      measured 2026-12-03: off by more than 0.05 through this ante in roughly 11% of the owner's
-     shops, the top pick moved outside a tie in about 1%; the queue's parked "What's left of gap
-     28"). And the walk lifts the hardest round only, so a find the shop after the Small would buy
-     lifts the boss and not the Big Blind: where a
+     shops, the top pick moved in about 2%, toward a grower bought early). And the walk lifts
+     the hardest round only, so a find the shop after the Small would buy lifts the boss and not
+     the Big Blind: where a
      blind before the boss is at risk, keeping your money, a reroll or a buy that can wait reads
      low against a buy, a pack or a card that lifts that blind now (by how much: not measured;
      reading a blind at risk lifts what lifts it whether or not this lean is there, so the
@@ -4479,12 +4480,22 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    then one a run, mostly Antes 2-3): it moved on 2, LK1JWUX3's Ante 2 from the next round to the
    Mega Celestial Pack already tied with it, and I6XKKH65's Ante 3 (the Seltzer this gap was
    raised on, 2 hands left) from the Spectral Pack the owner bought to selling Seltzer (not
-   judged); one outside a tie in 15, so about 1% of the owner's shops (a wide interval: up to a
-   few %). Rated medium by the owner ("not sure i understood"), so recorded as not worth a fix on
-   its own (workflow step 2, D21): the card closes, and what's left (the shown odds read chained,
-   which are what the page shows; the shop's survival through `Ahead` once gap 39 reads it at the
-   shop, retiring gap 7's bend of "One source of truth") is the parked queue card "What's left of
-   gap 28". The style outlook's plain boss two antes ahead: not measured.
+   judged); one outside a tie in 15, about 1% of the owner's shops from boards holding one (a wide
+   interval: up to a few %). A slice that sample leaves out, a joker a round fades or grows on
+   offer to a board holding none (66 of the 541 visits, at each visit's first save; the 43 whose
+   offer changes inside a round, Antes 1-8): the top pick moved on 5, all the same way, toward the
+   grower and away from the fader: 2BTAA2XK's Ante 2 Blue Joker to Green Joker (the owner bought
+   both), Z1I5TR1A's Ante 1 Buffoon Pack to Green Joker (now tied with it; the owner bought the
+   pack), 7JR7ZTZ6's Ante 4 Jupiter to Green Joker (tied before, clear after; the owner used
+   Jupiter), and inside a tie 73XDXKGR's Ante 1 Ice Cream to a Buffoon Pack and MXW8ATQD's Jumbo
+   Celestial Pack to Supernova. Both slices together, the top pick moves on roughly 2% of the
+   owner's shops, nearly all at Antes 1-4, one way: the advice as it is under-rates a grower
+   bought early. Which line is better isn't judged: the shop judge (`tests/shop_playon.rs`) reads
+   each boss from the board as held (`whatif`), so it has this gap itself. The owner, asked in
+   game terms 2026-12-03 whether a wrong chance on the page matters when the pick doesn't move:
+   "only if picks move"; they move, so the card stays open, behind a judge that plays the blinds
+   before each boss chained (the queue's card for it, placed above). The style outlook's plain
+   boss two antes ahead: not measured.
 
 29. **Plays that win the round now and are worth the same are shown as one arbitrary pick.**
    When several plays win on the spot and leave the same money, hands and planets, their

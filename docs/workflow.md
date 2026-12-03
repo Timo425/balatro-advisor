@@ -27,7 +27,9 @@ decides or values things follows these steps, in order:
    chance or a run's money can move there, a small lean that repeats every shop counted over the
    run (measured, or "not measured" and why). When that is small and the owner hasn't rated the
    gap high or above, record it in the gap, tell the owner in one line and take the next card:
-   an edge case fixed is paid for by every analysis it slows and every card that waits (D21).
+   an edge case fixed is paid for by every analysis it slows and every card that waits (D21). A
+   rating the owner gave unsure ("not sure i understood", `docs/owner-view.md`) doesn't close a
+   gap: ask them first in one question in game terms, what they'd see and what it changes.
 3. **Fix the stage, generally.** Ask what the case is an example of and where the game (or the
    simulation) already defines that group. A fix that only makes sense for one joker, suit, hand or
    card is the wrong fix. New hand-set numbers go in the register.
