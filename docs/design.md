@@ -1270,9 +1270,12 @@ the same retriggered ×Mult.
   the win it puts off (gap 18: `playing_on_adds`), so inside its rounds it spends a hand to land
   Loyalty Card's ×4 on the boss; on the saved games almost nothing moved (1 of 57 fixtures'
   numbers, 1 of 134 history picks, a tie; 0 of 50 shops), `player_values` unchanged.
+- **Measured 2026-12-03:** this ante's blinds chained (gap 28): your board's chance is off by
+  more than 0.05 in roughly 11% of the owner's shops (boards with a joker a round fades or
+  grows), but the shop's top pick moved outside a tie in about 1%; not worth a fix on its own,
+  what's left parked.
 - **Next:** a free hand banked before the
-  hand that wins (gap 34); Ceremonial Dagger's value (gap 8); the blind odds shown and the
-  outlook chained as Best play's blinds ahead are (gap 28).
+  hand that wins (gap 34); Ceremonial Dagger's value (gap 8).
 - **Not built yet** (ideas, not gaps): a rush check ("skip every small and big blind to Ante
   8", with perishables that age only on played rounds, separate from the options ranking); a
   chance to beat the next boss after the shops before it (a separate forecast line, never part
@@ -1848,9 +1851,11 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      chances multiplied (heuristic), not chained as `Ahead` plays them. The game deals each
      blind anew, so for a board no blind changes the product is the chained chance; what it
      leaves out is what a blind leaves the next: the jokers it changes (Ice Cream's chips, a
-     grower, a Gros Michel lost) and the money (how far: not measured; `sim::chained_through`
-     plays the chain). And the walk lifts the hardest round only,
-     so a find the shop after the Small would buy lifts the boss and not the Big Blind: where a
+     grower, a Gros Michel lost), the cards The Pillar reads, and the money (how far: gap 28,
+     measured 2026-12-03: off by more than 0.05 through this ante in roughly 11% of the owner's
+     shops, the top pick moved outside a tie in about 1%; the queue's parked "What's left of gap
+     28"). And the walk lifts the hardest round only, so a find the shop after the Small would buy
+     lifts the boss and not the Big Blind: where a
      blind before the boss is at risk, keeping your money, a reroll or a buy that can wait reads
      low against a buy, a pack or a card that lifts that blind now (by how much: not measured;
      reading a blind at risk lifts what lifts it whether or not this lean is there, so the
@@ -4421,6 +4426,49 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    general fix: the rounds ahead chained, each starting from the board the simulated round
    before it ends with (its jokers' state, the perishables' rounds, its money), the same step
    the engine takes between hands.
+   Measured 2026-12-03 (cloud, on 5178f72 with diagnostics not kept: the fixtures repo's
+   `patches/gap28-chained-diag-2026-12-03.patch` and `gap28-pick-diag-2026-12-03.patch`; seed 42,
+   2000 runs a board): your board in 191 shops (173 of the owner's: 99 drawn from the 361 of 541
+   that hold a joker a round fades or grows, the history's first 37 by run, and gap 7's 55, 18 of
+   which are the bot's), this ante's blinds and the next ante's boss each played from the board as
+   it is and multiplied, against `sim::chained_through` on the same rounds (which carries what a
+   round does inside it, not the round-end steps: Popcorn, Gros Michel, a perishable's rounds, the
+   money; it draws The Idol's, Mail-In Rebate's, Ancient Joker's and Castle's targets anew each
+   round where the read alone keeps today's, which moved the 11 boards with one by at most 0.015;
+   it counts Mr. Bones' save as getting through, which no board sampled holds). Of the owner's
+   shops, with no such joker the two agree (30 shops: through this ante -0.001 on average, at most
+   0.028; the next ante's boss +0.001). With one, 24 of 143 are off by more than 0.05 through this
+   ante and 30 of the 124 with a next ante at its boss; of the 99 drawn, 16 and 24 of 87, so
+   roughly 11% and 18% of all the owner's shops. Up to +0.57: 2BTAA2XK's Ante 2 shop with a Green
+   Joker just bought reads the boss (The Mouth) 0.38 played alone and 0.95 chained (the owner's
+   Green Joker grew +2 a blind), the next ante's boss 0.00 against 0.24. Green Joker shops read
+   +0.054 on average through this ante (51 shops) and +0.056 at the next ante's boss; down where
+   the chain uses something up: Ice Cream -0.15 at FHEJG3QR's Ante 2 boss, Seltzer. The Pillar's
+   drops (M9T2ND47's Ante 2 boss 0.94 alone, 0.52 chained; Q84UC3NR's Ante 3 0.66 against 0.27)
+   are mostly the simulated player's, not the chain's: from M9T2ND47's next shop, the owner's own
+   Small Blind marked, the boss reads 0.94 against 0.91, so the simulated Small spends the cards
+   the owner kept for The Pillar (the parked card "What's left of gap 15: The Pillar's cost read
+   per card, and the simulated player steered by it"); chained as they are, Pillar antes would
+   read low. Each joker on offer (1500 runs a board), added at the right end, on the first 26 of
+   the 50 shops off by more than 0.05 either way (20 offer a joker): what a joker adds over
+   leaving moves by more than 0.05 for 8 of the 31 offers, mostly down (-0.021 on average;
+   2BTAA2XK's Onyx Agate +0.26 alone, +0.04 chained, where the Green Joker's growth already gets
+   you through; Shoot the Moon +0.39 against +0.18), some up (Photograph after Ice Cream fades,
+   +0.23 against +0.36); which joker gets you through most often moved nowhere, which says little
+   (on 12 of the 20 the row is full and the offer was measured past the slot limit, none sold for
+   it; on about 8 every board gets through). The shop's top pick, with each option's survival this
+   ante and at the next ante's boss shifted by its own board's chained chance less its chance
+   played alone (a second diagnostic, on the ranking as it is: an additive approximation, since
+   those survivals already hold the walks' lifts), on 15 of those 50 shops (2BTAA2XK's first 5,
+   then one a run, mostly Antes 2-3): it moved on 2, LK1JWUX3's Ante 2 from the next round to the
+   Mega Celestial Pack already tied with it, and I6XKKH65's Ante 3 (the Seltzer this gap was
+   raised on, 2 hands left) from the Spectral Pack the owner bought to selling Seltzer (not
+   judged); one outside a tie in 15, so about 1% of the owner's shops (a wide interval: up to a
+   few %). Rated medium by the owner ("not sure i understood"), so recorded as not worth a fix on
+   its own (workflow step 2, D21): the card closes, and what's left (the shown odds read chained,
+   which are what the page shows; the shop's survival through `Ahead` once gap 39 reads it at the
+   shop, retiring gap 7's bend of "One source of truth") is the parked queue card "What's left of
+   gap 28". The style outlook's plain boss two antes ahead: not measured.
 
 29. **Plays that win the round now and are worth the same are shown as one arbitrary pick.**
    When several plays win on the spot and leave the same money, hands and planets, their
