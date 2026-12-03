@@ -2,6 +2,14 @@
 # SessionStart hook (.claude/settings.json): bring tests/fixtures/private up to date with the
 # private fixtures repo (CLAUDE.md, "Private fixtures"), or say why it can't. Never fails.
 d="${CLAUDE_PROJECT_DIR:-.}/tests/fixtures/private"
+# The cloud sessions' results waiting for a local chat (CLAUDE.md, "Cloud sessions"), read at the
+# given commit: HEAD after a pull, the fetched remote when the pull failed.
+outbox() {
+  [ "${CLAUDE_CODE_REMOTE:-}" = true ] && return
+  local out
+  out=$(git -C "$d" ls-tree --name-only "$1" cloud-outbox/ 2>/dev/null | grep '\.md$' | grep -vc '/claim-[^/]*\.md$')
+  [ "$out" -gt 0 ] && echo "CLOUD RESULTS WAITING: $out file(s) in cloud-outbox/$2 for the next chat that picks a queue card; leave them otherwise (CLAUDE.md, \"Cloud sessions\")."
+}
 if [ ! -d "$d" ]; then
   echo "No private fixtures here (a cloud session, or not cloned yet: gh repo clone Timo425/balatro-advisor-fixtures tests/fixtures/private)."
 elif [ ! -d "$d/.git" ]; then
@@ -13,10 +21,19 @@ elif timeout 60 git -C "$d" pull --ff-only -q 2>/dev/null; then
   [ "$dirty" -gt 0 ] && msg="$msg $dirty uncommitted change(s) in tests/fixtures/private."
   [ "$ahead" -gt 0 ] && msg="$msg $ahead commit(s) not pushed."
   echo "$msg"
-  out=$(ls "$d"/cloud-outbox/*.md 2>/dev/null | grep -vc '/claim-[^/]*\.md$')
-  [ "${CLAUDE_CODE_REMOTE:-}" != true ] && [ "$out" -gt 0 ] && echo "CLOUD RESULTS WAITING: $out file(s) in tests/fixtures/private/cloud-outbox/ for the next chat that picks a queue card; leave them otherwise (CLAUDE.md, \"Cloud sessions\")."
+  outbox HEAD ""
 else
   echo "WARNING: fixture pull failed (offline, or local changes in the way): tests/fixtures/private may be stale; see git status there."
+  # A failed pull must not hide the cloud's results: read the outbox from the fetched remote.
+  if timeout 60 git -C "$d" fetch -q 2>/dev/null; then
+    behind=$(git -C "$d" rev-list --count HEAD..@{u} 2>/dev/null || echo "?")
+    # Uncommitted files the remote also changed: what stops the fast-forward. Each holds some
+    # chat's work (a claim's fixtures): its chat commits it, never discard it unseen.
+    blocking=$(comm -12 <(git -C "$d" diff --name-only HEAD | sort) \
+      <(git -C "$d" diff --name-only HEAD...@{u} 2>/dev/null | sort) | tr '\n' ' ')
+    echo "  $behind commit(s) behind origin.${blocking:+ Uncommitted here and changed there: $blocking}"
+    outbox @{u} " (on origin, not pulled here)"
+  fi
 fi
 
 # The run data (the owner's play history, the bot's runs, calibration) is made on the main PC.
