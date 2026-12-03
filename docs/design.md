@@ -511,10 +511,9 @@ the same retriggered ×Mult.
   which cards are played (gap 8), each chase branch's own growth (made, failed, stopped), the
   last hand's fallback discard still unvalued (held_1h3d's loss since the last hand is weighed
   by reaching the score needed was the held cards' 4 draws, closed 2026-12-02: 16 draws there;
-  the one-hand oracle gap 9.2 → 3.4 on average since 2026-10-29), before the last hand the estimates
-  the chase is decided on, off pace about 0.44 of the score needed too low and on pace about
-  0.28 too high (2026-12-02: they must be centred before the chance to get through can weigh
-  them), a free junk hand never banked
+  the one-hand oracle gap 9.2 → 3.4 on average since 2026-10-29), before the last hand most of the
+  oracle's corrections are the estimates ranking moves wrong (2026-12-02; a measure of the chance
+  to get through there measured as not worth it), a free junk hand never banked
   before the hand that wins (gap 34, a fixture's expectation waits on it).
 - **Done 2026-10-11:** the search budget's first cut (gap 1): the budget halves many moves
   instead of cutting them to 48 on 32 rounds, and nothing is shown equal on rounds all worth
@@ -1427,8 +1426,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    Known misses: before the round's last hand a chase is weighed in points, not the win (what's
    past the target counts as much as what's short of it), yet every cap at the score still
    needed lost (below, and on the last hand alone again 2026-10-29), and so did a step at the
-   score needed on the later hands' average (2026-12-02, at the end of this gap: the estimates it
-   weighs are off by about half the score needed, so it calls most off-pace rounds lost); since
+   score needed on the later hands' average (2026-12-02, at the end of this gap: with no spread
+   it calls playing on lost on every off-pace hand); since
    2026-10-10 the last
    hand digs while a discard is left, and since 2026-10-29 its chase is weighed by reaching the
    score still needed (at the end of this gap), a last hand whose best play wins on its average
@@ -1674,39 +1673,43 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    every other board within 0.3), and points are asked only where playing now doesn't reach
    either (no board moved: a best play that reaches on some rolls beside plans that never do
    isn't on the benchmark).
-   **Before the round's last hand, 2026-12-02: the estimates first.** The oracle (200 rounds,
+   **Before the round's last hand, 2026-12-02: measured, not worth it.** The oracle (200 rounds,
    43f76ac) is 4.0 points ahead on the 58 four-hand boards on average; widest memory_4h3d 19.0 ±
    3.1, trousers_goad_4h3d 15.0, hit_road_4h3d 13.5, flush_smeared_4h3d 9.0, straight_fish_4h3d
    8.5, faces_4h3d 8.0. On twelve boards (those six but straight_fish, and enhanced_hook,
    growers_hook, straight_easy and pairs with 3 discards; trousers_eye, memory and high_card with
    1) every decision the oracle weighed before the last hand (9,038) was logged with each move's
-   estimate by the policy (`policy_estimates`, points from now) and its points from now on 24
-   fresh futures played to the round's end, won or not (not the futures the oracle picked on,
-   whose wins would select for points). Of the 1,056 decisions the oracle took over, in 789 (75%)
-   its move also scores more points (median +6% of the score still needed), and the policy's
-   estimate favoured its own move in 951: there the estimates are wrong. In the other 267 the
-   policy's move scores as many points but wins less, 23% of the oracle's gain there: the most a
-   measure of the chance to get through could move before the last hand (about 0.9 of the 4.0
-   points, not measured). But the estimates it would weigh are off with the pace: over every move
-   weighed, off pace the futures score a median 0.44 of the score needed more than estimated
-   (plays 0.46, discards 0.44), on pace 0.28 less (plays 0.29, discards 0.27): the later hands
-   taken as the cards held again carry this hand's luck into every hand after, where real draws
-   regress it. Plays and discards are off alike, so neither is favoured by it (the moves the
-   policy picks look less off, 0.27, as the pick of noisy estimates does). Tried (a scratch build,
-   not kept, with the logging: the fixtures repo's
-   `patches/2026-12-02-chase-reach-before-last-hand.patch`): off pace before the last hand, the
-   hand a chase ends with worth the score needed when it makes up what the later hands at their
-   average leave short (the last hand's `reached` against that score, its points fallback kept,
-   only the discards dig as a junk hand's isn't charged there): 2,000 rounds a board, paired, the
+   points from now on 24 fresh futures played to the round's end, won or not (not the futures
+   the oracle picked on, whose wins would select for points). Of the 1,056 decisions the oracle
+   took over, in 789 (75%) its move also scores more points (median +6% of the score still
+   needed): the policy's estimates ranked the moves wrong. The other 267 (25%; 23% of the
+   oracle's gain there) are where the policy's move scores as many points but wins less: the most
+   a measure of the chance to get through could move before the last hand, about 0.9 of the 4.0
+   points on these boards (an upper bound: the gain is read on the oracle's own futures). Off
+   pace the futures score a median 0.44 of the score needed more than the policy's estimates, on
+   pace about 0.28 less, plays and discards alike: playing on takes the cards held again, so the
+   hand's luck repeats. As it falls on every move alike it doesn't explain the ranking errors
+   (the later hands cancel between moves with as many hands after them), and drawing the later
+   hands in the chase's `later` was measured within noise 2026-10-11 (above). Caveats of the
+   logging: a junk hand the policy played to dig was estimated as a play (the oracle's moves
+   carry no junk flag), which moves the count of estimates favouring the policy's move and the
+   plays' median; decisions with a sure win on the table are among those logged, and futures past
+   the target stop discarding, which lowers the on-pace median. Tried (a scratch build, not kept,
+   with the logging: the fixtures repo's `patches/2026-12-02-chase-reach-before-last-hand.patch`):
+   off pace before the last hand, the hand a chase ends with worth the score needed when it makes
+   up what the later hands at their average leave short (the last hand's `reached` against that
+   score, its points fallback kept, only the discards dig): 2,000 rounds a board, paired, the
    four-hand mean −1.3 points, 51 of 58 boards lower (discards_4h3d −10.4, castle_4h3d −5.8,
    discards_4h1d −4.5; the most up straight_4h1d +1.6 ± 0.6); with junk hands digging free −2.6.
-   That is a step on an average, not a chance: with the later hands about 0.44 of the score
-   needed low, off pace it calls playing on lost and takes any plan whose completions reach. A
-   chance to get through before the last hand needs first the later hands' total estimated
-   centred, with its spread (the queue's card on it); that estimate is also where the 75% lies.
-   Dealing the later hands from the draw pile was rejected 2026-10-11 (above): it stops judging
-   the hand held, so the correction keeps the cards held taken again and moves them toward what
-   draws give.
+   Off pace the best play's average is below that score by construction, so with no spread the
+   step calls playing on lost on every hand without random effects and takes any plan whose
+   completions reach. The build also had faults of its own: it fired inside the burn's inner
+   decision (which runs off pace by design: the discards boards, Mystic Summit), where the score
+   left can be at or below zero, and it dropped what a dig's discard does to the later hands
+   (`lift`: Castle, Hit the Road). A chance measure here needs a spread for the later hands, which
+   nothing estimates; for at most 0.9 points on the bench, not worth it. The 75% would be found by
+   tracing what ranks the moves wrong on the widest boards (memory: Card Sharp and Obelisk;
+   trousers_goad; hit_road's Jacks), not measured.
 7. **Shop ranking: ties told on the paired rounds and shops (since 2026-11-13); the long run's
    luck, a pack's cards and skip-or-play still by a margin, and the blinds before this ante's
    hardest round read without the shops before them.** Until 2026-11-13 options tied within 3% of the top's value, because they are valued
