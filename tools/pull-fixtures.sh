@@ -14,7 +14,7 @@ elif timeout 60 git -C "$d" pull --ff-only -q 2>/dev/null; then
   [ "$ahead" -gt 0 ] && msg="$msg $ahead commit(s) not pushed."
   echo "$msg"
   out=$(ls "$d"/cloud-outbox/*.md 2>/dev/null | grep -vc '/claim-[^/]*\.md$')
-  [ "${CLAUDE_CODE_REMOTE:-}" != true ] && [ "$out" -gt 0 ] && echo "CLOUD RESULTS WAITING: $out file(s) in tests/fixtures/private/cloud-outbox/ to apply to the vault first (CLAUDE.md, \"Cloud sessions\")."
+  [ "${CLAUDE_CODE_REMOTE:-}" != true ] && [ "$out" -gt 0 ] && echo "CLOUD RESULTS WAITING: $out file(s) in tests/fixtures/private/cloud-outbox/ for the next chat that picks a queue card; leave them otherwise (CLAUDE.md, \"Cloud sessions\")."
 else
   echo "WARNING: fixture pull failed (offline, or local changes in the way): tests/fixtures/private may be stale; see git status there."
 fi

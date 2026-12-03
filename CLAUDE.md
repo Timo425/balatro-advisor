@@ -185,9 +185,12 @@ timer), with the work queue and its claims, read-only, in that folder's `vault/`
   first; a widened claim is the same file, changed and pushed. Finishing, the session deletes its
   claim file and writes `cloud-outbox/<date>-<card>.md` with the vault edits a finishing chat makes
   (the card cut from the queue, follow-up cards, the `Finished since` line, a relay), each given
-  exactly, pushed with its fixtures. A local chat whose start reports cloud results waiting takes
-  them first, as a claim: `git rm` the file, commit and push; only if that push goes through does
-  it apply the edits (from `git show HEAD~1:<file>`), by the queue's rules.
+  exactly, pushed with its fixtures. A local chat about to pick a card from the queue (asked for
+  the next card, or going on after one) first pulls `tests/fixtures/private` and takes the results
+  waiting there, as a claim: `git rm` the file, commit and push; only if that push goes through
+  does it apply the edits (from `git show HEAD~1:<file>`), by the queue's rules. Any other chat
+  leaves them: the startup hook's line about them is a report, so they reach the chat that works
+  the queue.
 - **Both repos push to main** (`git fetch`, rebase, `git push origin HEAD:main`), with no PR, also
   when the session was started on a branch of its own. Work that landed on another branch
   anyway is merged as "A cloud session's PR" says.
