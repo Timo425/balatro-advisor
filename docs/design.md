@@ -513,8 +513,8 @@ the same retriggered ×Mult.
   by reaching the score needed was the held cards' 4 draws, closed 2026-12-02: 16 draws there;
   the one-hand oracle gap 9.2 → 3.4 on average since 2026-10-29), before the last hand most of the
   oracle's corrections are the estimates ranking moves wrong (2026-12-02; a measure of the chance
-  to get through there measured as not worth it), a free junk hand never banked
-  before the hand that wins (gap 34, a fixture's expectation waits on it).
+  to get through there measured as not worth it); a free junk hand banked before the hand that
+  wins, measured on its fixture and closed (gap 34, 2026-12-03).
 - **Done 2026-10-11:** the search budget's first cut (gap 1): the budget halves many moves
   instead of cutting them to 48 on 32 rounds, and nothing is shown equal on rounds all worth
   nothing.
@@ -540,7 +540,8 @@ the same retriggered ×Mult.
   the winning play worth most and looks ahead at a growing play and at keeping the cards that
   pay at round end, paired; `player_values` (boards with fixed round goals) measures it: the
   round's value up on 9 of 10 rounds, win rates up on the seal boards, a round 3-13% slower. A
-  fixture's expectation now waits on gap 34 (D14, `pending_expect`).
+  fixture's expectation waited on gap 34 (D14, `pending_expect`) until its line was measured
+  worse (2026-12-03).
 - **Done 2026-10-15:** The Hook in the estimates (gap 15): the engine's `score` runs its
   discard; an estimate averages the pairs it could take, "surely wins" reads the costliest.
   Three Hook boards in `tests/player.rs`: win rates up on held cards (+8, +12 points with 1
@@ -1287,8 +1288,10 @@ the same retriggered ×Mult.
   again on this base), growers +0.0011, nothing worse; on
   the saved games nothing moved (1 of 57 fixtures' numbers, 0 of 68 history picks, 0 of 50
   shops); `ride_the_bus_queens_dig`'s quick pass +25%, the rest about the same.
-- **Next:** a free hand banked before the
-  hand that wins (gap 34); Ceremonial Dagger's value (gap 8); a shop judge that plays the
+- **Done 2026-12-03:** gap 34 measured and closed: on its fixture the owner's discard loses to
+  Best play's junk hand by 0.02-0.03 of a round with the oracle playing on, also with junk
+  hands open to the oracle after it; other boards not measured.
+- **Next:** Ceremonial Dagger's value (gap 8); a shop judge that plays the
   blinds before each boss chained, then this ante's blinds chained in the shop (gap 28).
 - **Not built yet** (ideas, not gaps): a rush check ("skip every small and big blind to Ante
   8", with perishables that age only on played rounds, separate from the options ranking); a
@@ -4665,43 +4668,36 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    and 9 differed jointly (16 shops under joint + paired noise); `shop_blueprint_sold_unarranged` no
    longer drops all four jokers at once (Popcorn, Blueprint and Joker Stencil stay kept once
    Fibonacci is sold).
-34. **The simulated player never banks a free hand before the hand that wins.** When a spare
-   hand is worth almost nothing (money past the interest cap: `RoundGoals::dollar` ×
-   `per_hand` near 0) and the hand you build toward falls a little short of the target alone, a
-   strong player plays junk first: it digs like a discard without spending one, and its points
-   let the built hand win alone as the last hand, which is what a Blue Seal's planet is made
-   from (card.lua `Card:get_end_of_round_effect`: the last hand played). The policy plays junk
-   only to dig once its discards are gone (`dig_for`), and to grow jokers at a finish
-   (`growth_play`); a chase counts a junk hand as costing a hand, and on pace only a plan one card
-   away that the best play would break is chased at all. So
-   after a discard it plays the built hand first (short of the target) and finishes with
-   whatever is left, and Best play prefers a first move that happens to bank the junk hand
-   itself, even one that throws the cards the line is built on. Seen on fixture
-   `head_keep_spades_and_seal` (run 99XSP7C7, Ante 6 The Head at $114, Spade Flush board,
-   Blue Seal 3♠ in hand, 4 hands 2 discards, a Flush ~103k of 120k): since the player finishes
-   by the round's value (2026-10-14, gap 18), Best play plays J♠ 9♥ 6♥ 4♠ as a junk hand,
-   1.100 on the reference (seed 42) against 1.0755 for the owner's discard of K♣ 9♥ 6♥ 5♣
-   (before: the discard led at 1.043); traces of the discard's rounds show the Flush played
-   first, then a small hand to finish. The fixture's `expect` keeps only what still holds (the
-   3♠ is never played or thrown); the owner's line (discard, never J♠ 7♠ 4♠ 3♠) waits in its
-   `pending_expect`, and the replay test fails once that holds, so the fix restores it (D14).
-   Not measured: that the owner's line really is better. Before 2026-10-14 it rested on the
-   owner's judgement and on the older simulated player agreeing; "a strong player would bank a
-   junk hand after the discard" is a guess, and so is any line picked by eye (the owner's firm
-   objection was only to discarding the seal; keeping the Spades is the plausible line). So the
-   work starts there: compare the owner's discard (K♣ 9♥ 6♥ 5♣) and the junk-play pick with the
-   oracle playing the rest of the round (`Options::judge`, as the history check does: it finds
-   its own lines), on the same rounds, by `RoundGoals::value`; the guessed line (discard, a junk
-   hand of cards outside the Flush, then the Flush) is one more candidate, not the answer. If the
-   discard wins, this gap is the cause and that margin is the fix's target; if it doesn't, the
-   junk play may be right here (hands nearly free past the interest cap): take it to the owner
-   before changing the fixture either way, never tune the policy until the old line wins. The
-   fix: weigh a hand by what it's worth in the round (`RoundGoals`: a spare hand's money, points
-   toward the target, a dig without a discard), not as a fixed cost, which is gap 6's general
-   fix (a chase weighed by the round's value); a rule for "junk before a Flush" is the wrong
-   fix. Done when the pending expectation holds (then restore it into `expect`), the reference
-   ranks the discard first on seeds 42-44, and `player_values`, the player benchmark and the
-   history check show no board or pick worse.
+34. **The simulated player never banks a free hand before the hand that wins (measured, closed
+   2026-12-03).** The worry: when a spare hand is worth almost nothing (money past the interest
+   cap), a strong player plays junk first, a dig that spends no discard, and its points let the
+   built hand win alone as the last hand (the hand a Blue Seal's planet comes from, card.lua
+   `Card:get_end_of_round_effect`); the policy plays junk only to dig once discards are gone
+   (`dig_for`) and to grow jokers at a finish (`growth_play`), and the oracle's moves
+   (`oracle_moves`) hold no junk hand either. Seen on fixture `head_keep_spades_and_seal` (run
+   99XSP7C7, Ante 6 The Head at $114, Spade Flush board, Blue Seal 3♠ in hand, 4 hands 2
+   discards): Best play plays J♠ 9♥ 6♥ 4♠ as a junk hand where the owner discarded K♣ 9♥ 6♥ 5♣
+   and kept the Spades. Measured 2026-12-03 at 2808105 as the gap said, the oracle playing the
+   rest of the round (`Options::judge`, 400 rounds, by `RoundGoals::value`, quick pass), each
+   against Best play's pick on seeds 42-44 (the junk play itself, then J♠ 6♥ 4♠, then J♠ 4♠):
+   the owner's discard −0.023 ± 0.006, −0.022 ± 0.005, −0.022 ± 0.007 of a round, the junk play
+   0, +0.003 ± 0.005, +0.011 ± 0.007; the discard 0.023, 0.026 and 0.033 below the junk play.
+   With junk hands added to the oracle's moves (beside its discards, while 2+ hands are left:
+   each structure discard's cards played as a hand; fixtures repo
+   `patches/gap34-oracle-junk-plays-2026-12-03.patch`), so the discard's line can bank one
+   after it: the discard −0.021 ± 0.004, −0.018 ± 0.006, −0.006 ± 0.005, the junk play 0,
+   +0.002 ± 0.003, +0.020 ± 0.005 (on seed 44 the quick pass's J♠ 4♠ measured below the junk
+   play); the discard 0.021, 0.020 and 0.027 below it, so the old line still loses. How much
+   banking recovers is not measured: the two runs aren't paired (0.003-0.006 between them, noise
+   of the same size) and the oracle takes a bank only when clearly better on 24 futures
+   (`paired_pick`), so a perfect bank could recover more, at most the banking part of a margin
+   the discard's line also pays a discard for. The junk play Best play picks is the better line
+   here, the gap's premise doesn't hold on its one fixture, and how much banking is worth on
+   other boards is not measured (in the owner's games, 498 of 2,347 saved states in a blind hold
+   money past the interest cap with 2+ hands left, in 26 of 52 runs). The owner closed it on
+   these numbers (2026-12-03); the fixture keeps "the 3♠ is never played or thrown" and the
+   owner's old line is dropped from it. Reopen if a saved state shows a junk hand banked first
+   clearly beating the line Best play picks.
 35. **Face-down cards named by their place and what the sorts show (done 2026-10-31).** Until
    then `Card::label` named every face-down card "face-down card", in Best play, its
    alternatives and every card list, so with three in hand "discard face-down card, 9♠" didn't say
