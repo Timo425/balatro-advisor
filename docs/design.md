@@ -1291,8 +1291,12 @@ the same retriggered ×Mult.
 - **Done 2026-12-03:** gap 34 measured and closed: on its fixture the owner's discard loses to
   Best play's junk hand by 0.02-0.03 of a round with the oracle playing on, also with junk
   hands open to the oracle after it; other boards not measured.
-- **Next:** Ceremonial Dagger's value (gap 8); a shop judge that plays the
-  blinds before each boss chained, then this ante's blinds chained in the shop (gap 28).
+- **Done 2026-12-03:** the shop judge reads each boss on the blinds before it played one after
+  another on the boards a branch holds, round-end steps included (gap 28); on gap 28's six moved
+  picks the chained pick reads better on 2, worse on 2 (summing −0.05, against −0.73 read alone),
+  and boards no round changes judge as before.
+- **Next:** Ceremonial Dagger's value (gap 8); this ante's blinds chained in the shop (gap 28),
+  now judged by a chained shop judge.
 - **Not built yet** (ideas, not gaps): a rush check ("skip every small and big blind to Ante
   8", with perishables that age only on played rounds, separate from the options ranking); a
   chance to beat the next boss after the shops before it (a separate forecast line, never part
@@ -3111,7 +3115,11 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    that frame leans on wherever the money buys both. Since 2026-11-19 every branch's rounds are
    dealt from the advice's sorted deck in one fixed order (before, the save's draw pile, so a
    deck change wasn't paired between branches): the 28 verdicts above came from the judge before
-   that, the 17 from the judge after it.
+   that, the 17 from the judge after it. Since 2026-12-03 each boss is read on the rounds before
+   it played one after another on the boards the branch held (gap 28: a grower bought early
+   meets the boss grown, a fader used up), `BAV_PLAYON_ALONE=1` the reading before; on boards
+   no round changes the two agree within noise (gap 28), and an option costs no more time to
+   play (the policy's picks are most of it: 20 s to 15 min an option at 12 trials in the cloud).
    Tried on the same shops and not kept: the walk alone with finds added to each option's own
    chance (13 judged, −0.18: a pack's or reroll's own next-ante chance wasn't counted); the walk
    with the earlier fix but not the option's board (23 judged, −0.17); the option's board with a
@@ -4501,6 +4509,38 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    "only if picks move"; they move, so the card stays open, behind a judge that plays the blinds
    before each boss chained (the queue's card for it, placed above). The style outlook's plain
    boss two antes ahead: not measured.
+   Since 2026-12-03 the shop judge reads each branch's two bosses on the rounds before them
+   played one after another on the boards the branch held at each (`whatif::chained`: this
+   ante's blinds still to come, its boss, the next ante's Small and Big Blind and its boss; a
+   joker kept carries what the rounds did to it, one the shops between bought comes fresh; at
+   each round's end Popcorn's and Turtle Bean's shrink, Gros Michel's and Cavendish's roll,
+   Campfire's reset after a boss and a perishable's rounds, card.lua `end_of_round`; The Pillar
+   reading only the cards the save marks played, not those the simulated rounds played; every
+   round played, a lost one too, so a boss's chance is over every run as before), the policy between
+   them still picking on each board read alone (it kept a bought Green Joker in all 24 trials
+   looked at on 2BTAA2XK, Z1I5TR1A and 7JR7ZTZ6; `BAV_PLAYON_LEGS` prints a branch's jokers
+   round by round). On this gap's six moved picks (12 trials a policy, the first save of each
+   visit; old pick → the chained diagnostic's pick, alone → chained): 2BTAA2XK a2-r2 Blue Joker →
+   Green Joker −0.28 ± 0.07 → −0.17 ± 0.07 (worse either way: Green Joker against leaving +0.05 →
+   +0.15, Blue Joker +0.32 both), Z1I5TR1A a1-r1 Buffoon Pack → Green Joker −0.03 ± 0.05 → +0.16
+   ± 0.07 (better), 7JR7ZTZ6 a4-r12 Jupiter (held, used) → Green Joker on a full row −0.19 ± 0.02
+   → −0.18 ± 0.03 (worse either way), 73XDXKGR a1-r1 Ice Cream → Buffoon Pack −0.03 ± 0.06 →
+   +0.02 ± 0.06, MXW8ATQD a1-r2 Jumbo Celestial Pack → Supernova +0.03 ± 0.03 → +0.05 ± 0.03,
+   I6XKKH65 a3-r6 Spectral Pack → selling Seltzer (2 hands left) −0.23 ± 0.04 → +0.08 ± 0.04
+   (worse → better); summing −0.73 → −0.05, every one toward the grower or away from the fader.
+   So the chained pick reads better on 2 of 6 and worse on 2, about even in all (the sum's
+   error about ±0.12; and these are the diagnostic's shifted picks, not a fix's): nothing yet
+   shows the fix worth building, asked of the owner 2026-12-03. Five shops whose boards
+   and offer no round changes (a joker on offer against leaving: 1RVL49LQ a2-r3 and a4-r8,
+   CFWUUN7H a3-r7, F9GB99B7 a3-r6, S1XKN84L a2-r5) read the same both ways, each within one
+   standard error of the two readings together (−0.023 to +0.025), the same verdicts. Not
+   modelled by the chain: what a round does to the deck (each round dealt from the deck as it is:
+   Hiker's Chips, Midas Mask's Gold cards and Vampire's stripped cards don't carry, Marble
+   Joker's Stone cards do), what a shop does to a joker (Campfire's growth on a sale, Flash
+   Card's on a reroll), the jokers a round makes (Riff-raff's), a perishable sticker on a joker
+   the judge draws, the money (each round still paid at the board's own rate). Gap 17's verdicts
+   before 2026-12-03 on boards with a joker a round grows or fades were read alone, leaning
+   against the grower (on these six by about 0.11 a pick).
 
 29. **Plays that win the round now and are worth the same are shown as one arbitrary pick.**
    When several plays win on the spot and leave the same money, hands and planets, their

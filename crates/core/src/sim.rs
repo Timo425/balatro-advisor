@@ -5058,7 +5058,7 @@ fn same_step(x: &(Vec<usize>, Action), y: &(Vec<usize>, Action)) -> bool {
 /// left them: `grown_over`; the cards played this ante, `Board::played_ante`, with the ones its
 /// hands played, none after a boss beaten: `Board::won_round`). While a sale would lift the
 /// blind (Verdant Leaf) the player weighs one before each hand (`leaf_sale`).
-fn play_round(board: &Board, start: &RoundStart, rng: &mut Rng, uses: &[Use]) -> (RoundResult, Board) {
+pub(crate) fn play_round(board: &Board, start: &RoundStart, rng: &mut Rng, uses: &[Use]) -> (RoundResult, Board) {
     let mut used = vec![false; uses.len()];
     let (mut b, mut start) = board.at_blind_set_drawn(start, set_seed(rng));
     // the face-down cards drawn anew for this round
@@ -5348,7 +5348,7 @@ pub fn chained_runs_played(b: &Board, rounds: &[RoundStart], from: usize, played
 
 /// `f` on each of the runs `0..sims`, split between the cores in runs of one thread each (the
 /// analysis' progress carried into them)
-fn over_runs<T: Send>(sims: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
+pub(crate) fn over_runs<T: Send>(sims: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(sims / 8).max(1);
     if threads <= 1 {
         return (0..sims).map(&f).collect();

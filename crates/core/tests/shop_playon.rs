@@ -3,8 +3,15 @@
 //! state: the option taken (a joker from the shop, a reroll, a pack, a tarot) or not, then the
 //! shops up to the next ante's boss played by one fixed policy in both branches, the same
 //! shop cards for both and every branch's rounds dealt from its deck in one fixed order, the
-//! advice's sorted deck (paired; since 2026-11-19, before it the save's draw pile), each board's chances at this ante's boss and the next ante's
-//! plain boss simulated by `whatif` (the engine's rounds), money with the game's interest and
+//! advice's sorted deck (paired; since 2026-11-19, before it the save's draw pile), each branch's chances at this ante's boss and the next ante's
+//! plain boss simulated by `whatif` (the engine's rounds): since 2026-12-03 on the rounds before
+//! each boss played one after another on the boards the branch held at each (`whatif::chained`:
+//! a Green Joker bought now meets the boss grown by the blinds before it, Ice Cream melted by
+//! them, Popcorn and a perishable's rounds counted down at each round's end; docs/design.md gap
+//! 28), every round played, a lost one too, so each boss's chance is over every run as before;
+//! `BAV_PLAYON_ALONE=1` reads each boss from the board held at it alone, as the judge did
+//! before (its cache rows apart). The policy still picks on each board's chances read alone
+//! (`Judge::aim`), the same heuristic in both branches. Money with the game's interest and
 //! the blinds' rewards, each rental's $3 rent off at each round's end. It shares the engine with the advice, not its valuation: the jokers are
 //! held, not valued; each board picked on one set of rounds and scored on another, 400
 //! rounds, so a pick's own noise isn't counted as its gain. The policy is a heuristic: in each shop, buy the joker that most raises
@@ -57,7 +64,8 @@
 //! `sell:<key>[:<place in your row, from 1>]`, `leave` (the money you hold played on through the shops ahead, from your
 //! board's chances), `money` (the same with this shop's rerolls first); both also with
 //! "spend8", rerolling up to 8 times a shop as the advice's money walk may;
-//! `BAV_PLAYON_TRIALS` (24), `BAV_PLAYON_SIMS` (150); `BAV_PLAYON_SHOW`: each deck change a
+//! `BAV_PLAYON_TRIALS` (24), `BAV_PLAYON_SIMS` (150); `BAV_PLAYON_LEGS`: each branch's jokers at
+//! each round ahead; `BAV_PLAYON_SHOW`: each deck change a
 //! tarot makes, and your board's chances on that deck (to check against `whatif --card`).
 //!
 //! `shop_judge`: a change's moved top picks judged by this, from two runs of `shop_picks.rs`
@@ -141,6 +149,17 @@ struct Rest {
 /// jokers, the hands levelled up, the deck changed, the hand size)
 type Memo = Mutex<HashMap<(Vec<String>, Vec<String>, u64, i64), (f64, f64, f64)>>;
 
+/// (this ante's boss, the next ante's) on the rounds played one after another, memoised by (the
+/// jokers at each round, the hands levelled up, the deck changed, the hand size)
+type ChainMemo = Mutex<HashMap<(Vec<Vec<String>>, Vec<String>, u64, i64), (f64, f64)>>;
+
+/// Whether a branch's bosses are read from the board it holds at each boss alone (`BAV_PLAYON_ALONE`
+/// set: the judge before 2026-12-03, every blind ahead from your board as it is, docs/design.md
+/// gap 28) rather than from the rounds before it played on the boards the branch held
+fn alone() -> bool {
+    std::env::var_os("BAV_PLAYON_ALONE").is_some_and(|v| !v.is_empty() && v != "0")
+}
+
 struct Judge<'a> {
     run: &'a save::RunState,
     data: &'a GameData,
@@ -149,6 +168,7 @@ struct Judge<'a> {
     /// seed, more rounds: a pick's own noise isn't counted as its gain)
     memo: Memo,
     scored: Memo,
+    chained: ChainMemo,
     /// the shop pool by rarity (1 Common, 2 Uncommon, 3 Rare): key, price
     pool: [Vec<(String, i64)>; 4],
     boss: String,
@@ -184,8 +204,9 @@ impl Judge<'_> {
         self.on(&self.memo, js, r, self.sims, 42).2
     }
 
-    fn on(&self, memo: &Memo, js: &[Held], r: &Rest, sims: usize, seed: u64) -> (f64, f64, f64) {
-        let keys: Vec<String> = js.iter().map(Held::spec).collect();
+    /// What a memo keys a branch's board besides its jokers: the hands levelled up, the deck
+    /// changed (a hash; 0 for yours), the hand size
+    fn rest_key(r: &Rest) -> (Vec<String>, u64, i64) {
         let mut levels = r.lv.clone();
         levels.sort();
         let deck = r.deck.as_ref().map_or(0, |d| {
@@ -193,10 +214,52 @@ impl Judge<'_> {
             format!("{d:?}").hash(&mut h);
             h.finish() | 1
         });
-        let key = (keys, levels, deck, r.size);
+        (levels, deck, r.size)
+    }
+
+    fn on(&self, memo: &Memo, js: &[Held], r: &Rest, sims: usize, seed: u64) -> (f64, f64, f64) {
+        let keys: Vec<String> = js.iter().map(Held::spec).collect();
+        let (levels, deck, size) = Self::rest_key(r);
+        let key = (keys, levels, deck, size);
         if let Some(v) = memo.lock().unwrap().get(&key) {
             return *v;
         }
+        let run = self.run_for(r);
+        let plan = whatif::Plan { jokers: Some(key.0.clone()), ..Default::default() };
+        let o = whatif::run(&run, self.data, &plan, sims, seed).expect("whatif");
+        let v = (o.plan.iter().find(|b| b.label == self.boss).map_or(1.0, |b| b.p_win), o.plan.last().map_or(0.0, |b| b.p_win), o.money.per_round_after + o.money.rent_after);
+        memo.lock().unwrap().insert(key, v);
+        v
+    }
+
+    /// A branch's two bosses, as its boards are scored (`score`'s rounds and seed): `legs` the
+    /// jokers it holds at each round ahead (this ante's blinds still to come, its boss, the next
+    /// ante's Small and Big Blind and its boss: `whatif::chained_rounds`), each boss read on the
+    /// rounds before it played one after another on those boards (`whatif::chained`: what a round
+    /// does to the jokers, its end's steps included, carried into the next; a joker the shops
+    /// between bought comes fresh), or with `alone()` from the board held at it alone
+    fn bosses(&self, legs: &[Vec<Held>], r: &Rest, at_boss: usize) -> (f64, f64) {
+        if alone() {
+            return (self.score(&legs[at_boss], r).0, self.score(legs.last().expect("a leg"), r).1);
+        }
+        let specs: Vec<Vec<String>> = legs.iter().map(|l| l.iter().map(Held::spec).collect()).collect();
+        let (levels, deck, size) = Self::rest_key(r);
+        let key = (specs, levels, deck, size);
+        if let Some(v) = self.chained.lock().unwrap().get(&key) {
+            return *v;
+        }
+        let o = whatif::chained(&self.run_for(r), self.data, &key.0, SCORE_SIMS, 0x5c0e).expect("chained");
+        assert_eq!(o.boss, at_boss, "the chained rounds' boss is the judge's");
+        let boss = o.rounds[o.boss].1;
+        // (at the win ante no next ante: its boss, as `on` reads `whatif`'s last blind)
+        let v = (boss, o.next_boss.map_or(boss, |k| o.rounds[k].1));
+        self.chained.lock().unwrap().insert(key, v);
+        v
+    }
+
+    /// The run a branch's board is played on: the hands levelled up, the deck changed, in its
+    /// fixed order, the hand size
+    fn run_for(&self, r: &Rest) -> save::RunState {
         let mut run = self.run.clone();
         for h in &r.lv {
             if let Some(l) = run.hand_levels.get_mut(h) {
@@ -213,11 +276,7 @@ impl Judge<'_> {
         run.hand.clear();
         run.discard_pile.clear();
         run.hand_size = (run.hand_size + r.size).max(1);
-        let plan = whatif::Plan { jokers: Some(key.0.clone()), ..Default::default() };
-        let o = whatif::run(&run, self.data, &plan, sims, seed).expect("whatif");
-        let v = (o.plan.iter().find(|b| b.label == self.boss).map_or(1.0, |b| b.p_win), o.plan.last().map_or(0.0, |b| b.p_win), o.money.per_round_after + o.money.rent_after);
-        memo.lock().unwrap().insert(key, v);
-        v
+        run
     }
 
     /// What the policy plays for: both bosses before this ante's, then the next ante's
@@ -497,6 +556,16 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
         }
     }
     let Some(boss) = run.blinds.iter().find(|b| b.slot == "Boss") else { return (format!("{path}: no boss"), Err("no boss".into())) };
+    // the chained rounds' boss is the judge's (`Judge::bosses`): a state they can't start from (a
+    // blind in play) or whose boss is elsewhere isn't judged
+    if !alone() {
+        let ahead = run.blinds.iter().filter(|b| b.slot != "Boss" && matches!(b.state.as_str(), "Select" | "Upcoming")).count();
+        match whatif::chained_rounds(&run, data) {
+            Ok(r) if r.iter().position(|r| r.boss) == Some(ahead) => {}
+            Ok(_) => return (format!("{path}: can't judge: the rounds ahead don't reach this ante's boss\n"), Err("the rounds ahead don't reach this ante's boss".into())),
+            Err(e) => return (format!("{path}: can't judge: {e}\n"), Err(e)),
+        }
+    }
     let held0: Vec<Held> = run.jokers.iter().map(|sj| Held { key: sj.key.clone(), ed: sj.edition.map(ed_name), sell: sj.sell_value, eternal: sj.eternal, rental: sj.rental }).collect();
     let negatives = held0.iter().filter(|h| h.ed == Some("negative")).count() as i64;
     // the hands a Celestial pack's planets level: every planet's, a secret hand's once played
@@ -523,6 +592,7 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
         sims,
         memo: Mutex::new(HashMap::new()),
         scored: Mutex::new(HashMap::new()),
+        chained: Mutex::new(HashMap::new()),
         pool,
         boss: boss.name.clone(),
         base_slots: run.joker_slots - negatives,
@@ -746,18 +816,27 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
             // this shop's rerolls first, as the advice's money buys them
             shop(&mut b, pol, false, (t as u64) << 20 | 0xffff, true);
         }
+        // the jokers held at each round ahead (`Judge::bosses`)
+        let mut legs: Vec<Vec<Held>> = vec![];
         for &r in &ahead {
+            legs.push(b.js.clone());
             next_shop(&mut b, r, false);
         }
-        b.boss = j.score(&b.js, &b.rest).0;
+        legs.push(b.js.clone());
         next_shop(&mut b, boss.reward, true);
         for &r in &next_ante {
+            legs.push(b.js.clone());
             next_shop(&mut b, r, true);
         }
-        b.next = j.score(&b.js, &b.rest).1;
+        legs.push(b.js.clone());
+        if std::env::var_os("BAV_PLAYON_LEGS").is_some() {
+            let row = |l: &Vec<Held>| l.iter().map(|h| h.key.trim_start_matches("j_")).collect::<Vec<_>>().join(",");
+            eprintln!("{} {} trial {t}: {}", pol.name, if take { "take" } else { "leave" }, legs.iter().map(row).collect::<Vec<_>>().join(" | "));
+        }
+        (b.boss, b.next) = j.bosses(&legs, &b.rest, ahead.len());
         Ok(b)
     };
-    let (b0, n0) = j.score(&held0, &Rest::default());
+    let (b0, n0) = j.bosses(&vec![held0.clone(); ahead.len() + 4], &Rest::default(), ahead.len());
     let mut out = format!("{path} {option}: ante {} ${} · now {} {b0:.3}, next ante {n0:.3}\n", run.ante, run.dollars, boss.name);
     let policies = [
         Policy { name: "spend", reserve: 0.0, big: 0.0, rerolls: 3 },
@@ -844,7 +923,8 @@ fn cache_path() -> std::path::PathBuf {
 /// The code the judge plays on: the library's inputs and this file's text
 fn judge_code() -> String {
     let fnv = |s: &str| s.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
-    format!("{}-{:08x}", stamp::source_hash(std::path::Path::new(env!("CARGO_MANIFEST_DIR"))), fnv(include_str!("shop_playon.rs")) as u32)
+    let mode = if alone() { "-alone" } else { "" };
+    format!("{}-{:08x}{mode}", stamp::source_hash(std::path::Path::new(env!("CARGO_MANIFEST_DIR"))), fnv(include_str!("shop_playon.rs")) as u32)
 }
 
 type Played = Result<Vec<Trials>, String>;

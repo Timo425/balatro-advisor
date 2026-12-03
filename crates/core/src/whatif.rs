@@ -5,7 +5,7 @@
 use serde::Serialize;
 
 use crate::data::GameData;
-use crate::engine::{Board, Joker};
+use crate::engine::{Board, Joker, Rng, Rolls};
 use crate::model::{Card, Edition};
 use crate::save::RunState;
 use crate::sim::{self, RoundStart};
@@ -365,4 +365,297 @@ pub fn run(run: &RunState, data: &GameData, plan: &Plan, sims: usize, seed: u64)
         plan: odds(&jokers, &hand, &pile, &full_after, &added, &removed),
         money,
     })
+}
+
+/// A board's chance at each round ahead with the rounds played one after another (docs/design.md
+/// gap 28): each round from the board the one before ends with, its jokers as that round's hands
+/// and discards and the round's end left them (`round_end`), with the jokers changed between
+/// rounds as `legs` names them (the shops between: a joker kept carries its state, one bought
+/// comes fresh, one sold or used up is gone). Every run plays every round, a round lost too (its
+/// board played on): the chance at a round is over all runs, as `run`'s odds are, so a board no
+/// round changes reads as `run` reads it, within the draws.
+#[derive(Debug, Clone, Serialize)]
+pub struct ChainedOdds {
+    /// Each round in order (`chained_rounds`): its label, and the share of runs that beat it on
+    /// score (Mr. Bones' save not counted, as `BlindOdds::p_win`)
+    pub rounds: Vec<(String, f64)>,
+    /// This ante's boss, as an index into `rounds`
+    pub boss: usize,
+    /// The next ante's boss (none at the win ante, whose boss ends the run)
+    pub next_boss: Option<usize>,
+}
+
+/// One round `chained` plays: its label, its start from a fresh deal and whether it's a boss
+pub struct ChainRound {
+    pub label: String,
+    pub start: RoundStart,
+    pub boss: bool,
+}
+
+/// The rounds `chained` plays: this ante's blinds still to come, its boss last, then the next
+/// ante's Small and Big Blind at their plain sizes and its boss (any of the bosses it can be,
+/// `advise::next_boss_pool`, at a plain one's target, as `run`'s next ante; none at the win ante).
+/// Only from a shop or a blind's select: a round in play has its own start (`run`).
+pub fn chained_rounds(run: &RunState, data: &GameData) -> Result<Vec<ChainRound>, String> {
+    if run.blind_in_play().is_some() {
+        return Err("a blind is in play: the chained rounds start from a shop or a blind's select".into());
+    }
+    let full: Vec<Card> = run.hand.iter().chain(run.draw_pile.iter()).chain(run.discard_pile.iter()).copied().collect();
+    let fresh = |key: &str, target: f64, juggle: i64, pool: Option<std::sync::Arc<[(String, f64)]>>| RoundStart {
+        hand: vec![],
+        deck: full.clone(),
+        hand_size: run.hand_size,
+        hands: run.round_hands,
+        discards: run.round_discards,
+        scored: 0.0,
+        target,
+        fresh: true,
+        blind: key.to_string(),
+        disabled: false,
+        juggle,
+        hidden: None,
+        changes: vec![],
+        short: 0,
+        keep_jokers: false,
+        pool,
+    };
+    let mut out = vec![];
+    for bl in run.blinds.iter().filter(|bl| matches!(bl.state.as_str(), "Select" | "Upcoming")) {
+        let boss = bl.slot == "Boss";
+        let label = if boss { bl.name.clone() } else { format!("{} Blind", bl.slot) };
+        // the next round played draws with the Juggle Tags held (as `run`'s odds)
+        let juggle = if out.is_empty() { run.round_start_tags() } else { 0 };
+        out.push(ChainRound { label, start: fresh(&bl.key, bl.target, juggle, None), boss });
+        if boss {
+            break;
+        }
+    }
+    let Some(pool) = crate::advise::next_boss_pool(run, data) else { return Ok(out) };
+    let ante = run.ante + 1;
+    let base = crate::save::blind_amount(ante, run.blind_scaling) * run.ante_scaling;
+    for (key, slot, m) in [("bl_small", "Small", 1.0), ("bl_big", "Big", 1.5)] {
+        out.push(ChainRound { label: format!("Ante {ante} {slot} Blind"), start: fresh(key, base * m, 0, None), boss: false });
+    }
+    out.push(ChainRound { label: format!("Ante {ante} boss (any of {}; target a plain one's)", pool.len()), start: fresh("", base * 2.0, 0, Some(pool)), boss: true });
+    Ok(out)
+}
+
+/// The salts of a chained run's streams: a round's deal and its end's rolls (Gros Michel's), each
+/// of its own so two boards' runs roll the same however their rounds went
+const CHAIN_DEAL: u64 = 0x6368_6169_6e65_6431;
+const CHAIN_END: u64 = 0x6368_6169_6e65_6e64;
+
+/// `ChainedOdds` of the board `legs` name round by round (one list of jokers a round, as
+/// `Plan::jokers` names them, for each of `chained_rounds`; more are ignored), on `run`'s deck,
+/// hand levels and hand size, over `sims` runs. The first round's jokers come from your row as
+/// `run` takes a list (yours keep their state; one named twice is a copy of yours; one you don't
+/// hold comes fresh); each later round's from the board the round before left: a joker the list
+/// before named too keeps what the rounds did to it (gone if a round used it up), a new one comes
+/// fresh. Each round's hand size, hands and discards are yours with what the jokers it starts
+/// with give against yours (`Joker::round_mods`: Turtle Bean's as it shrank, a perished joker's
+/// none). The Pillar reads only the cards the save marks played this ante, not those the
+/// simulated rounds before it played. Not modelled: what a round does to the deck (each round is
+/// dealt from your deck as it is: Hiker's Chips, Midas Mask's Gold cards and Vampire's stripped
+/// cards don't carry, Marble Joker's Stone cards do: `Board::added_cards`), what a shop does to a
+/// joker between rounds (Campfire's growth on a sale, Flash Card's on a reroll), the jokers a
+/// round makes (Riff-raff's: gone at the next round), a perishable joker that isn't yours (its
+/// sticker), the round's money.
+pub fn chained(run: &RunState, data: &GameData, legs: &[Vec<String>], sims: usize, seed: u64) -> Result<ChainedOdds, String> {
+    let rounds = chained_rounds(run, data)?;
+    if legs.len() < rounds.len() {
+        return Err(format!("{} rounds ahead but jokers named for {}", rounds.len(), legs.len()));
+    }
+    let base = Board::from_run(run, data);
+    let full: Vec<Card> = run.hand.iter().chain(run.draw_pile.iter()).chain(run.discard_pile.iter()).copied().collect();
+    let mut start_board = base.clone();
+    start_board.count_deck(&full);
+    let parsed: Vec<Vec<(String, Option<Edition>)>> = legs[..rounds.len()].iter().map(|l| l.iter().map(|s| joker_key(s, data)).collect::<Result<Vec<_>, _>>()).collect::<Result<_, _>>()?;
+    let owned: Vec<(String, Option<Edition>)> = base.jokers.iter().map(|j| (j.key.clone(), j.edition)).collect();
+    let mods = |js: &[Joker]| js.iter().map(Joker::round_mods).fold((0, 0, 0), |a, m| (a.0 + m.0, a.1 + m.1, a.2 + m.2));
+    let yours = mods(&base.jokers);
+    // your perishable jokers' rounds left, by place (`Joker::id`)
+    let perish: Vec<(u32, i64)> = run.jokers.iter().enumerate().filter_map(|(i, sj)| sj.perishable.map(|t| (i as u32 + 1, t))).collect();
+    let h_mod = data.center("j_turtle_bean").and_then(|c| c.config.get("extra")?.get("h_mod")?.as_f64()).unwrap_or(1.0);
+    let runs: Vec<Vec<bool>> = sim::over_runs(sims, |i| {
+        let mut board = start_board.clone();
+        let mut perish = perish.clone();
+        let mut prev = &owned;
+        let mut won = Vec::with_capacity(rounds.len());
+        for (k, round) in rounds.iter().enumerate() {
+            board.jokers = swapped(std::mem::take(&mut board.jokers), prev, &parsed[k], k == 0, data);
+            prev = &parsed[k];
+            let m = mods(&board.jokers);
+            let mut start = round.start.clone();
+            start.hand_size = (start.hand_size + m.0 - yours.0).max(1);
+            start.hands = (start.hands + m.1 - yours.1).max(1);
+            start.discards = (start.discards + m.2 - yours.2).max(0);
+            // (the jokers' hand size, hands and discards are counted above from the row itself)
+            board.round_resets = (0, 0, 0);
+            // The Pillar reads the cards played this ante: those the simulated rounds before it
+            // played are left out (the simulated player spends the cards it would debuff: gap
+            // 15's parked card), the save's own still read (docs/design.md gap 28)
+            board.played_ante.clear();
+            let at = seed.wrapping_add(i as u64 * 7919).wrapping_add(k as u64 * 0x9e37_79b9);
+            let mut rng = Rng::new(at ^ CHAIN_DEAL);
+            board.draw_round_targets(&start.deck, &mut rng);
+            let (r, end) = sim::play_round(&board, &start, &mut rng, &[]);
+            won.push(r.won);
+            board = end;
+            round_end(&mut board, round.boss, &mut Rng::new(at ^ CHAIN_END), &mut perish, h_mod);
+        }
+        won
+    });
+    let n = runs.len().max(1) as f64;
+    let at = |k: usize| runs.iter().filter(|r| r[k]).count() as f64 / n;
+    let boss = rounds.iter().position(|r| r.boss).ok_or("no boss ahead")?;
+    let next_boss = rounds.iter().rposition(|r| r.boss).filter(|&k| k != boss);
+    Ok(ChainedOdds { rounds: rounds.iter().enumerate().map(|(k, r)| (r.label.clone(), at(k))).collect(), boss, next_boss })
+}
+
+/// The row a round starts with, from the row the round before ended with (`board`) as `next`
+/// names it, `prev` having named the one before: a joker both name keeps its state (gone if the
+/// round used it up: Ice Cream melted, Gros Michel eaten), one only `next` names comes fresh, or,
+/// on the first round (`first`), as `run` takes a list: a copy of one you hold. A joker named
+/// with an edition takes it.
+fn swapped(board: Vec<Joker>, prev: &[(String, Option<Edition>)], next: &[(String, Option<Edition>)], first: bool, data: &GameData) -> Vec<Joker> {
+    let count = |l: &[(String, Option<Edition>)], k: &str| l.iter().filter(|x| x.0 == k).count();
+    // (a copy is of your joker as it is, taken or not)
+    let yours: Vec<Joker> = if first { board.clone() } else { vec![] };
+    let mut left: Vec<Option<Joker>> = board.into_iter().map(Some).collect();
+    let mut kept: Vec<(&str, usize)> = vec![];
+    let mut out = Vec::with_capacity(next.len());
+    for (k, e) in next {
+        let used = match kept.iter_mut().find(|x| x.0 == k.as_str()) {
+            Some(x) => &mut x.1,
+            None => {
+                kept.push((k.as_str(), 0));
+                &mut kept.last_mut().expect("pushed").1
+            }
+        };
+        let j = if *used < count(prev, k).min(count(next, k)) {
+            *used += 1;
+            match left.iter().position(|x| x.as_ref().is_some_and(|x| x.key == *k)) {
+                Some(i) => left[i].take(),
+                None => None,
+            }
+        } else if first {
+            yours.iter().find(|x| x.key == *k).cloned().or_else(|| Joker::from_key(k, data))
+        } else {
+            Joker::from_key(k, data)
+        };
+        if let Some(mut j) = j {
+            if e.is_some() {
+                j.edition = *e;
+            }
+            out.push(j);
+        }
+    }
+    out
+}
+
+/// What a round's end does to the jokers between rounds (state_events.lua `end_round`): card.lua
+/// `Card:calculate_joker` in the `end_of_round` context, on each joker not debuffed (a copy's
+/// does nothing to the joker it copies): Popcorn loses its `extra` Mult (eaten once it would reach
+/// none), Turtle Bean its `h_mod` hand size (eaten likewise), Gros Michel and Cavendish are eaten
+/// at 1 in their `odds` (`G.GAME.probabilities.normal` in it; Gros Michel's sets
+/// `gros_michel_extinct`), Campfire's ×Mult back to ×1 after a boss; then `Card:calculate_perishable`:
+/// a perishable joker's rounds count down, debuffed at none. The other round-end steps change the
+/// money, not a round's score (Egg, Rocket, Gift Card, rent), or are drawn as the next round starts
+/// (the round targets: `Board::draw_round_targets`; Hit the Road's reset: `Board::new_round`).
+fn round_end(b: &mut Board, boss: bool, rng: &mut Rng, perish: &mut [(u32, i64)], h_mod: f64) {
+    let p = b.probability;
+    let mut gone = vec![];
+    for (i, j) in b.jokers.iter_mut().enumerate().filter(|(_, j)| !j.debuff) {
+        match j.key.as_str() {
+            "j_popcorn" if j.mult - j.extra.n <= 0.0 => gone.push(i),
+            "j_popcorn" => j.mult -= j.extra.n,
+            "j_turtle_bean" if j.extra.h_size - h_mod <= 0.0 => gone.push(i),
+            "j_turtle_bean" => j.extra.h_size -= h_mod,
+            "j_gros_michel" | "j_cavendish" if j.extra.odds > 0.0 && rng.unit() < p / j.extra.odds => gone.push(i),
+            "j_campfire" if boss && j.x_mult > 1.0 => j.x_mult = 1.0,
+            _ => {}
+        }
+    }
+    for &i in gone.iter().rev() {
+        if b.jokers.remove(i).key == "j_gros_michel" && !b.pool_flags.iter().any(|f| f == "gros_michel_extinct") {
+            b.pool_flags.push("gros_michel_extinct".into());
+        }
+    }
+    for (id, left) in perish.iter_mut().filter(|x| x.1 > 0) {
+        *left -= 1;
+        if *left == 0 {
+            for j in b.jokers.iter_mut().filter(|j| j.id == *id) {
+                j.debuff = true;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn joker(key: &str) -> Joker {
+        Joker::from_key(key, GameData::bundled()).expect("a joker")
+    }
+
+    #[test]
+    fn a_rounds_end_eats_and_shrinks_what_the_game_does() {
+        let mut b = Board::empty();
+        let mut camp = joker("j_campfire");
+        camp.x_mult = 1.5;
+        b.jokers = vec![joker("j_popcorn"), joker("j_turtle_bean"), camp, joker("j_green_joker")];
+        b.jokers[3].id = 2;
+        let mut perish = vec![(2, 1)];
+        round_end(&mut b, false, &mut Rng::new(1), &mut perish, 1.0);
+        // (card.lua end_of_round: Popcorn 20 → 16, Turtle Bean 5 → 4; Campfire kept off a boss)
+        assert_eq!(b.jokers[0].mult, 16.0);
+        assert_eq!(b.jokers[1].extra.h_size, 4.0);
+        assert_eq!(b.jokers[1].round_mods().0, 4);
+        assert_eq!(b.jokers[2].x_mult, 1.5);
+        // a perishable's last round: debuffed (`Card:calculate_perishable`)
+        assert!(b.jokers[3].debuff && perish[0].1 == 0);
+        round_end(&mut b, true, &mut Rng::new(1), &mut perish, 1.0);
+        assert_eq!(b.jokers[2].x_mult, 1.0, "Campfire back to ×1 after a boss");
+        // Popcorn eaten once it would reach no Mult (20 → 16 → 12 → 8 → 4 → gone)
+        let mut b = Board::empty();
+        let mut pop = joker("j_popcorn");
+        pop.mult = 4.0;
+        b.jokers = vec![pop];
+        round_end(&mut b, false, &mut Rng::new(1), &mut [], 1.0);
+        assert!(b.jokers.is_empty());
+        // Gros Michel eaten 1 in 6: about a sixth of rounds, and the pool flag set
+        let eaten = (0..6000)
+            .filter(|&s| {
+                let mut b = Board::empty();
+                b.probability = 1.0;
+                b.jokers = vec![joker("j_gros_michel")];
+                round_end(&mut b, false, &mut Rng::new(s), &mut [], 1.0);
+                b.jokers.is_empty() && b.pool_flags.iter().any(|f| f == "gros_michel_extinct")
+            })
+            .count();
+        assert!((850..1150).contains(&eaten), "{eaten}");
+    }
+
+    #[test]
+    fn a_kept_joker_carries_its_state_and_a_bought_one_comes_fresh() {
+        let data = GameData::bundled();
+        let mut green = joker("j_green_joker");
+        green.mult = 7.0;
+        let n = |k: &str| (k.to_string(), None);
+        // Green Joker kept (grown), Ice Cream named but used up last round: gone; Joker bought
+        let row = swapped(vec![green], &[n("j_green_joker"), n("j_ice_cream")], &[n("j_green_joker"), n("j_ice_cream"), n("j_joker")], false, data);
+        let keys: Vec<&str> = row.iter().map(|j| j.key.as_str()).collect();
+        assert_eq!(keys, ["j_green_joker", "j_joker"]);
+        assert_eq!(row[0].mult, 7.0);
+        // sold: gone; bought again later: fresh
+        let row = swapped(row, &[n("j_green_joker"), n("j_joker")], &[n("j_joker")], false, data);
+        let row = swapped(row, &[n("j_joker")], &[n("j_joker"), n("j_green_joker")], false, data);
+        assert_eq!(row[1].mult, joker("j_green_joker").mult);
+        // the first round names one twice: a copy of yours, as `run` takes a list (Ankh)
+        let mut grown = row[1].clone();
+        grown.mult = 5.0;
+        let row = swapped(vec![grown], &[n("j_green_joker")], &[n("j_green_joker"), n("j_green_joker")], true, data);
+        assert_eq!(row.iter().map(|j| j.mult).collect::<Vec<_>>(), [5.0, 5.0]);
+    }
 }
