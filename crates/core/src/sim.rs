@@ -5231,6 +5231,13 @@ pub fn chained_runs(b: &Board, rounds: &[RoundStart], sims: usize, seed: u64) ->
     chained(b, rounds, sims, seed, false).into_iter().map(|(through, _)| through == rounds.len()).collect()
 }
 
+/// `chained_runs` of `b` through `rounds[from..]` alone, each round on the draws it has in the
+/// whole chain (its index in `rounds`): a later round from your board, on the same draws as
+/// where the chain reaches it
+pub fn chained_runs_from(b: &Board, rounds: &[RoundStart], from: usize, sims: usize, seed: u64) -> Vec<bool> {
+    over_runs(sims, |i| chain_from(b.clone(), rounds, from, i, seed, false).is_ok())
+}
+
 /// `chained_runs` with saves: for each run, the rounds got through (a lost round a joker saves,
 /// Mr. Bones, played on from the board it leaves, without the joker that saved it:
 /// `play_round`) and which of them were saved (bit `k` for round `k`), on the same draws
