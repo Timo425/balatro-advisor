@@ -43,7 +43,7 @@ pub enum Choice {
     SkipBlind { blind: String },
     /// The jokers moved to this order (names, left to right), alongside whatever else was done
     /// between the saves; only a move of jokers whose order can change a score
-    /// (`advise::order_free`) counts
+    /// (`advise::place_matters`) counts
     Order { order: Vec<String> },
 }
 
@@ -335,8 +335,7 @@ fn at_blind_select(before: &RunState, after: &RunState) -> Step {
 }
 
 /// The jokers' new order, when the same jokers were moved between the saves so that the ones
-/// whose order can change a score (`advise::order_free`; every joker beside a Blueprint or
-/// Brainstorm) sit in another order
+/// whose order can change a score (`advise::place_matters`) sit in another order
 pub fn reorder(before: &RunState, after: &RunState, data: &GameData) -> Option<Choice> {
     if after.seed != before.seed || before.jokers.iter().map(|j| &j.key).eq(after.jokers.iter().map(|j| &j.key)) {
         return None;
@@ -346,8 +345,7 @@ pub fn reorder(before: &RunState, after: &RunState, data: &GameData) -> Option<C
     }
     let movable = |r: &RunState| {
         let b = crate::engine::Board::from_run(r, data);
-        let copiers = b.jokers.iter().any(|j| matches!(j.kind, crate::engine::Kind::Blueprint | crate::engine::Kind::Brainstorm));
-        b.jokers.iter().filter(|j| copiers || !crate::advise::order_free(j)).map(|j| j.key.clone()).collect::<Vec<_>>()
+        (0..b.jokers.len()).filter(|&i| crate::advise::place_matters(&b.jokers, i)).map(|i| b.jokers[i].key.clone()).collect::<Vec<_>>()
     };
     (movable(before) != movable(after)).then(|| Choice::Order { order: after.jokers.iter().map(|j| data.name(&j.key).to_string()).collect() })
 }

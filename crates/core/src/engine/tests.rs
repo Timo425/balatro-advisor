@@ -445,6 +445,22 @@ fn the_jokers_a_round_changes_for_good_are_the_listed_ones() {
 }
 
 #[test]
+fn every_joker_with_an_xmult_in_its_config_is_a_times_mult_joker() {
+    // `TIMES_MULT` holds every joker whose game config carries an `Xmult` (itself or under
+    // `extra`), the ones card.lua's own code gives a ×Mult besides (Acrobat, Canio, Madness, ...)
+    let data = GameData::bundled();
+    let missing: Vec<&str> = data
+        .centers
+        .iter()
+        .filter(|c| c.set == "Joker")
+        .filter(|c| c.config.get("Xmult").is_some() || c.config.get("extra").and_then(|e| e.get("Xmult")).is_some())
+        .map(|c| c.key.as_str())
+        .filter(|k| !crate::engine::TIMES_MULT.contains(k))
+        .collect();
+    assert!(missing.is_empty(), "{missing:?}");
+}
+
+#[test]
 fn every_counter_a_round_moves_is_a_jokers_counter() {
     // Every joker alone, on the hands and discards of the test above: what a hand or a discard
     // leaves on the joker for the next round (after the round-end reset, `Board::new_round`),

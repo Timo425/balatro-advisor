@@ -1,6 +1,8 @@
 //! What-if checks: the board, deck and hand after a plan someone names (sell these, add
 //! that, turn this card into Glass), simulated against the blinds ahead next to the board
-//! as it is. It plans nothing itself; it's the engine behind "what if I…" questions.
+//! as it is. It plans nothing itself; it's the engine behind "what if I…" questions. Outside a
+//! blind both boards have their jokers as you'd arrange them, as the advice values every board
+//! there (`advise::arranged_as_valued`, gap 26); in a blind, as they sit.
 
 use serde::Serialize;
 
@@ -22,6 +24,10 @@ pub struct Plan {
     pub set_cards: Vec<(Card, Card)>,
     pub add_cards: Vec<Card>,
     pub remove_cards: Vec<Card>,
+    /// Outside a blind, both boards with the jokers as they're given (yours as they sit, the
+    /// plan's as `jokers` lists them), not as you'd arrange them (the command line's `--as-listed`:
+    /// an order of your own)
+    pub as_listed: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -71,6 +77,9 @@ pub struct Outcome {
     pub now: Vec<BlindOdds>,
     pub plan: Vec<BlindOdds>,
     pub money: Money,
+    /// Both boards with their jokers as you'd arrange them (outside a blind, not `as_listed`:
+    /// `advise::arranged_as_valued`), as the advice values them; else as they're given
+    pub arranged: bool,
 }
 
 /// A joker named by key (`red_card`, `j_red_card`) or name (`Red Card`), with optional
@@ -213,6 +222,15 @@ pub fn run(run: &RunState, data: &GameData, plan: &Plan, sims: usize, seed: u64)
         b.count_deck(deck);
         b
     };
+    // Outside a blind, the jokers as you'd arrange them, yours and the plan's, on their decks
+    // (`advise::arranged_as_valued`: as the advice values every board there, gap 26), unless
+    // asked for as given (both then: like against like); in a blind as they sit, as Best play
+    // plays them
+    let arrange = run.blind_in_play().is_none() && !plan.as_listed;
+    let full_now = run.full_deck();
+    let arranged = |js: &[Joker], deck: &[Card]| crate::advise::arranged_as_valued(board_with(js, deck), run, deck).jokers;
+    let now_jokers = if arrange { arranged(&base.jokers, &full_now) } else { base.jokers.clone() };
+    let plan_jokers = if arrange { arranged(&jokers, &full_after) } else { jokers.clone() };
     let odds = |js: &[Joker], hand: &[Card], pile: &[Card], full: &[Card], added: &[&Joker], removed: &[&Joker]| -> Vec<BlindOdds> {
         let mut out = Vec::new();
         let upcoming = run.blinds.iter().filter(|bl| matches!(bl.state.as_str(), "Select" | "Upcoming" | "Current"));
@@ -339,10 +357,9 @@ pub fn run(run: &RunState, data: &GameData, plan: &Plan, sims: usize, seed: u64)
         let besides: f64 = js.iter().map(|j| crate::advise::payout_besides(j, &b, run, 0.0)).sum();
         (crate::advise::plain_round_cash(&b, &starts, n, seed, (run.money_per_hand, run.money_per_discard)), besides - rentals as f64 * 3.0)
     };
-    let full_now = run.full_deck();
     let rentals_now = run.jokers.iter().filter(|j| j.rental).count();
-    let (now, now_besides) = rounds(&base.jokers, &full_now, &[], &[], rentals_now);
-    let (after, after_besides) = rounds(&jokers, &full_after, &added, &removed, rentals);
+    let (now, now_besides) = rounds(&now_jokers, &full_now, &[], &[], rentals_now);
+    let (after, after_besides) = rounds(&plan_jokers, &full_after, &added, &removed, rentals);
     // now: the mean over the rounds won; with the plan: that, and the difference on the rounds
     // both win (`value::money_difference`, the advice's own measure)
     let now_money = crate::advise::won_mean(&now);
@@ -359,10 +376,11 @@ pub fn run(run: &RunState, data: &GameData, plan: &Plan, sims: usize, seed: u64)
     }
 
     Ok(Outcome {
-        jokers: jokers.iter().map(|j| format!("{}{}", data.name(&j.key), j.edition.map_or(String::new(), |e| format!(" ({e:?})").to_lowercase()))).collect(),
+        jokers: plan_jokers.iter().map(|j| format!("{}{}", data.name(&j.key), j.edition.map_or(String::new(), |e| format!(" ({e:?})").to_lowercase()))).collect(),
         notes,
-        now: odds(&base.jokers, &run.hand, &run.draw_pile, &full_now, &[], &[]),
-        plan: odds(&jokers, &hand, &pile, &full_after, &added, &removed),
+        now: odds(&now_jokers, &run.hand, &run.draw_pile, &full_now, &[], &[]),
+        plan: odds(&plan_jokers, &hand, &pile, &full_after, &added, &removed),
         money,
+        arranged: arrange,
     })
 }

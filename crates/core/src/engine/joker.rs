@@ -542,6 +542,22 @@ impl Joker {
 /// `my_pos + 1`), which `Board::at_blind_set` doesn't (gap 8). An order chosen for the jokers
 /// keeps each of them, and the joker to its right, where they sit.
 pub const PLACE_UNMODELLED: &[&str] = &["j_ceremonial"];
+
+/// The jokers whose own effect is a ×Mult (card.lua `Card:calculate_joker`: an `x_mult` or
+/// `Xmult_mod` of its own it returns, on the hand or on a card as it scores; not Baseball Card's,
+/// which comes as another joker scores, wherever it sits), at whatever it stands now: a
+/// ×1 Hit the Road or Canio too, and Card Sharp or Acrobat on a hand they don't pay. Every joker
+/// whose config has an `Xmult` is here (the game's own `x_mult > 1` return: The Duo and its kin).
+/// A ×Mult of 1 or more after every +Mult is never worse, so an order search's equal orders go
+/// to the one with these after the rest (`advise::order_search`).
+pub const TIMES_MULT: &[&str] = &[
+    "j_acrobat", "j_ancient", "j_baron", "j_blackboard", "j_bloodstone", "j_caino", "j_campfire",
+    "j_card_sharp", "j_cavendish", "j_constellation", "j_drivers_license", "j_duo", "j_family",
+    "j_flower_pot", "j_glass", "j_hit_the_road", "j_hologram", "j_idol", "j_loyalty_card",
+    "j_lucky_cat", "j_madness", "j_obelisk", "j_order", "j_photograph", "j_ramen",
+    "j_seeing_double", "j_steel_joker", "j_stencil", "j_throwback", "j_triboulet", "j_tribe",
+    "j_trio", "j_vampire", "j_yorick",
+];
 pub const GROWS_FROM_SALES: &[&str] = &["j_campfire"];
 
 /// The jokers whose money the engine pays on any round: while scoring (`score`: Business Card,

@@ -850,10 +850,14 @@ impl<'a> LongRun<'a> {
         (0..i).filter(|&k| self.lasts(k) && matches!(self.fate(k), Fate::Kept | Fate::Replaced { end: false })).count()
     }
 
-    /// Whether the right end is another place for a find in place of your joker `i` than its own
+    /// Whether the right end is another place for a find in place of your joker `i` than its own:
+    /// the projected board is arranged as you'd arrange it (`fill_slots`, `Ctx::arranged`), the
+    /// same board wherever the find was put, but where a joker is held where it sits
+    /// (`engine::PLACE_UNMODELLED`: Ceremonial Dagger, gap 26)
     fn end_differs(&self, i: usize) -> bool {
         let rest = (0..self.run.jokers.len()).filter(|&k| k != i && self.lasts(k) && self.fate(k) != Fate::Sold).count();
-        self.place_of(i) < rest
+        let held = self.ctx.base.jokers.iter().any(|j| crate::engine::PLACE_UNMODELLED.contains(&j.key.as_str()));
+        held && self.place_of(i) < rest
     }
 
     /// The `Projected` state with your joker `i` let go as `way` and `money` one-off sale money

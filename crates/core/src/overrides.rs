@@ -269,8 +269,7 @@ fn order_grade(run: &save::RunState, order: &[String], data: &GameData) -> (Stri
     let a = advise::analyze(run, data, None, &Options { quick: true, ..Default::default() });
     let Some(adv) = a.order else { return ("no order advice".into(), None, Grade::NotAnOption) };
     let board = crate::engine::Board::from_run(run, data);
-    let copiers = board.jokers.iter().any(|j| matches!(j.kind, crate::engine::Kind::Blueprint | crate::engine::Kind::Brainstorm));
-    let movable: Vec<String> = board.jokers.iter().filter(|j| copiers || !advise::order_free(j)).map(|j| data.name(&j.key).to_string()).collect();
+    let movable: Vec<String> = (0..board.jokers.len()).filter(|&i| advise::place_matters(&board.jokers, i)).map(|i| data.name(&board.jokers[i].key).to_string()).collect();
     let only_movable = |v: &[String]| v.iter().filter(|n| movable.contains(n)).cloned().collect::<Vec<_>>();
     let shown = if adv.is_current { "keep the order".to_string() } else { adv.order.join(", ") };
     let grade = if only_movable(order) == only_movable(&adv.order) { Grade::Same } else { Grade::OrderOther { gain: if adv.is_current { 0.0 } else { adv.gain } } };

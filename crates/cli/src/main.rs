@@ -83,6 +83,10 @@ enum Cmd {
         /// twice copies it (Ankh). Keys or names, with :foil/:holo/:poly/:negative
         #[arg(long, value_delimiter = ',')]
         jokers: Option<Vec<String>>,
+        /// Both boards' jokers in the order given (the plan's as listed, yours as they sit);
+        /// else, outside a blind, both as you'd arrange them
+        #[arg(long)]
+        as_listed: bool,
         /// Jokers to sell
         #[arg(long, value_delimiter = ',')]
         sell: Vec<String>,
@@ -319,7 +323,7 @@ fn main() -> Result<()> {
             let a = balatro_advisor::advise::analyze(&run, data, g.as_ref(), &opts);
             println!("{}", serde_json::to_string_pretty(&a)?);
         }
-        Cmd::Whatif { jokers, sell, add, cards, add_cards, remove_cards, sims, seed } => {
+        Cmd::Whatif { jokers, as_listed, sell, add, cards, add_cards, remove_cards, sims, seed } => {
             let dir = dir()?;
             let run = save::load(&save::run_path(&dir, profile(&dir)), data)?;
             let parse = |s: &Option<String>| s.as_deref().map(Card::parse_list).transpose().map_err(anyhow::Error::msg).map(Option::unwrap_or_default);
@@ -337,12 +341,14 @@ fn main() -> Result<()> {
                 set_cards,
                 add_cards: parse(add_cards)?,
                 remove_cards: parse(remove_cards)?,
+                as_listed: *as_listed,
             };
             let o = balatro_advisor::whatif::run(&run, data, &plan, *sims, *seed).map_err(anyhow::Error::msg)?;
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&o)?);
             } else {
-                println!("Plan board: {}", o.jokers.join(", "));
+                let order = if o.arranged { " (both boards as you'd arrange them)" } else if run.blind_in_play().is_none() { " (both boards as given)" } else { "" };
+                println!("Plan board: {}{order}", o.jokers.join(", "));
                 for n in &o.notes {
                     println!("⚠ {n}");
                 }
