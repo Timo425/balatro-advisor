@@ -1,11 +1,21 @@
 #!/usr/bin/env python3
 """Plays Balatro runs through BalatroBot with the advisor making every choice, and logs
-how far each run got. For strategy experiments on Profile 3 (on Linux with Steam, start the game
-with balatro-agent's tools/bot.sh first; on Windows botrun starts the installed game itself on
-Profile 3 with %APPDATA%\\Balatro\\BotMods, Lovely's version.dll beside it, and closes it and
-gives back the profile when done; on Linux without Steam it does the same natively, headless, with
-LÖVE's official build, Lovely's liblovely.so and the mods in ~/.local/share/balatro-advisor/native/,
-BALATRO_EXE and LÖVE's own save folder: `NATIVE`). Runs go to ~/.local/share/balatro-advisor/bot/ on the main PC; another
+how far each run got. For strategy experiments on Profile 3. The game runs in one of three ways,
+`--game` (or BAV_GAME; by default the machine's usual one, as listed):
+- `steam` (Linux with Steam, the main PC): the game through Steam and Proton, its window minimized
+  (`BALATROBOT_MINIMIZED=0` shows it). Start it with balatro-agent's tools/bot.sh first; botrun
+  restarts it between runs through Steam.
+- `native` (Linux without Steam, the WSL laptop; on the main PC asked for by name): no Steam, no
+  Proton and no window. botrun starts the game itself and closes it when done: LÖVE's official
+  build runs BALATRO_EXE with Lovely's liblovely.so and the mods in ~/.local/share/balatro-advisor/
+  native/, saving to LÖVE's own folder (~/.local/share/love/). Plays the same seed as `steam` does
+  (the game's LuaJIT, 2.0.5, below), so its runs pair with Steam's. On the main PC it can run while
+  another Proton game (WoW) is up, and it never touches the owner's own game (vault
+  Arvutimängud/Balatro/advisor-second-machine.md §9 sets it up, "On the main PC" there).
+- `windows` (the Windows laptop): botrun starts the installed game itself on Profile 3 with
+  %APPDATA%\\Balatro\\BotMods, Lovely's version.dll beside it, and closes it and gives back the
+  profile when done.
+Runs go to ~/.local/share/balatro-advisor/bot/ on the main PC; another
 machine sets BAV_BOT_DIR to its own bot-<machine>/, a send-only Syncthing folder to the main PC
 (its data folder's bot/ is the main PC's, copied in, and would overwrite its runs.jsonl).
 
@@ -182,8 +192,35 @@ WINDOWS = sys.platform == "win32"
 # official 11.5 build runs BALATRO_EXE natively with Lovely's liblovely.so preloaded, both in
 # NATIVE_DIR. Not Ubuntu's `love`: it doesn't export PhysFS, which Steamodded's nativefs calls.
 NATIVE_DIR = HOME / ".local/share/balatro-advisor/native"
-NATIVE = (sys.platform.startswith("linux") and not shutil.which("steam")
-          and (NATIVE_DIR / "love/bin/love").exists())
+GAMES = ("steam", "native", "windows")  # how the game runs: the docstring
+
+
+def pick_game():
+    """`--game`, else BAV_GAME, else the machine's usual way: read before argparse, as the paths
+    below depend on it. Both only when botrun itself runs: tools that import it (botcheck) get the
+    default, which their replays don't depend on."""
+    main = __name__ == "__main__"
+    asked = os.environ.get("BAV_GAME", "") if main else ""
+    argv = sys.argv[1:] if main else []
+    for i, a in enumerate(argv):
+        if a == "--game" and i + 1 < len(argv):
+            asked = argv[i + 1]
+        elif a.startswith("--game="):
+            asked = a.split("=", 1)[1]
+    if not asked:
+        return ("windows" if WINDOWS else
+                "native" if not shutil.which("steam") and (NATIVE_DIR / "love/bin/love").exists() else "steam")
+    if asked not in GAMES:
+        sys.exit(f"--game {asked}: one of {', '.join(GAMES)}")
+    if (asked == "windows") != WINDOWS:
+        sys.exit(f"--game {asked} doesn't run on {sys.platform}")
+    if asked == "native" and not (NATIVE_DIR / "love/bin/love").exists():
+        sys.exit(f"--game native: no {NATIVE_DIR / 'love/bin/love'} (vault Arvutimängud/Balatro/advisor-second-machine.md §9)")
+    return asked
+
+
+GAME = pick_game()
+NATIVE = GAME == "native"
 # BAV_BOT_DIR: a machine other than the main PC writes to its own bot-<machine>/ (the docstring)
 OUT = pathlib.Path(os.environ.get("BAV_BOT_DIR") or HOME / ".local/share/balatro-advisor/bot")
 STATE = OUT / "state.jkr"
@@ -993,7 +1030,8 @@ def game_pids():
     for d in pathlib.Path("/proc").iterdir():
         try:
             argv0 = (d / "cmdline").read_bytes().split(b"\0")[0] if d.name.isdigit() else b""
-            if argv0.endswith(b"Balatro.exe") or (NATIVE and argv0 == str(NATIVE_DIR / "love/bin/love").encode()):
+            # natively only LÖVE's own process: a Balatro.exe is then the owner's game (or a Steam one)
+            if (argv0 == str(NATIVE_DIR / "love/bin/love").encode() if NATIVE else argv0.endswith(b"Balatro.exe")):
                 pids.append(int(d.name))
         except OSError:
             pass
@@ -1154,8 +1192,12 @@ def launch_game():
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
+STEAM_EXE = HOME / ".steam/debian-installation/steamapps/common/Balatro/Balatro.exe"
+
+
 def native_game_exe():
-    exe = pathlib.Path(os.environ.get("BALATRO_EXE", ""))
+    """BALATRO_EXE, else Steam's copy where there is one (the main PC: the same file Steam runs)."""
+    exe = pathlib.Path(os.environ.get("BALATRO_EXE") or (STEAM_EXE if STEAM_EXE.exists() else ""))
     if exe.name != "Balatro.exe" or not exe.exists():
         sys.exit("set BALATRO_EXE to the game file (vault advisor-second-machine.md)")
     return exe
@@ -1302,7 +1344,7 @@ def restart_game():
     a prompt (a Cloud sync that failed or conflicts, a shader update) it says which and waits, up to
     STEAM_WAIT_S, launching again every 2 minutes: a dialog cancelled lets the next launch through,
     one still open ignores it."""
-    if not (WINDOWS or NATIVE or (sys.platform.startswith("linux") and shutil.which("steam"))):
+    if GAME == "steam" and not shutil.which("steam"):
         return False
     close_game()
     if WINDOWS or NATIVE:
@@ -1423,7 +1465,7 @@ def one_run(args, n, seed=None):
         "strategy": args.strategy, "deck": args.deck, "stake": args.stake, "seed": seed,
         "won": won(gs), "ante": best_ante, "restarted": restarted,
         "ended": "won" if won(gs) else "game over" if gs["state"] == "GAME_OVER" else "errors" if not restarted else "restart",
-        "errors": sum(1 for l in log if l.startswith("error")), "shop_money": shop_money, "ante2_reach": ante2_reach, "skips": skips, "label": args.label, "advisor_seed": ADVISOR_SEED, "commit": commit(),
+        "errors": sum(1 for l in log if l.startswith("error")), "shop_money": shop_money, "ante2_reach": ante2_reach, "skips": skips, "label": args.label, "advisor_seed": ADVISOR_SEED, "commit": commit(), "game": GAME,
         "not_followed": NOT_FOLLOWED[:],
         **({"deadline_s": DEADLINE_S, "time_limited": TIME_LIMITED[:]} if DEADLINE_S else {}),
         "jokers": [j.get("label") for j in cards(gs, "jokers")],
@@ -1436,7 +1478,10 @@ def one_run(args, n, seed=None):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    # no abbreviations: `pick_game` reads --game before argparse and wouldn't see `--gam native`
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
+    p.add_argument("--game", choices=GAMES, default=GAME,
+                   help="how the game runs (the docstring; BAV_GAME; default this machine's usual way, here %(default)s)")
     p.add_argument("--runs", type=int, default=1)
     p.add_argument("--seeds", default="", help="comma-separated game seeds to play (paired runs); overrides --runs")
     p.add_argument("--repeat", type=int, default=1, help="runs per seed in --seeds")
@@ -1467,7 +1512,9 @@ def main():
         check_native_luajit()
     try:
         rpc("health")
-    except Exception:
+        if NATIVE and not game_pids():
+            sys.exit("--game native, but BalatroBot answers from another game (a Steam one? balatro-agent's tools/bot.sh stop)")
+    except Exception:  # a sys.exit above passes through
         if not (WINDOWS or NATIVE):
             sys.exit("BalatroBot isn't answering on 127.0.0.1:12346: start the game with balatro-agent's tools/bot.sh start")
         started_from = start_game()

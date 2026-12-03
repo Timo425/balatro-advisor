@@ -108,6 +108,12 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
 - **After code changes**, your own or pulled, `cargo install --path crates/cli` (the owner restarts
   `ui`): the installed `balatro-advisor` is whatever was last installed on this machine. The bot plays
   only on Profile 3, never the owner's Profile 1.
+- **The bot's game runs one of three ways**, `tools/botrun.py --game`: `steam` (the main PC's
+  default, through Steam and Proton, bot.sh start first), `native` (no Steam, Proton or window;
+  the WSL laptop's default, and on the main PC beside WoW or another Proton game), `windows` (the
+  Windows laptop). A card or the owner naming one ("native mode", "headless") means that flag;
+  everything else (`--deadline`, `--restart-game`, `BALATROBOT_MINIMIZED`) is a setting on one of
+  them. Its docstring has the rest; runs.jsonl's `game` says which ran (since 2026-12-03).
 - **Normal play runs Lovely with only `Mods/advisor-live`.** Never put Steamodded back (it turns
   achievements off); `balatro-agent/tools/mods.sh bot|play` switches.
 - **A cloud session's PR** (one outside the data environment, "Cloud sessions") is reviewed and its
