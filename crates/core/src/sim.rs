@@ -5271,9 +5271,18 @@ pub fn chained_runs(b: &Board, rounds: &[RoundStart], sims: usize, seed: u64) ->
 
 /// `chained_runs` of `b` through `rounds[from..]` alone, each round on the draws it has in the
 /// whole chain (its index in `rounds`): a later round from your board, on the same draws as
-/// where the chain reaches it
+/// where the chain reaches it, the rounds before it drawing their round targets as their start
+/// would (Ancient Joker's suit, never the one before: `Board::draw_round_targets`) but unplayed
 pub fn chained_runs_from(b: &Board, rounds: &[RoundStart], from: usize, sims: usize, seed: u64) -> Vec<bool> {
-    over_runs(sims, |i| chain_from(b.clone(), rounds, from, i, seed, false).is_ok())
+    over_runs(sims, |i| {
+        let mut board = b.clone();
+        for (k, start) in rounds.iter().enumerate().take(from) {
+            if start.fresh {
+                board.draw_round_targets(&start.deck, &mut round_rng(seed, i, k));
+            }
+        }
+        chain_from(board, rounds, from, i, seed, false).is_ok()
+    })
 }
 
 /// `chained_runs` with saves: for each run, the rounds got through (a lost round a joker saves,
@@ -5292,12 +5301,17 @@ fn chained(b: &Board, rounds: &[RoundStart], sims: usize, seed: u64, saves: bool
     })
 }
 
+/// Round `k`'s draws in run `i` of a chain (`chain_from`)
+fn round_rng(seed: u64, i: usize, k: usize) -> Rng {
+    Rng::new(seed.wrapping_add(i as u64 * 7919).wrapping_add(k as u64 * 0x9e37_79b9) ^ 0x6168_6561)
+}
+
 /// Run `i` of `chained` from `board` through `rounds[from..]`: the board the last leaves and
 /// the rounds saved (bit `k` for round `k`), or the round lost at and those saved before it
 fn chain_from(mut board: Board, rounds: &[RoundStart], from: usize, i: usize, seed: u64, saves: bool) -> Result<(Board, u64), (usize, u64)> {
     let mut saved = 0u64;
     for (k, start) in rounds.iter().enumerate().skip(from) {
-        let mut rng = Rng::new(seed.wrapping_add(i as u64 * 7919).wrapping_add(k as u64 * 0x9e37_79b9) ^ 0x6168_6561);
+        let mut rng = round_rng(seed, i, k);
         if start.fresh {
             board.draw_round_targets(&start.deck, &mut rng);
         }
@@ -6628,6 +6642,23 @@ mod tests {
         assert!(aim_score(&b, &a, &hand, &[], None, None, true) > aim_score(&b, &a, &hand, &[], None, None, false));
         // and only reaching counts there: a score needed above every completion is worth nothing
         assert_eq!(aim_score(&b, &a, &hand, &[], None, Some(1e9), true), 0.0);
+    }
+
+    #[test]
+    fn a_later_round_alone_is_played_on_the_chains_draws() {
+        // A first round always won, then one won about half the time: the second alone
+        // (`chained_runs_from`) wins the runs the chain wins, run by run, Ancient Joker's suit
+        // drawn as the first round's start would have drawn it (never the one before). Fails
+        // if the second is drawn as a first round, or its suit from the board as it is
+        let start = |target: f64| RoundStart { deck: standard_deck(), hand_size: 8, hands: 4, discards: 3, target, fresh: true, ..Default::default() };
+        let b = sample_board(&["j_ancient", "j_joker"]);
+        let mean = round_odds(&b, &start(1e12), 200, 3).1.mean;
+        let rounds = vec![start(1.0), start(mean * 3.0)];
+        let chain = chained_runs(&b, &rounds, 200, 5);
+        let alone = chained_runs_from(&b, &rounds, 1, 200, 5);
+        let wins = chain.iter().filter(|&&w| w).count();
+        assert!(wins > 40 && wins < 160, "{wins} of 200");
+        assert_eq!(chain, alone);
     }
 
     #[test]

@@ -7776,6 +7776,29 @@ mod tests {
     }
 
     #[test]
+    fn only_the_boss_is_rerolled_on_the_walk() {
+        // The Small Blind played, then the Big Blind, then the boss, with a boss reroll in hand
+        // and its $10: the chance read after the shop before the Big Blind (the Big's lift on
+        // skip-or-play's play side) counts no reroll, since only a boss is rerolled
+        // (button_callbacks.lua `G.FUNCS.reroll_boss`); the one after the last shop, the boss's,
+        // does. Fails if the first reads the reroll
+        let mut r = shop_run(&[("j_joker", None, None)], &[]);
+        let blind = |slot: &str, state: &str, reward: i64| crate::save::BlindSlot { slot: slot.into(), key: String::new(), name: slot.into(), state: state.into(), target: 300.0, reward, skip_tag: None };
+        r.blinds = vec![blind("Small", "Current", 3), blind("Big", "Upcoming", 4), blind("Boss", "Upcoming", 5)];
+        let st = Stats { mean: 100.0, p10: 80.0, p50: 100.0, p90: 125.0, n: 100, ..Default::default() };
+        let easy = Scores::from_odds(0, 0.9, &st, 80.0).at;
+        let hard = Scores::from_odds(0, 0.0, &st, 300.0).at;
+        let mix = Scores::mixed(0, 0.72, &st, &[easy, easy, easy, easy, hard]).with_reroll(&[], 33);
+        let rerolled = mix.chance_rerolled(1.0);
+        let kept = Kept::Chances(mix);
+        with_long_run(&r, |lr| {
+            let by = value::money_value_by_shop(lr, &[], &kept, 0.72, 20.0, Shops { prepaid: 1, ..Shops::after(2) }, Start::BOARD);
+            assert_eq!(by.len(), 2, "{by:?}");
+            assert!((by[0] - 0.72).abs() < 1e-9 && (by[1] - rerolled).abs() < 1e-6, "{by:?} {rerolled}");
+        });
+    }
+
+    #[test]
     fn a_boss_reroll_counts_where_the_money_left_pays_it() {
         // No shops before the boss: with $9 the reroll can't be paid (button_callbacks.lua: $10)
         // and the chance is your board's; with $10 it's the rerolled chance
@@ -8417,6 +8440,28 @@ mod tests {
         // a boss that doesn't read what was played: nothing measured
         ctx.ahead = vec![spec("bl_hook", all.p50)];
         assert!(value::Ahead::new(&ctx, None).unwrap().played(&hand, &[]).is_empty());
+    }
+
+    #[test]
+    fn a_boss_never_beaten_leaves_the_big_blinds_own_chance() {
+        // The Big Blind about half the time, then a boss no run beats: what the blinds before
+        // the boss do to its chance can't be read off the boss's runs (none won), so it's the
+        // chance through the Big Blind alone. Fails if it reads as a sure pass (1.0)
+        let data = GameData::bundled();
+        let r = shop_run(&[("j_ride_the_bus", None, None)], &[]);
+        let mut base = Board::from_run(&r, data);
+        base.jokers[0].mult = 30.0;
+        let mut fresh_deck = r.full_deck();
+        fresh_deck.sort_by_key(Card::order_key);
+        let spec = |key: &str, target: f64| {
+            let start = blind_from_start(key, target, &r, &fresh_deck);
+            Spec { label: key.into(), blind_key: key.into(), blind_name: key.into(), start, horizon: false }
+        };
+        let mut ctx = Ctx { run: &r, removal_rank: Default::default(), next_bosses: Default::default(), reroll_into: Default::default(), arrange: false, orders: Default::default(), data, base, specs: vec![], ahead: vec![], before: vec![], fresh_deck: fresh_deck.clone(), opts: Options { sims: 120, ..quick() } };
+        let (_, all) = ctx.odds_one(&ctx.base, &spec("bl_big", 1e15), 120);
+        ctx.ahead = vec![spec("bl_big", all.p50), spec("bl_big", 1e15)];
+        let before = value::Ahead::new(&ctx, None).unwrap().before_boss();
+        assert!(before > 0.2 && before < 0.8, "{before}");
     }
 
     #[test]
@@ -9370,7 +9415,7 @@ mod tests {
             let strong = after.floor() as i64;
             assert!(4.0 - 3.0 + 4.0 + lr.round_money_now() < strong as f64, "${strong}");
             let pool = [c(1.01, 3), c(2.0, strong)];
-            let (policies, _) = value::walk_policies(lr, &pool, &kept, 1.0, 4.0, Shops { prepaid: 1, ..Shops::after(2) }, Start::BOARD, None, None, None);
+            let policies = value::walk_policies(lr, &pool, &kept, 1.0, 4.0, Shops { prepaid: 1, ..Shops::after(2) }, Start::BOARD, None, None, None);
             let with = 1.0 + policies.map_or(0.0, |b| b.1) / (value::WALKS / 2) as f64;
             let without = money_value_with(lr, &pool, &kept, 1.0, 4.0, Shops { dropped: 1, ..Shops::after(1) }, Start::BOARD);
             assert!(without > 1.1, "the strong find bought: {without}");

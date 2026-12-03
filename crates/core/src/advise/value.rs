@@ -2644,17 +2644,24 @@ impl<'a> Ahead<'a> {
     /// sides (advise.rs) multiply the boss's chance as the money's walk estimates it by it: the
     /// find is sized only to within 2 standard errors of that estimate (`size_find`), so a
     /// chance read off it would part two sides by its sizing alone, where the ratio on the same
-    /// draws carries little of it
+    /// draws carries little of it. Where the boss alone wins fewer than three runs the ratio
+    /// can't be read (none, or a run or two, would make the blinds before it a sure pass or
+    /// double it), so it is the chance through the blinds before it alone, on the same draws:
+    /// what they leave the boss isn't told there (`three_wins`' count, as each round's floor)
     pub fn before_boss(&self) -> f64 {
-        let f = self.shops_find();
         let k = self.ctx.ahead.len();
         if k < 2 {
             return 1.0;
         }
+        let f = self.shops_find();
+        let (b, n, seed) = (&self.ctx.base, self.ctx.opts.sims, self.ctx.opts.seed);
         let rounds: Vec<RoundStart> = self.ctx.ahead.iter().zip(&f.at).map(|(spec, &x)| self.round(spec, &[], None, x)).collect();
-        let boss: Vec<f64> = crate::sim::chained_runs_from(&self.ctx.base, &rounds, k - 1, self.ctx.opts.sims, self.ctx.opts.seed).into_iter().map(|w| if w { 1.0 } else { 0.0 }).collect();
-        let boss = mean(&boss);
-        if boss > 0.0 { mean(&f.runs) / boss } else { 1.0 }
+        let boss_wins = crate::sim::chained_runs_from(b, &rounds, k - 1, n, seed).into_iter().filter(|&w| w).count();
+        if boss_wins as f64 >= three_wins(n) * n as f64 - 1e-9 {
+            return mean(&f.runs) * n as f64 / boss_wins as f64;
+        }
+        let before = crate::sim::chained_runs(b, &rounds[..k - 1], n, seed);
+        before.iter().filter(|&&w| w).count() as f64 / n.max(1) as f64
     }
 
     fn plain(&self) -> &[f64] {
@@ -3779,7 +3786,8 @@ pub(super) fn money_value_walks(lr: &LongRun, pool: &[Candidate], kept_as: &Kept
 /// `money_value_with`'s chance after each shop of its walk (the shop you're in first, if you're
 /// in one, then each after a blind), under the one policy it chooses, read on the walks it's
 /// valued on: so a blind before the target round is lifted by the shops before it as the same
-/// walks lift the target round (the last is `money_value_with`'s own)
+/// walks lift the target round (the last is `money_value_with`'s own; the others without a boss
+/// reroll in hand, which only the target round, the boss, can take)
 #[allow(clippy::too_many_arguments)]
 pub(super) fn money_value_by_shop(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now: f64, money: f64, shops: Shops, from: Start) -> Vec<f64> {
     let mut by_shop = vec![];
@@ -3804,7 +3812,7 @@ pub(super) fn money_card_pays(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, 
 /// (`money_card_pays`), into `by_shop` the chance after each shop (`money_value_by_shop`)
 #[allow(clippy::too_many_arguments)]
 pub(super) fn money_walks(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now: f64, money: f64, shops: Shops, from: Start, mut gains: Option<&mut Vec<f64>>, mut paid: Option<(Pays, &mut Vec<[f64; 2]>)>, mut by_shop: Option<&mut Vec<f64>>) -> f64 {
-    let (mut best, start) = walk_policies(lr, pool, kept_as, now, money, shops, from, gains.as_deref_mut(), paid.as_mut().map(|(p, v)| (*p, &mut **v)), by_shop.as_deref_mut());
+    let mut best = walk_policies(lr, pool, kept_as, now, money, shops, from, gains.as_deref_mut(), paid.as_mut().map(|(p, v)| (*p, &mut **v)), by_shop.as_deref_mut());
     // A shop already paid for (`prepaid`: the blind before it is in `money`) can be left as it
     // comes, nothing bought, no reroll: from there the walk is the one without it (`dropped`: a
     // skipped blind's, the shops after drawn alike), with its own policy. So the side that plays
@@ -3815,15 +3823,16 @@ pub(super) fn money_walks(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now:
         let mut left_gains = gains.as_ref().map(|_| vec![]);
         let mut left_shops = by_shop.as_ref().map(|_| vec![]);
         let without = Shops { prepaid: shops.prepaid - 1, dropped: shops.dropped + 1, after: shops.after - 1, ..shops };
-        let (left, _) = walk_policies(lr, pool, kept_as, now, money, without, from, left_gains.as_mut(), None, left_shops.as_mut());
+        let left = walk_policies(lr, pool, kept_as, now, money, without, from, left_gains.as_mut(), None, left_shops.as_mut());
         if let Some(l) = left.filter(|l| best.is_none_or(|b| l.0 > b.0)) {
             best = Some(l);
             if let (Some(g), Some(lg)) = (gains, left_gains) {
                 *g = lg;
             }
-            // (after the shop left, what the walk started with)
+            // (after the shop left, what the walk started with: the board as it is, with no boss
+            // reroll, as `by_shop` reads every shop before the last)
             if let (Some(b), Some(ls)) = (by_shop.as_deref_mut(), left_shops) {
-                *b = std::iter::once(start * (WALKS / 2) as f64).chain(ls).collect();
+                *b = std::iter::once(0.0).chain(ls).collect();
             }
         }
     }
@@ -3838,9 +3847,9 @@ pub(super) fn money_walks(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now:
 
 /// `money_walks`' policies tried: the best one's totals on the walks it's chosen on and on those
 /// it's valued on (each walk's gain over `now`), with `gains`, `paid` and `by_shop` summed as
-/// they come, and the gain the walk starts with (with a boss reroll in hand that the money pays)
+/// they come
 #[allow(clippy::too_many_arguments)]
-pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now: f64, money: f64, shops: Shops, from: Start, mut gains: Option<&mut Vec<f64>>, mut paid: Option<(Pays, &mut Vec<[f64; 2]>)>, mut by_shop: Option<&mut Vec<f64>>) -> (Option<(f64, f64)>, f64) {
+pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now: f64, money: f64, shops: Shops, from: Start, mut gains: Option<&mut Vec<f64>>, mut paid: Option<(Pays, &mut Vec<[f64; 2]>)>, mut by_shop: Option<&mut Vec<f64>>) -> Option<(f64, f64)> {
     let Shops { here: in_shop, after: future, forced, prepaid, dropped, left } = shops;
     // (a blind skipped comes before the shops after a blind, never with the shop you're in)
     debug_assert!(!(in_shop && dropped > 0), "a skipped blind with a shop here");
@@ -3984,9 +3993,11 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
             kept_at.clear();
             kept_at.extend((0..owned.len()).map(|j| usize::MAX - j));
             for s in 0..(in_shop as usize + future) {
-                // (what's kept after the shop before, with its money: as the walk's end reads it)
+                // (what's kept after the shop before, as the walk's end reads it, but no boss
+                // reroll: the blind after that shop isn't the boss, and only a boss is rerolled,
+                // button_callbacks.lua `G.FUNCS.reroll_boss`)
                 if s > 0 && by_shop.is_some() && walk % 2 == 1 {
-                    tried_shop[s - 1] += kept_as.together(&kept, from.ratio, share, &mut order, can_reroll && m >= BOSS_REROLL_COST) - base;
+                    tried_shop[s - 1] += kept_as.together(&kept, from.ratio, share, &mut order, false) - base;
                 }
                 let here = in_shop && s == 0;
                 cards.clear();
@@ -4152,8 +4163,7 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
         }
         (phase, here_cap, ahead_cap) = (Phase::Reserve, best_here, best_ahead);
     }
-    let can_start = can_reroll && money >= BOSS_REROLL_COST;
-    (best, kept_as.together(&owned, from.ratio, share, &mut order, can_start) - base)
+    best
 }
 
 /// What a joker bought for `cost` sells for (card.lua `Card:set_cost`: half its price, at least $1)
