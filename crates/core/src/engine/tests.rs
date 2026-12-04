@@ -445,6 +445,99 @@ fn the_jokers_a_round_changes_for_good_are_the_listed_ones() {
 }
 
 #[test]
+fn the_hooks_discard_moves_yoricks_count_on_both_paths() {
+    // The Hook takes 2 held cards before the hand: scored with its press-play step (`score`, as
+    // an estimate does) and the board stepped on (`after_hand`), Yorick at 2 crosses its step and
+    // starts a new turn, as on the simulated round's path (`discard_by` the cards, then
+    // `score_pressed`); both leave it alike, ×Mult and count. Fails where `after_hand` carries
+    // only the ×Mult (the count left at 2).
+    let mut b = board(&["j_yorick"]);
+    b.jokers[0].yorick_discards = 2.0;
+    b.blind.key = "bl_hook".into();
+    let (played, held) = (cards("AS"), cards("2C 3D"));
+    let mut est = b.clone();
+    let o = score(&est, &played, &held, &mut Unlucky, false);
+    assert_eq!(o.hooked.len(), 2);
+    est.after_hand(&o);
+    let mut sim = b.clone();
+    sim.discard_by(&held, true);
+    let o = score_pressed(&sim, &played, &[], &mut Unlucky, false);
+    sim.after_hand(&o);
+    let y = |b: &Board| (b.jokers[0].x_mult, b.jokers[0].yorick_discards);
+    assert_eq!(y(&est), y(&sim));
+    assert_eq!(y(&est), (2.0, 23.0));
+}
+
+#[test]
+fn a_counters_worth_spreads_a_turns_step_evenly() {
+    // Every joker with a counter (`Joker::counter`), alone, played on by hands and by one-card
+    // discards: its numbers (`Joker::lasting`) plus its counter's worth in them
+    // (`Joker::counter_lasting` × the counter) move by the same amount every move of a kind, so
+    // no move (the discard that crosses Yorick's step) gets a turn's whole change; over a whole
+    // turn (the counter back where it started) that is what the turn added to its numbers, as
+    // the engine's steps leave them; a counter that never comes back (Seltzer's hands, down to
+    // used up) is worth nothing: there's no step it makes progress toward. Loyalty Card's turn
+    // and Seltzer come out at nothing.
+    let data = GameData::bundled();
+    let mut checked: Vec<String> = vec![];
+    for c in data.centers.iter().filter(|c| c.set == "Joker") {
+        let Some(k) = Joker::from_key(&c.key, data) else { continue };
+        let mut b = Board::empty();
+        b.jokers = vec![k];
+        b.hands_left = 100;
+        b.discards_left = 100;
+        b.hands_played = 7;
+        if b.jokers[0].counter(b.hands_played).is_none() {
+            continue;
+        }
+        checked.push(c.key.clone());
+        let at = |b: &Board| -> Option<[f64; 3]> {
+            let j = b.jokers.first()?;
+            let (n, per, v) = (j.lasting(), j.counter_lasting(), j.counter(b.hands_played)?);
+            Some(std::array::from_fn(|f| n[f] + per[f] * v))
+        };
+        let start = b.jokers[0].counter(b.hands_played).unwrap();
+        let mut back = false;
+        for by_hand in [true, false] {
+            let mut a = b.clone();
+            let mut steps: Vec<[f64; 3]> = vec![];
+            let mut moved = false;
+            for m in 1..=60 {
+                let Some(before) = at(&a) else { break };
+                if by_hand {
+                    let o = score(&a, &cards("KS"), &[], &mut Unlucky, false);
+                    a.after_hand(&o);
+                } else {
+                    a.discard(&cards("3D"));
+                }
+                let Some(after) = at(&a) else { break };
+                steps.push(std::array::from_fn(|f| after[f] - before[f]));
+                // a whole turn: the counter back at its start, after it moved
+                let now = a.jokers[0].counter(a.hands_played).unwrap();
+                moved |= now != start;
+                if moved && now == start && !back {
+                    back = true;
+                    let turned: [f64; 3] = std::array::from_fn(|f| a.jokers[0].lasting()[f] - b.jokers[0].lasting()[f]);
+                    for f in 0..3 {
+                        assert!((steps[0][f] * m as f64 - turned[f]).abs() < 1e-9, "{}: {:?} a move, {turned:?} a turn of {m}", c.key, steps[0]);
+                    }
+                }
+            }
+            for s in &steps {
+                for f in 0..3 {
+                    assert!((s[f] - steps[0][f]).abs() < 1e-9, "{} ({}): {steps:?}", c.key, if by_hand { "hands" } else { "discards" });
+                }
+            }
+        }
+        if !back {
+            assert_eq!(b.jokers[0].counter_lasting(), [0.0; 3], "{}: a counter that never turns", c.key);
+        }
+    }
+    checked.sort();
+    assert_eq!(checked, ["j_loyalty_card", "j_selzer", "j_yorick"]);
+}
+
+#[test]
 fn every_counter_a_round_moves_is_a_jokers_counter() {
     // Every joker alone, on the hands and discards of the test above: what a hand or a discard
     // leaves on the joker for the next round (after the round-end reset, `Board::new_round`),

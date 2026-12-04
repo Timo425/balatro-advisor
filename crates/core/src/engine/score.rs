@@ -1104,6 +1104,16 @@ impl Board {
                 !o.eaten.contains(&(k - 1))
             });
         }
+        // The Hook's discard before the hand (`pressed`, `o.hooked`) moves a joker's counter as
+        // `discard_by` does (Yorick's count; its ×Mult is in `o.jokers` already)
+        if !o.hooked.is_empty() {
+            let (hp, cards) = (self.hands_played, o.hooked.len() as i64);
+            for jk in &mut self.jokers {
+                if let Some(v) = jk.counter_after(hp, 0, cards).filter(|&v| Some(v) != jk.counter(hp)) {
+                    jk.set_counter(hp, v);
+                }
+            }
+        }
         self.levels[o.hand as usize] = o.level;
         self.dollars = o.money;
         self.hands_played += 1;
@@ -1219,8 +1229,8 @@ fn discard_counts(b: &Board) -> bool {
 /// costs most, and the rest (jokers, `hooked`, the trace) that set's; `Pick::Best` the set that
 /// costs least; a given pick (`Pick::These`) is scored as it is. The outcome counts the
 /// discard's money in `dollars`, its jokers' changes in `jokers`, and names the cards in
-/// `hooked`. Not carried to the board after it (`after_hand`): Yorick's count and a card Trading
-/// Card destroys.
+/// `hooked` (`after_hand` moves the jokers' counters by them: Yorick's count). Not carried to the
+/// board after it: a card Trading Card destroys.
 #[allow(clippy::too_many_arguments)]
 fn pressed<R: Rolls + ?Sized>(b: &Board, played: &[Card], held: &[Card], info: HandInfo, rolls: &mut R, trace: bool, k: usize, as_played: bool) -> Outcome {
     let n = held.len();

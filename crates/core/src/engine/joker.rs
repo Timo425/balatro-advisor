@@ -497,6 +497,23 @@ impl Joker {
         }
     }
 
+    /// What one unit of its counter (`counter`) is worth in its lasting numbers (`lasting`), as
+    /// progress toward the step a whole turn of the counter adds to them, spread evenly over the
+    /// turn: Yorick's ×Mult steps by `extra.xmult` once every `extra.discards` cards discarded,
+    /// its counter counting down to it (card.lua `Card:calculate_joker`, `discard`), so each card
+    /// is −1/23 of a unit of ×Mult a unit of its counter. Nothing for Loyalty Card (its ×Mult is
+    /// the hand's it lands on, not kept) and Seltzer (its turn ends it, `LongRun::lasts`): no
+    /// turn of theirs changes their numbers. What a round's value counts by Ante 8
+    /// (`sim::JokerWorth::of`), where the numbers alone give the whole step to the discard that
+    /// crosses it; a test plays each joker with a counter through whole turns to check it.
+    pub fn counter_lasting(&self) -> [f64; 3] {
+        match self.kind {
+            Kind::Loyalty | Kind::Seltzer => [0.0; 3],
+            _ if self.key == "j_yorick" && self.extra.discards > 0.0 => [0.0, -self.extra.xmult / self.extra.discards, 0.0],
+            _ => [0.0; 3],
+        }
+    }
+
     /// Its counter (`counter`) set to `v`, the rest as it is
     pub fn set_counter(&mut self, hands_played: i64, v: f64) {
         match self.kind {

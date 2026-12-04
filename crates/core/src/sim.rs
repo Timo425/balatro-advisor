@@ -3778,6 +3778,10 @@ pub struct JokerWorth {
     /// earns nothing (and one worth only its loss, Seltzer, counts nothing: `round_worths` drops it)
     pub floor: bool,
     pub ahead: AheadWorth,
+    /// Its counter as the analysis started (`Joker::counter`) and what a unit of it is worth in
+    /// its numbers by Ante 8 (`Joker::counter_lasting`: Yorick's progress to its next ×Mult step);
+    /// `None` where it has none
+    pub counter: Option<(f64, [f64; 3])>,
 }
 
 /// What a joker's numbers do to the chance of getting through this ante's blinds still ahead,
@@ -3808,10 +3812,10 @@ pub struct AheadWorth {
 /// discards to its next step, Seltzer's hands left) left at a round's end does in this ante's
 /// blinds still ahead (`value::Ahead::counter`): the shift of the log-odds at each value the
 /// round can leave it at (`at`, measured, the start's none), against its value as the analysis
-/// started (`start`). Counted only there: the projection to Ante 8 doesn't follow a counter
-/// (Loyalty Card's cycle turns many times by then and Seltzer runs out, `LongRun::lasts`, but
-/// Yorick's count is progress to its next ×Mult step, which its numbers' worth gives whole to
-/// the discard that crosses it: gap 18).
+/// started (`start`). By Ante 8 a counter counts only as its progress toward a step of the
+/// joker's numbers (`Joker::counter_lasting`, `JokerWorth::counter`: Yorick's count), not by
+/// these values (Loyalty Card's cycle turns many times by then and Seltzer runs out,
+/// `LongRun::lasts`).
 #[derive(Debug, Clone, Default)]
 pub struct CounterWorth {
     pub start: f64,
@@ -3882,18 +3886,37 @@ const LEAST_FACTOR: f64 = 1e-6;
 impl JokerWorth {
     /// The joker as the analysis started (`start`, and its counter where it has one)
     fn at_start(&self) -> JokerNow {
-        JokerNow { numbers: self.start, counter: self.ahead.counter.as_ref().map(|c| c.start) }
+        JokerNow { numbers: self.start, counter: self.counter.map(|c| c.0).or(self.ahead.counter.as_ref().map(|c| c.start)) }
+    }
+
+    /// Joker `j` (on a board with `hands_played` hands played in the run: Loyalty Card's counter)
+    /// worth `per` a unit of its numbers and `gone` used up by Ante 8, and `ahead` in the blinds
+    /// still ahead
+    pub fn new(j: &Joker, hands_played: i64, per: [f64; 3], gone: f64, floor: bool, ahead: AheadWorth) -> JokerWorth {
+        // (its counter whether or not it's debuffed now: a debuff only stops it moving, and the
+        // growth runs play your board without the blind's debuffs, `advise.rs` `growth_rounds`)
+        let counter = Joker { debuff: false, ..j.clone() }.counter(hands_played).map(|c| (c, j.counter_lasting()));
+        JokerWorth { id: j.id, key: j.key.clone(), start: j.lasting(), per, gone, floor, ahead, counter }
     }
 
     /// What the joker as it stands (`None`: used up) is worth against its start, in the two
     /// parts `Grown` keeps: by Ante 8 the log of 1 + its numbers' worth there (so several jokers'
     /// falls multiply the run's value, each at most to nothing, where added they'd pass it; its
-    /// counter nothing there, `AheadWorth::counter`), and its shift in the blinds ahead (its
-    /// numbers' and its counter's, added)
+    /// counter there as the progress it makes toward a step of its numbers, `Joker::counter_lasting`:
+    /// Yorick's each card discarded a 23rd of its next ×Mult, so the discard that crosses the
+    /// step gets a 23rd, not the whole), and its shift in the blinds ahead (its numbers' and its
+    /// counter's, added)
     fn of(&self, now: Option<JokerNow>) -> Grown {
-        let counter = now.and_then(|n| n.counter).map_or(0.0, |v| self.ahead.counter_of(v));
+        let counter_now = now.and_then(|n| n.counter);
+        let counter = counter_now.map_or(0.0, |v| self.ahead.counter_of(v));
+        // its counter's progress, as numbers (a step crossed is in the numbers, the counter back
+        // at its turn's start: what's left is the progress past it)
+        let toward: [f64; 3] = match (self.counter, counter_now) {
+            (Some((start, per_unit)), Some(v)) => std::array::from_fn(|f| per_unit[f] * (v - start)),
+            _ => [0.0; 3],
+        };
         let now = now.map(|n| n.numbers);
-        let linear = |n: [f64; 3]| (0..3).map(|f| self.per[f] * (n[f] - self.start[f])).sum::<f64>();
+        let linear = |n: [f64; 3]| (0..3).map(|f| self.per[f] * (n[f] + toward[f] - self.start[f])).sum::<f64>();
         let long = match (now, self.floor) {
             (Some(n), true) => linear(n).max(self.gone),
             (None, true) => self.gone,
@@ -7668,7 +7691,7 @@ mod tests {
         for (i, j) in b.jokers.iter_mut().enumerate() {
             j.id = i as u32 + 1;
         }
-        let jokers = b.jokers.iter().zip(each).map(|(j, &(per, gone))| JokerWorth { id: j.id, key: j.key.clone(), start: j.lasting(), per, gone, floor: true, ahead: Default::default() }).collect();
+        let jokers = b.jokers.iter().zip(each).map(|(j, &(per, gone))| JokerWorth::new(j, b.hands_played, per, gone, true, Default::default())).collect();
         RoundGoals { jokers: std::sync::Arc::new(jokers), ..Default::default() }
     }
 
@@ -7938,10 +7961,38 @@ mod tests {
         let start = j.counter(played).unwrap();
         let at = (0..6).map(|v| (v as f64, if v == 3 { 3.0 } else { 0.0 })).collect();
         let ahead = AheadWorth { counter: Some(CounterWorth { start, at }), ..Default::default() };
-        let w = JokerWorth { id: j.id, key: j.key.clone(), start: j.lasting(), per: [0.0; 3], gone: 0.0, floor: true, ahead };
+        let w = JokerWorth::new(j, played, [0.0; 3], 0.0, true, ahead);
         let g = RoundGoals { jokers: std::sync::Arc::new(vec![w]), ..Default::default() };
         b.goals = Some(g.clone());
         (b, g)
+    }
+
+    #[test]
+    fn yoricks_count_by_ante_8_is_progress_toward_its_next_step() {
+        // Yorick (×1 Mult every 23 cards discarded) worth 0.4 a ×Mult by Ante 8, 3 cards from its
+        // next step: each card discarded is a 23rd of a ×Mult there, the discard that crosses
+        // the step included (it gets a 23rd for each of its cards, not the whole ×1), so a
+        // discard's worth grows with its cards across the step. Fails where the numbers alone
+        // are counted (2 cards nothing, 3 the whole step).
+        let mut b = sample_board(&["j_yorick"]);
+        b.jokers[0].id = 1;
+        b.jokers[0].yorick_discards = 3.0;
+        b.discards_left = 3;
+        let w = JokerWorth::new(&b.jokers[0], b.hands_played, [0.0, 0.4, 0.0], -0.5, true, Default::default());
+        let g = RoundGoals { jokers: std::sync::Arc::new(vec![w]), ..Default::default() };
+        b.goals = Some(g.clone());
+        let was = g.jokers_now(&b).unwrap();
+        let worth = |n: usize| {
+            let mut a = b.clone();
+            a.discard(&Card::parse_list("2C 3D 4H 5S 7C").unwrap()[..n]);
+            g.grown(&was, &a).long
+        };
+        let card = (1.0f64 + 0.4 / 23.0).ln();
+        for n in 1..=5 {
+            let want = (1.0 + 0.4 * n as f64 / 23.0).ln();
+            assert!((worth(n) - want).abs() < 1e-9, "{n} cards: {} against {want}", worth(n));
+        }
+        assert!(worth(1) > 0.0 && (worth(1) - card).abs() < 1e-9);
     }
 
     #[test]

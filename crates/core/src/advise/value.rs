@@ -1445,7 +1445,8 @@ impl<'a> LongRun<'a> {
     /// (`Ahead::joker`, kept apart from its Ante 8 worth: `sim::JokerWorth::of`): one the
     /// projection drops or replaces by Ante 8 too, as it's on your board for those blinds; and
     /// each joker's counter a round moves (`Joker::counter`, `Ahead::counter`: Loyalty Card's,
-    /// Yorick's, Seltzer's), which counts there only
+    /// Yorick's, Seltzer's), which counts by Ante 8 only as progress toward a step of the
+    /// joker's numbers (`Joker::counter_lasting`: Yorick's)
     pub fn round_worths(&self, floor: bool, ahead: Option<&Ahead>, board: &Board) -> Vec<crate::sim::JokerWorth> {
         let jokers = &self.ctx.base.jokers;
         // and those with a counter a round moves (`Joker::counter`), in the blinds ahead only
@@ -1464,7 +1465,7 @@ impl<'a> LongRun<'a> {
             .iter()
             .zip(worth)
             .filter(|(_, (per, gone, a))| per.iter().any(|&x| x > 0.0) || a.counts() || (floor && *gone != 0.0))
-            .map(|(&i, (per, gone, ahead))| crate::sim::JokerWorth { id: jokers[i].id, key: jokers[i].key.clone(), start: jokers[i].lasting(), per, gone, floor, ahead })
+            .map(|(&i, (per, gone, ahead))| crate::sim::JokerWorth::new(&jokers[i], self.ctx.base.hands_played, per, gone, floor, ahead))
             .collect()
     }
 
