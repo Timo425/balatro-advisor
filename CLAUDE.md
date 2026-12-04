@@ -80,7 +80,8 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   decides or values things, a judge or a check, or wrote into the docs a verdict later cards
   follow (a gap closed, parked or reopened, a revert, a rule changed). The final report ends with
   that line (`Outside review: yes, <why>` or `no`) and, on yes, a prompt for the owner to paste in a
-  code block: the commit range and the two or three claims or spots most worth checking.
+  code block: the commit range (`<first>~1..<last>`: git's `A..B` leaves out A) and the two or three
+  claims or spots most worth checking.
 - **Shelve on a missing prerequisite.** When a task turns out to need something not there yet (a
   judge that can't see the change, an engine step not modelled), don't iterate on a proof that
   can't see it: tell the owner in one line, queue the prerequisite ahead of the rest, commit only
