@@ -75,8 +75,8 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   (`~/.local/share/balatro-advisor/history/`) when the result is about play. The lead also applies
   `.claude/agents/advisor-reviewer.md`'s checks 7 and 10-13 to whatever of the task's work no
   `advisor-reviewer` saw (a judge, a tool, a verdict in the docs). Act on what holds up. The lead
-  also says whether the work is worth the owner's outside review (Antigravity, whose usage is
-  scarce), by what the work did, not by how sure anyone is: yes when it changed how the advice
+  also says whether the work qualifies for an outside review (Antigravity; which ones get sent, and
+  when, is the owner's call alone), by what the work did, not by how sure anyone is: yes when it changed how the advice
   decides or values things, a judge or a check, or wrote into the docs a verdict later cards
   follow (a gap closed, parked or reopened, a revert, a rule changed). The final report ends with
   that line (`Outside review: yes, <why>` or `no`) and, on yes, a prompt for the owner to paste in a
