@@ -437,7 +437,8 @@ rerunning and midtask churns").
 onto commits touching code the change touches or calls is a new base, both sides again" is replaced:
 on such a rebase cargo test, clippy and the snapshot run both sides on the new base and the change's
 snapshot moves are compared with the old base's; the history and shop checks rerun both sides on the
-new base only on the states the change moved on the old base and those whose snapshot moves differ,
+new base only on the states the change moved on the old base and those where the snapshot shows
+it moving a different pick or a value past its tie margin,
 and the rest of the old runs stand, the check line naming both bases. A run is never cut for a
 rebase. Why: with several cards on the same valuation core in parallel (local and cloud, D23), main
 moves under a multi-hour check every few hours, and "both sides again" restarted whole cycles near
