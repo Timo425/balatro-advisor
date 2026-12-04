@@ -170,7 +170,11 @@ is the main PC's as of its last `tools/push-data.sh` (every 10 minutes there, by
 timer).
 - **Only cards whose `Where:` line is `any`** (a card without one: decide from its text; the queue's
   header says when to add the line; bot runs and the parity tier need the game, which stays off
-  GitHub; `tools/botcheck.py` needs neither); timing runs old against new, as everywhere.
+  GitHub; `tools/botcheck.py` needs neither); timing runs old against new, as everywhere. A game
+  rule an `any` card meets that only the game source settles (the session has no `Balatro.exe`) is
+  a missing prerequisite ("Shelve on a missing prerequisite"): no long runs or doc verdicts resting
+  on it, what it touches stays marked not yet reliable, and the Lua check with those runs goes on a
+  `Where: the game` card.
 - **Long checks run detached** (`setsid nohup <check> > <log> 2>&1 &`), split as anywhere by "Split
   runs over ~50 minutes", a part sized at 1.5-3x the main PC's time (the first cloud snapshot took 1.5x, one run) (its `tools/checks.py --times`
   log is copied to the data folder as `main-pc-checks.tsv`: `--log` reads it). Poll the log every few
