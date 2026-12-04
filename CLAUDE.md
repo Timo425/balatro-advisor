@@ -74,7 +74,13 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   the owner's history
   (`~/.local/share/balatro-advisor/history/`) when the result is about play. The lead also applies
   `.claude/agents/advisor-reviewer.md`'s checks 7 and 10-13 to whatever of the task's work no
-  `advisor-reviewer` saw (a judge, a tool, a verdict in the docs). Act on what holds up.
+  `advisor-reviewer` saw (a judge, a tool, a verdict in the docs). Act on what holds up. The lead
+  also says whether the work is worth the owner's outside review (Antigravity, whose usage is
+  scarce), by what the work did, not by how sure anyone is: yes when it changed how the advice
+  decides or values things, a judge or a check, or wrote into the docs a verdict later cards
+  follow (a gap closed, parked or reopened, a revert, a rule changed). The final report ends with
+  that line (`Outside review: yes, <why>` or `no`) and, on yes, a prompt for the owner to paste in a
+  code block: the commit range and the two or three claims or spots most worth checking.
 - **Shelve on a missing prerequisite.** When a task turns out to need something not there yet (a
   judge that can't see the change, an engine step not modelled), don't iterate on a proof that
   can't see it: tell the owner in one line, queue the prerequisite ahead of the rest, commit only

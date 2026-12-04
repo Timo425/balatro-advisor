@@ -305,7 +305,13 @@ final `/fan-out-review`'s lead applies checks 7 and 10-13 to the work no `adviso
 a judge, a tool, a verdict in the docs). The second review gets the checks' raw outputs
 (step 5), since the claims check tests the message against them. A fix made on an outside review
 says so in its commit message ("on the owner's review (Antigravity)"), so `git log` keeps the
-record the outside reviews themselves don't. The WSL laptop's reviews (their logs not
+record the outside reviews themselves don't. Since most cards aren't seen by the owner's Gemini, the final
+review's lead says whether the work is worth an outside review, by what it did (it changed the
+advice, a judge or a check, or wrote a verdict later cards follow), and the final report gives
+the owner a prompt to paste; that covers most cards, so it lists what the owner picks from
+when there is usage. Opus and Antigravity's models may simply miss different things, so no
+other review rule is added until outside reviews after this one show what still gets through
+(the owner, 2026-12-04: against "more spaghetti"). The WSL laptop's reviews (their logs not
 kept) led to a revert (d00ba9e: a cost with no measured gain, which check 9 already asks for)
 and a reopened gap (f954d2e: a docs-only close-out whose sample left out the shops the gap is
 about, which the final review's lead now checks by check 7). Four reviews are a small sample. Revisit if the
