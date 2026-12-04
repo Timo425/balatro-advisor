@@ -3181,7 +3181,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    branch then shops the rest of this shop by its policy: the jokers still on screen at their
    prices, the rerolls from the price the option left (a reroll option's unbought cards stay on
    screen; free rerolls follow the Chaos the Clowns held, a sale taking one away, card.lua
-   `Card:remove_from_deck` as remembered, not read in the cloud: check on the main PC). Leaving
+   `Card:remove_from_deck` as remembered, not read in the cloud: the queue card "The shop judge's
+   new play checked with the game" reads them). Leaving
    still walks out, as the advice's "leave" means, so an option is judged as "it first, then
    what a player does with the rest of the shop" against walking out. Checked at 12 trials
    (0ddca1e's library, the cloud: 39 min, the judge before 42 min): P4NKP4S7 a4-r10's
@@ -3192,7 +3193,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    swing, within either way; I6XKKH65 a2-r3's pair (Joker and Chaos the Clown sold, Hanging
    Chad and Photograph bought, gap 23) −0.068 ± 0.028 below the Mega Buffoon Pack the advice
    ranks first, WORSE (+0.102 ± 0.054 and +0.170 ± 0.061 over leaving), mostly by the "cap"
-   policy (−0.084 ± 0.030; "spend" −0.051 ± 0.040, within). Why not traced: in a
+   policy (−0.084 ± 0.030; "spend" −0.051 ± 0.040, within); not yet a reliable reading (the
+   pair sells Chaos the Clown, whose rule above is unread, and the cap lead is untraced: the
+   same queue card). Why not traced: in a
    `BAV_PLAYON_LEGS` run of 3 trials 2 "spend" ones end holding both after the pack (its picks'
    sales paying for the pair still on screen, or a later shop drawing them again: not told
    apart), no "cap" one. The judge before read the sequence as a sale of a joker it couldn't
@@ -4002,7 +4005,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    The shop judge plays a pair since 2026-12-04 (`joker:a+sell:b+joker:c`, then the rest of the
    shop, gap 17's "How the picks were judged"): on I6XKKH65 a2-r3 it puts the owner's pair
    −0.068 ± 0.028 below the Mega Buffoon Pack (12 trials, to the next ante's boss; mostly the
-   "cap" policy, why not traced); one shop, the judge stopping at the next ante's boss.
+   "cap" policy, why not traced; not yet a reliable reading, gap 17's paragraph says why); one
+   shop, the judge stopping at the next ante's boss.
 24. **A Stone card's rank and suit are shown and used, though the game hides them.** The game
    draws no front on a Stone card and its tooltip names only the enhancement (card.lua
    `Card:draw`: `ability.effect ~= 'Stone Card'`; common_events.lua `generate_card_UI`), but
