@@ -72,7 +72,9 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   the queue cards written from it and any verdict committed to docs, together. Give it the raw results and, as paths it reads itself: the
   queue card, `docs/owner-view.md`, `docs/design.md` (as "Refining the advice" says to read it), and
   the owner's history
-  (`~/.local/share/balatro-advisor/history/`) when the result is about play. Act on what holds up.
+  (`~/.local/share/balatro-advisor/history/`) when the result is about play. The lead also applies
+  `.claude/agents/advisor-reviewer.md`'s checks 7 and 10-13 to whatever of the task's work no
+  `advisor-reviewer` saw (a judge, a tool, a verdict in the docs). Act on what holds up.
 - **Shelve on a missing prerequisite.** When a task turns out to need something not there yet (a
   judge that can't see the change, an engine step not modelled), don't iterate on a proof that
   can't see it: tell the owner in one line, queue the prerequisite ahead of the rest, commit only

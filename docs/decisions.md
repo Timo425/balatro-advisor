@@ -300,14 +300,15 @@ saved state shows it" while 8 did). The reviewer gains checks 10-12 (built from 
 member of a kind, valued on what happens), check 7 asks how many states ran each path, and the
 claims check, now 13, also tests the message against the checks' outputs. Antigravity's usage
 runs out several times faster than a card's own reviews, so these move what it found into the
-review every change to the advice already gets (a change to a judge or a tool, or a verdict in the
-docs, gets the final `/fan-out-review` instead). The second review gets the checks' raw outputs
+review every change to the advice already gets (and, by CLAUDE.md's "Review the crucial steps", the
+final `/fan-out-review`'s lead applies checks 7 and 10-13 to the work no `advisor-reviewer` saw:
+a judge, a tool, a verdict in the docs). The second review gets the checks' raw outputs
 (step 5), since the claims check tests the message against them. A fix made on an outside review
 says so in its commit message ("on the owner's review (Antigravity)"), so `git log` keeps the
 record the outside reviews themselves don't. The WSL laptop's reviews (their logs not
 kept) led to a revert (d00ba9e: a cost with no measured gain, which check 9 already asks for)
 and a reopened gap (f954d2e: a docs-only close-out whose sample left out the shops the gap is
-about, which no reviewer check reaches yet). Four reviews are a small sample. Revisit if the
+about, which the final review's lead now checks by check 7). Four reviews are a small sample. Revisit if the
 outside reviews keep finding these kinds after this, or if the checks find nothing over several reviews.
 Approved by the owner 2026-12-04.
 
