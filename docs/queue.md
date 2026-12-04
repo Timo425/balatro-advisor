@@ -16,19 +16,7 @@ The order to run the "Balatro advisor decision gaps" chat's work in. This file (
 
 **Direction check (2026-11-11; D21 as amended).** The owner doesn't order cards ("im also not too interested in micromanaging the tasks order myself"; "just order and dont randomly throw cards at the top"). A chat finishing a card adds its title as a line of its own to the list under `Finished since the last direction check` below. A chat picking work that finds five or more titles there does a direction check first, then takes its card. The check, under an hour, no code and no new cards: (a) Where things stand: `tools/status.py`, `docs/owner-view.md`, and the bot's runs on recent code (where they end, what advice the bot couldn't carry out); a measurement made on older code is named as that and not read as today's. (b) The cards above "Found along the way" put in order: first what the goal needs most (the owner's ratings, where runs are lost, what makes every later card cheaper to do), a prerequisite before what needs it. A parked card comes up only with its reason from (a) written in a line under its title, to the place that reason gives it, never to the top because it's new or was just found; a card whose reason is gone goes down to the parked ones. Each move is one exact-match cut and insert. (c) The list below emptied and its line dated, and the owner told in at most five lines, in game terms: what comes next and why, and what moved.
 
-Finished since the last direction check (2026-11-30, WSL laptop, which kept the order: no owner play since 2026-11-13 and still no bot run on code of the last 36 commits; the six titles before it (One description of what a shop option does to your board, its first half; A joker's money measured by the player that plays for it; A judge that plays a blind's line on through The Pillar and The tried Pillar patch's picks judged through The Pillar; Gap 15: Best play weighs The Pillar's cards; Gap 15's Verdant Leaf half) changed no card's `After:` or reason above "Found along the way"; PR #10, which held the look-ahead card, is closed, so that card is free in its place):
-
-- The money's walk counts the income of the board each option leaves
-- Simulated player: a debuffed joker steers no play
-- Simulated player: look-ahead gated on what playing on adds (gap 18)
-- Simulated player: held_1h3d's loss since the last hand is weighed by reaching the score (gap 6)
-- Simulated player: a chase before the round's last hand weighed by the chance to get through (gap 6)
-- Gap 18: cheaper futures to drop the target test
-- The shop judge plays the blinds before each boss chained (gap 28)
-- What's left of gap 39: skip-or-play counts the Big Blind through `Ahead`, and the walk is never lower with a shop more
-- Counts a round moves that jokers read, valued: Yorick's count, each hand's times played (Obelisk, Supernova) (gap 18)
-- Gap 34: bank a free junk hand before the winning hand
-- The jokers' order search: the same order however they're listed, and `whatif` on it (gap 26's rest)
+Finished since the last direction check (2026-12-04, cloud session: one move, the gap 17 (b) pair raised from the parked cards above gap 28 on the owner's "highest" rating; the owner-placed top three kept; no owner play since 2026-11-13 and no bot batch since 0b4af1a, 195 commits ago, which the top card measures. Before it, 2026-11-30 (WSL laptop) and its eleven titles, from "The money's walk counts the income of the board each option leaves" to "The jokers' order search: the same order however they're listed, and `whatif` on it (gap 26's rest)": that one freed "The jokers' order chosen per moment", which stays in its place):
 
 ## Queue
 
@@ -160,6 +148,59 @@ Prompt:
 3. Prove it with step 4 in full (cargo test exit 0, clippy, the snapshot diff explained, the history check judged, `search_against_reference` if Best play's search changes, the parity tier if the engine's contexts change), run the advisor-reviewer (plus Haiku checks: it touches many places), update gap 37 and "Where things stand", commit with the `moves tried:` prefix (or `engine:` for a context modelled alone first) and push to main.
 
 Done = the jokers' order chosen per moment where it changes the outcome, measured on the owner's boards and proven, or the measurement recorded in gap 37 if it doesn't pay.
+```
+
+## The full-board double count in the money's walk (gap 17 (b))
+
+Where: any
+
+_Moved up 2026-12-04 by the direction check (cloud session): gap 17 is the owner's "highest" gap (docs/owner-view.md), its bend of design rule 1 is still open, and this card blocks the one below, whose try measured moved verdicts on full boards (skip-or-play 2 of 25, rerolls 2 of 20 rich shops). Placed with it, above the medium-rated gap 28._
+
+_Split off 2026-12-02 from "What's left of gap 17" (its (b)) by the revert of "One estimate of what money buys: your board's walk with your jokers to swap, for every caller" (cloud session), whose two callers that move picks wait on it._
+
+Worth: every full board's shop reads the finds' gains through it (how many of the owner's saved shops have a full row: not counted); how far a pick moves once the high reading is found: not measured. It blocks "One estimate of what money buys: your board's walk with your jokers to swap, for every caller": given your jokers, skip-or-play's skip side alone carried it.
+
+What's wrong: on a full board a find's multiplier is already net of the joker its simulation replaced, and the walk takes one of yours away again; the option's own board multiplies the finds' gains (docs/design.md gap 17's "Left"). Tried 2026-10-27 with leaving's own next-ante chance and not kept: it moved judged picks the wrong way, likely offsetting finds that read high on full boards. Given your jokers to swap, skip-or-play's skip side alone carried it (the walk's floor gave the play side its own gain back). Changes the advice (valuation: `money_walks`, `Kept`, `BoardChange::owned`); test level 1: the snapshot, the shop check on full-board shops and the shop judge on what moves.
+
+Prompt:
+```
+1. Where we are now: `git log --oneline -15 origin/main`, docs/design.md gap 17 whole (its "Left" and the 2026-12-02 revert), the fixtures repo's patches/gap17-walk-with-your-jokers-d8ad2d3-2026-12-02.patch.
+2. On one full-board shop, trace a find's walk: the multiplier its simulation measured against the board it's applied to, and the joker of yours taken away. Find why finds read high on full boards before changing the count (the 2026-10-27 try moved judged picks the wrong way).
+3. Fix it in the one measure; prove by CLAUDE.md step 4 on full-board shops and blind selects.
+
+Done = a full board's find counted once, judged on full-board shops.
+```
+
+## One estimate of what money buys: your board's walk with your jokers to swap, for every caller
+
+Where: local (the main PC's timing budget: its last shop reading 127.8 s of 130 s)
+
+After: The full-board double count in the money's walk (gap 17 (b))
+
+_Moved up 2026-12-04 with its prerequisite above, by the same direction check._
+
+_Back 2026-12-02 (cloud session): tried on the WSL laptop as d8ad2d3 and fc9512b, reverted the same day after the owner's review (Antigravity): the four callers it could convert moved no judged pick for the better, one WORSE, for shops +5%. The tried change: the fixtures repo's `patches/gap17-walk-with-your-jokers-d8ad2d3-2026-12-02.patch`; what it measured: docs/design.md gap 17._
+
+Worth: the callers that move picks are skip-or-play (full rows are 40-50% of the owner's saved blind selects; given your jokers, 2 of 25 full-board verdicts moved) and `Spending`'s rerolls (2 of 20 full-board shops holding $55 or more moved their top pick; fixture `shop_mail_in_sold_rich` failed: selling Mail-In Rebate ×1.011 → ×1.032 By Ante 8, why not proven). The other four (the boss reroll, `Ahead`, the money tarots, a money card held to a shop ahead) moved no fixture's pick, none of 59 money-card shops' or 15 boss-reroll screens', 2 of 72 pack shops' inside the tie band (one judged a tie, one to a Standard Pack the judge can't play), and 1 of 144 judge shops' (WORSE).
+
+What's wrong: skip-or-play, `Ahead`, `Spending`, the boss reroll and every money card held to a shop ahead walk your board with no jokers to swap and, on a full board, one free slot it doesn't have (design rule 1's bend in gap 17). The change gives every caller your jokers to swap, through one constructor (`BoardChange::start`), each read in its caller's units, in one change: the six together, not the four alone. Learned from the try:
+- (d) skip-or-play's skip side walks your board, not the one the skip leaves (the tag's joker, Throwback or Meteor's board), from the tag's raised chance: build the skip's `BoardChange` where the skip is made (the tag's joker as the one it adds).
+- (e) `Spending`'s walk is one per state, carried into every option's long run (a sale's walk would swap the joker it sold): walk each long run's own projected board with its jokers to swap, the cache keyed by them.
+- (g) d8ad2d3's one moved judge shop, BLZMQ7NJ a3-r7 (Arcana Pack → leaving, judged WORSE, the pack 0.079 ± 0.030 above leaving): the pack's value rose (0.496 → 0.538 against leaving's 0.437) but its error below doubled (0.027 → 0.052, above 0.028 → 0.031); the walks' luck enters both sides alike (`noise.add(SHOP_WALKS, (on, on), …)`), so a one-sided term at the pack's higher next-ante strength (the floored survival's slope, or `chance_slopes`): print the pack's `Noise` parts by set and side, old against new, before shipping.
+- (h) one floor for a joker of yours in every walk: the patch's `weighted_owned` reads a loss never below none (as `LongRun::joker_worth`) where `chance_owned` and the shop ranking's next-ante strength walk have none; clamp once, with the gap 17 card's (f). Of jokers alike, the patch sells the one that pays least a round (money less rent): it acts on the shop ranking's own walks of full rows too, so bring it back with its test and a full-row shop check of its own.
+- (i) a chance's loss for one of yours read raw (`weighted_owned(…, false)`) where the finds' chances under three wins read as none (`measured_p`): read both one way.
+- A test that asserts on what the advice reads (an option's value or pick on a full row), per caller, not on `money_card_pays` alone.
+- The time: shops took +5% on the WSL laptop (load 27); the main PC's last reading is 127.8 s of its 130 s budget (479d2ca's code, 2026-11-28, load 4.5), so time it there (`tools/timing.py`) before committing, and ask the owner if it's over.
+
+Changes the advice (valuation, advise.rs callers); test level 1: the snapshot, the shop check (the 144, the money-card and pack shops, full-board shops), the boss-reroll screens, skip-or-play's full-board blind selects (no judge of skip verdicts: say so), the timing on the main PC.
+
+Prompt:
+```
+1. Where we are now: `git log --oneline -15 origin/main`, docs/design.md gap 17 whole, the patch above (apply it as the start).
+2. Give skip-or-play its skip's own board ((d)) and `Spending` a walk per projected board ((e)), with your jokers to swap, and the floors one way ((h), (i)).
+3. Prove by CLAUDE.md step 4 with the checks above; (g) printed if BLZMQ7NJ a3-r7 moves again.
+
+Done = every walk of what money buys starts from the board the choice leaves with your jokers to swap, with judged picks no worse and the time inside the main PC's budget.
 ```
 
 ## Gap 28: blind odds, shop survival and outlook chained
@@ -549,51 +590,6 @@ Prompt:
 5. Record in the bot bench paragraph; follow-ups parked here. Commit (`docs:`) and push.
 
 Done = how far the bot gets on the owner's seeds against the owner, and the first differing choices where the owner went further.
-```
-
-## The full-board double count in the money's walk (gap 17 (b))
-
-_Split off 2026-12-02 from "What's left of gap 17" (its (b)) by the revert of "One estimate of what money buys: your board's walk with your jokers to swap, for every caller" (cloud session), whose two callers that move picks wait on it._
-
-Worth: every full board's shop reads the finds' gains through it (how many of the owner's saved shops have a full row: not counted); how far a pick moves once the high reading is found: not measured. It blocks "One estimate of what money buys: your board's walk with your jokers to swap, for every caller": given your jokers, skip-or-play's skip side alone carried it.
-
-What's wrong: on a full board a find's multiplier is already net of the joker its simulation replaced, and the walk takes one of yours away again; the option's own board multiplies the finds' gains (docs/design.md gap 17's "Left"). Tried 2026-10-27 with leaving's own next-ante chance and not kept: it moved judged picks the wrong way, likely offsetting finds that read high on full boards. Given your jokers to swap, skip-or-play's skip side alone carried it (the walk's floor gave the play side its own gain back). Changes the advice (valuation: `money_walks`, `Kept`, `BoardChange::owned`); test level 1: the snapshot, the shop check on full-board shops and the shop judge on what moves.
-
-Prompt:
-```
-1. Where we are now: `git log --oneline -15 origin/main`, docs/design.md gap 17 whole (its "Left" and the 2026-12-02 revert), the fixtures repo's patches/gap17-walk-with-your-jokers-d8ad2d3-2026-12-02.patch.
-2. On one full-board shop, trace a find's walk: the multiplier its simulation measured against the board it's applied to, and the joker of yours taken away. Find why finds read high on full boards before changing the count (the 2026-10-27 try moved judged picks the wrong way).
-3. Fix it in the one measure; prove by CLAUDE.md step 4 on full-board shops and blind selects.
-
-Done = a full board's find counted once, judged on full-board shops.
-```
-
-## One estimate of what money buys: your board's walk with your jokers to swap, for every caller
-
-After: The full-board double count in the money's walk (gap 17 (b))
-
-_Back 2026-12-02 (cloud session): tried on the WSL laptop as d8ad2d3 and fc9512b, reverted the same day after the owner's review (Antigravity): the four callers it could convert moved no judged pick for the better, one WORSE, for shops +5%. The tried change: the fixtures repo's `patches/gap17-walk-with-your-jokers-d8ad2d3-2026-12-02.patch`; what it measured: docs/design.md gap 17._
-
-Worth: the callers that move picks are skip-or-play (full rows are 40-50% of the owner's saved blind selects; given your jokers, 2 of 25 full-board verdicts moved) and `Spending`'s rerolls (2 of 20 full-board shops holding $55 or more moved their top pick; fixture `shop_mail_in_sold_rich` failed: selling Mail-In Rebate ×1.011 → ×1.032 By Ante 8, why not proven). The other four (the boss reroll, `Ahead`, the money tarots, a money card held to a shop ahead) moved no fixture's pick, none of 59 money-card shops' or 15 boss-reroll screens', 2 of 72 pack shops' inside the tie band (one judged a tie, one to a Standard Pack the judge can't play), and 1 of 144 judge shops' (WORSE).
-
-What's wrong: skip-or-play, `Ahead`, `Spending`, the boss reroll and every money card held to a shop ahead walk your board with no jokers to swap and, on a full board, one free slot it doesn't have (design rule 1's bend in gap 17). The change gives every caller your jokers to swap, through one constructor (`BoardChange::start`), each read in its caller's units, in one change: the six together, not the four alone. Learned from the try:
-- (d) skip-or-play's skip side walks your board, not the one the skip leaves (the tag's joker, Throwback or Meteor's board), from the tag's raised chance: build the skip's `BoardChange` where the skip is made (the tag's joker as the one it adds).
-- (e) `Spending`'s walk is one per state, carried into every option's long run (a sale's walk would swap the joker it sold): walk each long run's own projected board with its jokers to swap, the cache keyed by them.
-- (g) d8ad2d3's one moved judge shop, BLZMQ7NJ a3-r7 (Arcana Pack → leaving, judged WORSE, the pack 0.079 ± 0.030 above leaving): the pack's value rose (0.496 → 0.538 against leaving's 0.437) but its error below doubled (0.027 → 0.052, above 0.028 → 0.031); the walks' luck enters both sides alike (`noise.add(SHOP_WALKS, (on, on), …)`), so a one-sided term at the pack's higher next-ante strength (the floored survival's slope, or `chance_slopes`): print the pack's `Noise` parts by set and side, old against new, before shipping.
-- (h) one floor for a joker of yours in every walk: the patch's `weighted_owned` reads a loss never below none (as `LongRun::joker_worth`) where `chance_owned` and the shop ranking's next-ante strength walk have none; clamp once, with the gap 17 card's (f). Of jokers alike, the patch sells the one that pays least a round (money less rent): it acts on the shop ranking's own walks of full rows too, so bring it back with its test and a full-row shop check of its own.
-- (i) a chance's loss for one of yours read raw (`weighted_owned(…, false)`) where the finds' chances under three wins read as none (`measured_p`): read both one way.
-- A test that asserts on what the advice reads (an option's value or pick on a full row), per caller, not on `money_card_pays` alone.
-- The time: shops took +5% on the WSL laptop (load 27); the main PC's last reading is 127.8 s of its 130 s budget (479d2ca's code, 2026-11-28, load 4.5), so time it there (`tools/timing.py`) before committing, and ask the owner if it's over.
-
-Changes the advice (valuation, advise.rs callers); test level 1: the snapshot, the shop check (the 144, the money-card and pack shops, full-board shops), the boss-reroll screens, skip-or-play's full-board blind selects (no judge of skip verdicts: say so), the timing on the main PC.
-
-Prompt:
-```
-1. Where we are now: `git log --oneline -15 origin/main`, docs/design.md gap 17 whole, the patch above (apply it as the start).
-2. Give skip-or-play its skip's own board ((d)) and `Spending` a walk per projected board ((e)), with your jokers to swap, and the floors one way ((h), (i)).
-3. Prove by CLAUDE.md step 4 with the checks above; (g) printed if BLZMQ7NJ a3-r7 moves again.
-
-Done = every walk of what money buys starts from the board the choice leaves with your jokers to swap, with judged picks no worse and the time inside the main PC's budget.
 ```
 
 ## What's left of gap 26: the jokers' order search's open measurements
