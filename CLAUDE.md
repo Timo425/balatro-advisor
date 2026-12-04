@@ -159,8 +159,8 @@ otherwise lacks; a skill not in the session's list after that is run by reading 
 there. The data
 is the main PC's as of its last `tools/push-data.sh` (every 10 minutes there, by a systemd user
 timer).
-- **Only cards whose `Where:` line is `any`** (a card without one: decide from its text and add the
-  line, as the queue's header says; bot runs and the parity tier need the game, which stays off
+- **Only cards whose `Where:` line is `any`** (a card without one: decide from its text; the queue's
+  header says when to add the line; bot runs and the parity tier need the game, which stays off
   GitHub; `tools/botcheck.py` needs neither); timing runs old against new, but the cloud has no
   budget line of the owner's.
 - **Long checks run detached** (`setsid nohup <check> > <log> 2>&1 &`), split as anywhere by "Split
