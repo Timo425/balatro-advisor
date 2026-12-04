@@ -20,6 +20,7 @@ Finished since the last direction check (2026-12-04, cloud session: one move, th
 
 The Temperance tip suggests a buy onto a full row
 The deck path's money on the round-money measure
+The shop judge plays a pair of jokers, and an option with the rest of its shop
 
 ## Queue
 
@@ -206,36 +207,11 @@ Prompt:
 Done = every walk of what money buys starts from the board the choice leaves with your jokers to swap, with judged picks no worse and the time inside the limit or said what it buys.
 ```
 
-## The shop judge plays a pair of jokers, and an option with the rest of its shop
-
-Where: any
-
-_Split 2026-12-04 out of the parked "What's left of gap 17: the shop judge plays an option with the rest of its shop, and past the next ante's boss" (its (1)) by "Shop combos" (cloud session), whose fix needs it: a pair of jokers on a full row valued as one move can't be judged while the judge plays one option and then leaves the shop._
-
-Worth: what it unblocks: judging "Shop combos"' pairs (both full-row pair buys of the owner's that were followed missed by the advisor's path, docs/design.md gap 23) and gap 17's (1) (12 of its 17 tarot moves are a reroll against a pack or a tarot, P4NKP4S7 a4-r10's $4 Spectral Pack at $104 judged against a reroll by the frame alone). A tool, no advice change.
-
-What's wrong: `crates/core/tests/shop_playon.rs` plays an option and then leaves the shop (`play`: only `money` calls `shop(.., here = true)`), and takes one option a line, so it can neither play "buy A, then B" (with the sales that free their slots) nor let a cheap pack be followed by this shop's rerolls. Changes the judge only (level 1: `cargo test`, clippy; no snapshot moves).
-
-Background:
-```
-balatro-advisor (Rust, this folder). The shop judge (`crates/core/tests/shop_playon.rs`, `shop_judge` in gap 17's commands) plays each moved pick's option and leaving on the same draws to the next ante's boss and compares how far each gets. A cloud session's diagnostic for buying jokers one after another (fixtures repo `patches/gap23-combo-diag-2026-12-04.patch`) shows the ranking's numbers are against leaving each screen, so a pair can't be judged by chaining screens; the judge has to play it.
-```
-
-Prompt:
-```
-1. Where we are now: `git log --oneline -15 origin/main`, tests/shop_playon.rs's doc, docs/design.md gap 23 and gap 17's "How the picks were judged".
-2. Options as sequences: `joker:a+sell:b+joker:c` played step by step in this shop (each joker's price and edition as the shop's card, a sale's money as the save's), cached apart from the single options.
-3. After the option (single or sequence), the branch goes on shopping this shop as its policy does (its rerolls and buys), the leave branch alike, both on the same draws; check it on P4NKP4S7 a4-r10 and on I6XKKH65 a2-r3 (`sell:j_joker+sell:j_chaos+joker:j_hanging_chad+joker:j_photograph` against `pack:4:8:2` (the Mega Buffoon Pack the advice ranks first, $8); fixture `shop_pair_photograph_hanging_chad_full_row`).
-4. Record in gap 17's "How the picks were judged" and the judge's doc, cargo test exit 0, clippy, commit with the `tools:` prefix and push.
-
-Done = the judge plays a sequence of shop moves and the rest of the shop after any option, checked on those two shops.
-```
-
 ## Shop combos: jokers bought together and future partners
 
 Where: any
 
-After: The shop judge plays a pair of jokers, and an option with the rest of its shop
+_Amended 2026-12-04 (cloud session): the judge it waited on is done (`joker:a+sell:b+joker:c` options, then the rest of the shop by the policy; docs/design.md gap 17's "How the picks were judged"). On I6XKKH65 a2-r3 it puts the owner's pair −0.068 ± 0.028 below the Mega Buffoon Pack the advice ranks first (12 trials, WORSE, to the next ante's boss; mostly its "cap" policy, −0.084 ± 0.030, "spend" within; why not traced). So the fixture's pending expect (Photograph above the pack) isn't backed by the judge: weigh it before making the pair rank first there; judge the pairs the fix ranks first with `shop_judge` (a pair's judge option is its steps joined by `+`, which `shop_picks.rs` `judge_option` must write)._
 
 _Amended 2026-12-04 (cloud session, 0eb1a8a; docs/design.md gap 23, the fixtures repo's `patches/gap23-combo-diag-2026-12-04.patch`): gap 23 measured on the ranking's own numbers. The owner bought two jokers off one screen in 15 of their 540 shop visits; the advisor's own path (top pick taken, the shop ranked again) was followed on 8 and reaches the same pair in 6. Both misses are full rows, a pair that needs sales: I6XKKH65 a2-r3 (Photograph + Hanging Chad behind a Mega Buffoon Pack that spends all $8; fixture `shop_pair_photograph_hanging_chad_full_row`, pending on gap 23) and GA74B7U3 a5-r12 (Abstract Joker, then Gros Michel tied with leaving). Not followed: the other 7, among them LK1JWUX3 a3-r4 with room for both (Banner and Mime behind a Mega Arcana Pack), so a miss with room isn't ruled out. How often a pair beats the top pick isn't known: an option's rank carries its long-run gain over the board it starts from and leaving's on the next screen none, so ranks don't chain across buys, and only a pair valued as one move says. The original example (Wily, Blue and Green Joker, the reroll first) is handled since gap 17's fixes: fixture `shop_pair_blue_green_after_wily` guards its first screen. The reroll throws away a joker ranked above leaving on 1 of the 9 first screens (of 104) where it ranks first. So step 2 is now: a pair (the sets of jokers on screen that fit with the sales that free them, and the money) valued as one move in `shop_options` (the main PC's restructuring of `analyze`'s offers landed in bb19696), judged by the judge card above; 164 of the owner's 290 visits showing two or more jokers need a sale or more money for two of them. Step 2's gap 27 part (stand-ins from the shop pool's real jokers) doesn't need the judge card, but stays behind it here, in this card's order._
 
@@ -445,6 +421,16 @@ Done = no part of the advice gives a charged Invisible Joker's slot to anything 
 ## Found along the way
 
 _Parked follow-ups (the header's "Placing a card"): each waits here for the owner's word, or for an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## A test that reads the game's text skips where the game isn't
+
+Where: any
+
+_Found 2026-12-04 by "The shop judge plays a pair of jokers, and an option with the rest of its shop" (cloud session)._
+
+Worth: no pick moves; on every machine without Balatro.exe (the cloud) `cargo test` exits 101, so a cloud session's step 4 can't read "exit 0" and its later test binaries don't run unless `--no-fail-fast`.
+
+What's wrong: `advise::tests::a_packs_rental_pick_pays_its_rent_and_says_so` (since bb19696) asserts To Do List's description names its hand, and descriptions are read from the player's own `Balatro.exe` (`describe.rs`); without it `desc` is `None` and the test fails (advise.rs, the `todo.desc` assert). Fix: assert the description only where the game text loads (as `describes_from_the_local_install` does), the rest of the test kept. A test change, no advice change: `cargo test` exit 0 in the cloud and on the main PC.
 
 ## What's left of gap 5: rolled payouts, round targets
 
@@ -1065,13 +1051,13 @@ _Amended 2026-11-27 by "The money's walk caps the rerolls of the shop you're in 
 
 _Amended 2026-11-22 by "Money held on boards without rentals" (closed, gap 40): three spends below the interest line on the owner's rental-free boards lead only past the next ante's boss, where this judge stops: fixture `shop_gluttonous_spent_below_interest` (its `pending_expect` now waits on gap 17: the judge a wash, the advice +0.042), 545MMUWQ a2-r4 Buffoon Pack at $18 and LVZ4W3KB a2-r5 reroll at $19 (a sure win now; the judge −0.001, −0.003). The judge also keeps a bought perishable joker for good (`shop_playon.rs`, the bought `Held` carries no perish count)._
 
-_Found 2026-11-20 by "The shop judge plays tarots and tarot packs": the judge (`tests/shop_playon.rs`) now plays tarots, spectrals, Arcana and Spectral packs and Seed Money, and judged gap 17's 17 tarot-related moved picks: 16 within their errors, 1 worse, summing +0.02, inconclusive about the tarot valuation (docs/design.md gap 17). Two limits of the judge keep it from saying more: (1) every option but the money's is played as itself and then leaving the shop, a reroll as one reroll and one buy, so a cheap pack or tarot can't be followed by this shop's rerolls (P4NKP4S7 a4-r10 at $104: a $4 Spectral Pack −0.12 ± 0.06 against a reroll, the one worse; a player with $104 opens it and rerolls); (2) it stops at the next ante's boss, while the advice values a deck change, a pack's pick and Seed Money by Ante 8, so most of their worth is past what it sees. Also left: 12 trials a policy, errors 0.01-0.13 a move; a tarot held for a better moment, a second deck change on one that destroyed or added cards (left unused). A tool (`tests/shop_playon.rs`), no advice change; the card "The shop judge judges a change's moved top picks end to end" uses the same tool._
+_Found 2026-11-20 by "The shop judge plays tarots and tarot packs": the judge (`tests/shop_playon.rs`) now plays tarots, spectrals, Arcana and Spectral packs and Seed Money, and judged gap 17's 17 tarot-related moved picks: 16 within their errors, 1 worse, summing +0.02, inconclusive about the tarot valuation (docs/design.md gap 17). Two limits of the judge keep it from saying more: (1) every option but the money's was played as itself and then leaving the shop (done 2026-12-04 by "The shop judge plays a pair of jokers, and an option with the rest of its shop": the rest of the shop is played after every option; P4NKP4S7 a4-r10's $4 Spectral Pack now +0.106 ± 0.091 above the reroll, within, where it read WORSE on bd53fb5 and within (−0.098 ± 0.074) on the judge just before, about half the swing the frame's (docs/design.md gap 17); the 17 tarot moves not judged again); (2) it stops at the next ante's boss, while the advice values a deck change, a pack's pick and Seed Money by Ante 8, so most of their worth is past what it sees. Also left: 12 trials a policy, errors 0.01-0.13 a move; a tarot held for a better moment, a second deck change on one that destroyed or added cards (left unused). A tool (`tests/shop_playon.rs`), no advice change; the card "The shop judge judges a change's moved top picks end to end" uses the same tool._
 
-Worth: 12 of the 17 tarot moves are a reroll against a pack or a tarot, which (1) leans on wherever the money buys both; how many of the 144 judge shops hold money for both, not measured. (2) touches every deck change, pack pick and voucher the judge plays; how far past the next ante's boss they move a run, not measured. (3) Found 2026-11-25 by "The shop judge judges a change's moved top picks end to end": on today's code (dd89b45) the judge puts 8I93CDBG a1-r1's Buffoon Pack −0.136 ± 0.038 below Chaos the Clown (Foil), clearly worse, and today's advice still ranks the pack first there; one shop, the judge stopping at the next ante's boss where the pack's pick is valued by Ante 8, so (2)'s limit may be all of it; `shop_judge` (gap 17) judges it in a minute.
+Worth: 12 of the 17 tarot moves are a reroll against a pack or a tarot, which (1) leans on wherever the money buys both; how many of the 144 judge shops hold money for both, not measured. (2) touches every deck change, pack pick and voucher the judge plays; how far past the next ante's boss they move a run, not measured. (3) Found 2026-11-25 by "The shop judge judges a change's moved top picks end to end": on today's code (dd89b45) the judge (with every option walking out after itself, before 2026-12-04; not judged again) puts 8I93CDBG a1-r1's Buffoon Pack −0.136 ± 0.038 below Chaos the Clown (Foil), clearly worse, and today's advice still ranks the pack first there; one shop, the judge stopping at the next ante's boss where the pack's pick is valued by Ante 8, so (2)'s limit may be all of it; `shop_judge` (gap 17) judges it in a minute.
 
 Background:
 ```
-balatro-advisor (Rust, this folder): tests/shop_playon.rs plays a shop option on against leaving through the shops to the next ante's boss (two policies, spend and cap, paired trials), reporting the two bosses' joint chance; docs/design.md gap 17 ("How the picks were judged", "Left"). A non-money option's branch leaves the shop after its option (`play`, only `money` calls `shop(.., here = true)`).
+balatro-advisor (Rust, this folder): tests/shop_playon.rs plays a shop option on against leaving through the shops to the next ante's boss (two policies, spend and cap, paired trials), reporting the two bosses' joint chance; docs/design.md gap 17 ("How the picks were judged", "Left"). Since 2026-12-04 every option's branch shops the rest of this shop after it (`Visit::Rest`); its free rerolls follow the Chaos the Clowns held, a sale or buy changing them, as card.lua `Card:add_to_deck` / `remove_from_deck` were remembered in the cloud, not read: read them on a machine with the game.
 ```
 
 Prompt:
