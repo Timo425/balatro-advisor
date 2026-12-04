@@ -108,11 +108,19 @@ pub(crate) fn won_mean(rounds: &[Option<f64>]) -> f64 {
 }
 
 /// What joker `j` pays a round besides how the round is played, over `antes` antes, on board `b`
-/// of `run` (`LongRun::payout_besides`; whatif's at 0 antes: this round's rate)
+/// of `run` (`LongRun::payout_besides`; whatif's at 0 antes: this round's rate):
+/// `payout_past_interest` and the interest it adds at your money now, a round's measure (the
+/// long run's walk pays that interest on the money it holds each round instead: `Projected::rate`)
 pub(crate) fn payout_besides(j: &Joker, b: &Board, run: &RunState, antes: f64) -> f64 {
+    payout_past_interest(j, b, antes) + interest(run.dollars, j.interest_added(), run.interest_cap) as f64
+}
+
+/// `payout_besides` but the interest: its round-end payout's rises at the bosses ahead and the
+/// sell value a round adds to it
+pub(crate) fn payout_past_interest(j: &Joker, b: &Board, antes: f64) -> f64 {
     let mut later = j.clone();
     later.payout_after_bosses(((antes - 1.0) / 2.0 + 1.0 / 3.0).max(0.0));
-    later.round_end_dollars(b) - j.round_end_dollars(b) + j.sell_value_a_round() + interest(run.dollars, j.interest_added(), run.interest_cap) as f64
+    later.round_end_dollars(b) - j.round_end_dollars(b) + j.sell_value_a_round()
 }
 
 /// Standard errors a measured difference in a round's money must clear to count
@@ -199,7 +207,7 @@ pub(super) struct LongRun<'a> {
     /// buys or doesn't costs what it costs on the walk. Read on your board on each keep-or-let-go
     /// pass and after the final let-go choices, so the leftover lifts no board's levels by itself
     /// and tops up none to the cap
-    left_base: (f64, f64, f64, f64),
+    left_base: (f64, f64, f64, f64, f64),
     /// Your board's projected score: the baseline every value is a ratio of
     pub l0: f64,
     /// Every slot taken by jokers that last
@@ -525,6 +533,11 @@ pub(super) struct Projected {
     /// Typical finds on the board in place of jokers the projection lets go (`Fate::Replaced`),
     /// bought on the money's walk after the empty slots' (`walk`, `fill_split`)
     replaced: i64,
+    /// What the projected board changes the run's interest rate by (`Joker::interest_added`: To
+    /// the Moon): the joker added's, less your jokers' it doesn't keep as themselves (let go,
+    /// run out, or not kept); the money's walk pays the interest at that rate on what it holds
+    /// each round (`walk`, `cash_out`)
+    pub(super) rate: f64,
 }
 
 /// The run's money walked ante by ante to Ante 8 for one projected board (`LongRun::walk`)
@@ -647,7 +660,7 @@ impl<'a> LongRun<'a> {
             fates_set: false,
             let_go: vec![None; run.jokers.len()],
             find_price: find_price(pool, data),
-            left_base: (0.0, 0.0, 0.0, 0.0),
+            left_base: (0.0, 0.0, 0.0, 0.0, 0.0),
             l0: 0.0,
             full: false,
             sell_base: vec![],
@@ -976,7 +989,8 @@ impl<'a> LongRun<'a> {
     /// it without the jokers the engine pays money for (`engine::PAYS_MONEY`), and that board's
     /// against yours, each on the same rounds (`money_difference`: so a copy of a money joker,
     /// Blueprint's, is counted once, and goes with the joker it copies), 3 rounds an ante; plus
-    /// what they pay besides a round's play (`payout_besides`).
+    /// what they pay besides a round's play but the interest (`payout_past_interest`: the walk
+    /// pays that on the money it holds, `Projected::rate`).
     fn income(&self, keep: &dyn Fn(usize) -> bool, added: Option<&Joker>, more: (i64, i64, i64)) -> f64 {
         let jokers = &self.money_rounds.0.jokers;
         let all = |_: usize| true;
@@ -987,7 +1001,8 @@ impl<'a> LongRun<'a> {
         let anchor = if (0..jokers.len()).any(|i| !unpaid(i)) { money_difference(&yours, &self.money_board(&unpaid, None, (0, 0, 0), false)) } else { 0.0 };
         let same = added.is_none() && more == (0, 0, 0) && self.money_mask(keep, false) == self.money_mask(&all, false);
         let change = if same { 0.0 } else { money_difference(&self.money_board(keep, added, more, false), &yours) };
-        let besides: f64 = (0..jokers.len()).filter(|&i| self.on_projection(keep, i)).map(|i| self.payout_besides(&jokers[i], self.antes_left)).sum::<f64>() + added.map_or(0.0, |j| self.payout_besides(j, self.antes_left));
+        // (the interest they add isn't income: the walk pays it on the money it holds, `Projected::rate`)
+        let besides: f64 = (0..jokers.len()).filter(|&i| self.on_projection(keep, i)).map(|i| payout_past_interest(&jokers[i], &self.ctx.base, self.antes_left)).sum::<f64>() + added.map_or(0.0, |j| payout_past_interest(j, &self.ctx.base, self.antes_left));
         3.0 * (anchor + change + besides)
     }
 
@@ -1214,9 +1229,9 @@ impl<'a> LongRun<'a> {
     /// money isn't, for now: `board_with`) and `once`, the one-off money that changes the money
     /// below the line (a price, a sale: `split_once`; a debt is paid back first), each round the
     /// jokers' money less rent (`flow`), then this ante's blind's reward, the interest on what's
-    /// left (at the run's rate less your To the Moons': their interest is the jokers' money in
-    /// `flow`, so a projection that lets one go stops it, and none counts twice) and what a
-    /// round pays besides (`round_base`). At each ante's end the money buys the
+    /// left (at the run's rate changed by the projected board's, `rate`: a To the Moon it puts
+    /// on pays on what the walk holds then, one of yours it lets go stops paying; `flow` holds
+    /// none of it, so none counts twice) and what a round pays besides (`round_base`). At each ante's end the money buys the
     /// `want` finds first, at a typical find's price (`find_price`; the money they take earns no
     /// more interest), then the planets `levels_per_ante` counts on below the line (at
     /// `LEVEL_BELOW_LINE` a level, at the money held an ante on, `held` + `flow`, as there) from
@@ -1227,13 +1242,10 @@ impl<'a> LongRun<'a> {
     /// planets once (`fill_split`). So rent costs the planets first (`levels_per_ante` reads the
     /// money net of rent), then the interest and the finds; a debt takes the finds and
     /// then the planets; on a full board too. A heuristic, in the register.
-    pub(super) fn walk(&self, held: f64, once: f64, flow: f64, want: f64) -> Walk {
+    pub(super) fn walk(&self, held: f64, once: f64, flow: f64, want: f64, rate: f64) -> Walk {
         let price = self.find_price;
         let levels = LEVEL_BELOW_LINE * self.levels_per_ante(held + flow, flow, 0.0);
         let (rewards, round) = self.round_base();
-        // (the interest at the run's rate without your To the Moons: theirs is in `flow`, at
-        // your money now, on the boards that keep them, `payout_besides`)
-        let rate = -self.ctx.base.jokers.iter().map(|j| j.interest_added() as f64).sum::<f64>();
         let (mut m, mut bought, mut short, mut left, mut spare) = (held.min(self.line) + once, 0.0, 0.0, self.antes_left, 0.0);
         if price <= 0.0 {
             bought = want.max(0.0);
@@ -1273,7 +1285,7 @@ impl<'a> LongRun<'a> {
     pub fn your_finds(&self) -> (f64, f64) {
         let p = self.project(&|_| true, self.run.dollars);
         let want = (p.joker_slots - p.empty - p.jokers.len() as i64 - 1).max(0) as f64;
-        let w = self.walk(p.held, self.split_once(p.held, p.sales).0, p.flow, want + 1.0 + p.replaced as f64);
+        let w = self.walk(p.held, self.split_once(p.held, p.sales).0, p.flow, want + 1.0 + p.replaced as f64, p.rate);
         ((w.finds - 1.0).clamp(0.0, want), want)
     }
 
@@ -1297,11 +1309,11 @@ impl<'a> LongRun<'a> {
     /// `left_base` for your board projected as `p`: the walk `fill_long` takes on it (the
     /// benchmark find, the empty slots, the let-go jokers' replacements), what it leaves at
     /// the end, the room for planets, the finds it wants and its one-off money below the line
-    fn base_walk(&self, p: &Projected) -> (f64, f64, f64, f64) {
+    fn base_walk(&self, p: &Projected) -> (f64, f64, f64, f64, f64) {
         let room = (LEVELS_MAX - self.levels_per_ante(p.dollars, p.flow, (p.dollars - self.line).max(0.0))).max(0.0) * self.antes_left * LEVEL_ONCE;
         let want = 1.0 + (p.joker_slots - p.empty - p.jokers.len() as i64 - 1).max(0) as f64 + p.replaced as f64;
         let once = self.split_once(p.held, p.sales).0;
-        (self.walk(p.held, once, p.flow, want).left, room, want, once)
+        (self.walk(p.held, once, p.flow, want, p.rate).left, room, want, once, p.rate)
     }
 
     /// A typical find's price (`find_price`): what the projection pays for each find
@@ -1385,7 +1397,8 @@ impl<'a> LongRun<'a> {
         if let (Some(top), Some(l)) = (self.top_hand, top_base) {
             b.levels[top as usize] = self.top_level(l, dollars, flow, (dollars - self.line).max(0.0));
         }
-        Projected { board: b, dollars, flow, held, top_base, sales, empty, replaced }
+        let rate = added.map_or(0.0, |j| j.interest_added() as f64) - (0..n).filter(|&i| !self.on_projection(keep, i)).map(|i| ctx.base.jokers[i].interest_added() as f64).sum::<f64>();
+        Projected { board: b, dollars, flow, held, top_base, sales, empty, replaced, rate }
     }
 
     /// What one more Mult, ×Mult and Chip on joker `i` (the numbers `Joker::lasting` counts,
@@ -1559,7 +1572,7 @@ impl<'a> LongRun<'a> {
     /// `events_first` is `None` and a bought-event grower is on the board
     fn fill_split_with(&self, p: Projected, option: Option<Joker>, once: f64, events_first: Option<bool>) -> (Board, Option<(String, bool)>) {
         let grower_option = option.as_ref().filter(|j| RunEvent::ALL.iter().any(|&ev| j.mult_from(ev) != 0.0 || j.xmult_from(ev) != 0.0)).cloned();
-        let Projected { board: mut b, dollars, flow, held, top_base, sales, empty, replaced } = p;
+        let Projected { board: mut b, dollars, flow, held, top_base, sales, empty, replaced, rate } = p;
         // (a Negative option brings its slot: card.lua `Card:add_to_deck`, the joker limit +1)
         if option.as_ref().is_some_and(|j| j.edition == Some(crate::model::Edition::Negative)) {
             b.joker_slots += 1;
@@ -1591,10 +1604,25 @@ impl<'a> LongRun<'a> {
         // leaves nothing: it costs the planets the walk couldn't pay on the way (`short`), and a
         // smaller debt, still a debt, buys none.
         let (below, above) = self.split_once(held, once + sales);
-        let walk = self.walk(held, below, flow, want);
-        let (base, room, base_want, base_once) = self.left_base;
-        let without = if below != base_once || want != base_want { self.walk(held, base_once, flow, base_want) } else { walk };
-        let saved = ((walk.left.max(0.0) - base.max(0.0)) + (walk.spare - without.spare) * LEVEL_ONCE / LEVEL_ABOVE_LINE).min(room);
+        let walk = self.walk(held, below, flow, want, rate);
+        // (and at your board's interest rate: what a To the Moon put on or let go adds past the
+        // line is money every ante, as a joker's money is: it buys main-hand levels as
+        // `levels_per_ante` does (not events, as a joker's money can: gap 17) and grows no Constellation, which grows at its own rate an ante,
+        // `grow_antes`; one-off money spent on planets grows it, `spend_once`. So the one-off
+        // money and the finds are measured at your board's rate, on the walk with this board's
+        // once and finds, and what this board's rate adds on top of that walk is the rate's part;
+        // of it, the part `past_of` already counts past the planet-level cap at the money you
+        // hold is left to `Spending` there, as a joker's money past the cap is)
+        let (base, room, base_want, base_once, base_rate) = self.left_base;
+        let without = if below != base_once || want != base_want || rate != base_rate { self.walk(held, base_once, flow, base_want, base_rate) } else { walk };
+        let one_off = if rate != base_rate { self.walk(held, below, flow, want, base_rate) } else { walk };
+        let past = self.antes_left * (self.past_money(flow, rate) - self.past_money(flow, base_rate));
+        let rate_spare = walk.spare - one_off.spare;
+        let rate_spare = if rate_spare >= 0.0 { (rate_spare - past.max(0.0)).max(0.0) } else { (rate_spare - past.min(0.0)).min(0.0) };
+        let every = (walk.left.max(0.0) - one_off.left.max(0.0)) + rate_spare * LEVEL_ONCE / LEVEL_ABOVE_LINE;
+        let planets = (one_off.left.max(0.0) - base.max(0.0)) + (one_off.spare - without.spare) * LEVEL_ONCE / LEVEL_ABOVE_LINE;
+        let saved = (planets + every).min(room);
+        let planets = planets.min(room);
         let once = self.spent_above(held, above);
         let mut finds = walk.finds;
         let mut take = |n: f64| {
@@ -1621,7 +1649,7 @@ impl<'a> LongRun<'a> {
             if let (Some(top), true) = (self.top_hand, short > 0.0) {
                 b.levels[top as usize] = add_levels(b.levels[top as usize], -short);
             }
-            self.spend_once(&mut b, saved, saved);
+            self.spend_once(&mut b, planets, saved);
             self.fill_slots(b, empty, fills)
         };
         if event_price(self.run, RunEvent::Reroll).is_some() && b.changes_with(RunEvent::Reroll) {
@@ -1781,8 +1809,9 @@ impl<'a> LongRun<'a> {
     /// the card's own cost, so a pick from a pack, free, still sells for half its cost). A
     /// money joker earns while you hold it (about an ante before it's replaced: its money a
     /// round on your board, `added_money`), as a rental pays rent: `held_for` an ante's rounds.
-    pub fn floor_for(&self, cost: i64, sells: i64, rental: bool, key: &str, sold: Option<usize>) -> f64 {
-        self.held_for(cost, sells, rental, key, sold, 3.0)
+    /// `j`: the joker as it's on offer (its edition, To Do List's hand: `analyze`'s `offers`).
+    pub fn floor_for(&self, cost: i64, sells: i64, rental: bool, j: &Joker, sold: Option<usize>) -> f64 {
+        self.held_for(cost, sells, rental, j, sold, 3.0)
     }
 
     /// A joker bought for `cost`, held `rounds` rounds and then sold for `sells` (a perishable
@@ -1792,11 +1821,11 @@ impl<'a> LongRun<'a> {
     /// `added_money`; a boss's raise a third of the time) and its rent, all one-off money. Scored
     /// on the board you'd hold: with `sold` (the joker the option replaces) gone and its sale
     /// counted, against the same baseline as the option (`ratio`).
-    pub fn held_for(&self, cost: i64, sells: i64, rental: bool, key: &str, sold: Option<usize>, rounds: f64) -> f64 {
-        let (run, data) = (self.run, self.data);
+    pub fn held_for(&self, cost: i64, sells: i64, rental: bool, j: &Joker, sold: Option<usize>, rounds: f64) -> f64 {
+        let run = self.run;
         let rent = if rental { RENT_PER_ROUND * rounds } else { 0.0 };
         let back = sold.map_or(0, |i| run.jokers[i].sell_value) as f64;
-        let earns = Joker::from_key(key, data).map_or(0.0, |j| rounds * self.added_money(&|k| Some(k) != sold, &j, (rounds / 3.0).min(self.antes_left)));
+        let earns = rounds * self.added_money(&|k| Some(k) != sold, j, (rounds / 3.0).min(self.antes_left));
         let p = self.project(&|k| Some(k) != sold, run.dollars);
         let past = self.past_cap(&p);
         let held = self.fill_long(p, None, earns - ((cost - sells) as f64) - rent + back);
@@ -1961,12 +1990,23 @@ impl<'a> LongRun<'a> {
     /// economy voucher's, which the shop ranking counts as money held, `advise.rs`
     /// `extra_money`) on top of the money you hold, the part of it past the cap. Money held there
     /// buys no more levels (`levels_per_ante`'s cap), so that part buys only what `Spending`
-    /// buys. Read as the projection reads its levels: on the money you hold now (not the money an
+    /// buys. With it the interest a To the Moon put on or let go changes (`Projected::rate`). Read as the projection reads its levels: on the money you hold now (not the money an
     /// option leaves: the shop ranking's `Spending` factor counts an option's own money past the
     /// cap, once), the same every ante.
-    fn past_of(&self, p: &Projected) -> f64 {
+    pub(super) fn past_of(&self, p: &Projected) -> f64 {
+        self.past_money(p.flow, p.rate)
+    }
+
+    /// `past_of` for a board whose jokers pay `flow` an ante and change the interest rate by `rate`
+    fn past_money(&self, flow: f64, rate: f64) -> f64 {
         let (held, cap) = (self.run.dollars, Spending::starts_at(self));
-        (held + p.flow - cap).max(0.0) - (held - cap).max(0.0)
+        // (a To the Moon's interest is money every ante too, at the money you hold, as the rest:
+        // the board's whole, yours and what `rate` puts on or lets go, since `flow` holds none of
+        // it, `income`; `(x − cap)⁺` doesn't move by a constant, so what's past the cap counts
+        // only from the board's whole)
+        let yours: f64 = self.ctx.base.jokers.iter().map(|j| j.interest_added() as f64).sum();
+        let rate = 3.0 * (yours + rate) * interest(held, 1, self.run.interest_cap) as f64;
+        (held + flow + rate - cap).max(0.0) - (held - cap).max(0.0)
     }
 
     /// What the money a projected board's jokers pay every ante past the planet-level cap buys
