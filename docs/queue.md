@@ -203,34 +203,6 @@ Prompt:
 Done = every walk of what money buys starts from the board the choice leaves with your jokers to swap, with judged picks no worse and the time inside the main PC's budget.
 ```
 
-## Gap 28: blind odds, shop survival and outlook chained
-
-Where: any
-
-_Amended 2026-12-03 (cloud session; measured, docs/design.md gap 28, the fixtures repo's `patches/gap28-chained-diag-2026-12-03.patch` and `gap28-pick-diag-2026-12-03.patch`): your board's chance through this ante, each blind alone and multiplied against the same blinds chained (`sim::chained_through`), is off by more than 0.05 in roughly 11% of the owner's shops (18% at the next ante's boss), every one a board with a joker a round fades or grows (up to +0.57: a Green Joker board's boss shown at 38% that the chained blinds get through 95% of the time). With each option's survival shifted by its own board's chained difference, the shop's top pick moves outside a tie on about 1.5% of the owner's shops (about 3% counting ties), all at Antes 1-4 and one way, toward a grower bought early (Green Joker, Supernova) and away from Ice Cream; the owner, asked whether wrong odds matter where the pick doesn't move: "only if picks move". Not judged yet: the shop judge has this gap itself (the card above). For the fix: the shop's survival and the next ante's boss on each option's board's chained runs (the pick diagnostic did it as a shift; `save_lift` already runs `sim::chained_through` per option board), then the shown odds; The Pillar's blinds with the cards played left out until gap 15's parked card steers the simulated player there (M9T2ND47's Ante 2 boss 0.94 alone, 0.52 chained, 0.91 with the owner's own Small played); the chain skips the round-end steps (Popcorn, Gros Michel, a perishable's rounds); `Ahead` is now built at the blind select (gap 39, aad3a4a), not in the shop._
-
-_Amended 2026-12-03 (cloud, balatro-advisor 15e7b95): the shop judge now reads each boss on the blinds before it chained (docs/design.md gap 28, its last paragraph). On this card's six moved picks the chained diagnostic's pick reads better on 2 (Z1I5TR1A a1-r1's Green Joker, I6XKKH65 a3-r6's Seltzer sale), worse on 2 (2BTAA2XK a2-r2's and 7JR7ZTZ6 a4-r12's Green Joker: Blue Joker and using Jupiter stay ahead), 2 within, summing -0.05 (read alone -0.73): about even, so building the fix isn't shown worth it by these six (their sum's error about ±0.12; and these were the diagnostic's shifted picks, not a fix's): the owner was asked whether to park it (the cloud report, 2026-12-03); until they answer, the Done line's other ending, recorded as not worth it with numbers, stays open. The judge's policy still picks on boards read alone (parked: "The shop judge's policy reads a held joker as the rounds left it")._
-
-_Amended 2026-11-17 by "Shop ranking: this ante's every round read (gap 7)" (5ed99ea): the shop's survival now reads this ante's blinds before its hardest round, each from the board an option leaves as it is, the chances multiplied and none of the shops' finds before them (`Ctx::before`, `before_of` in `analyze_as_given`, `BEFORE_READ_FLOOR`): a second reading beside `value::Ahead`, recorded as a bend of "One source of truth" in gap 7's "Left". It is this card's shop survival, so the chained blinds replace it too, with `BEFORE_READ_FLOOR`'s read. How far the product is from the chained chance is not measured (the game deals each blind anew, so only what a blind leaves the next differs: the jokers it changes, the money): measure that first on the at-risk shops of `tools/shops-gap7.txt` (`sim::chained_through` plays the chain). Where a blind before the boss is at risk it leans toward buying now (by how much: not measured; gap 7's "Left")._
-
-Background:
-```
-balatro-advisor (Rust, this folder). Best play values what a round leaves in this ante's blinds still ahead through value::Ahead (commits 1b20800, 10ada74, 9e53def, c0dc132): each blind is played from the board the one before leaves (sim::chained_runs). docs/design.md gap 28 says the rest don't: the displayed blind odds, the shop's survival and the archetype outlook still play every blind ahead from your board as it is now, so fading jokers (Seltzer, Ice Cream, Popcorn, perishables) count as lasting and growing ones as never growing, which skews shop buys and skips. It's on the "Next" line of "Where things stand". When this card was written (2026-10-22), five Gemini PRs (#9 to #13) were queued for review in other chats and two newer task cards (shop spending bias, gap 15) were ahead of this one; any of them may have changed valuation code first.
-```
-
-Prompt:
-```
-0. First, detach this session: call `detach_session` with "self" (load `mcp__ccd_session_mgmt__detach_session` via ToolSearch). If the app refuses, say so in one line and carry on.
-
-1. Where we are now (written 2026-10-22, may be stale): run `git log --oneline f02cdca..origin/main` and `gh pr list --state all --limit 8`, read gap 28, gap 17 and "Where things stand" in docs/design.md. If another chat is on a branch or running a heavy job (`git branch --show-current`, `pgrep -af 'cargo|balatro-advisor'`), stop and tell the owner. If gap 28 changed meanwhile, do what's left and say so.
-
-2. Follow CLAUDE.md's "Refining the advice" workflow in full. Diagnose first on the owner's saved shop states (`~/.local/share/balatro-advisor/history/`) with a fading or growing joker: how far the shown blind odds and the shop's survival are from the same blinds chained as Ahead plays them, and whether any shop pick moves. If they barely move, record the numbers in gap 28 and stop. If they do, make the shown odds, the shop survival and the outlook go through the same chained blinds Best play uses (one measure, rule 1), keeping the CPU in budget (measure the quick and full pass on a few states before and after).
-
-3. Prove it in full (cargo test exit 0, clippy, snapshot diff explained, history check judged, `search_against_reference` on fixtures whose Best play moved), the advisor-reviewer plus Haiku checks if it touches many places, update gap 28 and "Where things stand", commit with the `valuation:` prefix and push to main.
-
-Done = the shop's survival, the next ante's boss and the shown odds read on each option's board's chained blinds, judged by the chained shop judge (better, or recorded as judged no better with numbers).
-```
-
 ## Shop combos: jokers bought together and future partners
 
 Where: any
@@ -547,6 +519,38 @@ Prompt:
 3. Else let the policy read a held joker at its mean state after the rounds the branch played (the chained runs so far), and judge both on those shops. Commit with the `tools:` prefix.
 
 Done = how often the policy's blind spot moves a branch, measured, and fixed where it does.
+```
+
+## Gap 28: blind odds, shop survival and outlook chained
+
+Where: any
+
+_Parked 2026-12-04 on the owner's word ("park it"), from its place under gap 17's pair in the queue, after the chained shop judge read the diagnostic's six moved picks about even (above)._
+
+Worth: the shop's top pick moves outside a tie on about 1.5% of the owner's shops (about 3% counting ties), all at Antes 1-4, toward a grower bought early; judged chained on those six picks: better on 2, worse on 2, summing -0.05 ± 0.12 (docs/design.md gap 28). Comes back up when a judge shows the moved picks better (first: "The shop judge's policy reads a held joker as the rounds left it", above), or when bot runs lose to a fader or a grower misread at Antes 1-4.
+
+_Amended 2026-12-03 (cloud session; measured, docs/design.md gap 28, the fixtures repo's `patches/gap28-chained-diag-2026-12-03.patch` and `gap28-pick-diag-2026-12-03.patch`): your board's chance through this ante, each blind alone and multiplied against the same blinds chained (`sim::chained_through`), is off by more than 0.05 in roughly 11% of the owner's shops (18% at the next ante's boss), every one a board with a joker a round fades or grows (up to +0.57: a Green Joker board's boss shown at 38% that the chained blinds get through 95% of the time). With each option's survival shifted by its own board's chained difference, the shop's top pick moves outside a tie on about 1.5% of the owner's shops (about 3% counting ties), all at Antes 1-4 and one way, toward a grower bought early (Green Joker, Supernova) and away from Ice Cream; the owner, asked whether wrong odds matter where the pick doesn't move: "only if picks move". Not judged yet: the shop judge has this gap itself (the card above). For the fix: the shop's survival and the next ante's boss on each option's board's chained runs (the pick diagnostic did it as a shift; `save_lift` already runs `sim::chained_through` per option board), then the shown odds; The Pillar's blinds with the cards played left out until gap 15's parked card steers the simulated player there (M9T2ND47's Ante 2 boss 0.94 alone, 0.52 chained, 0.91 with the owner's own Small played); the chain skips the round-end steps (Popcorn, Gros Michel, a perishable's rounds); `Ahead` is now built at the blind select (gap 39, aad3a4a), not in the shop._
+
+_Amended 2026-12-03 (cloud, balatro-advisor 15e7b95): the shop judge now reads each boss on the blinds before it chained (docs/design.md gap 28, its last paragraph). On this card's six moved picks the chained diagnostic's pick reads better on 2 (Z1I5TR1A a1-r1's Green Joker, I6XKKH65 a3-r6's Seltzer sale), worse on 2 (2BTAA2XK a2-r2's and 7JR7ZTZ6 a4-r12's Green Joker: Blue Joker and using Jupiter stay ahead), 2 within, summing -0.05 (read alone -0.73): about even, so building the fix isn't shown worth it by these six (their sum's error about ±0.12; and these were the diagnostic's shifted picks, not a fix's): the owner was asked whether to park it (the cloud report, 2026-12-03). The judge's policy still picks on boards read alone (parked: "The shop judge's policy reads a held joker as the rounds left it")._
+
+_Amended 2026-11-17 by "Shop ranking: this ante's every round read (gap 7)" (5ed99ea): the shop's survival now reads this ante's blinds before its hardest round, each from the board an option leaves as it is, the chances multiplied and none of the shops' finds before them (`Ctx::before`, `before_of` in `analyze_as_given`, `BEFORE_READ_FLOOR`): a second reading beside `value::Ahead`, recorded as a bend of "One source of truth" in gap 7's "Left". It is this card's shop survival, so the chained blinds replace it too, with `BEFORE_READ_FLOOR`'s read. How far the product is from the chained chance is not measured (the game deals each blind anew, so only what a blind leaves the next differs: the jokers it changes, the money): measure that first on the at-risk shops of `tools/shops-gap7.txt` (`sim::chained_through` plays the chain). Where a blind before the boss is at risk it leans toward buying now (by how much: not measured; gap 7's "Left")._
+
+Background:
+```
+balatro-advisor (Rust, this folder). Best play values what a round leaves in this ante's blinds still ahead through value::Ahead (commits 1b20800, 10ada74, 9e53def, c0dc132): each blind is played from the board the one before leaves (sim::chained_runs). docs/design.md gap 28 says the rest don't: the displayed blind odds, the shop's survival and the archetype outlook still play every blind ahead from your board as it is now, so fading jokers (Seltzer, Ice Cream, Popcorn, perishables) count as lasting and growing ones as never growing, which skews shop buys and skips. It's on the "Next" line of "Where things stand". When this card was written (2026-10-22), five Gemini PRs (#9 to #13) were queued for review in other chats and two newer task cards (shop spending bias, gap 15) were ahead of this one; any of them may have changed valuation code first.
+```
+
+Prompt:
+```
+0. First, detach this session: call `detach_session` with "self" (load `mcp__ccd_session_mgmt__detach_session` via ToolSearch). If the app refuses, say so in one line and carry on.
+
+1. Where we are now (written 2026-10-22, may be stale): run `git log --oneline f02cdca..origin/main` and `gh pr list --state all --limit 8`, read gap 28, gap 17 and "Where things stand" in docs/design.md. If another chat is on a branch or running a heavy job (`git branch --show-current`, `pgrep -af 'cargo|balatro-advisor'`), stop and tell the owner. If gap 28 changed meanwhile, do what's left and say so.
+
+2. Follow CLAUDE.md's "Refining the advice" workflow in full. Diagnose first on the owner's saved shop states (`~/.local/share/balatro-advisor/history/`) with a fading or growing joker: how far the shown blind odds and the shop's survival are from the same blinds chained as Ahead plays them, and whether any shop pick moves. If they barely move, record the numbers in gap 28 and stop. If they do, make the shown odds, the shop survival and the outlook go through the same chained blinds Best play uses (one measure, rule 1), keeping the CPU in budget (measure the quick and full pass on a few states before and after).
+
+3. Prove it in full (cargo test exit 0, clippy, snapshot diff explained, history check judged, `search_against_reference` on fixtures whose Best play moved), the advisor-reviewer plus Haiku checks if it touches many places, update gap 28 and "Where things stand", commit with the `valuation:` prefix and push to main.
+
+Done = the shop's survival, the next ante's boss and the shown odds read on each option's board's chained blinds, judged by the chained shop judge (better, or recorded as judged no better with numbers).
 ```
 
 ## The bot at Red Deck White Stake, against balatro-engine-sim
