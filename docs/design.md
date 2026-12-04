@@ -3661,22 +3661,27 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      through the deck projection (`deck_value`, `without_new_glass`) and `planet`. (A counter on
      a joker is counted by Ante 8 since 2026-12-03 as its progress toward a step, above.)
      The hands' times played, measured 2026-12-03 (cloud session; the scratch test is the
-     fixtures repo's `patches/gap18-counts-lead-2026-12-03.patch`): the growth runs carry them
-     from round to round (`grown_over`, the engine's `after_hand`), so the projection's players
-     build a lead and play other hands where it pays, and Obelisk's worth by Ante 8 already moves
-     with the lead its board starts from. On the owner's Obelisk shop (FHEJG3QR Ante 3, Obelisk
-     ×1.4, Flush ahead), the main hand's lead set to 0, 1, 5, 14 and 30 plays: Obelisk by Ante 8
-     ×2.4, ×2.5, ×2.3, ×3.2, ×3.6 on the plain runs and ×1.9, ×2.4, ×2.3, ×5.9, ×8.9 on the runs
-     played to the round's goals; losing it −0.10, −0.38, −0.55, −0.66, −0.70 of the run's value
-     (played for: −0.04, −0.37, −0.55, −0.80, −0.87). A play's own share of that isn't reached:
-     every projected round starts from the counts as they are now (`project_as` copies the
-     levels; nothing moves them between rounds), so a play's count changed on the projected
-     board is a change of every round's start, not one play's (lead 0 to 1 alone moves Obelisk's
-     loss by 0.29 of the run's value here, more than the ×0.4 its reset costs), and valuing a play
-     by it would build leads at any price. Valuing one needs the projection to carry the counts
-     as its rounds move them (Supernova's growth projected): the gap 8 card's,
-     ahead of it in the queue. How often: Obelisk on 63 of the owner's 6,296 saved states (2 runs
-     of 52, a lead of at most 1 play), Supernova on 277 (6 runs), none of the bot's 5,333.
+     fixtures repo's `patches/gap18-counts-lead-2026-12-03.patch`): the growth runs (`grown_over`)
+     carry them from round to round (the engine's `after_hand`), so their players build a lead
+     and play other hands where it pays; the projection (`project_as`) doesn't: every projected
+     round starts from the counts as they are now (it copies the levels, `add_levels` keeps
+     `played`). On the owner's Obelisk shop (FHEJG3QR Ante 3, Obelisk ×1.4, Flush ahead; one
+     state, 16 growth runs each), the main hand's lead set to 0, 1, 5, 14 and 30 plays: Obelisk by
+     Ante 8 ×2.4, ×2.5, ×2.3, ×3.2, ×3.6 on the plain runs and ×1.9, ×2.4, ×2.3, ×5.9, ×8.9 on the
+     runs played to the round's goals, flat within noise up to 5 plays and rising from 14; the
+     value of losing it −0.10, −0.38, −0.55, −0.66, −0.70 of the run's value (played for: −0.04,
+     −0.37, −0.55, −0.80, −0.87). So Obelisk's worth by Ante 8 moves with the lead its board starts
+     from, but a play's own share isn't reached either way. Through the projection a play's +1
+     on Obelisk's board is a lead every projected round starts from (lead 0 to 1 alone moves the
+     value of losing it by 0.29, one state, against about 0.07-0.12 for the ×0.4 its reset costs
+     at `joker_worth`'s 0.18-0.31 a ×Mult), which would build leads at any price; through the growth
+     runs measured again with the play's count, one play is within their noise (leads 0, 1 and 5
+     above) and each candidate play costs a growth pass. Supernova's is another blocker: its
+     +1 on a hand does last into every later round, but its growth isn't projected at all (gap
+     8's unprojected growers), so the base it adds to is today's. Valuing a play by its counts
+     needs the projection to carry them as its rounds move them: the gap 8 card's, ahead of the
+     queue card for it. How often: Obelisk on 63 of the owner's 6,298 saved states (2 runs of 52,
+     a lead of at most 1 play), Supernova on 277 (6 runs), none of the bot's 5,333.
    - What isn't modelled in a hand: what grows when a played card is destroyed (card.lua's
      `cards_destroyed` and `remove_playing_cards` contexts: Glass Joker, Caino).
    - Growth is weighed against win chance at the same unmeasured weight as money (gap 30).
