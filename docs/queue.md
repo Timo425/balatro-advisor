@@ -10,11 +10,11 @@ The order to run the "Balatro advisor decision gaps" chat's work in. This file (
 
 **Bot runs and tests.** Each card says what it changes (the advice, the bot, or both) and which test level it needs, by the repo CLAUDE.md's "Test a card by what it changes"; the rules there aren't repeated here or in the cards.
 
-**Where a card runs (2026-12-04).** Each card has a line `Where:` under its title: `any` (a cloud session too), `the game` (bot runs, the parity tier, the live page or a game profile: a machine with Balatro), or `local` (the owner's vault, their global rules or a machine's timing budget: one of the owner's PCs), with the reason in brackets. A cloud session takes only `any` cards. A chat writing or amending a card gives it the line; a chat picking work that meets a card without one decides from its text, and adds the line only in a queue commit it makes anyway (finishing its card, amending one), never in a commit of its own.
+**Where a card runs (2026-12-04).** Each card has a line `Where:` under its title: `any` (a cloud session too), `the game` (bot runs, the parity tier, the live page or a game profile: a machine with Balatro), or `local` (the owner's vault or their global rules: one of the owner's PCs), with the reason in brackets. A cloud session takes only `any` cards. A chat writing or amending a card gives it the line; a chat picking work that meets a card without one decides from its text, and adds the line only in a queue commit it makes anyway (finishing its card, amending one), never in a commit of its own.
 
 **Placing a card (2026-11-10; the repo's `docs/decisions.md` D21).** The file's order is the priority. A chat doesn't decide it by where it inserts; a direction check sets it (below), and the owner can change it by saying so. (1) A follow-up found while working a card is not put on top, nor next to the card that found it. It goes under "Found along the way" near the file's end, with a line `Worth:` under its title: how often its situation comes up in the saved games it is about (states, of how many of their kind) and how far it can move the pick, the chance or a run's money there; `not measured` when it isn't. (2) It moves up from there only at a direction check, on the owner's word, or as a prerequisite: a card above that can't be done without it names it in an `After:` line, and it then sits right above that card. (3) The chat's final report says in one line how many it parked and what the biggest is worth; the next direction check places them, not the owner card by card. (4) What is left of a gap once its main card is done (reads still wrong in the safe direction, ties, the cases the fix didn't reach) is one parked card, `What's left of gap N`, amended as more turns up, not a row of cards. (5) A chat picking work takes the first free card above "Found along the way"; a parked card only when nothing above is free. Cards placed before 2026-11-10 stay where the queue had them until a direction check moves them.
 
-**Direction check (2026-11-11; D21 as amended).** The owner doesn't order cards ("im also not too interested in micromanaging the tasks order myself"; "just order and dont randomly throw cards at the top"). A chat finishing a card adds its title as a line of its own to the list under `Finished since the last direction check` below. A chat picking work that finds five or more titles there does a direction check first, then takes its card. The check, under an hour, no code and no new cards: (a) Where things stand: `tools/status.py`, `docs/owner-view.md`, and the bot's runs on recent code (where they end, what advice the bot couldn't carry out); a measurement made on older code is named as that and not read as today's. (b) The cards above "Found along the way" put in order: first what the goal needs most (the owner's ratings, where runs are lost, what makes every later card cheaper to do), a prerequisite before what needs it. A parked card comes up only with its reason from (a) written in a line under its title, to the place that reason gives it, never to the top because it's new or was just found; a card whose reason is gone goes down to the parked ones. Each move is one exact-match cut and insert. (c) The list below emptied and its line dated, and the owner told in at most five lines, in game terms: what comes next and why, and what moved.
+**Direction check (2026-11-11; D21 as amended).** The owner doesn't order cards ("im also not too interested in micromanaging the tasks order myself"; "just order and dont randomly throw cards at the top"). A chat finishing a card adds its title as a line of its own to the list under `Finished since the last direction check` below. A chat picking work that finds five or more titles there does a direction check first, then takes its card. The check, under an hour, no code and no new cards: (a) Where things stand: `tools/status.py`, `docs/owner-view.md`, and the bot's runs on recent code (where they end, what advice the bot couldn't carry out); a measurement made on older code is named as that and not read as today's. With them, the timing ceiling (`tools/timing-states.txt`): each group's newest total on the main PC (the timing lines of the advice commits since the last check, `git log -i --grep=timing`, those naming its hostname), or with none there, one `tools/timing.py --new <main's release build>` on the main PC (about 5 minutes); a check made elsewhere cites the newest with its commit and age. A total inside the ceiling counts at any load (load only slows a run); one over it read at a load over 2 is timed again when the PC is quiet. A group over its ceiling goes into the five lines as the owner's call: raise the ceiling again, or move a speedup card up ("What each part of the depth buys" names what to turn down). (b) The cards above "Found along the way" put in order: first what the goal needs most (the owner's ratings, where runs are lost, what makes every later card cheaper to do), a prerequisite before what needs it. A parked card comes up only with its reason from (a) written in a line under its title, to the place that reason gives it, never to the top because it's new or was just found; a card whose reason is gone goes down to the parked ones. Each move is one exact-match cut and insert. (c) The list below emptied and its line dated, and the owner told in at most five lines, in game terms: what comes next and why, and what moved.
 
 Finished since the last direction check (2026-12-04, cloud session: one move, the gap 17 (b) pair raised from the parked cards above gap 28 on the owner's "highest" rating; the owner-placed top three kept; no owner play since 2026-11-13 and no bot batch since 0b4af1a, 195 commits ago, which the top card measures. Before it, 2026-11-30 (WSL laptop) and its eleven titles, from "The money's walk counts the income of the board each option leaves" to "The jokers' order search: the same order however they're listed, and `whatif` on it (gap 26's rest)": that one freed "The jokers' order chosen per moment", which stays in its place):
 
@@ -78,7 +78,7 @@ Done = a bot run at a budget replays the same on any load, and the benchmark not
 
 ## What each part of the depth buys: time against picks moved
 
-Where: local (this machine's timing budget)
+Where: any (the time saved read old against new on one machine)
 
 After: The bot's deadline as a fixed amount of work: runs at a limit that replay alike on any load
 
@@ -175,7 +175,7 @@ Done = a full board's find counted once, judged on full-board shops.
 
 ## One estimate of what money buys: your board's walk with your jokers to swap, for every caller
 
-Where: local (the main PC's timing budget: its last shop reading 127.8 s of 130 s)
+Where: any
 
 After: The full-board double count in the money's walk (gap 17 (b))
 
@@ -192,9 +192,9 @@ What's wrong: skip-or-play, `Ahead`, `Spending`, the boss reroll and every money
 - (h) one floor for a joker of yours in every walk: the patch's `weighted_owned` reads a loss never below none (as `LongRun::joker_worth`) where `chance_owned` and the shop ranking's next-ante strength walk have none; clamp once, with the gap 17 card's (f). Of jokers alike, the patch sells the one that pays least a round (money less rent): it acts on the shop ranking's own walks of full rows too, so bring it back with its test and a full-row shop check of its own.
 - (i) a chance's loss for one of yours read raw (`weighted_owned(…, false)`) where the finds' chances under three wins read as none (`measured_p`): read both one way.
 - A test that asserts on what the advice reads (an option's value or pick on a full row), per caller, not on `money_card_pays` alone.
-- The time: shops took +5% on the WSL laptop (load 27); the main PC's last reading is 127.8 s of its 130 s budget (479d2ca's code, 2026-11-28, load 4.5), so time it there (`tools/timing.py`) before committing, and ask the owner if it's over.
+- The time: shops took +5% on the WSL laptop (load 27); time it old against new (`tools/timing.py`); the main PC's ceiling is read at the direction check, not here.
 
-Changes the advice (valuation, advise.rs callers); test level 1: the snapshot, the shop check (the 144, the money-card and pack shops, full-board shops), the boss-reroll screens, skip-or-play's full-board blind selects (no judge of skip verdicts: say so), the timing on the main PC.
+Changes the advice (valuation, advise.rs callers); test level 1: the snapshot, the shop check (the 144, the money-card and pack shops, full-board shops), the boss-reroll screens, skip-or-play's full-board blind selects (no judge of skip verdicts: say so), the timing old against new.
 
 Prompt:
 ```
@@ -202,7 +202,7 @@ Prompt:
 2. Give skip-or-play its skip's own board ((d)) and `Spending` a walk per projected board ((e)), with your jokers to swap, and the floors one way ((h), (i)).
 3. Prove by CLAUDE.md step 4 with the checks above; (g) printed if BLZMQ7NJ a3-r7 moves again.
 
-Done = every walk of what money buys starts from the board the choice leaves with your jokers to swap, with judged picks no worse and the time inside the main PC's budget.
+Done = every walk of what money buys starts from the board the choice leaves with your jokers to swap, with judged picks no worse and the time inside the limit or said what it buys.
 ```
 
 ## Shop combos: jokers bought together and future partners
@@ -716,6 +716,8 @@ Done = before The Pillar each card's own cost tested and the simulated player pl
 
 ## The shop timing set holds shops like the fixtures that grew
 
+Where: any
+
 Worth: the live shop's full pass. 7db2e2f (2026-11-22, the next ante's boss read as the game draws it) added 21-32% to three shop fixtures while its timing on the set read shops -4% (busy PC). a9dc446 (+2-18%) and 1b5b455 (+31% on shop_mail_in_sold_rich) likewise grew rich or late shops more than the set showed (+6%, +7%). How often such shops come up in the owner's history: not measured.
 
 _Found 2026-11-28 measuring why cargo test got slower; each step pinned to its commit on the six slowest fixtures (laptop, single runs). A blind's quick pass answers by 30 s live (`DEFAULT_DEADLINE_S`), so face-down hands need no wait budget; a shop shows its first ranking within seconds and the full pass runs on, which the set's `full` group times._
@@ -724,7 +726,7 @@ Prompt:
 ```
 1. On one machine, both sides there: time the set's 5 shops and shop_directors_cut_for_the_final_boss, shop_mail_in_sold_rich and drunkard_obelisk_sell_screen at 1b5b455 and 7db2e2f, and say what the shops that grew have that the set's don't (money, ante, the board, the next ante's boss pool).
 2. Add to tools/timing-states.txt two or three of the owner's saved shops that carry it, in the `full` group, so the set stays about as long to run (drop a shop it no longer needs if it grows past ~10%).
-3. The budget moves with the set: bring the owner the new `full` total on the main PC; the owner sets it.
+3. The ceiling moves with the set: time the old set and the new one on one machine and bring the owner the `full` ceiling scaled by their ratio; the owner sets it.
 4. Commit with the `tools:` prefix and push; CLAUDE.md or docs where they describe the timing set.
 ```
 
