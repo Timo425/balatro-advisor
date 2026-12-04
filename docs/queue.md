@@ -205,9 +205,38 @@ Prompt:
 Done = every walk of what money buys starts from the board the choice leaves with your jokers to swap, with judged picks no worse and the time inside the limit or said what it buys.
 ```
 
+## The shop judge plays a pair of jokers, and an option with the rest of its shop
+
+Where: any
+
+_Split 2026-12-04 out of the parked "What's left of gap 17: the shop judge plays an option with the rest of its shop, and past the next ante's boss" (its (1)) by "Shop combos" (cloud session), whose fix needs it: a pair of jokers on a full row valued as one move can't be judged while the judge plays one option and then leaves the shop._
+
+Worth: what it unblocks: judging "Shop combos"' pairs (both full-row pair buys of the owner's that were followed missed by the advisor's path, docs/design.md gap 23) and gap 17's (1) (12 of its 17 tarot moves are a reroll against a pack or a tarot, P4NKP4S7 a4-r10's $4 Spectral Pack at $104 judged against a reroll by the frame alone). A tool, no advice change.
+
+What's wrong: `crates/core/tests/shop_playon.rs` plays an option and then leaves the shop (`play`: only `money` calls `shop(.., here = true)`), and takes one option a line, so it can neither play "buy A, then B" (with the sales that free their slots) nor let a cheap pack be followed by this shop's rerolls. Changes the judge only (level 1: `cargo test`, clippy; no snapshot moves).
+
+Background:
+```
+balatro-advisor (Rust, this folder). The shop judge (`crates/core/tests/shop_playon.rs`, `shop_judge` in gap 17's commands) plays each moved pick's option and leaving on the same draws to the next ante's boss and compares how far each gets. A cloud session's diagnostic for buying jokers one after another (fixtures repo `patches/gap23-combo-diag-2026-12-04.patch`) shows the ranking's numbers are against leaving each screen, so a pair can't be judged by chaining screens; the judge has to play it.
+```
+
+Prompt:
+```
+1. Where we are now: `git log --oneline -15 origin/main`, tests/shop_playon.rs's doc, docs/design.md gap 23 and gap 17's "How the picks were judged".
+2. Options as sequences: `joker:a+sell:b+joker:c` played step by step in this shop (each joker's price and edition as the shop's card, a sale's money as the save's), cached apart from the single options.
+3. After the option (single or sequence), the branch goes on shopping this shop as its policy does (its rerolls and buys), the leave branch alike, both on the same draws; check it on P4NKP4S7 a4-r10 and on I6XKKH65 a2-r3 (`sell:j_joker+sell:j_chaos+joker:j_hanging_chad+joker:j_photograph` against `pack:4:8:2` (the Mega Buffoon Pack the advice ranks first, $8); fixture `shop_pair_photograph_hanging_chad_full_row`).
+4. Record in gap 17's "How the picks were judged" and the judge's doc, cargo test exit 0, clippy, commit with the `tools:` prefix and push.
+
+Done = the judge plays a sequence of shop moves and the rest of the shop after any option, checked on those two shops.
+```
+
 ## Shop combos: jokers bought together and future partners
 
 Where: any
+
+After: The shop judge plays a pair of jokers, and an option with the rest of its shop
+
+_Amended 2026-12-04 (cloud session, 0eb1a8a; docs/design.md gap 23, the fixtures repo's `patches/gap23-combo-diag-2026-12-04.patch`): gap 23 measured on the ranking's own numbers. The owner bought two jokers off one screen in 15 of their 540 shop visits; the advisor's own path (top pick taken, the shop ranked again) was followed on 8 and reaches the same pair in 6. Both misses are full rows, a pair that needs sales: I6XKKH65 a2-r3 (Photograph + Hanging Chad behind a Mega Buffoon Pack that spends all $8; fixture `shop_pair_photograph_hanging_chad_full_row`, pending on gap 23) and GA74B7U3 a5-r12 (Abstract Joker, then Gros Michel tied with leaving). Not followed: the other 7, among them LK1JWUX3 a3-r4 with room for both (Banner and Mime behind a Mega Arcana Pack), so a miss with room isn't ruled out. How often a pair beats the top pick isn't known: an option's rank carries its long-run gain over the board it starts from and leaving's on the next screen none, so ranks don't chain across buys, and only a pair valued as one move says. The original example (Wily, Blue and Green Joker, the reroll first) is handled since gap 17's fixes: fixture `shop_pair_blue_green_after_wily` guards its first screen. The reroll throws away a joker ranked above leaving on 1 of the 9 first screens (of 104) where it ranks first. So step 2 is now: a pair (the sets of jokers on screen that fit with the sales that free them, and the money) valued as one move in `shop_options` (the main PC's restructuring of `analyze`'s offers landed in bb19696), judged by the judge card above; 164 of the owner's 290 visits showing two or more jokers need a sale or more money for two of them. Step 2's gap 27 part (stand-ins from the shop pool's real jokers) doesn't need the judge card, but stays behind it here, in this card's order._
 
 _Gap 17's reroll inflation (the old sum) is gone since 2026-10-27 (the money's walk); gap 17 stays open for what's left, which doesn't block this card._
 
@@ -1022,6 +1051,8 @@ Done = one of gap 7's Left bullets closed and proven, the rest left here.
 
 
 ## What's left of gap 17: the shop judge plays an option with the rest of its shop, and past the next ante's boss
+
+_Amended 2026-12-04: its (1), the judge playing an option with the rest of its shop (step 2 below), is its own card now, "The shop judge plays a pair of jokers, and an option with the rest of its shop", placed above "Shop combos" as its prerequisite; what's left here is the horizon (step 3) and the advice leftovers._
 
 _Amended 2026-12-03 by the fixes to 71f96d9 (To the Moon as a rate in the long run), (g): on a board that owns a To the Moon, the money past the planet-level cap counts its interest (`past_money`) while the levels and their room read the jokers' money without it (`top_level`, `base_walk`'s room, the event split's spare and `levels_cap`, the walk's planets), so money an option adds or takes there (a money joker, rent, a sale, a price) can count both as levels and past the cap (at $45 with a joker paying $12 an ante: half a level an ante and $12 past the cap); and the rate's money past the line buys levels only, never events (a joker's money every ante splits between them on a board with Red Card or Flash Card). Fix: one measure of money every ante on `Projected`, the jokers' money plus 3 × (your To the Moons + `rate`) × the interest at your money, read by all of them; `fill_split_with`'s `every` then keeps only the below-the-line part. Tests: a `Spending` curve built (`Spending::new(..).curve()`), selling your To the Moon at $45 valued through `sold_now`; the To Do List offer's `long_mult` through `analyze`. Worth: no saved state, the owner's or the bot's, owns a To the Moon (27 of 10,966 mention one); the owner bought none of the 4 shop visits offering one (13 saved states). The final review also found: `analyze`'s `extra_money` (a held money card's worth, read by `Spending`) is keyed by option label, so two of one joker on offer with a money card held add its worth twice (key it by option index, as `ShopOption::offer`; 0 of 2,025 saved shops have two of one joker on offer); no test has your board's rate other than 0 (your own To the Moon let go by your board's own projection: replaced, perishable), so `left_base`'s rate could be hard-coded 0 unseen; `fill_split_with` walks `without` and `one_off` twice when only the rate differs (same call). The one measure retires `one_off`, the sign-split clamp and `planets`/`saved` together._
 
