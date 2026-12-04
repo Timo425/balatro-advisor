@@ -855,3 +855,39 @@ steps that can't stop yet (the joker pool's screen, a held tarot's value in a bl
 limit from being met where it matters.
 
 The page's 30 s default approved by the owner 2026-11-23 ("ok go with 30s"); the widened pattern needs no approval (CLAUDE.md "What needs a decision").
+
+## D23. The work queue in this repo, its claims in the fixtures repo (accepted 2026-12-04)
+
+**What.** The work queue is `docs/queue.md`, read as on origin/main and changed by small commits of
+its own (a card cut in the commit that finishes it, follow-ups, a direction check). Claims on its
+cards, from every chat on every machine and in the cloud, are files in the private fixtures repo's
+`claims/`, made only with `tools/claim.py`, which works in a clone of its own (never the shared
+checkout, so no chat's uncommitted files are stashed or rebased) and names a claim by its card's
+title, so two chats taking one card meet at one file and git refuses the second. A card stays in the
+queue while claimed. The owner's Obsidian vault keeps a read-only copy (`tools/queue-copy.sh`,
+written by the main PC only, never over a hand edit).
+
+Before: the queue was the vault note `Arvutimängud/Balatro/advisor-queue.md` (2026-10-22 to
+2026-12-04; its history in the vault's git backup), local claims were files in the vault's
+`advisor-active/` (since 2026-10-27), and cloud sessions, which can't reach the vault, claimed in
+and left their queue edits as results in the fixtures repo's `cloud-outbox/` (since 2026-12-01), the
+main PC copying their claims into the vault every 10 minutes and the next local chat that picked a
+card applying their results. Cards, claims and results of that time are found there, not here.
+
+The sentences this makes untrue: CLAUDE.md's "The work queue is `Arvutimängud/Balatro/advisor-queue.md`
+in the owner's vault" and its "Cloud sessions" paragraph on claiming through `cloud-outbox/`; the
+queue header's claim rules. They are rewritten in place.
+
+**Why.** A card's state sat in four places bridged by one machine's timer. While the main PC slept,
+cloud sessions and the laptops couldn't see each other's claims, and a card a laptop chat applied
+from the outbox looked free again to the cloud's stale copy; on 2026-12-04 seven cards finished in
+the cloud still stood in the queue as open (results waiting up to a day), and the owner, asking
+how it worked, found it confusing each time it was explained. In git every machine and the cloud
+read and claim the same way, at once, and a finished card leaves the queue in the commit that
+finishes it. The owner chose the repo for the queue (2026-12-04: it shows what's relevant next to
+the code; it is public, the owner accepted that) and, on a second opinion they brought, claims
+outside main, so main doesn't move on every claim.
+
+**Revisit if** claims clash or go stale in ways `claim.py list` doesn't show, a cloud session can't
+push to the fixtures repo from a second clone (claim.py falls back to a worktree of its own clone),
+or the queue's commits get in the way of other chats' commits on main.

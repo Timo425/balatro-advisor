@@ -2,13 +2,20 @@
 # SessionStart hook (.claude/settings.json): bring tests/fixtures/private up to date with the
 # private fixtures repo (CLAUDE.md, "Private fixtures"), or say why it can't. Never fails.
 d="${CLAUDE_PROJECT_DIR:-.}/tests/fixtures/private"
-# The cloud sessions' results waiting for a local chat (CLAUDE.md, "Cloud sessions"), read at the
-# given commit: HEAD after a pull, the fetched remote when the pull failed.
-outbox() {
-  [ "${CLAUDE_CODE_REMOTE:-}" = true ] && return
-  local out
-  out=$(git -C "$d" ls-tree --name-only "$1" cloud-outbox/ 2>/dev/null | grep '\.md$' | grep -vc '/claim-[^/]*\.md$')
-  [ "$out" -gt 0 ] && echo "CLOUD RESULTS WAITING: $out file(s) in cloud-outbox/$2 for the next chat that picks a queue card; leave them otherwise (CLAUDE.md, \"Cloud sessions\")."
+# The claims on the queue's cards (tools/claim.py; docs/queue.md's header), read at the given commit:
+# HEAD after a pull, the fetched remote when the pull failed. A claim with no change for a day is
+# named, for the owner's word on whether its chat still runs. Files in cloud-outbox/ are a session's
+# on the rules before 2026-12-04 (docs/decisions.md D23): their edits go into docs/queue.md.
+claims() {
+  local n stale="" f ts
+  n=$(git -C "$d" ls-tree --name-only "$1" claims/ 2>/dev/null | grep -c '\.md$')
+  for f in $(git -C "$d" ls-tree --name-only "$1" claims/ 2>/dev/null | grep '\.md$'); do
+    ts=$(git -C "$d" log -1 --format=%ct "$1" -- "$f")
+    [ -n "$ts" ] && [ $(( $(date +%s) - ts )) -gt 86400 ] && stale="$stale $(basename "$f" .md)"
+  done
+  echo "Claims on queue cards: $n$2 (tools/claim.py list).${stale:+ STALE (no change for a day: ask the owner whether its chat still runs):$stale}"
+  n=$(git -C "$d" ls-tree --name-only "$1" cloud-outbox/ 2>/dev/null | grep -c '\.md$')
+  [ "$n" -gt 0 ] && echo "OLD-RULES FILES: $n in the fixtures repo's cloud-outbox/, left by a session started before 2026-12-04: carry each into docs/queue.md or claims/ (tools/claim.py), then git rm it."
 }
 if [ ! -d "$d" ]; then
   echo "No private fixtures here (a cloud session, or not cloned yet: gh repo clone Timo425/balatro-advisor-fixtures tests/fixtures/private)."
@@ -21,7 +28,7 @@ elif timeout 60 git -C "$d" pull --ff-only -q 2>/dev/null; then
   [ "$dirty" -gt 0 ] && msg="$msg $dirty uncommitted change(s) in tests/fixtures/private."
   [ "$ahead" -gt 0 ] && msg="$msg $ahead commit(s) not pushed."
   echo "$msg"
-  outbox HEAD ""
+  claims HEAD ""
 else
   echo "WARNING: fixture pull failed (offline, or local changes in the way): tests/fixtures/private may be stale; see git status there."
   # A failed pull must not hide the cloud's results: read the outbox from the fetched remote.
@@ -32,7 +39,7 @@ else
     blocking=$(comm -12 <(git -C "$d" diff --name-only HEAD | sort) \
       <(git -C "$d" diff --name-only HEAD...@{u} 2>/dev/null | sort) | tr '\n' ' ')
     echo "  $behind commit(s) behind origin.${blocking:+ Uncommitted here and changed there: $blocking}"
-    outbox @{u} " (on origin, not pulled here)"
+    claims @{u} " (on origin, not pulled here)"
   fi
 fi
 
@@ -78,7 +85,10 @@ if [ -n "$pull" ]; then
   fi
 fi
 
-# The main PC mirrors the run data and the cloud's claims every 10 minutes (tools/push-data.sh, by
+# The vault's read-only copy of docs/queue.md (writes only on the main PC)
+[ "${CLAUDE_CODE_REMOTE:-}" = true ] || bash "${CLAUDE_PROJECT_DIR:-.}/tools/queue-copy.sh"
+
+# The main PC mirrors the run data every 10 minutes (tools/push-data.sh, by
 # a systemd user timer): say when its last run failed or it stopped running.
 log="$HOME/.local/share/balatro-advisor-mirror/.git/last-push.log"
 if [ -z "$pull" ] && [ "${CLAUDE_CODE_REMOTE:-}" != true ] && [ -d "${log%/*}" ]; then

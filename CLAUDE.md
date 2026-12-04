@@ -87,9 +87,11 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
 
 ## Working on the owner's PC
 
-- **The work queue** is `Arvutimängud/Balatro/advisor-queue.md` in the owner's vault (its header
-  has the claim rules, the `After:` lines, where a follow-up goes and the direction check that
-  sets the order), not `docs/design.md`'s "Next" line.
+- **The work queue** is `docs/queue.md`, read as on origin/main (its header has the claim rules,
+  made with `tools/claim.py` from every machine and the cloud alike, the `After:` lines, where a
+  follow-up goes and the direction check that sets the order), not `docs/design.md`'s "Next" line.
+  The owner's vault holds a read-only copy; before 2026-12-04 the queue lived there (the queue's
+  header says where its history is).
   A follow-up from work in this repo goes into the queue as a card, by its header's rules, not as
   a task card (the owner's choice for this project, over the global task-card rule). A card holds
   only what is its own (what's wrong, what it changes, which test level, done); the rules in this
@@ -131,7 +133,7 @@ background, the main PC's run data (history, bot runs, calibration) from its liv
 Syncthing brings (WSL mounts its Windows side's copy read-only). Bot runs go back through a
 send-only Syncthing folder `bot-<machine>/` (`BAV_BOT_DIR`). A captured or changed fixture is pushed
 to its repo in the same sitting as its advisor commit, its message naming that commit. A fixture named
-by a claim in `advisor-active/` is that claim's until it's done. A change tried and not kept is saved
+by a claim (`tools/claim.py list`) is that claim's until it's done. A change tried and not kept is saved
 as a patch in its `patches/` and pushed with the commit that records it, never only on one machine. A
 cloud session gets the fixtures and the run data through `tools/cloud-setup.sh` ("Cloud sessions").
 
@@ -156,7 +158,7 @@ the skills this file names (`/fan-out-review`) in `~/.claude/skills`, which a cl
 otherwise lacks; a skill not in the session's list after that is run by reading its `SKILL.md`
 there. The data
 is the main PC's as of its last `tools/push-data.sh` (every 10 minutes there, by a systemd user
-timer), with the work queue and its claims, read-only, in that folder's `vault/`.
+timer).
 - **Any card but one that needs bot runs or the parity tier** (both need the game, which stays off
   GitHub; `tools/botcheck.py` needs neither); timing runs old against new, but the cloud has no
   budget line of the owner's.
@@ -176,27 +178,10 @@ timer), with the work queue and its claims, read-only, in that folder's `vault/`
   checkout), and on an older base the checks' test files copied in (`history_picks.rs`,
   `shop_picks.rs`, `common/`). The final report says how long the checks took and what stopped
   one, so this section can be corrected.
-- **The vault is out of reach, so the claims go through the fixtures repo.** Asked for the next
-  card, the session picks it by the queue's header from the `vault/` copy (say its age), counting
-  as taken also every `cloud-outbox/claim-<card>.md` in `tests/fixtures/private` (pulled first),
-  and as done every card a `cloud-outbox/<date>-<card>.md` there cuts (its results wait for a
-  local chat, so the queue still holds it).
-  Before any work it claims the card there: `cloud-outbox/claim-<card>.md` (a short slug of the
-  title), holding the claim and the card as the header says, committed and pushed alone. A rejected
-  push means another session pushed first: pull, read the claims again, and pick again if one now
-  takes the card or overlaps it (never just rebase and push). The main
-  PC copies each such file into the vault's `advisor-active/` as `cloud-<card>.md` within 10
-  minutes and removes it once the file is gone, so local chats see the card as taken. The header's
-  re-checks of the claims (before heavy runs, before committing) rerun `tools/cloud-setup.sh`
-  first; a widened claim is the same file, changed and pushed. Finishing, the session deletes its
-  claim file and writes `cloud-outbox/<date>-<card>.md` with the vault edits a finishing chat makes
-  (the card cut from the queue, follow-up cards, the `Finished since` line, a relay), each given
-  exactly, pushed with its fixtures. A local chat about to pick a card from the queue (asked for
-  the next card, or going on after one) first pulls `tests/fixtures/private` and takes the results
-  waiting there, as a claim: `git rm` the file, commit and push; only if that push goes through
-  does it apply the edits (from `git show HEAD~1:<file>`), by the queue's rules. Any other chat
-  leaves them: the startup hook's line about them is a report, so they reach the chat that works
-  the queue.
+- **The queue and the claims work as on any machine** (the queue's header): the queue read from
+  origin/main, the card claimed with `tools/claim.py`, `docs/queue.md` edited in the session's own
+  commits. If `claim.py` can't push, say so and stop before any work: a card no claim names is
+  free to every other chat.
 - **Both repos push to main** (`git fetch`, rebase, `git push origin HEAD:main`), with no PR, also
   when the session was started on a branch of its own. Work that landed on another branch
   anyway is merged as "A cloud session's PR" says.

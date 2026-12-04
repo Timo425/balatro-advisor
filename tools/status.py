@@ -209,6 +209,23 @@ def ending(s):
     return "left"
 
 
+def claims():
+    """The claims on the queue's cards (tools/claim.py) as the fixtures repo was last pulled (at a chat's start)."""
+    print("\n## Claims on the queue's cards (tools/claim.py list for the live ones)")
+    fx = REPO / "tests/fixtures/private"
+    files = sorted((fx / "claims").glob("*.md")) if (fx / "claims").is_dir() else []
+    if not files:
+        print("None: every card in docs/queue.md is free.")
+    for f in files:
+        out = subprocess.run(["git", "-C", str(fx), "log", "-1", "--format=%ct", "--", f"claims/{f.name}"],
+                             capture_output=True, text=True).stdout.strip()
+        age = age_days(int(out)) if out else None
+        text = f.read_text(encoding="utf-8")
+        state = next((l[len("- State:"):].strip() for l in text.splitlines() if l.startswith("- State:")), "?")
+        flag = "  STALE: no change for over a day; ask the owner whether its chat still runs" if age and age > 1 else ""
+        print(f"- {f.stem}: {'?' if age is None else f'{age:.1f} days'} since its last change; {state}{flag}")
+
+
 def owner(args):
     print("\n## The owner's play (history)")
     hist = DATA / "history"
@@ -407,6 +424,7 @@ def main():
     p.add_argument("--stale-commits", type=int, default=20, help="or one made this many commits before HEAD")
     args = p.parse_args()
     code(args)
+    claims()
     owner(args)
     bot(args)
     gaps(args)

@@ -65,11 +65,13 @@ else
   git -C "$dt" checkout -q -B main origin/main 2>/dev/null || git -C "$dt" reset -q --hard origin/HEAD 2>/dev/null \
     || say "data reset failed: $dt stays at its own commit, may be stale"
   mkdir -p "$data"
-  # the folders the main PC prunes or edits (saved games, bot runs, the queue and its claims) exactly
-  # as pushed, since the history check samples every saved game there; the loose files on top
+  # the folders the main PC prunes or edits (saved games, bot runs) exactly as pushed, since the
+  # history check samples every saved game there; the loose files on top
   for sub in "$dt"/*/; do
     sub=$(basename "$sub"); rsync -a --delete "$dt/$sub/" "$data/$sub/"
   done
+  # the queue's copy before 2026-12-04, left by an older setup: the queue is docs/queue.md now
+  rm -rf "$data/vault"
   rsync -a --exclude .git --exclude '*/' "$dt/" "$data/"
   say "run data: $(git -C "$dt" log -1 --format='%s (pushed %cr)'), $(find "$data/history" -name '*.jkr' | wc -l) saved states"
   # The skills CLAUDE.md names (/fan-out-review), from the owner's vault by push-data.sh: a cloud
