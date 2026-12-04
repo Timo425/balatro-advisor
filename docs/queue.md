@@ -19,6 +19,7 @@ The order to run the "Balatro advisor decision gaps" chat's work in. This file (
 Finished since the last direction check (2026-12-04, cloud session: one move, the gap 17 (b) pair raised from the parked cards above gap 28 on the owner's "highest" rating; the owner-placed top three kept; no owner play since 2026-11-13 and no bot batch since 0b4af1a, 195 commits ago, which the top card measures. Before it, 2026-11-30 (WSL laptop) and its eleven titles, from "The money's walk counts the income of the board each option leaves" to "The jokers' order search: the same order however they're listed, and `whatif` on it (gap 26's rest)": that one freed "The jokers' order chosen per moment", which stays in its place):
 
 The Temperance tip suggests a buy onto a full row
+The deck path's money on the round-money measure
 
 ## Queue
 
@@ -358,27 +359,6 @@ Prompt:
 Done = Card Sharp valued in typical as its rounds count it (or the gap recorded with its size), the sampled hand size the round's, proven and reviewed.
 ```
 
-## The deck path's money on the round-money measure
-
-Where: any
-
-_Found 2026-10-25 by the reviewer of commit 260f37c. Changes valuation (`LongRun::deck_value`, `deck_rounds`); slow tarot checks._
-
-Background:
-```
-balatro-advisor (Rust, this folder): two measures of a round's money now exist. A joker's money (since commit 260f37c) is the cash a round won pays (`sim::RoundResult::cash`, hands left included) on this ante's plain blinds, rounds won by both boards, past the noise (`money_difference`). A deck change's money (`value.rs` `value_against`, `deck_rounds_raw`) is `RoundResult::money` on projected rounds played with no target: never won, so no hands left, no Gold cards held at the end and no `calculate_dollar_bonus` (Cloud 9's 9s a deck change adds never pay), averaged over every round, past a fixed $0.5 an ante.
-```
-
-Prompt:
-```
-1. Where we are now: run `git log --oneline -15 origin/main` and `gh pr list --state all --limit 8`, read docs/design.md (gap 5, gap 36, the register rows "A joker's money" and the deck rows) and `value_against`, `deck_rounds_raw`, `money_board`, `money_difference`. If another chat is on a branch or running a heavy job (`git branch --show-current`, `pgrep -af 'cargo|balatro-advisor'`), stop and tell the owner.
-2. Diagnose first (CLAUDE.md "Refining the advice", in full): on saved states with deck changes on offer that change money (Gold cards, Lucky cards, Gold Seals, 9s beside Cloud 9, cards a stronger deck wins faster with), the deck path's money against the round measure on the same change. Capture the wrong ones as fixtures.
-3. Fix generally: a deck change's money through the same function on the same rounds (`money_board` taking a deck), one measure of a round's money (rule 1).
-4. Prove it with step 4 in full, the reviewer plus Haiku checks, update docs/design.md (gap 5, gap 36, the register), commit with the `valuation:` prefix and push to main.
-
-Done = a deck change's money measured as a joker's is, proven.
-```
-
 ## Green Deck and the cash-out interest as the game pays them
 
 Where: any
@@ -465,6 +445,25 @@ Done = no part of the advice gives a charged Invisible Joker's slot to anything 
 ## Found along the way
 
 _Parked follow-ups (the header's "Placing a card"): each waits here for the owner's word, or for an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## What's left of gap 5: rolled payouts, round targets
+
+Where: any (the parity tier only if the engine's rolled outcome changes; then that step on a machine with the game)
+
+_Found 2026-12-03 by "The deck path's money on the round-money measure" (cloud). A deck change's money is now measured as a joker's (`LongRun::deck_income`: the round's money on this ante's plain blinds with the deck against yours, dealt card by card, `money_difference`), which counts a difference only past 2 standard errors of its mean. A payout the game rolls stays under that line: one Lucky card pays about $0.55 a round on a plain Ante 2 board (4 seeds of 96 rounds: $0.18-0.81, standard error $0.23-0.43), so it's mostly counted as nothing, and two only sometimes; a Gold card ($0.53-0.80 a round, standard error ~$0.13) always clears it. The projected rounds the deck path used before read it high instead (up to $7.50 an ante for one Lucky card), so The Magician and a Standard pack's Lucky cards now read their money low where they read it high. The joker path has the same noise on its rolled money (Business Card's 1 in 2, Reserved Parking's 1 in 2, a Lucky card's under Lucky Cat). A smaller one: a deck of another size is dealt paired with yours, but the round's targets (Idol's card, Mail-In Rebate's rank, Castle's suit: `Board::draw_round_targets`, drawn from the dealt order) land on other cards, so on those boards its money is partly unpaired (noise, not bias; the reviewer's finding, not measured). Valuation: (a) the engine's scoring pass adds what a roll pays at its chance beside the roll (`RoundResult` carrying it, `plain_round_cash` reading it; the rolls that steer play stay rolls); (b) the targets picked through the pairing (a place in your deck's order, the changed deck's card paired with it, an added card at its share)._
+
+Worth: (a) The Magician on offer or held in 106 of the owner's 5,479 saved shops, packs and blind states (43 of 306 tarot packs, 33 shops, 29 blind states), Lucky cards in Standard packs (43 of 99 hold a Gold or Lucky card or a Gold Seal); one Lucky card's money about $1.6 an ante, two about $3, against $0 counted now; the joker side (Business Card, Reserved Parking, a Lucky card under Lucky Cat) not counted; (b) the round targets: not measured; how far either moves a pick: not measured.
+
+Prompt:
+```
+1. Read docs/design.md gap 5 and the register row "A joker's money"; `money_difference`, `deck_income`, `plain_round_cash_dealt`, `sim::RoundResult::money`, and where the engine's scoring pass rolls money (engine/score.rs: a Lucky card's $20, the jokers' rolled dollars).
+2. Diagnose first: on the owner's saved states with a Lucky card on offer, or a money joker that rolls, how often the round measure counts the money as nothing; how far counting it right moves the pick (whatif, scratch runs).
+3. If it moves picks: (a) a roll's money at its chance in the money measure (one field the scoring pass fills beside the rolled dollars), the rolls that steer play unchanged; (b) the round targets through the pairing; one measure for jokers and decks.
+4. Prove it per CLAUDE.md step 4 (the parity tier if the engine's rolled outcome changes), the shop check on states with a Magician, Lucky cards or a Standard pack, record in gap 5 and the register.
+
+Done = a rolled payout's money counted wherever a round's money is measured, and the round targets paired, or each measured and recorded in gap 5 as not worth it.
+```
+
 
 ## The rules, shorter: CLAUDE.md, docs/workflow.md and this header in one pass
 
