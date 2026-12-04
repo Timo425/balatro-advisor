@@ -468,7 +468,7 @@ behind it is a blind spot nobody has written down yet.
   Mime on Steel Kings, a Red Seal Glass or Polychrome card). Scoring is exact: each trigger
   applies the card's ×Mult and the jokers that read it again (`engine/score.rs`, `PlayRepetition`
   and `HeldRepetition`), tested one joker at a time (`engine/tests.rs`), not the pairs. Building
-  toward it is blocked: two jokers on screen are never bought together (gap 23), a partner
+  toward it is blocked: two jokers on screen are each valued alone (gap 23), a partner
   you'd find later is worth only a generic stand-in (gap 27). Not measured: whether a consumable's target search
   puts the Red Seal or the edition on the card that leads. Check: an engine test per pair
   (Photograph + Hanging Chad on a lone King is ×8), and the shop on a board with one of the
@@ -3911,27 +3911,46 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    Stuntman, Merry Andy, Drunkard) mid-blind is valued as if the round in play kept them. Rare
    (most joker moves are in the shop). The general fix: `apply_mods` on the round in progress
    too, with hand size and discards, not hands.
-23. **Shop options are ranked as alternatives, and a reroll doesn't count the shop it
-   replaces.** `shop_options` values each option alone on your board as it is; the ranking
-   says what to do first and is redone after each move. But a reroll redraws the shop's joker
-   slots (packs and vouchers stay), and its option (`expected_best`) values its best find on
-   the board without the jokers on screen, with nothing lost for throwing them away. Jokers
-   that could all be bought are each valued alone, so two that work together (one Chips, one
-   Mult) each look small, and the reroll ranks above buying them. Raised in play 2026-10-11:
-   Ante 2, $34, 4 free slots, The Mouth with Wily Joker alone 6%, + Green Joker (rental, $1)
-   10%, + Blue Joker (perishable, $5) 13%, both 38% (`whatif`); the ranking put the reroll
-   first (its survival inflated by gap 17's sum), which throws both away, where buying both
-   left $28 (interest kept) and the reroll still affordable after. A rental's sell value is its
-   $1 price (card.lua `Card:set_cost`), so buying one into a free slot costs nothing to undo.
-   Full slots hide it the same way: raised in play 2026-10-11 (Anaglyph Deck run I6XKKH65, Ante 2
-   shop, 5/5 jokers, $8): Photograph (rental, $1) and Hanging Chad (eternal, $4) on screen.
-   Photograph alone for Marble Joker took the Ante 3 boss from 56% to 113% of its target and
-   ranked third, behind the Mega Buffoon Pack and the reroll; both for Chaos the Clown and Joker
-   win that boss 92% of the time against 3% now and 64% with Photograph alone (`whatif`), and
-   that move was never valued. The general fix: the moves tried include the shop's buys in
+23. **Two jokers on screen that pay only together are valued apart, and a reroll doesn't
+   count the shop it replaces.** `shop_options` values each option alone on your board
+   as it is; the ranking says what to do first and is redone after each move, so a pair is
+   bought only where one of the two ranks first alone. Measured 2026-12-04 (0eb1a8a, a cloud
+   session; the diagnostic is the fixtures repo's `patches/gap23-combo-diag-2026-12-04.patch`: a
+   saved shop with jokers bought or sold as the game does, ranked again, on the ranking's own
+   numbers, not judged). Of the owner's 540 shop visits, 290 open with two or more jokers on
+   screen: 126 with room and money for two of them, 164 needing a sale or more money (104 with
+   no free slot). On 104 first screens with two the money pays for (26 of the 51 runs with
+   shops, every ante; 80 with room for both) the top pick is a joker on screen in 52; the rest
+   put a pack (31), the reroll (9), leaving (6), a voucher (4) or a consumable (2) first. Whether
+   a pair beats those top picks can't be read by chaining screens: an option's rank carries its
+   long-run gain over the board it starts from (`shop_measure`), leaving's rank on the screen
+   after it carries none, so the two differ (0.72 to 4.3 over the 21 steps of the owner's lines
+   tried); only a pair valued as one move in one ranking says. The owner bought two jokers off
+   one screen in 15 of the 290; the advisor's own path (its top pick taken, the shop ranked
+   again) was followed on 8 and reaches the same pair in 6: Blue + Green Joker (2BTAA2XK a2-r2,
+   Wily Joker alone, $34, the example raised 2026-10-11 when the reroll ranked first; now Blue
+   Joker first and with it bought Green Joker first, fixture `shop_pair_blue_green_after_wily`),
+   Swashbuckler + Golden Joker, Green + Golden Joker, Green Joker + The Tribe, Turtle Bean +
+   Clever Joker, Photograph + Wrathful Joker. Both misses are full rows. I6XKKH65 a2-r3 (5 of 5
+   jokers, $8; Photograph, rental $1, and Hanging Chad, eternal $4, on screen; fixture
+   `shop_pair_photograph_hanging_chad_full_row`, pending on this gap): the Mega Buffoon Pack
+   ranks first (×1.62 over leaving, all $8), Photograph alone for a sale ×1.45, Hanging Chad
+   alone tied with leaving, so neither alone leads to the pair, which with both chances (Marble
+   Joker's Stones retriggered) took the Ante 3 boss from 3% to 92% (`whatif`, 2026-10-11).
+   GA74B7U3 a5-r12 (full, $22): Abstract Joker for Hallucination first (×2.81), then Gros Michel
+   for Hanging Chad first but tied with leaving (×1.10); the owner sold both and bought both.
+   The other 7 weren't followed, among them LK1JWUX3 a3-r4 (room for both, $27: Banner and
+   Mime, both Negative, each tied with leaving behind a Mega Arcana Pack), so a miss with room
+   isn't ruled out. The reroll: on 9 of the 104 first screens it ranks first, and on one a joker
+   on screen ranks above leaving (A7LD1T91 a6-r15, $94: Popcorn for Business ×1.043, below the
+   reroll's ×1.052); on the rest it throws away no joker the ranking values above leaving.
+   A rental's sell value is its $1 price (card.lua `Card:set_cost`), so buying one into a free
+   slot costs nothing to undo. The general fix: the moves tried include the shop's buys in
    sequence (the sets of jokers on screen that fit the slots, counting the sales that free them,
    and the money, then the reroll from the board they leave), each valued on the board it
-   leaves, as the rest of the ranking is.
+   leaves, as the rest of the ranking is. What it can move: 2 of the 8 owner pairs followed
+   missed, both on full rows; how often a pair beats the top pick, with room or without: not
+   measured (only the pair as one move can say).
 24. **A Stone card's rank and suit are shown and used, though the game hides them.** The game
    draws no front on a Stone card and its tooltip names only the enhancement (card.lua
    `Card:draw`: `ability.effect ~= 'Stone Card'`; common_events.lua `generate_card_UI`), but
