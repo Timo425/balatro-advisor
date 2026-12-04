@@ -116,6 +116,10 @@ said. `tools/status.py` reads the ratings below; CLAUDE.md says when to read thi
   their words "buy a hermit but use it later when you have more money (if low)"): "yes the
   hermit idea i learned in reddit after any of my play sessions and it seemed to maek sense a
   lot".
+- **2026-12-04** On gap 28 (the shop's odds read with fading and growing jokers as the blinds
+  before the boss leave them; the fix moves the top pick in about 1.5% of their shops, judged
+  about even), asked in two chats whether to park it: "park it"; and in the other, which named
+  "Shop combos" next, chose "Park it, do combos".
 
 ## Each gap's impact
 
