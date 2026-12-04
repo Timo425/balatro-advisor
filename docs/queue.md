@@ -18,6 +18,8 @@ The order to run the "Balatro advisor decision gaps" chat's work in. This file (
 
 Finished since the last direction check (2026-12-04, cloud session: one move, the gap 17 (b) pair raised from the parked cards above gap 28 on the owner's "highest" rating; the owner-placed top three kept; no owner play since 2026-11-13 and no bot batch since 0b4af1a, 195 commits ago, which the top card measures. Before it, 2026-11-30 (WSL laptop) and its eleven titles, from "The money's walk counts the income of the board each option leaves" to "The jokers' order search: the same order however they're listed, and `whatif` on it (gap 26's rest)": that one freed "The jokers' order chosen per moment", which stays in its place):
 
+The Temperance tip suggests a buy onto a full row
+
 ## Queue
 
 ## Where the bot's runs end on current code
@@ -429,21 +431,6 @@ Prompt:
 3. Prove it per CLAUDE.md step 4 (`shop_charged_invisible_full_row`; a built board with a 1/2 Invisible a round from charged), reviewer, record (gap 33's "Left" gone), commit and push.
 
 Done = no part of the advice gives a charged Invisible Joker's slot to anything but its copy, nor sells one for room it won't free once charged; Invisible's part of gap 36 (e) closed where the copy is valued. Claim it by the queue header's rule; finishing, delete your claim file.
-```
-
-## The Temperance tip suggests a buy onto a full row
-
-Where: any
-
-_Found 2026-11-03 by the fan-out review of "A charged Invisible Joker sold to make room makes none (gap 33)": the order tip "Buy X ($n) before using Temperance, then sell it back" (advise.rs, `have("c_temperance")`, from ac371a3) checks room with `run.jokers.len() < run.joker_slots + 1`, so on a full row it still tips a buy the game refuses (no slot), and it names no sale to make room. Untested on a full row (the test has 1 joker of 5). Changes the tips; level 1._
-
-Prompt:
-```
-1. Read the Temperance tip in advise.rs and its test; check whether the `+ 1` meant anything (a Negative joker on offer brings its own slot: card.lua `Card:add_to_deck`).
-2. Tip the buy only where it fits: a free slot, or a Negative joker on offer; on a full row say nothing (or name the sale that frees one, `Board::sale_frees_slot`, and count that sale's value lost).
-3. A test on a full row; cargo test, clippy, snapshot (tips only); commit and push.
-
-Done = the tip never suggests a buy the game refuses. Claim it by the queue header's rule; finishing, delete your claim file.
 ```
 
 ## Found along the way
