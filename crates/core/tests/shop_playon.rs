@@ -1,7 +1,13 @@
 //! A shop option played on against leaving the shop, for judging what the shop ranking says
 //! about spending (gap 17 in docs/design.md, measured with it 2026-10-24). From a saved shop
-//! state: the option taken (a joker from the shop, a reroll, a pack, a tarot) or not, then the
-//! shops up to the next ante's boss played by one fixed policy in both branches, the same
+//! state: the option taken (a joker from the shop, a reroll, a pack, a tarot, or a sequence of
+//! them, `a+b+c`, played in order in this shop: "buy A, sell B, buy C") and then, since
+//! 2026-12-04, the rest of this shop shopped by the policy below (its jokers still on screen at
+//! their prices, its rerolls from the price the option left: a reroll the option made counts,
+//! its unbought cards stay on screen), or not (leaving walks out, as the advice's "leave"
+//! means; before 2026-12-04 every option walked out after itself, so a $4 pack at $104 never
+//! rerolled there), then the shops up to the next ante's boss played by one fixed policy in
+//! both branches, the same
 //! shop cards for both and every branch's rounds dealt from its deck in one fixed order, the
 //! advice's sorted deck (paired; since 2026-11-19, before it the save's draw pile), each branch's chances at this ante's boss and the next ante's
 //! plain boss simulated by `whatif` (the engine's rounds): since 2026-12-03 on the rounds before
@@ -61,8 +67,15 @@
 //! pack's two: the hands they level counted for the rest of the branch), `planet:<hand>:<price>`, `tarot:<key>[:<price>]`
 //! (a tarot or spectral from the shop, used at once), `arcana:<tarots>:<price>[:<picks>]`,
 //! `spectral:<cards>:<price>[:<picks>]`, `voucher:<key>:<price>` (Seed Money, Money Tree),
-//! `sell:<key>[:<place in your row, from 1>]`, `leave` (the money you hold played on through the shops ahead, from your
-//! board's chances), `money` (the same with this shop's rerolls first); both also with
+//! `sell:<key>[:<place in your row, from 1>]` (an eternal can't be sold), any of these joined by
+//! `+` (`sell:j_joker+joker:j_hanging_chad+joker:j_photograph`: each step paid from what the
+//! steps before left, none below $0 (Credit Card's −$20), a joker the shop's card of that key
+//! still on screen (gone once bought, replaced by a reroll; not there, or no room in a full row
+//! of eternals: not played), a sale at the save's sell value, a later step's pack or
+//! tarot drawn apart from the first's; a sequence is cached as its own option), `leave` (the
+//! money you hold played on through the shops ahead, from your
+//! board's chances), `money` (the same with this shop's rerolls first, not its cards on
+//! screen; `leave` and `money` only alone); both also with
 //! "spend8", rerolling up to 8 times a shop as the advice's money walk may;
 //! `BAV_PLAYON_TRIALS` (24), `BAV_PLAYON_SIMS` (150); `BAV_PLAYON_LEGS`: each branch's jokers at
 //! each round ahead; `BAV_PLAYON_SHOW`: each deck change a
@@ -529,6 +542,42 @@ struct Branch {
     cap: i64,
     boss: f64,
     next: f64,
+    /// the shop you're in as the option's steps left it
+    here: Here,
+}
+
+/// The shop you're in, as a branch's steps leave it: its jokers on screen, each with its price
+/// (the save's, edition and sticker included; a reroll's: its base price), and the rerolls done
+/// in it, free and paid
+#[derive(Clone, Default)]
+struct Here {
+    cards: Vec<(Held, f64)>,
+    free: usize,
+    paid: usize,
+}
+
+/// Where a branch shops (`judge_trials`'s `shop`): a shop ahead, drawn fresh; the shop you're in
+/// with its rerolls only (the money's play-on, `money`, as the advice's walk buys them); the shop
+/// you're in as the option left it, its jokers on screen and its rerolls (the rest of the shop
+/// after an option)
+#[derive(Clone, Copy, PartialEq)]
+enum Visit {
+    Ahead,
+    Money,
+    Rest,
+}
+
+/// The seed a sequence's `i`th step draws on (`0x7a0` a tarot's, `0xce1` a Celestial pack's,
+/// `0xabc` a Buffoon pack's): the first step's as a single option's, the later ones apart
+fn step_seed(base: u64, t: usize, i: usize) -> u64 {
+    base ^ (t as u64).wrapping_mul(977) ^ (i as u64).wrapping_mul(0x517c_c1b7_2722_0a95)
+}
+
+/// The seed the shop you're in rerolls on after an option (`Visit::Rest`, and a `reroll` step:
+/// its `k`th reroll draws on this seed and `k`, as a shop's rerolls do), the same in every
+/// branch of trial `t`
+fn here_seed(t: usize) -> u64 {
+    (t as u64) << 20 | 0xfffe
 }
 
 fn judge(path: &str, option: &str, trials: usize, sims: usize) -> String {
@@ -568,6 +617,16 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
     }
     let held0: Vec<Held> = run.jokers.iter().map(|sj| Held { key: sj.key.clone(), ed: sj.edition.map(ed_name), sell: sj.sell_value, eternal: sj.eternal, rental: sj.rental }).collect();
     let negatives = held0.iter().filter(|h| h.ed == Some("negative")).count() as i64;
+    // the shop's jokers on screen, at their prices (a rental costs $1 and sells for $1: card.lua
+    // `Card:set_cost`; an eternal one stays, its rent with it: `Card:can_sell_card`)
+    let screen: Vec<(Held, f64)> = run
+        .shop
+        .as_ref()
+        .map(|s| s.jokers.as_slice())
+        .unwrap_or_default()
+        .iter()
+        .map(|x| (Held { key: x.key.clone(), ed: x.edition.map(ed_name), sell: (x.cost / 2).max(1), eternal: x.eternal, rental: x.rental }, x.cost as f64))
+        .collect();
     // the hands a Celestial pack's planets level: every planet's, a secret hand's once played
     let planets: Vec<String> = data
         .centers
@@ -577,7 +636,7 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
         .filter(|h| run.hand_levels.get(h).is_some_and(|l| l.played > 0 || !matches!(h.as_str(), "Five of a Kind" | "Flush House" | "Flush Five")))
         .collect();
     // the advice's tarot values, only for an option that uses one
-    let uses_tarots = ["tarot:", "arcana:", "spectral:"].iter().any(|p| option.starts_with(p));
+    let uses_tarots = option.split('+').any(|o| ["tarot:", "arcana:", "spectral:"].iter().any(|p| o.trim().starts_with(p)));
     let tarots = if uses_tarots { advise::analyze(&run, data, None, &advise::Options::default()).tarots } else { vec![] };
     // (advise.rs `fresh_deck_of`)
     let mut fresh = run.full_deck();
@@ -606,9 +665,7 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
     let ahead: Vec<i64> = run.blinds.iter().filter(|b| b.slot != "Boss" && matches!(b.state.as_str(), "Select" | "Upcoming")).map(|b| b.reward).collect();
     let next_ante: Vec<i64> = run.blinds.iter().filter(|b| b.slot != "Boss").map(|b| b.reward).collect();
     let reroll_now = run.shop.as_ref().map_or(run.base_reroll_cost, |s| s.reroll_cost) as f64;
-    // free rerolls: one a shop for each Chaos the Clown (state_events.lua `new_round`); in the shop
-    // you're in, the ones the save says are left
-    let chaos = run.jokers.iter().filter(|j| j.key == "j_chaos").count();
+    // the free rerolls left in the shop you're in (`next_reroll`)
     let free_now = run.shop.as_ref().map_or(0, |s| s.free_rerolls.max(0) as usize);
     // a round's reward, the interest on the money before it, and what the round pays on the
     // board that played it (the module's doc)
@@ -626,40 +683,67 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
         let besides = advise::interest(run.dollars, moons(&b.js), run.interest_cap) as f64;
         b.money += reward as f64 + j.round_money(&b.js, &b.rest) - besides + advise::interest(b.money, base_interest + moons(&b.js), b.cap) as f64;
     };
-    // `here`: the shop you're in, its cards left (they're the options), rerolls from its price
-    let shop = |b: &mut Branch, pol: Policy, boss_done: bool, seed: u64, here: bool| {
-        let mut s = Stream::new(seed);
-        let mut side = Stream::new(seed ^ SIDE);
-        let mut cards: Vec<Held> = if here { vec![] } else { (0..slots).filter_map(|_| j.draw(&mut s, &mut side, share, &b.js)).collect() };
-        let mut rerolls = 0;
+    // a shop's `k`th reroll's jokers, each at its base price, drawn on `seed` and `k`
+    let reroll_cards = |seed: u64, k: usize, held: &[Held]| -> Vec<(Held, f64)> {
+        let mut s = Stream::new(seed ^ (k as u64).wrapping_mul(0x1234_5677));
+        let mut side = Stream::new(seed ^ (k as u64).wrapping_mul(0x1234_5677) ^ SIDE);
+        (0..slots).filter_map(|_| j.draw(&mut s, &mut side, share, held)).map(|h| {
+            let p = j.price(&h.key);
+            (h, p)
+        }).collect()
+    };
+    // A shop's next reroll, `h` its rerolls so far, on a board of `js`: whether it's free, and its
+    // price. Free: one a shop for each Chaos the Clown held (state_events.lua `new_round`), in the
+    // shop you're in the ones the save says are left, one more for each Chaos the Clown bought
+    // since and one fewer for each sold (card.lua `Card:add_to_deck`, `Card:remove_from_deck`).
+    // Paid: from the shop's price (a shop ahead: the base), one more each.
+    let n_chaos = |js: &[Held]| js.iter().filter(|h| h.key == "j_chaos").count() as i64;
+    let chaos0 = n_chaos(&held0);
+    let next_reroll = |h: &Here, js: &[Held], here: bool| -> (bool, f64) {
+        let free = if here { free_now as i64 - chaos0 + n_chaos(js) } else { n_chaos(js) };
+        if (h.free as i64) < free {
+            return (true, 0.0);
+        }
+        let start = if here && free_now == 0 { reroll_now } else { run.base_reroll_cost as f64 };
+        (false, start + h.paid as f64)
+    };
+    // one visit to a shop (`Visit`), the policy buying and rerolling as the module's doc says
+    let shop = |b: &mut Branch, pol: Policy, boss_done: bool, seed: u64, visit: Visit| {
+        let here = visit != Visit::Ahead;
+        let mut h = match visit {
+            Visit::Ahead => Here { cards: reroll_cards(seed, 0, &b.js), ..Here::default() },
+            Visit::Money => Here::default(),
+            Visit::Rest => std::mem::take(&mut b.here),
+        };
+        // (the paid rerolls the policy makes here, past the ones the option's steps made)
+        let paid0 = h.paid;
         loop {
             let now = j.aim(&b.js, &b.rest, boss_done);
             let mut best: Option<(usize, Vec<Held>, i64, f64)> = None;
-            for (i, c) in cards.iter().enumerate().filter(|(_, c)| j.price(&c.key) <= b.money) {
+            for (i, (c, price)) in h.cards.iter().enumerate().filter(|(_, c)| c.1 <= b.money) {
                 let (v, sold, a) = j.with(&b.js, &b.rest, c, boss_done);
                 let gain = a - now;
-                if gain > 0.005 && (b.money - j.price(&c.key) >= pol.reserve || gain >= pol.big) && best.as_ref().is_none_or(|x| a > x.3) {
+                if gain > 0.005 && (b.money - price >= pol.reserve || gain >= pol.big) && best.as_ref().is_none_or(|x| a > x.3) {
                     best = Some((i, v, sold, a));
                 }
             }
             if let Some((i, v, sold, _)) = best {
-                let c = cards.remove(i);
-                b.money += sold as f64 - j.price(&c.key);
+                let (_, price) = h.cards.remove(i);
+                b.money += sold as f64 - price;
                 b.js = v;
                 continue;
             }
-            let free = if here { free_now } else { chaos };
-            let start = if here && free_now == 0 { reroll_now } else { run.base_reroll_cost as f64 };
-            let cost = if rerolls < free { 0.0 } else { start + (rerolls - free) as f64 };
-            if rerolls < pol.rerolls + free && b.money - cost >= pol.reserve {
+            let (free, cost) = next_reroll(&h, &b.js, here);
+            if (free || h.paid - paid0 < pol.rerolls) && b.money - cost >= pol.reserve {
                 b.money -= cost;
-                rerolls += 1;
-                let mut s = Stream::new(seed ^ (rerolls as u64).wrapping_mul(0x1234_5677));
-                let mut side = Stream::new(seed ^ (rerolls as u64).wrapping_mul(0x1234_5677) ^ SIDE);
-                cards = (0..slots).filter_map(|_| j.draw(&mut s, &mut side, share, &b.js)).collect();
+                if free { h.free += 1 } else { h.paid += 1 }
+                h.cards = reroll_cards(seed, h.free + h.paid, &b.js);
                 continue;
             }
             break;
+        }
+        if visit == Visit::Rest {
+            b.here = h;
         }
     };
     // the shop's price of a card it sells, else the one given, else its base price
@@ -694,127 +778,165 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
         }
         shown
     };
-    let play = |pol: Policy, take: bool, t: usize| -> Result<Branch, String> {
-        let mut b = Branch { js: held0.clone(), rest: Rest::default(), money: run.dollars, cap: run.interest_cap, boss: 0.0, next: 0.0 };
-        if take {
-            if let Some(spec) = option.strip_prefix("joker:") {
-                let (k, ed) = match spec.split_once(':') {
-                    Some((k, e)) => (k, Some(match e { "foil" => "foil", "holo" => "holo", "poly" | "polychrome" => "poly", "negative" => "negative", other => return Err(format!("unknown edition {other}")) })),
-                    None => (spec, None),
-                };
-                // the shop's card of that key and edition, else of that key
-                let shop = run.shop.as_ref().map(|s| s.jokers.as_slice()).unwrap_or_default();
-                let card = shop.iter().find(|x| x.key == k && x.edition.map(ed_name) == ed).or_else(|| shop.iter().find(|x| x.key == k));
-                let cost = card.map_or_else(|| j.price(k), |x| x.cost as f64);
-                // (a rental costs $1 and sells for $1: card.lua `Card:set_cost`; an eternal one
-                // stays, its rent with it: `Card:can_sell_card`)
-                let held = Held { key: k.to_string(), ed, sell: ((cost as i64) / 2).max(1), eternal: card.is_some_and(|x| x.eternal), rental: card.is_some_and(|x| x.rental) };
-                let (v, sold, _) = j.with(&b.js, &b.rest, &held, false);
-                b.js = v;
-                b.money += sold as f64 - cost;
-            } else if let Some(r) = option.strip_prefix("sell:") {
-                // `sell:<key>[:<place in your row, from 1>]`
-                let (k, place) = r.split_once(':').map_or((r, None), |(k, p)| (k, p.parse::<usize>().ok()));
-                let at = place.and_then(|p| p.checked_sub(1)).filter(|&i| b.js.get(i).is_some_and(|h| h.key == k));
-                if let Some(i) = at.or_else(|| b.js.iter().position(|h| h.key == k)) {
-                    b.money += b.js.remove(i).sell as f64;
-                }
-            } else if let Some((hand, cost)) = option.strip_prefix("planet:").and_then(|r| r.rsplit_once(':')) {
-                b.money -= cost.parse::<f64>().unwrap_or(3.0);
-                b.rest.lv.push(hand.to_string());
-            } else if let Some(r) = option.strip_prefix("tarot:") {
-                let (k, given) = r.split_once(':').map_or((r, None), |(k, c)| (k, Some(c)));
-                b.money -= shop_cost(k, given);
-                j.use_card(&mut b, k, &mut Stream::new(0x7a0 ^ (t as u64).wrapping_mul(977)), 0)?;
-            } else if let Some((k, cost)) = option.strip_prefix("voucher:").and_then(|r| r.split_once(':')) {
-                // (card.lua `Card:apply_to_run`: Seed Money's and Money Tree's interest cap)
-                b.money -= shop_cost(k, Some(cost));
-                b.cap = match k {
-                    "v_seed_money" => b.cap.max(50),
-                    "v_money_tree" => b.cap.max(100),
-                    _ => return Err(format!("{k}: a voucher the judge doesn't play")),
-                };
-            } else if let Some((set, r)) = option.strip_prefix("arcana:").map(|r| ("Tarot", r)).or_else(|| option.strip_prefix("spectral:").map(|r| ("Spectral", r))) {
-                let parts: Vec<&str> = r.split(':').collect();
-                let n = parts.first().and_then(|x| x.parse().ok()).unwrap_or(3usize);
-                b.money -= parts.get(1).and_then(|x| x.parse().ok()).unwrap_or(4.0);
-                let picks = parts.get(2).and_then(|x| x.parse().ok()).unwrap_or(1usize);
-                let mut s = Stream::new(0x7a0 ^ (t as u64).wrapping_mul(977));
-                let mut shown = deal(set, n, &mut s);
-                for _ in 0..picks {
-                    // the advice's pick: the card it values most by Ante 8, none under ×1.00
-                    let best = shown.iter().enumerate().filter_map(|(i, k)| Some((i, j.tarot(k)?.long_mult?))).filter(|x| x.1 > 1.0).max_by(|x, y| x.1.total_cmp(&y.1));
-                    let Some((i, _)) = best else { break };
-                    let k = shown.remove(i);
-                    j.use_card(&mut b, &k, &mut s, 0)?;
-                }
-            } else if let Some(r) = option.strip_prefix("celestial:") {
-                // a Celestial pack, `celestial:<planets>:<price>[:<picks>]`: `n` planets of the
-                // hands you can level, the best picked (a Mega pack: two)
-                let parts: Vec<&str> = r.split(':').collect();
-                let n = parts.first().and_then(|x| x.parse().ok()).unwrap_or(3usize);
-                b.money -= parts.get(1).and_then(|x| x.parse::<f64>().ok()).unwrap_or(4.0);
-                let picks = parts.get(2).and_then(|x| x.parse().ok()).unwrap_or(1usize);
-                let mut s = Stream::new(0xce1 ^ (t as u64).wrapping_mul(977));
-                let mut hands = planets.clone();
-                let mut shown = vec![];
-                for _ in 0..n.min(hands.len()) {
-                    shown.push(hands.remove(s.below(hands.len())));
-                }
-                for _ in 0..picks {
-                    let now = j.aim(&b.js, &b.rest, false);
-                    let pick = shown.iter().enumerate().map(|(i, h)| {
-                        let mut r = b.rest.clone();
-                        r.lv.push(h.clone());
-                        (j.aim(&b.js, &r, false), r, i)
-                    }).max_by(|x, y| x.0.total_cmp(&y.0));
-                    let Some((_, r, i)) = pick.filter(|p| p.0 > now) else { break };
-                    b.rest = r;
-                    shown.remove(i);
-                }
-            } else {
-                if option != "reroll" && !option.starts_with("pack:") {
-                    return Err(format!("unknown option {option}"));
-                }
-                // a reroll's cards are bought, a Buffoon pack's picked free (a Mega pack: two picks)
-                let parts: Vec<&str> = option.strip_prefix("pack:").map(|r| r.split(':').collect()).unwrap_or_default();
-                let (n, sh, cost, pay, picks) = match parts.as_slice() {
-                    [n, c, rest @ ..] => (n.parse().unwrap_or(2), 1.0, c.parse().unwrap_or(4.0), false, rest.first().and_then(|p| p.parse().ok()).unwrap_or(1)),
-                    _ => (slots, share, reroll_now, true, 1),
-                };
-                b.money -= cost;
-                let mut s = Stream::new(0xabc ^ (t as u64).wrapping_mul(977));
-                let mut side = Stream::new(0xabc ^ (t as u64).wrapping_mul(977) ^ SIDE);
-                let mut cards: Vec<Held> = (0..n).filter_map(|_| j.draw(&mut s, &mut side, sh, &b.js)).collect();
-                for _ in 0..picks {
-                    let now = j.aim(&b.js, &b.rest, false);
-                    let mut best: Option<(usize, Vec<Held>, i64, f64, f64)> = None;
-                    for (i, c) in cards.iter().enumerate() {
-                        let price = if pay { j.price(&c.key) } else { 0.0 };
-                        if price > b.money {
-                            continue;
-                        }
-                        let (v, sold, a) = j.with(&b.js, &b.rest, c, false);
-                        if a > now + 0.005 && best.as_ref().is_none_or(|x| a > x.3) {
-                            best = Some((i, v, sold, a, price));
-                        }
-                    }
-                    let Some((i, v, sold, _, price)) = best else { break };
-                    cards.remove(i);
-                    b.js = v;
-                    b.money += sold as f64 - price;
-                }
+    // the money a step can spend down to (Credit Card's −$20: card.lua `Card:add_to_deck`,
+    // `G.GAME.bankrupt_at`)
+    let floor = if run.jokers.iter().any(|j| j.key == "j_credit_card") { -20.0 } else { 0.0 };
+    let pay = |b: &mut Branch, what: &str, cost: f64| -> Result<(), String> {
+        if b.money - cost < floor - 1e-9 {
+            return Err(format!("{what}: ${cost} with ${} left", b.money));
+        }
+        b.money -= cost;
+        Ok(())
+    };
+    // one step of the option (`judge_trials`'s doc), the `i`th of its sequence, in trial `t`
+    let step = |b: &mut Branch, opt: &str, t: usize, i: usize| -> Result<(), String> {
+        if let Some(spec) = opt.strip_prefix("joker:") {
+            let (k, ed) = match spec.split_once(':') {
+                Some((k, e)) => (k, Some(match e { "foil" => "foil", "holo" => "holo", "poly" | "polychrome" => "poly", "negative" => "negative", other => return Err(format!("unknown edition {other}")) })),
+                None => (spec, None),
+            };
+            // the shop's card of that key and edition, else of that key, still on screen (one
+            // bought by an earlier step is gone, a reroll's replaced); none: not played
+            let at = b.here.cards.iter().position(|x| x.0.key == k && x.0.ed == ed).or_else(|| b.here.cards.iter().position(|x| x.0.key == k));
+            let Some(at) = at else { return Err(format!("{opt}: not on the shop's screen")) };
+            // a full row whose jokers are all eternal has no room (card.lua `Card:can_sell_card`)
+            if (b.js.len() as i64) >= j.slots(&b.js) && b.here.cards[at].0.ed != Some("negative") && b.js.iter().all(|h| h.eternal) {
+                return Err(format!("{opt}: no room (a full row of eternals)"));
             }
+            let (held, cost) = b.here.cards.remove(at);
+            pay(b, opt, cost)?;
+            let (v, sold, _) = j.with(&b.js, &b.rest, &held, false);
+            b.js = v;
+            b.money += sold as f64;
+        } else if let Some(r) = opt.strip_prefix("sell:") {
+            // `sell:<key>[:<place in your row, from 1>]`; an eternal can't be sold
+            // (card.lua `Card:can_sell_card`)
+            let (k, place) = r.split_once(':').map_or((r, None), |(k, p)| (k, p.parse::<usize>().ok()));
+            let at = place.and_then(|p| p.checked_sub(1)).filter(|&i| b.js.get(i).is_some_and(|h| h.key == k));
+            let Some(i) = at.or_else(|| b.js.iter().position(|h| h.key == k && !h.eternal)) else { return Err(format!("{opt}: no {k} to sell")) };
+            if b.js[i].eternal {
+                return Err(format!("{opt}: {k} is eternal"));
+            }
+            b.money += b.js.remove(i).sell as f64;
+        } else if let Some((hand, cost)) = opt.strip_prefix("planet:").and_then(|r| r.rsplit_once(':')) {
+            pay(b, opt, cost.parse::<f64>().unwrap_or(3.0))?;
+            b.rest.lv.push(hand.to_string());
+        } else if let Some(r) = opt.strip_prefix("tarot:") {
+            let (k, given) = r.split_once(':').map_or((r, None), |(k, c)| (k, Some(c)));
+            pay(b, opt, shop_cost(k, given))?;
+            j.use_card(b, k, &mut Stream::new(step_seed(0x7a0, t, i)), 0)?;
+        } else if let Some((k, cost)) = opt.strip_prefix("voucher:").and_then(|r| r.split_once(':')) {
+            // (card.lua `Card:apply_to_run`: Seed Money's and Money Tree's interest cap)
+            pay(b, opt, shop_cost(k, Some(cost)))?;
+            b.cap = match k {
+                "v_seed_money" => b.cap.max(50),
+                "v_money_tree" => b.cap.max(100),
+                _ => return Err(format!("{k}: a voucher the judge doesn't play")),
+            };
+        } else if let Some((set, r)) = opt.strip_prefix("arcana:").map(|r| ("Tarot", r)).or_else(|| opt.strip_prefix("spectral:").map(|r| ("Spectral", r))) {
+            let parts: Vec<&str> = r.split(':').collect();
+            let n = parts.first().and_then(|x| x.parse().ok()).unwrap_or(3usize);
+            pay(b, opt, parts.get(1).and_then(|x| x.parse().ok()).unwrap_or(4.0))?;
+            let picks = parts.get(2).and_then(|x| x.parse().ok()).unwrap_or(1usize);
+            let mut s = Stream::new(step_seed(0x7a0, t, i));
+            let mut shown = deal(set, n, &mut s);
+            for _ in 0..picks {
+                // the advice's pick: the card it values most by Ante 8, none under ×1.00
+                let best = shown.iter().enumerate().filter_map(|(i, k)| Some((i, j.tarot(k)?.long_mult?))).filter(|x| x.1 > 1.0).max_by(|x, y| x.1.total_cmp(&y.1));
+                let Some((i, _)) = best else { break };
+                let k = shown.remove(i);
+                j.use_card(b, &k, &mut s, 0)?;
+            }
+        } else if let Some(r) = opt.strip_prefix("celestial:") {
+            // a Celestial pack, `celestial:<planets>:<price>[:<picks>]`: `n` planets of the
+            // hands you can level, the best picked (a Mega pack: two)
+            let parts: Vec<&str> = r.split(':').collect();
+            let n = parts.first().and_then(|x| x.parse().ok()).unwrap_or(3usize);
+            pay(b, opt, parts.get(1).and_then(|x| x.parse::<f64>().ok()).unwrap_or(4.0))?;
+            let picks = parts.get(2).and_then(|x| x.parse().ok()).unwrap_or(1usize);
+            let mut s = Stream::new(step_seed(0xce1, t, i));
+            let mut hands = planets.clone();
+            let mut shown = vec![];
+            for _ in 0..n.min(hands.len()) {
+                shown.push(hands.remove(s.below(hands.len())));
+            }
+            for _ in 0..picks {
+                let now = j.aim(&b.js, &b.rest, false);
+                let pick = shown.iter().enumerate().map(|(i, h)| {
+                    let mut r = b.rest.clone();
+                    r.lv.push(h.clone());
+                    (j.aim(&b.js, &r, false), r, i)
+                }).max_by(|x, y| x.0.total_cmp(&y.0));
+                let Some((_, r, i)) = pick.filter(|p| p.0 > now) else { break };
+                b.rest = r;
+                shown.remove(i);
+            }
+        } else if opt == "reroll" || opt.starts_with("pack:") {
+            // a reroll's cards are bought (the rest stay on screen), a Buffoon pack's picked
+            // free (a Mega pack: two picks; the rest go with the pack)
+            let reroll = opt == "reroll";
+            let (mut cards, pay_cards, picks) = if reroll {
+                let (free, cost) = next_reroll(&b.here, &b.js, true);
+                pay(b, opt, cost)?;
+                if free { b.here.free += 1 } else { b.here.paid += 1 }
+                (reroll_cards(here_seed(t), b.here.free + b.here.paid, &b.js), true, 1)
+            } else {
+                let parts: Vec<&str> = opt["pack:".len()..].split(':').collect();
+                let n = parts.first().and_then(|x| x.parse().ok()).unwrap_or(2);
+                pay(b, opt, parts.get(1).and_then(|x| x.parse().ok()).unwrap_or(4.0))?;
+                let picks = parts.get(2).and_then(|p| p.parse().ok()).unwrap_or(1);
+                let mut s = Stream::new(step_seed(0xabc, t, i));
+                let mut side = Stream::new(step_seed(0xabc, t, i) ^ SIDE);
+                ((0..n).filter_map(|_| j.draw(&mut s, &mut side, 1.0, &b.js)).map(|h| (h, 0.0)).collect(), false, picks)
+            };
+            for _ in 0..picks {
+                let now = j.aim(&b.js, &b.rest, false);
+                let mut best: Option<(usize, Vec<Held>, i64, f64)> = None;
+                for (i, (c, price)) in cards.iter().enumerate() {
+                    if *price > b.money {
+                        continue;
+                    }
+                    let (v, sold, a) = j.with(&b.js, &b.rest, c, false);
+                    if a > now + 0.005 && best.as_ref().is_none_or(|x| a > x.3) {
+                        best = Some((i, v, sold, a));
+                    }
+                }
+                let Some((i, v, sold, _)) = best else { break };
+                let (_, price) = cards.remove(i);
+                b.js = v;
+                b.money += sold as f64 - price;
+            }
+            if pay_cards {
+                b.here.cards = cards;
+            }
+        } else {
+            return Err(format!("unknown option {opt}"));
+        }
+        Ok(())
+    };
+    // the option's steps, in order (`a+b+c`: `leave` and `money` only alone)
+    let steps: Vec<&str> = option.split('+').map(str::trim).collect();
+    if steps.len() > 1 && steps.iter().any(|s| matches!(*s, "leave" | "money")) {
+        return (format!("{path} {option}: can't judge: leave and money only alone\n"), Err("leave and money only alone".into()));
+    }
+    let play = |pol: Policy, take: bool, t: usize| -> Result<Branch, String> {
+        let mut b = Branch { js: held0.clone(), rest: Rest::default(), money: run.dollars, cap: run.interest_cap, boss: 0.0, next: 0.0, here: Here { cards: screen.clone(), ..Here::default() } };
+        if take {
+            for (i, s) in steps.iter().enumerate() {
+                step(&mut b, s, t, i)?;
+            }
+            // the rest of the shop you're in, as the policy shops it
+            shop(&mut b, pol, false, here_seed(t), Visit::Rest);
         }
         let mut k = 0u64;
         let mut next_shop = |b: &mut Branch, reward: i64, boss_done: bool| {
             cash(b, reward);
             k += 1;
-            shop(b, pol, boss_done, (t as u64) << 20 | k, false);
+            shop(b, pol, boss_done, (t as u64) << 20 | k, Visit::Ahead);
         };
         if option == "money" {
             // this shop's rerolls first, as the advice's money buys them
-            shop(&mut b, pol, false, (t as u64) << 20 | 0xffff, true);
+            shop(&mut b, pol, false, (t as u64) << 20 | 0xffff, Visit::Money);
         }
         // the jokers held at each round ahead (`Judge::bosses`)
         let mut legs: Vec<Vec<Held>> = vec![];

@@ -3173,6 +3173,34 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    meets the boss grown, a fader used up), `BAV_PLAYON_ALONE=1` the reading before; on boards
    no round changes the two agree within noise (gap 28), and an option costs no more time to
    play (the policy's picks are most of it: 20 s to 15 min an option at 12 trials in the cloud).
+   Since 2026-12-04 (the card "The shop judge plays a pair of jokers, and an option with the
+   rest of its shop") an option can be a sequence of moves in this shop, `a+b+c` (`sell:j_joker+
+   sell:j_chaos+joker:j_hanging_chad+joker:j_photograph`: each step paid from what the steps
+   before left, a joker the shop's card still on screen (gone once bought; not there, an error), a sale the save's sell
+   value, an eternal or missing one an error, cached as its own option), and every option's
+   branch then shops the rest of this shop by its policy: the jokers still on screen at their
+   prices, the rerolls from the price the option left (a reroll option's unbought cards stay on
+   screen; free rerolls follow the Chaos the Clowns held, a sale taking one away, card.lua
+   `Card:remove_from_deck` as remembered, not read in the cloud: check on the main PC). Leaving
+   still walks out, as the advice's "leave" means, so an option is judged as "it first, then
+   what a player does with the rest of the shop" against walking out. Checked at 12 trials
+   (0ddca1e's library, the cloud: 39 min, the judge before 42 min): P4NKP4S7 a4-r10's
+   $4 Spectral Pack against a reroll, −0.098 ± 0.074 on the judge before (within; −0.116 ±
+   0.057 on bd53fb5's), +0.106 ± 0.091 now (within): on the same pack draws the rest of the
+   shop lifts the pack +0.014 → +0.108 over leaving, while the reroll, now drawn on the shop's
+   own stream, moved +0.113 → +0.002 within its noise, so the frame explains about half the
+   swing, within either way; I6XKKH65 a2-r3's pair (Joker and Chaos the Clown sold, Hanging
+   Chad and Photograph bought, gap 23) −0.068 ± 0.028 below the Mega Buffoon Pack the advice
+   ranks first, WORSE (+0.102 ± 0.054 and +0.170 ± 0.061 over leaving), mostly by the "cap"
+   policy (−0.084 ± 0.030; "spend" −0.051 ± 0.040, within). Why not traced: in a
+   `BAV_PLAYON_LEGS` run of 3 trials 2 "spend" ones end holding both after the pack (its picks'
+   sales paying for the pair still on screen, or a later shop drawing them again: not told
+   apart), no "cap" one. The judge before read the sequence as a sale of a joker it couldn't
+   find, nothing sold: as leaving. The frame leans one way where a moved pick is leaving: the
+   option also gets what the policy does with the rest of the shop after it (its jokers on
+   screen, up to 3 paid rerolls) where the advice, ranking again, might say leave; within the
+   judge's horizon that favours spending. Verdicts before 2026-12-04 were read with every option
+   walking out after itself and aren't comparable with later ones.
    Tried on the same shops and not kept: the walk alone with finds added to each option's own
    chance (13 judged, −0.18: a pack's or reroll's own next-ante chance wasn't counted); the walk
    with the earlier fix but not the option's board (23 judged, −0.17); the option's board with a
@@ -3971,6 +3999,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    leaves, as the rest of the ranking is. What it can move: 2 of the 8 owner pairs followed
    missed, both on full rows; how often a pair beats the top pick, with room or without: not
    measured (only the pair as one move can say).
+   The shop judge plays a pair since 2026-12-04 (`joker:a+sell:b+joker:c`, then the rest of the
+   shop, gap 17's "How the picks were judged"): on I6XKKH65 a2-r3 it puts the owner's pair
+   −0.068 ± 0.028 below the Mega Buffoon Pack (12 trials, to the next ante's boss; mostly the
+   "cap" policy, why not traced); one shop, the judge stopping at the next ante's boss.
 24. **A Stone card's rank and suit are shown and used, though the game hides them.** The game
    draws no front on a Stone card and its tooltip names only the enhancement (card.lua
    `Card:draw`: `ability.effect ~= 'Stone Card'`; common_events.lua `generate_card_UI`), but
