@@ -265,6 +265,7 @@ pub fn run(run: &RunState, data: &GameData, plan: &Plan, sims: usize, seed: u64)
                     short: 0,
                     keep_jokers: false,
                     pool: None,
+                    ordered: false,
                 }
                 // a hand short since its last draw waits for the draw after its next move
                 .dealt()
@@ -287,6 +288,7 @@ pub fn run(run: &RunState, data: &GameData, plan: &Plan, sims: usize, seed: u64)
                     short: 0,
                     keep_jokers: false,
                     pool: None,
+                    ordered: false,
                 };
                 // the plan's jokers; all of blind.lua Blind:set_blind, then the jokers',
                 // come as it's set on the board, per round (sim::round_odds -> Board::at_blind_set_drawn)
@@ -437,6 +439,7 @@ pub fn chained_rounds(run: &RunState, data: &GameData) -> Result<Vec<ChainRound>
         short: 0,
         keep_jokers: false,
         pool,
+        ordered: false,
     };
     let mut out = vec![];
     for bl in run.blinds.iter().filter(|bl| matches!(bl.state.as_str(), "Select" | "Upcoming")) {

@@ -80,7 +80,7 @@ pub(super) const PACKS_PER_ANTE: f64 = 6.0;
 /// the round's later rolls: noise `MONEY_NOISE` stands for)
 pub(super) const MONEY_ROUNDS: usize = 32;
 /// Money an ante that a measured difference in money must pass to count (`LongRun::money_difference`): below it,
-/// what moved is taken as the draws', not the joker's (the deck path's threshold too, `value_against`)
+/// what moved is taken as the draws', not the joker's (or the deck change's: `deck_income`)
 pub(super) const MONEY_NOISE: f64 = 0.5;
 
 /// What a change makes a round, `with` against `without` (`LongRun::money_board`,
@@ -99,6 +99,79 @@ pub(crate) fn money_difference(with: &[Option<f64>], without: &[Option<f64>]) ->
     let mean = d.iter().sum::<f64>() / n;
     let se = if d.len() > 1 { (d.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n - 1.0) / n).sqrt() } else { f64::INFINITY };
     if (3.0 * mean).abs() > MONEY_NOISE && mean.abs() > MONEY_CLEAR * se { mean } else { 0.0 }
+}
+
+/// Which of a change's decks (by their chances) round `i` of start `k` is dealt from
+/// (`LongRun::money_board_on`): each start's rounds split between them by their chances, the
+/// split turned by a third for each start, so a change with more outcomes than a blind's 32
+/// rounds deals other ones in each blind (and one with more than all 96 leaves some undealt,
+/// each the money of a share of them: `deck_income` merges the same decks first)
+pub(super) fn deck_dealt(decks: &[(f64, Vec<Card>)], k: usize, i: usize) -> usize {
+    let total: f64 = decks.iter().map(|(w, _)| w.max(0.0)).sum();
+    if decks.len() <= 1 || total <= 0.0 {
+        return 0;
+    }
+    let u = ((i as f64 + 0.5) / MONEY_ROUNDS as f64 + k as f64 / 3.0).fract() * total;
+    let mut acc = 0.0;
+    for (j, (w, _)) in decks.iter().enumerate() {
+        acc += w.max(0.0);
+        if u < acc {
+            return j;
+        }
+    }
+    decks.len() - 1
+}
+
+/// A changed deck's cards against your deck's, to deal them alike (`dealt_order`): for each of
+/// your cards, the changed deck's card in its place (the same card, else the one a change made of
+/// it: the card left where it was, as a change in place leaves it (`consumable::apply`: an
+/// enhancement, a seal, a suit, a rank), else one of the same rank and suit), none where it's
+/// gone; and the cards it adds
+pub(super) struct Paired {
+    place: Vec<Option<usize>>,
+    added: Vec<usize>,
+}
+
+pub(super) fn pair_decks(yours: &[Card], d: &[Card]) -> Paired {
+    let mut place: Vec<Option<usize>> = vec![None; yours.len()];
+    let mut taken = vec![false; d.len()];
+    // the same card (in its own place first), then the card left in its place, then one of
+    // its rank and suit
+    let same_card = |a: &Card, b: &Card| a == b;
+    let in_place = |_: &Card, _: &Card| true;
+    let made_of = |a: &Card, b: &Card| a.rank == b.rank && a.suit == b.suit;
+    for (same, anywhere) in [(&same_card as &dyn Fn(&Card, &Card) -> bool, true), (&in_place, false), (&made_of, true)] {
+        for j in 0..yours.len() {
+            if place[j].is_some() {
+                continue;
+            }
+            let k = (j < d.len() && !taken[j] && same(&yours[j], &d[j]))
+                .then_some(j)
+                .or_else(|| if anywhere { (0..d.len()).find(|&k| !taken[k] && same(&yours[j], &d[k])) } else { None });
+            if let Some(k) = k {
+                place[j] = Some(k);
+                taken[k] = true;
+            }
+        }
+    }
+    Paired { place, added: (0..d.len()).filter(|&k| !taken[k]).collect() }
+}
+
+/// Round `i` of start `k`'s deal from changed deck `d` (`seed`): your deck in an order drawn
+/// for the round, each card of yours as `d` has it (`pair_decks`; one gone left out), the cards
+/// `d` adds at places drawn for the round. Your deck and every change of it are dealt the same
+/// cards where they hold them, so their rounds pair (`money_difference`) whatever their size or
+/// order: a card added shows only where it's drawn
+pub(super) fn dealt_order(d: &[Card], p: &Paired, seed: u64, k: usize, i: usize) -> Vec<Card> {
+    let mut rng = crate::engine::Rng::new(seed.wrapping_add(i as u64 * 7919) ^ (k as u64 + 1).wrapping_mul(0x6465_616c));
+    let mut order: Vec<usize> = (0..p.place.len()).collect();
+    crate::sim::shuffle(&mut order, &mut rng);
+    let mut out: Vec<Card> = order.iter().filter_map(|&j| p.place[j].map(|x| d[x])).collect();
+    for &a in &p.added {
+        let at = rng.below(out.len() + 1);
+        out.insert(at, d[a]);
+    }
+    out
 }
 
 /// The mean money of the rounds won (`advise::plain_round_cash`; nothing when none is)
@@ -224,8 +297,6 @@ pub(super) struct LongRun<'a> {
     /// Whether the spare money goes to shop events rather than main-hand levels, by the jokers
     /// that grow from events (`spare_to_events`)
     spare_choice: Mutex<std::collections::HashMap<String, bool>>,
-    /// Your deck's money while scoring, per round, on given rounds (`deck_rounds`)
-    deck_money: Mutex<std::collections::HashMap<(usize, usize), f64>>,
     /// A joker's decks round by round, by its key (`round_decks`)
     round_decks: Mutex<std::collections::HashMap<String, std::sync::Arc<RoundChange>>>,
     /// The rounds money is measured on (`advise::plain_rounds_of`: your board, this ante's plain
@@ -667,7 +738,6 @@ impl<'a> LongRun<'a> {
             planets: OnceLock::new(),
             deck_base: OnceLock::new(),
             deck_base_n: Mutex::new(Default::default()),
-            deck_money: Mutex::new(Default::default()),
             round_decks: Mutex::new(Default::default()),
             spare_choice: Mutex::new(Default::default()),
             money_rounds: super::plain_rounds_of(ctx),
@@ -1021,10 +1091,19 @@ impl<'a> LongRun<'a> {
     /// same rounds for every board (`advise::plain_rounds_of`, `advise::plain_round_cash`).
     /// Measured once for each board.
     fn money_board(&self, keep: &dyn Fn(usize) -> bool, added: Option<&Joker>, more: (i64, i64, i64), now: bool) -> std::sync::Arc<Vec<Option<f64>>> {
+        self.money_board_on(keep, added, more, now, None)
+    }
+
+    /// `money_board` with your deck changed to `decks` (`None`: yours), a change's decks by
+    /// their chances (one, or a random effect's outcomes, what a face-down card could be): the
+    /// same rounds, each dealt from one of them (`deck_dealt`), the jokers that read the deck
+    /// counting it (`Board::count_deck`: Cloud 9's 9s, Steel and Stone Joker), what a deck change
+    /// makes a round (`deck_income`)
+    fn money_board_on(&self, keep: &dyn Fn(usize) -> bool, added: Option<&Joker>, more: (i64, i64, i64), now: bool, decks: Option<&[(f64, Vec<Card>)]>) -> std::sync::Arc<Vec<Option<f64>>> {
         let (bb, starts) = &self.money_rounds;
         let mask = self.money_mask(keep, now);
         let place = |i: usize| mask.as_bytes()[i] as char;
-        let key = format!("{mask} {more:?} {}", added.map_or(String::new(), |j| serde_json::to_string(j).unwrap_or_default()));
+        let key = format!("{mask} {more:?} {} {}", added.map_or(String::new(), |j| serde_json::to_string(j).unwrap_or_default()), decks.map_or(String::new(), |d| self.decks_key(d)));
         if let Some(m) = self.money.lock().unwrap().get(&key) {
             return m.clone();
         }
@@ -1056,7 +1135,18 @@ impl<'a> LongRun<'a> {
                 s
             })
             .collect();
-        let m = std::sync::Arc::new(super::plain_round_cash(&b, &starts, MONEY_ROUNDS, self.ctx.opts.seed, (self.run.money_per_hand, self.run.money_per_discard)));
+        let pay = (self.run.money_per_hand, self.run.money_per_discard);
+        let m = std::sync::Arc::new(match decks {
+            None => super::plain_round_cash(&b, &starts, MONEY_ROUNDS, self.ctx.opts.seed, pay),
+            Some(d) => {
+                let seed = self.ctx.opts.seed;
+                let pairs: Vec<Paired> = d.iter().map(|(_, x)| pair_decks(&self.ctx.fresh_deck, x)).collect();
+                super::plain_round_cash_dealt(&b, &starts, MONEY_ROUNDS, seed, pay, Some(&|k, i| {
+                    let j = deck_dealt(d, k, i);
+                    dealt_order(&d[j].1, &pairs[j], seed, k, i)
+                }))
+            }
+        });
         self.money.lock().unwrap().insert(key, m.clone());
         m
     }
@@ -1069,6 +1159,50 @@ impl<'a> LongRun<'a> {
         (0..self.money_rounds.0.jokers.len())
             .map(|i| if !keep(i) || (!now && !self.lasts(i)) || fate(i) == Fate::Sold { '-' } else if fate(i) == Fate::Kept { 'k' } else { 'r' })
             .collect()
+    }
+
+    /// What deck `d` (with `more` hand size, hands and discards a round that come with it:
+    /// Ouija's −1 hand size) makes an ante over your deck, as money held every ante: the round's
+    /// money on your board as the projection holds it, dealt from `d` against from your deck
+    /// (`money_board_on`, `money_difference`: the rounds both win, as the game pays them: Gold
+    /// cards held at the end, Gold Seals and Lucky cards scored, the jokers' round-end money on
+    /// the deck's cards (Cloud 9), the hands and discards left of a round won faster), 3 rounds
+    /// an ante. The one measure of a round's money a joker's is measured by (rule 1).
+    /// A change with several decks (`decks`, by their chances) is measured once, each round dealt
+    /// from one of them, so its money passes the noise as the change's, not each outcome's.
+    pub(super) fn deck_income(&self, decks: &[(f64, Vec<Card>)], more: (i64, i64, i64)) -> f64 {
+        if decks.is_empty() || decks.iter().all(|(_, d)| *d == self.ctx.fresh_deck) && more == (0, 0, 0) {
+            return 0.0;
+        }
+        // (the same decks give the same money whatever order they come in, a deck listed twice
+        // once at both chances: so a change's decks, up to the 96 rounds, are each dealt)
+        let mut keyed: Vec<(String, f64, &Vec<Card>)> = decks.iter().map(|(w, d)| (format!("{d:?}"), *w, d)).collect();
+        keyed.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut merged: Vec<(f64, Vec<Card>)> = vec![];
+        let mut last: Option<&str> = None;
+        for (k, w, d) in &keyed {
+            match merged.last_mut() {
+                Some(m) if last == Some(k.as_str()) => m.0 += w,
+                _ => merged.push((*w, (*d).clone())),
+            }
+            last = Some(k);
+        }
+        // (against your deck dealt the same way: `dealt_order`)
+        let all = |_: usize| true;
+        let yours = [(1.0, self.ctx.fresh_deck.clone())];
+        3.0 * money_difference(&self.money_board_on(&all, None, more, false, Some(&merged)), &self.money_board_on(&all, None, (0, 0, 0), false, Some(&yours)))
+    }
+
+    /// A key for a change's decks (`money_board_on`'s cache): a hash of each one's chance and
+    /// cards, in their order (a race's pooled decks run to megabytes written out)
+    fn decks_key(&self, decks: &[(f64, Vec<Card>)]) -> String {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for (w, d) in decks {
+            w.to_bits().hash(&mut h);
+            format!("{d:?}").hash(&mut h);
+        }
+        format!("decks {} {:016x}", decks.len(), h.finish())
     }
 
     /// What your joker `i` makes a round: the round's money on your board with it against
@@ -2121,16 +2255,23 @@ impl<'a> LongRun<'a> {
     }
 
     /// What a changed deck makes your run worth by Ante 8, as a ratio of your deck as it is:
-    /// its score, plus what its cards make: the money they earn while scoring (Lucky cards,
-    /// Gold Seals, Gold cards) as money you get every round (about 3 rounds an ante), and the
+    /// its score, plus what its cards make: the money a round pays with it against your deck's
+    /// (`deck_income`: Lucky cards, Gold Seals, Gold cards held, a round won faster) as money
+    /// you get every ante, and the
     /// planets of Blue Seal cards it has more (or fewer) of than yours
     /// (each drawn with `seal_round_chance` a round and held for its planet, 3 rounds an ante,
     /// at most the consumable slots left free at round end: `seal_planets`).
     /// `money_once`: one-off money that comes with the change (dollars: `fill_long`).
     /// `rounds`: projection rounds.
     pub fn deck_value(&self, d: &[Card], money_once: f64, rounds: usize) -> f64 {
+        self.deck_value_earning(d, money_once, rounds, self.deck_income(&[(1.0, d.to_vec())], (0, 0, 0)))
+    }
+
+    /// `deck_value` with the money its cards earn an ante given (`income`: a screen's, one
+    /// `deck_income` over all the changes it screens)
+    pub(super) fn deck_value_earning(&self, d: &[Card], money_once: f64, rounds: usize, income: f64) -> f64 {
         let base = self.deck_base_on(rounds);
-        self.value_against(d, money_once, rounds, 0, &base, None, (0, 0, 0))
+        self.value_against(d, money_once, rounds, 0, &base, None, (0, 0, 0), income)
     }
 
     /// Your deck projected on the first `rounds` rounds (`deck_base`'s when they're as many)
@@ -2150,9 +2291,11 @@ impl<'a> LongRun<'a> {
     /// rounds (`part`·`rounds` onwards), against your deck on the rounds the outcomes cover
     /// together (`parts`·`rounds`), as many independent rounds as one projection on them. With
     /// `more` hand size, hands and discards a round that come with the change (`deck_round`).
-    pub fn deck_value_part(&self, d: &[Card], money_once: f64, rounds: usize, part: usize, parts: usize, more: (i64, i64, i64)) -> f64 {
+    /// `income`: the change's money an ante, over all its outcomes (`deck_income`).
+    #[allow(clippy::too_many_arguments)]
+    fn deck_value_part(&self, d: &[Card], money_once: f64, rounds: usize, part: usize, parts: usize, more: (i64, i64, i64), income: f64) -> f64 {
         let base = self.deck_base_on(rounds * parts);
-        self.value_against(d, money_once, rounds, part * rounds, &base, None, more)
+        self.value_against(d, money_once, rounds, part * rounds, &base, None, more, income)
     }
 
     /// What a deck change makes your run worth by Ante 8 (`deck_value`), over its random outcomes
@@ -2162,41 +2305,39 @@ impl<'a> LongRun<'a> {
     /// rounds after them, so a pick's luck doesn't count). `money`: one-off money that comes
     /// with it (dollars: `fill_long`); `more`: hand size, hands and discards a round that come
     /// with it (Ouija's −1 hand size).
+    /// The money its cards earn is the change's, measured once over its outcomes (`deck_income`).
     pub fn decks_value(&self, decks: &[(f64, Vec<Card>)], money: f64, rounds: usize, more: (i64, i64, i64)) -> f64 {
+        self.decks_value_earning(decks, money, rounds, more, self.deck_income(decks, more))
+    }
+
+    /// `decks_value` with the money its cards earn an ante given (`income`: a screen's)
+    pub(super) fn decks_value_earning(&self, decks: &[(f64, Vec<Card>)], money: f64, rounds: usize, more: (i64, i64, i64), income: f64) -> f64 {
         let rounds = (rounds / decks.len().max(1)).max(1);
-        decks.iter().enumerate().map(|(k, (w, d))| w * self.deck_value_part(d, money, rounds, k, decks.len(), more)).sum()
+        decks.iter().enumerate().map(|(k, (w, d))| w * self.deck_value_part(d, money, rounds, k, decks.len(), more, income)).sum()
     }
 
     /// `deck_value` with the planets its Blue Seal cards make by Ante 8 given (a deck that
     /// changes over the run counts them round by round, not as its last deck's all run)
     pub fn deck_value_with_planets(&self, d: &[Card], money_once: f64, planets: f64) -> f64 {
         let base = self.deck_base().clone();
-        self.value_against(d, money_once, TAROT_ROUNDS, 0, &base, Some(planets), (0, 0, 0))
+        let income = self.deck_income(&[(1.0, d.to_vec())], (0, 0, 0));
+        self.value_against(d, money_once, TAROT_ROUNDS, 0, &base, Some(planets), (0, 0, 0), income)
     }
 
     /// `planets`: what its Blue Seal cards make (`None`: `seal_planets`); `more`: hand size,
-    /// hands and discards a round more (`deck_round`)
+    /// hands and discards a round more (`deck_round`); `income`: the money its cards earn an ante
+    /// (`deck_income`; the deck with its new Glass gone is given the same)
     #[allow(clippy::too_many_arguments)]
-    fn value_against(&self, d: &[Card], money_once: f64, rounds: usize, first: usize, base: &crate::sim::Stats, planets: Option<f64>, more: (i64, i64, i64)) -> f64 {
-        // `income`: the money its cards earn as income (`None`: worked out from these rounds)
-        let raw = |d: &[Card], income: Option<f64>| {
-            let dollars = self.run.dollars;
+    fn value_against(&self, d: &[Card], money_once: f64, rounds: usize, first: usize, base: &crate::sim::Stats, planets: Option<f64>, more: (i64, i64, i64), income: f64) -> f64 {
+        let raw = |d: &[Card], income: f64| {
             let planets = planets.unwrap_or_else(|| self.seal_planets_more(d, more));
-            let mut st = self.deck_stats_s(d, dollars, money_once, income.unwrap_or(0.0), rounds, planets, first, more);
-            let mut used = income.unwrap_or(0.0);
-            if income.is_none() {
-                let extra = (st.money - base.money) * 3.0;
-                if extra.abs() > MONEY_NOISE {
-                    st = self.deck_stats_s(d, dollars, money_once, extra, rounds, planets, first, more);
-                    used = extra;
-                }
-            }
-            (st.mean.max(1.0) / base.mean.max(1.0), used)
+            let st = self.deck_stats_s(d, self.run.dollars, money_once, income, rounds, planets, first, more);
+            st.mean.max(1.0) / base.mean.max(1.0)
         };
-        let (v, used) = raw(d, None);
+        let v = raw(d, income);
         match without_new_glass(&self.ctx.fresh_deck, d) {
             Some(gone) => {
-                let (p, _) = raw(&gone, Some(used));
+                let p = raw(&gone, income);
                 p + (v - p) * glass_presence(self.antes_left)
             }
             None => v,
@@ -2279,9 +2420,8 @@ impl<'a> LongRun<'a> {
 
     /// `deck_value` round by round, on rounds `range` (round i draws the same cards for every
     /// deck), so changes can be compared on the same draws (`compare::race`). `income`: the
-    /// money per ante its cards earn, as found on an earlier batch (`None`: work it out from
-    /// these rounds, against your deck's money on the same rounds); returned with the values,
-    /// to pass on the next batch. `planets_share`: the share of the run its Blue Seal planets
+    /// money per ante its cards earn (the target race's for the set; `None`:
+    /// `deck_income` of these decks), returned with the values. `planets_share`: the share of the run its Blue Seal planets
     /// come for (1: all of it; a change made later in the run, less). Round i is played with
     /// `decks[i % decks.len()]`: a change on a card you can't see (a tarot on a face-down card)
     /// is one deck for each of what the card could be (gap 25), each on its share of the same
@@ -2316,22 +2456,9 @@ impl<'a> LongRun<'a> {
                 })
                 .collect::<Vec<_>>()
         };
-        let (r, used) = match income {
-            Some(x) => (rounds(x), x),
-            None => {
-                let r = rounds(0.0);
-                let key = (range.start, range.end);
-                let cached = self.deck_money.lock().unwrap().get(&key).copied();
-                let yours = cached.unwrap_or_else(|| {
-                    let (bb, start) = self.deck_round(&self.ctx.fresh_deck, self.run.dollars, money_once, 0.0, 0.0, (0, 0, 0));
-                    let m = crate::sim::round_results(&bb, &start, range.clone(), seed).iter().map(|x| x.money).sum::<f64>() / range.len().max(1) as f64;
-                    self.deck_money.lock().unwrap().insert(key, m);
-                    m
-                });
-                let extra = (r.iter().map(|x| x.money).sum::<f64>() / r.len().max(1) as f64 - yours) * 3.0;
-                if extra.abs() > MONEY_NOISE { (rounds(extra), extra) } else { (r, 0.0) }
-            }
-        };
+        // (several decks: measured once, each by its share of the rounds)
+        let used = income.unwrap_or_else(|| self.deck_income(&decks.iter().map(|d| (1.0, d.clone())).collect::<Vec<_>>(), (0, 0, 0)));
+        let r = rounds(used);
         (r.iter().map(|x| x.total.max(1.0) / base.mean.max(1.0)).collect(), used)
     }
 

@@ -1211,6 +1211,11 @@ pub struct RoundStart {
     /// `blind` and `target` hold a plain boss's, for what reads the round's size (its reach)
     /// and a setup with no seed (`Board::at_blind_set`)
     pub pool: Option<std::sync::Arc<[(String, f64)]>>,
+    /// The draw pile is dealt in the order it's given, not shuffled: a measure that arranges each
+    /// round's deal itself, so two decks are dealt the same cards where they hold them
+    /// (`advise::plain_round_cash_dealt`); a fresh round's only (`play_round`), the cards its
+    /// blind's set adds put at drawn places
+    pub ordered: bool,
 }
 
 /// `hand` with a consumable's card effect done on the cards at `places` (`consumable::apply`) on
@@ -5083,6 +5088,7 @@ fn same_step(x: &(Vec<usize>, Action), y: &(Vec<usize>, Action)) -> bool {
 /// blind (Verdant Leaf) the player weighs one before each hand (`leaf_sale`).
 pub(crate) fn play_round(board: &Board, start: &RoundStart, rng: &mut Rng, uses: &[Use]) -> (RoundResult, Board) {
     let mut used = vec![false; uses.len()];
+    let dealt = start.deck.len();
     let (mut b, mut start) = board.at_blind_set_drawn(start, set_seed(rng));
     // the face-down cards drawn anew for this round
     if let Some(s) = deal_hidden(&b, &start, rng) {
@@ -5094,7 +5100,17 @@ pub(crate) fn play_round(board: &Board, start: &RoundStart, rng: &mut Rng, uses:
     // its choices try
     let mut played_ante = std::mem::take(&mut b.played_ante);
     let mut deck = std::mem::take(&mut start.deck);
-    shuffle(&mut deck, rng);
+    if start.ordered {
+        // dealt as given; the cards the blind's set added (Marble Joker's Stone, `added_cards`,
+        // pushed on the end, `Board::at_blind_set_drawn`) go at drawn places, as
+        // `value::dealt_order` puts a card added, not on top
+        for c in deck.split_off(dealt.min(deck.len())) {
+            let at = rng.below(deck.len() + 1);
+            deck.insert(at, c);
+        }
+    } else {
+        shuffle(&mut deck, rng);
+    }
     let size = start.hand_size.max(1) as usize;
     let mut hand = std::mem::take(&mut start.hand);
     // the cards the boss turns down dealt face down (`Board::stays_flipped`); a hand short

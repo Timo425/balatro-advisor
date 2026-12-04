@@ -825,11 +825,21 @@ impl TarotValue {
     /// with the round change that comes with it (`round`); `None` when it changes no deck.
     /// `money`: one-off money that comes with it (dollars: `LongRun::fill_long`).
     fn deck_long(&self, lr: &value::LongRun, money: f64, rounds: usize) -> Option<f64> {
-        match (&self.decks[..], &self.deck) {
-            ([], None) => None,
-            ([], Some(d)) => Some(lr.decks_value(&[(1.0, d.clone())], money, rounds, self.round)),
-            (decks, _) => Some(lr.decks_value(decks, money, rounds, self.round)),
-        }
+        self.deck_long_earning(lr, money, rounds, None)
+    }
+
+    /// `deck_long` with the money its cards earn an ante given (`income`: a screen's, one
+    /// `deck_income` over all it screens; `None`: its own)
+    fn deck_long_earning(&self, lr: &value::LongRun, money: f64, rounds: usize, income: Option<f64>) -> Option<f64> {
+        let decks = match (&self.decks[..], &self.deck) {
+            ([], None) => return None,
+            ([], Some(d)) => vec![(1.0, d.clone())],
+            (decks, _) => decks.to_vec(),
+        };
+        Some(match income {
+            Some(i) => lr.decks_value_earning(&decks, money, rounds, self.round, i),
+            None => lr.decks_value(&decks, money, rounds, self.round),
+        })
     }
 }
 
@@ -1230,6 +1240,10 @@ const TAROT_SCREEN_LONG: usize = 100;
 const TARGET_FIRST: usize = 16;
 const TARGET_MAX: usize = 128;
 const TARGET_BUDGET: &[(usize, usize)] = &[(16, 12), (32, 6), (64, 3)];
+/// The changes a target race's end races again on their own money, with no target
+/// (`target_race_budget`; a race of no more changes than this races them on it from the start):
+/// the 3 the budget keeps past 64 rounds and one more
+const TARGET_FINALISTS: usize = 4;
 /// What a face-down card a consumable goes on could be (gap 25): the draws the pick's odds this
 /// blind and next ante and the decks it leaves are averaged over (`tarot_values`), the first
 /// simulated rounds' (`sim::hidden_hands`). A cost limit: one run per draw. The target race
@@ -1740,6 +1754,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 short: 0,
                 keep_jokers: false,
                 pool: None,
+                ordered: false,
             }
             .dealt(),
             horizon: false,
@@ -1785,6 +1800,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 short: 0,
                 keep_jokers: false,
                 pool: Some(pool),
+                ordered: false,
             },
             horizon: true,
         });
@@ -6427,6 +6443,7 @@ fn blind_from_start(key: &str, target: f64, run: &RunState, deck: &[Card]) -> Ro
         short: 0,
         keep_jokers: false,
         pool: None,
+        ordered: false,
     }
 }
 
@@ -6543,6 +6560,15 @@ pub(crate) fn plain_rounds(run: &RunState, deck: &[Card]) -> Vec<RoundStart> {
 /// are; each start on rounds of its own, the same for every board (two boards' rounds are dealt
 /// the same; a roll one board's joker adds shifts that round's later rolls).
 pub(crate) fn plain_round_cash(b: &Board, starts: &[RoundStart], n: usize, seed: u64, pay: (f64, f64)) -> Vec<Option<f64>> {
+    plain_round_cash_dealt(b, starts, n, seed, pay, None)
+}
+
+/// `plain_round_cash` with round `i` of start `k` dealt from `deck_of(k, i)` in its order
+/// (`None`: the start's own deck, shuffled), the board counting that deck's cards
+/// (`Board::count_deck`): a deck change dealt as yours is, card by card, and one with several
+/// decks (a random effect's outcomes, what a face-down card could be) measured on one set of
+/// rounds, each round from one of them (`value::LongRun::deck_income`)
+pub(crate) fn plain_round_cash_dealt(b: &Board, starts: &[RoundStart], n: usize, seed: u64, pay: (f64, f64), deck_of: Option<&(dyn Fn(usize, usize) -> Vec<Card> + Sync)>) -> Vec<Option<f64>> {
     let jobs: Vec<(usize, &RoundStart)> = starts.iter().enumerate().collect();
     par_map(&jobs, |&(k, s)| {
         let salt = (k as u64 + 1).wrapping_mul(0x4d6f_6e65);
@@ -6550,6 +6576,12 @@ pub(crate) fn plain_round_cash(b: &Board, starts: &[RoundStart], n: usize, seed:
             .map(|i| {
                 let mut rng = crate::engine::Rng::new(seed.wrapping_add(i as u64 * 7919) ^ salt);
                 let mut bb = b.clone();
+                let dealt = deck_of.map(|f| {
+                    let d = f(k, i);
+                    bb.count_deck(&d);
+                    RoundStart { deck: d, ordered: true, ..s.clone() }
+                });
+                let s = dealt.as_ref().unwrap_or(s);
                 bb.draw_round_targets(&s.deck, &mut rng);
                 let r = sim::sim_round(&bb, s, &mut rng);
                 r.won.then(|| r.cash(pay.0, pay.1))
@@ -6735,69 +6767,117 @@ fn target_race_budget(
     }
     let budget = |done: usize| TARGET_BUDGET.iter().find(|b| done <= b.0).map_or(TARGET_BUDGET[TARGET_BUDGET.len() - 1].1, |b| b.1);
     let after = price.from;
-    // the money a set's cards earn becomes income once, from its first batch (not again on
-    // each batch's own noise)
-    // (per outcome)
-    let incomes: Vec<Vec<std::sync::Mutex<Option<f64>>>> = sets.iter().map(|_| outcomes.iter().map(|_| std::sync::Mutex::new(None)).collect()).collect();
-    // no target is the status quo: never cut by the budget, and kept when the race can't tell
-    // a change from it and not using it keeps something (D8)
-    let status_quo = sets.iter().position(|v| v.is_empty());
-    let race = compare::race_keeping(
-        sets.len(),
-        rounds.0,
-        rounds.1,
-        budget,
-        |i, r| {
-            let mut total = vec![0.0; r.len()];
-            for (k, &(w, e)) in outcomes.iter().enumerate() {
-                let mut inc = incomes[i][k].lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                let (v, used) = lr.deck_rounds(&decks_of(e, &sets[i]), 0.0, after + r.start..after + r.end, *inc, price.planets_share);
-                *inc = Some(used);
-                total.iter_mut().zip(v).for_each(|(t, x)| *t += w * x);
-            }
-            if !sets[i].is_empty() {
-                total.iter_mut().for_each(|t| *t *= price.factor);
-            }
-            total
-        },
-        |x| *x,
-        |x| *x,
-        |x, y| key(&sets[y]).cmp(&key(&sets[x])),
-        // a deck's score ratio: graded, no round lost outright
-        false,
-        status_quo,
-    );
-    // (at the deadline, with the status quo still in, the advice keeps it: D8, below; the note
-    // says so rather than naming the race's leader)
-    let kept_quo = race.timed_out.is_some() && status_quo.is_some_and(|q| q != race.leader && race.still[q] && price.keeps);
-    race.note_time_up(if kept_quo { "which cards a consumable or DNA's copy goes on (not using it kept: not told apart from it yet)" } else { "which cards a consumable or DNA's copy goes on" });
-    // each set's estimate: the leader's mean plus its paired difference to the leader on the
-    // rounds both were sampled on (sets cut early have fewer, other rounds than the leader)
-    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len().max(1) as f64;
-    let lead = &race.samples[race.leader];
-    let estimate = |i: usize| {
-        let k = race.samples[i].len().min(lead.len());
-        mean(lead) + mean(&race.samples[i][..k]) - mean(&lead[..k])
+    // the money a set's cards earn an ante (`LongRun::deck_income`, on this ante's plain blinds,
+    // against your deck): no target keeps the deck the race is on (DNA's later rounds, a pack's
+    // card added: not always yours). A race of at most `TARGET_FINALISTS` changes is run on each
+    // one's own; a set's own, 96 rounds, costs six times the 16 rounds most sets are cut on, so
+    // a bigger race cuts on what the effect earns over all its sets (per outcome, each round
+    // dealt from one of them), then races its first (up to `TARGET_FINALISTS` changes) with no
+    // target again, each on its own money, when that differs: so the pick, and whether to use it
+    // at all (D8), are judged with the pick's own money
+    let set_decks = |e: CardEffect, v: &[usize]| -> Vec<(f64, Vec<Card>)> {
+        let ds = decks_of(e, v);
+        let w = 1.0 / ds.len() as f64;
+        ds.into_iter().map(|d| (w, d)).collect()
     };
-    let by_estimate = |a: &usize, b: &usize| estimate(*b).total_cmp(&estimate(*a)).then_with(|| key(&sets[*a]).cmp(&key(&sets[*b])));
-    // as good: shown equal, or still undecided at the cap (as far as these rounds can tell); at
-    // the analysis' deadline the status quo still in too (D8: a held consumable isn't spent on a
-    // change not told apart from none), the other sets still in not decided, below the leader
-    let even = |i: usize| race.tied[i] || race.undecided[i] || (race.still[i] && Some(i) == status_quo);
-    let mut as_good: Vec<usize> = (0..sets.len()).filter(|&i| i != race.leader && even(i)).collect();
-    as_good.sort_by(by_estimate);
-    let mut rest: Vec<usize> = (0..sets.len()).filter(|&i| i != race.leader && !even(i)).collect();
-    rest.sort_by(by_estimate);
-    let k = 1 + as_good.len();
-    // the status quo first when it's as good as the leader and not using it keeps something
-    // (D8): a change that can't be told from no change isn't made
-    let first = status_quo.filter(|&q| price.keeps && q != race.leader && even(q)).unwrap_or(race.leader);
-    if first != race.leader {
-        as_good.retain(|&i| i != first);
-        as_good.insert(0, race.leader);
-    }
-    let order: Vec<usize> = std::iter::once(first).chain(as_good).chain(rest).collect();
-    Some(TargetRanking { sets: order.iter().map(|&i| sets[i].clone()).collect(), as_good: k, samples: order.iter().map(|&i| race.samples[i].clone()).collect() })
+    let kept = lr.deck_income(&[(1.0, deck.to_vec())], (0, 0, 0));
+    let own = |g: usize| -> Vec<f64> { outcomes.iter().map(|&(_, e)| if sets[g].is_empty() { kept } else { lr.deck_income(&set_decks(e, &sets[g]), (0, 0, 0)) }).collect() };
+    // the race on the sets `idx` (places in `sets`), with set g's money for outcome k
+    // `income[g][k]`: the sets best first, how many are as good as the first, each one's rounds
+    let rank = |idx: &[usize], income: &[Vec<f64>]| -> (Vec<usize>, usize, Vec<Vec<f64>>) {
+        // no target is the status quo: never cut by the budget, and kept when the race can't
+        // tell a change from it and not using it keeps something (D8)
+        let status_quo = idx.iter().position(|&g| sets[g].is_empty());
+        let race = compare::race_keeping(
+            idx.len(),
+            rounds.0,
+            rounds.1,
+            budget,
+            |i, r| {
+                let g = idx[i];
+                let mut total = vec![0.0; r.len()];
+                for (k, &(w, e)) in outcomes.iter().enumerate() {
+                    let (v, _) = lr.deck_rounds(&decks_of(e, &sets[g]), 0.0, after + r.start..after + r.end, Some(income[g][k]), price.planets_share);
+                    total.iter_mut().zip(v).for_each(|(t, x)| *t += w * x);
+                }
+                if !sets[g].is_empty() {
+                    total.iter_mut().for_each(|t| *t *= price.factor);
+                }
+                total
+            },
+            |x| *x,
+            |x| *x,
+            |x, y| key(&sets[idx[y]]).cmp(&key(&sets[idx[x]])),
+            // a deck's score ratio: graded, no round lost outright
+            false,
+            status_quo,
+        );
+        // (at the deadline, with the status quo still in, the advice keeps it: D8, below; the
+        // note says so rather than naming the race's leader)
+        let kept_quo = race.timed_out.is_some() && status_quo.is_some_and(|q| q != race.leader && race.still[q] && price.keeps);
+        race.note_time_up(if kept_quo { "which cards a consumable or DNA's copy goes on (not using it kept: not told apart from it yet)" } else { "which cards a consumable or DNA's copy goes on" });
+        // each set's estimate: the leader's mean plus its paired difference to the leader on
+        // the rounds both were sampled on (sets cut early have fewer, other rounds than the
+        // leader)
+        let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len().max(1) as f64;
+        let lead = &race.samples[race.leader];
+        let estimate = |i: usize| {
+            let k = race.samples[i].len().min(lead.len());
+            mean(lead) + mean(&race.samples[i][..k]) - mean(&lead[..k])
+        };
+        let by_estimate = |a: &usize, b: &usize| estimate(*b).total_cmp(&estimate(*a)).then_with(|| key(&sets[idx[*a]]).cmp(&key(&sets[idx[*b]])));
+        // as good: shown equal, or still undecided at the cap (as far as these rounds can
+        // tell); at the analysis' deadline the status quo still in too (D8: a held consumable
+        // isn't spent on a change not told apart from none), the other sets still in not
+        // decided, below the leader
+        let even = |i: usize| race.tied[i] || race.undecided[i] || (race.still[i] && Some(i) == status_quo);
+        let mut as_good: Vec<usize> = (0..idx.len()).filter(|&i| i != race.leader && even(i)).collect();
+        as_good.sort_by(by_estimate);
+        let mut rest: Vec<usize> = (0..idx.len()).filter(|&i| i != race.leader && !even(i)).collect();
+        rest.sort_by(by_estimate);
+        let k = 1 + as_good.len();
+        // the status quo first when it's as good as the leader and not using it keeps
+        // something (D8): a change that can't be told from no change isn't made
+        let first = status_quo.filter(|&q| price.keeps && q != race.leader && even(q)).unwrap_or(race.leader);
+        if first != race.leader {
+            as_good.retain(|&i| i != first);
+            as_good.insert(0, race.leader);
+        }
+        let order: Vec<usize> = std::iter::once(first).chain(as_good).chain(rest).collect();
+        (order.iter().map(|&i| idx[i]).collect(), k, order.iter().map(|&i| race.samples[i].clone()).collect())
+    };
+    let all: Vec<usize> = (0..sets.len()).collect();
+    let changes = sets.iter().filter(|v| !v.is_empty()).count();
+    let (order, k, samples) = if changes <= TARGET_FINALISTS {
+        let income: Vec<Vec<f64>> = all.iter().map(|&g| own(g)).collect();
+        rank(&all, &income)
+    } else {
+        let pooled: Vec<f64> = outcomes.iter().map(|&(_, e)| lr.deck_income(&sets.iter().filter(|v| !v.is_empty()).flat_map(|v| set_decks(e, v)).collect::<Vec<_>>(), (0, 0, 0))).collect();
+        let shared: Vec<Vec<f64>> = sets.iter().map(|v| if v.is_empty() { vec![kept; outcomes.len()] } else { pooled.clone() }).collect();
+        let (order, k, samples) = rank(&all, &shared);
+        let mut last: Vec<usize> = order.iter().copied().filter(|&g| !sets[g].is_empty()).take(k.min(TARGET_FINALISTS)).collect();
+        last.extend(order.iter().copied().find(|&g| sets[g].is_empty()));
+        let mut income = shared;
+        for &g in &last {
+            income[g] = own(g);
+        }
+        if last.iter().all(|&g| sets[g].is_empty() || income[g] == pooled) {
+            (order, k, samples)
+        } else {
+            // the finalists on their own money first (those as good as their first, then the
+            // first race's other sets as good as its first, not raced again: still told apart
+            // from none), the rest as the first race left them; each set's rounds the first
+            // race's, so every two compared share one money basis
+            let (o2, k2, _) = rank(&last, &income);
+            let ties: Vec<usize> = order[..k].iter().copied().filter(|g| !last.contains(g)).collect();
+            let rest = order[k..].iter().copied().filter(|g| !last.contains(g));
+            let o: Vec<usize> = o2[..k2].iter().copied().chain(ties.iter().copied()).chain(o2[k2..].iter().copied()).chain(rest).collect();
+            let by_set: std::collections::HashMap<usize, Vec<f64>> = order.into_iter().zip(samples).collect();
+            let s = o.iter().map(|g| by_set[g].clone()).collect();
+            (o, k2 + ties.len(), s)
+        }
+    };
+    Some(TargetRanking { sets: order.iter().map(|&i| sets[i].clone()).collect(), as_good: k, samples })
 }
 
 /// The decks a consumable's `outcomes` leave with its targets `set`, each with its chance
@@ -7354,6 +7434,7 @@ fn archetype_outlook(
             short: 0,
             keep_jokers: false,
             pool: None,
+            ordered: false,
         },
         horizon: true,
     };
@@ -7711,6 +7792,119 @@ mod tests {
             let sold = Board { jokers: b.jokers.iter().filter(|j| j.key != "j_burglar").cloned().collect(), ..b.clone() };
             assert_eq!(lr.long_spec_for(&sold, (0, 0, 0)).start.hands_on(&sold), (4, 3));
         });
+    }
+
+    #[test]
+    fn a_deck_change_pays_what_a_round_won_pays_with_it() {
+        // A deck change's money is measured as a joker's (`LongRun::deck_income`, through
+        // `money_board`): on this ante's plain blinds, the rounds both decks win. A Gold card
+        // pays $3 held at a won round's end (state_events.lua `end_round`), which the projected
+        // rounds, played with no target and never won, never paid; Cloud 9 pays $1 a 9 in your
+        // deck at a won round's end (card.lua `calculate_dollar_bonus`), the deck's 9s counted
+        // (`Board::count_deck`). The same deck makes nothing.
+        let mut run = shop_run(&[("j_joker", None, None)], &[]);
+        run.jokers[0].eternal = true;
+        let deck = |f: &dyn Fn(&mut Card)| {
+            let mut d = run.full_deck();
+            d.sort_by_key(Card::order_key);
+            let i = d.iter().position(|c| c.rank.0 == 8 && c.enhancement.is_none()).unwrap();
+            f(&mut d[i]);
+            vec![(1.0, d)]
+        };
+        let (same, gold) = with_long_run(&run, |lr| (lr.deck_income(&deck(&|_| {}), (0, 0, 0)), lr.deck_income(&deck(&|c| c.enhancement = Some(crate::model::Enhancement::Gold)), (0, 0, 0))));
+        assert_eq!(same, 0.0);
+        assert!(gold > 0.0, "{gold}");
+        // dealt card by card (`value::dealt_order`): your deck in another order is your deck
+        // (the measure, not its shortcut), and a Gold card added pairs with your rounds too
+        let (reordered, added) = with_long_run(&run, |lr| {
+            let mut d = deck(&|_| {}).remove(0).1;
+            d.reverse();
+            let mut more = deck(&|_| {}).remove(0).1;
+            let mut g = more[0];
+            g.enhancement = Some(crate::model::Enhancement::Gold);
+            more.push(g);
+            (lr.deck_income(&[(1.0, d)], (0, 0, 0)), lr.deck_income(&[(1.0, more)], (0, 0, 0)))
+        });
+        assert_eq!(reordered, 0.0);
+        assert!(added > 0.0, "{added}");
+        let mut nine = shop_run(&[("j_cloud_9", None, None)], &[]);
+        nine.jokers[0].eternal = true;
+        let more_nines = with_long_run(&nine, |lr| lr.deck_income(&deck(&|c| c.rank.0 = 9), (0, 0, 0)));
+        // $1 a won round, 3 rounds an ante (and what the 9 changes in how the round's played)
+        assert!((more_nines - 3.0).abs() < 1.0, "{more_nines}");
+    }
+
+    #[test]
+    fn a_card_added_shows_only_in_the_rounds_that_draw_it() {
+        // the money rounds dealt in a given order (`RoundStart::ordered`, `play_round`): your
+        // deck, and it with one card more at the bottom of the pile (drawn last), play the same
+        // rounds until that card is drawn, so most rounds pay the same; shuffled again by the
+        // round, the 53 cards would deal other cards on every round
+        let run = shop_run(&[("j_joker", None, None)], &[]);
+        let (same, all) = with_long_run(&run, |lr| {
+            let (b, starts) = plain_rounds_of(lr.ctx);
+            let yours = lr.ctx.fresh_deck.clone();
+            let pay = (run.money_per_hand, run.money_per_discard);
+            let deal = |extra: bool| {
+                let yours = yours.clone();
+                plain_round_cash_dealt(&b, &starts, 16, 7, pay, Some(&move |k, i| {
+                    let mut o = yours.clone();
+                    crate::sim::shuffle(&mut o, &mut crate::engine::Rng::new(1 + (k * 100 + i) as u64));
+                    if extra {
+                        o.insert(0, o[0]);
+                    }
+                    o
+                }))
+            };
+            let (a, c) = (deal(false), deal(true));
+            (a.iter().zip(&c).filter(|(x, y)| x == y).count(), a.len())
+        });
+        assert!(same * 4 >= all * 3, "{same} of {all}");
+    }
+
+    #[test]
+    fn a_changed_deck_is_dealt_as_yours_card_by_card() {
+        // (`value::dealt_order`): your deck in another order is dealt as yours; a card changed
+        // in place (its enhancement, its suit) comes where yours did; a card added, taken out again, leaves your deal
+        let mut yours = crate::bench::standard_deck();
+        yours.sort_by_key(Card::order_key);
+        let deal = |d: &[Card], k: usize, i: usize| value::dealt_order(d, &value::pair_decks(&yours, d), 42, k, i);
+        let mut reversed = yours.clone();
+        reversed.reverse();
+        let mut gold = yours.clone();
+        gold[7].enhancement = Some(crate::model::Enhancement::Gold);
+        // a suit changed in place (The Sun), into a card your deck has too
+        let mut sun = yours.clone();
+        sun[7].suit = if sun[7].suit == crate::model::Suit::Hearts { crate::model::Suit::Spades } else { crate::model::Suit::Hearts };
+        let mut added = yours.clone();
+        added.push(gold[7]);
+        for (k, i) in [(0, 0), (1, 5), (2, 31)] {
+            let mine = deal(&yours, k, i);
+            assert_eq!(deal(&reversed, k, i), mine);
+            let changed = deal(&gold, k, i);
+            let at = mine.iter().position(|c| *c == yours[7]).unwrap();
+            assert_eq!(changed[at], gold[7]);
+            assert_eq!(deal(&sun, k, i)[at], sun[7]);
+            let mut more = deal(&added, k, i);
+            let extra = more.iter().position(|c| c.enhancement.is_some()).unwrap();
+            more.remove(extra);
+            assert_eq!(more, mine);
+        }
+    }
+
+    #[test]
+    fn a_change_with_several_decks_deals_each_by_its_chance() {
+        // (`value::deck_dealt`: the rounds of each blind split by the decks' chances, the split
+        // turned for each blind, so up to 96 outcomes each get a round of their own)
+        let decks = vec![(0.75, vec![]), (0.25, vec![])];
+        for k in 0..3 {
+            let second = (0..value::MONEY_ROUNDS).filter(|&i| value::deck_dealt(&decks, k, i) == 1).count();
+            assert_eq!(second, value::MONEY_ROUNDS / 4);
+        }
+        let many: Vec<(f64, Vec<Card>)> = (0..100).map(|_| (1.0, vec![])).collect();
+        let dealt: std::collections::BTreeSet<usize> = (0..3).flat_map(|k| (0..value::MONEY_ROUNDS).map(move |i| (k, i))).map(|(k, i)| value::deck_dealt(&many, k, i)).collect();
+        assert_eq!(dealt.len(), 3 * value::MONEY_ROUNDS);
+        assert_eq!(value::deck_dealt(&[(1.0, vec![])], 2, 5), 0);
     }
 
     #[test]
@@ -11155,6 +11349,36 @@ mod tests {
         });
         assert!(change.share > 0.0 && change.hand < 1.0, "share {}, hand {}", change.share, change.hand);
         assert!(v < without_hand, "{v:.0} vs {without_hand:.0}");
+    }
+
+    #[test]
+    fn a_race_on_a_deck_not_yours_keeps_that_decks_money_for_no_target() {
+        // A race on a deck that isn't yours (DNA's later rounds, an open pack's card added):
+        // changing nothing keeps that deck, and its money (Gold cards', here), on the same
+        // rounds as `deck_rounds` plays it (the money buys the main hand's levels: a hand mix
+        // gives one). Fails if no target is credited nothing.
+        let r = shop_run(&[("j_joker", None, None)], &[]);
+        let mix = [HandShare { hand: "Pair".into(), share: 1.0, played: 1.0, mean: 1.0 }];
+        let mut deck = crate::bench::standard_deck();
+        deck.sort_by_key(Card::order_key);
+        for i in 0..4 {
+            let mut gold = deck[i];
+            gold.enhancement = Some(crate::model::Enhancement::Gold);
+            deck.push(gold);
+        }
+        let hand: Vec<usize> = (0..8).map(|k| k * 6).collect();
+        let star = [(1.0, crate::engine::consumable::CardEffect::Suit(crate::model::Suit::Spades))];
+        let price = UsePrice::default();
+        let (kept, quo, again, none) = with_long_run_mix(&r, &mix, |lr| {
+            let kept = lr.deck_income(&[(1.0, deck.clone())], (0, 0, 0));
+            let t = target_race_priced(lr, &star, 1, 1, &deck, &hand, None, price).unwrap();
+            let q = t.sets.iter().position(|v| v.is_empty()).unwrap();
+            let on = |inc: f64| lr.deck_rounds(std::slice::from_ref(&deck), 0.0, price.from..price.from + t.samples[q].len(), Some(inc), price.planets_share).0;
+            (kept, t.samples[q].clone(), on(kept), on(0.0))
+        });
+        assert!(kept > 0.0, "{kept}");
+        assert_ne!(again, none, "the money moves nothing here: the test can't tell");
+        assert_eq!(quo, again);
     }
 
     #[test]

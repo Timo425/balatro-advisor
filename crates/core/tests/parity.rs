@@ -790,6 +790,7 @@ fn judge(job: &Job, ran: Ran, data: &GameData) -> Judged {
                 short: 0,
                 keep_jokers: false,
                 pool: None,
+                ordered: false,
             };
             let g = Board::from_run(&h.0, data);
             let setup = |seed: u64| {

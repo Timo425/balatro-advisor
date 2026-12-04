@@ -66,9 +66,15 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             let searched = tarots.iter().find(|t| t.key == held.key);
             let target = searched.and_then(|t| t.deck.clone());
             let now = |rounds: usize| searched.and_then(|t| t.deck_long(lr, 0.0, rounds)).unwrap_or(1.0).max(1.0);
-            // a quick screen, then what clears the noise margin on the full projection
-            let (now_q, now_f) = (now(TARGET_SCREEN_ROUNDS), now(value::TAROT_ROUNDS));
-            let quick = par_map(&kinds, |k| val(k, TARGET_SCREEN_ROUNDS).unwrap_or(0.0) - now_q);
+            // a quick screen, then what clears the noise margin on the full projection; the
+            // screen and the target it's compared with on the money the effect earns over all
+            // the kinds it changes (one measure, 96 rounds: each kind's own would be 96 rounds a kind against the
+            // screen's 48), what passes it with its own (`deck_value`)
+            let changed: Vec<(f64, Vec<Card>)> = kinds.iter().filter_map(|k| idx_of(k).map(|i| consumable::apply(effect, deck, &[i]))).filter(|d| d != deck).map(|d| (1.0, d)).collect();
+            let earns = lr.deck_income(&changed, (0, 0, 0));
+            let now_q = searched.and_then(|t| t.deck_long_earning(lr, 0.0, TARGET_SCREEN_ROUNDS, Some(earns))).unwrap_or(1.0).max(1.0);
+            let now_f = now(value::TAROT_ROUNDS);
+            let quick = par_map(&kinds, |k| idx_of(k).map_or(0.0, |i| lr.deck_value_earning(&consumable::apply(effect, deck, &[i]), 0.0, TARGET_SCREEN_ROUNDS, earns)) - now_q);
             let likely: Vec<Card> = kinds.iter().zip(&quick).filter(|(_, g)| **g > compare::EQUAL).map(|(k, _)| *k).collect();
             let full = par_map(&likely, |k| val(k, value::TAROT_ROUNDS).unwrap_or(0.0) - now_f);
             // and in the blinds still ahead in this ante (`value::Ahead::deck`), for the cards
