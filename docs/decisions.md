@@ -727,7 +727,7 @@ check misses what live runs then catch.
 Approved by the owner 2026-11-02 ("bot running is proportional to the task and to the bot's
 current state"; the plan with the three levels and per-card preconditions).
 
-## D21. The advice's time is weighed against what a change moves; work is placed by what it's worth to the goal (accepted, amended 2026-11-11, 2026-11-28, 2026-12-03)
+## D21. The advice's time is weighed against what a change moves; work is placed by what it's worth to the goal (accepted, amended 2026-11-11, 2026-11-28, 2026-12-03, 2026-12-04)
 
 **What.** Four changes to the workflow, and the goal said as the owner means it.
 - The goal (CLAUDE.md's first line, `docs/owner-view.md` 2026-11-10): advice that beats Gold
@@ -742,7 +742,8 @@ current state"; the plan with the three levels and per-card preconditions).
   against the base, 10% on a group's total (one build's totals repeat within 0.4-2.3% on the
   set; a starting line), over which the commit says what the time buys; and a budget in seconds
   for each machine (`tools/timing-states.txt`), which a row of changes each inside the limit
-  can't creep past and only the owner moves. Set 2026-11-10 to what the build of 2026-11-07
+  can't creep past and only the owner moves (amended 2026-12-04: a ceiling read at the direction
+  check, no longer a gate on each card). Set 2026-11-10 to what the build of 2026-11-07
   takes on the main PC (30 s for the five hands, 120 s for the five shops): no slower than
   today (the code of 761226d, timed 2026-11-11: 27.5 and 117.7 s; the budget raised that day
   to 33 and 130 s, since 120 s left the shops 2% of room, about the totals' run-to-run spread). The reviewer's ninth check weighs cost against effect.
@@ -865,6 +866,28 @@ in game terms (what they'd see, what it would change), with its own recommendati
 the questions pile up faster than the owner wants to answer them. Approved by the owner
 2026-12-03 (chose "Ask me in game terms" over "a measured bound instead of the rating" and "keep
 D21 as is", after their Antigravity review of gap 28's close-out).
+
+**Amended 2026-12-04: the budget is a tripwire, read at the direction check.** The budget
+judged each card: over it, the chat asked the owner before committing. It tripped on cards that
+cost nothing. What grows is the sum of many changes of +0-2% each, inside the limit by design, so
+whichever card comes last crosses it; and a machine's total in seconds moves with the day by more
+than the room it left. Shops on the main PC: 117.7 s (761226d, 2026-11-11), 127.8-129.6 s (load
+2.2-4.5, 11-27/28), 121.1-122.1 s (load up to 2.8, 12-02/04), 137.8 s at load 9.5 (12-04), against
+130 s; 761226d itself read 114.3 s on 2026-12-04. It also tagged cards `Where: local` for no other
+reason. Now a card is judged by the limit against its base alone, on any machine. The ceiling is
+read at the direction check (the queue's header) from the newest quiet total on the main PC, or one
+run of main's build when none is logged since the last check, and a group over it is put to the
+owner: raise the ceiling again, or move a speedup card up. The ceilings were raised to 40 and 165 s:
+that day, quiet, 761226d against 3386c1f took 26.6 -> 31.0 s and 114.3 -> 130.0 s (+17% and +14%
+in 23 days), which leaves 29% and 27% of room, five to six weeks at that rate. A ratio against a pinned
+reference build, timed beside main at each check, was weighed and not taken: it reads alike at any
+load, but needs an old commit built on every machine and kept building, while the ceiling's room is
+several times the quiet readings' spread from day to day (about 3-6%, from two readings: one
+data point). Revisit if that spread nears
+the room left, or the ceiling is raised twice with no speedup card between. Asked for by the owner
+2026-12-04 (drop the gate on each card, a shop ceiling with real headroom, about 160-165 s, looked
+at during the direction check; `docs/owner-view.md`); the quick ceiling followed at the same room,
+the implementer's proposal, since 33 s left it 6%.
 
 ## D22. An answer by a deadline (accepted 2026-11-23)
 

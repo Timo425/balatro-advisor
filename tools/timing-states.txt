@@ -5,14 +5,16 @@
 # are the owner's saved history, never in the repo; the tool keeps its own copy of each beside
 # the history.
 #
-# `budget <group> <seconds> <machine>`: what a group's total may be on that machine (its
-# `hostname`), whatever the base took: a row of changes each inside the limit can't creep past
-# it. The owner's numbers. Set 2026-11-10 to what the build of 2026-11-07 took on the main PC
-# (29.0 s and 117.9 s), rounded up: no slower than today until the owner says otherwise. The code
-# of 761226d took 27.5 s and 117.7 s (2026-11-11). Raised that day from 30 and 120 s to 33 and
-# 130 s: at 120 s the shops had 2% of room, about what one build's totals vary by from run to run.
-budget quick 33 timo-PC
-budget full 130 timo-PC
+# `budget <group> <seconds> <machine>`: the ceiling a group's total may reach on that machine (its
+# `hostname`), the owner's numbers. A tripwire, not a gate: a card is judged by the limit against
+# its base alone, and the ceiling is read at the queue's direction check (docs/queue.md's header),
+# where crossing it is the owner's call: raise the ceiling again, or move a speedup card up. A
+# row of changes each inside the limit can't creep past it unseen. Set 2026-11-10 at 30 and 120 s
+# (the build of 2026-11-07), 33 and 130 s on 2026-11-11, and 40 and 165 s on 2026-12-04 (D21's
+# amendment of that date): that day, quiet, 761226d against 3386c1f took 26.6 -> 31.0 s and
+# 114.3 -> 130.0 s (+17%, +14% in 23 days), so the ceilings leave 29% and 27% of room.
+budget quick 40 timo-PC
+budget full 165 timo-PC
 quick LK1JWUX3/1792347642903-a2-r4-SelectingHand.jkr
 quick 545MMUWQ/1792334743688-a6-r18-SelectingHand.jkr
 quick GA74B7U3/1792436456876-a3-r7-SelectingHand.jkr

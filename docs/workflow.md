@@ -96,8 +96,10 @@ decides or values things follows these steps, in order:
      other. Inside its limit, nothing to say. Over the limit, the commit says what the time buys,
      with the evidence there is (picks moved and judged better, a fixture restored, or an effect
      past what the judges see, named as that); with nothing to say for it, it's fixed or dropped.
-     Over this machine's budget (the owner's numbers, `tools/timing-states.txt`), ask the owner
-     before committing: only they move it. A change about states the set doesn't hold (face-down
+     The machine's ceiling (`tools/timing-states.txt`, which the tool prints as its budget) judges
+     no card: it is read at the queue's direction check from the commits' timing lines, so each
+     names the machine (`hostname`), the load and each group's totals in seconds, and a card that
+     crosses it says so. A change about states the set doesn't hold (face-down
      cards, a big hand) times those too, `--slow` or its own list (D21).
 
    Where it applies:

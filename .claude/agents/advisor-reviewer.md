@@ -63,8 +63,8 @@ Check, with file:line references:
    changes, which every later `cargo test` runs: what each analyses, how many states and how
    often, read from its code) and what does it move (the
    picks moved on the saved states, judged; over a run where the effect adds up)? Flag a set
-   slower than its limit with nothing said for it, a set over the machine's budget without the
-   owner's word, a fix built without its diagnosis saying what it could be worth at most, and
+   slower than its limit with nothing said for it (the machine's ceiling isn't the card's to
+   judge: the direction check reads it), a fix built without its diagnosis saying what it could be worth at most, and
    work on what is left of a gap that the owner hasn't rated high and whose worth is small, and a
    test that runs full analyses on more or slower states than what it checks needs (`tools/checks.py
    --times <check>` has each logged fixture's time).

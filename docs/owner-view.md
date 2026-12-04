@@ -77,6 +77,13 @@ said. `tools/status.py` reads the ratings below; CLAUDE.md says when to read thi
   distinction, this comes off as lawyering to me. the rule upgrade seems sensible rather than some
   random 8 hour scissors" (the upgrade: a card goes on in the same chat while what is left is the
   same code and the same checks, and splits where the work changes).
+- **2026-12-04** On the timing budget (130 s for the five shops, tripped by cards that added
+  nothing): "I definitely want to drop the per-card machine budget gate (so +0% cards stop
+  tripping it and cards aren't forced to Where: local) and rely on the per-card 10% old-vs-new
+  delta check"; "current speed feels fine, and I want full headroom"; against pinning an old
+  build: "more machinery and extra runs than this problem needs", instead "raise the shop
+  ceiling to something with real headroom (like 160–165 s), and simply glance at the latest
+  logged main-PC quiet timings during the direction check".
 
 ## The state, in the owner's words
 
