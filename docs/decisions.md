@@ -433,6 +433,22 @@ checks misses what their results would have shown it, or the review after them f
 over several changes. Asked for by the owner 2026-12-02 ("minimal semi pointless running,
 rerunning and midtask churns").
 
+**Amended 2026-12-04: a rebase reruns the moved states, not whole checks.** The sentence "A rebase
+onto commits touching code the change touches or calls is a new base, both sides again" is replaced:
+on such a rebase cargo test, clippy and the snapshot run both sides on the new base and the change's
+snapshot moves are compared with the old base's; the history and shop checks rerun both sides on the
+new base only on the states the change moved on the old base and those whose snapshot moves differ,
+and the rest of the old runs stand, the check line naming both bases. A run is never cut for a
+rebase. Why: with several cards on the same valuation core in parallel (local and cloud, D23), main
+moves under a multi-hour check every few hours, and "both sides again" restarted whole cycles near
+their end: on 2026-12-04 the deck path's money card (cloud) threw away a 7-hour cycle on its last
+judges for 0b5f969, and the gap 17 fixes on the main PC were on their third base. Two changes
+interact only where one moves what the other reads; the states the change moved are where that
+shows, and the snapshot diff on both bases shows it on the rest of the fixtures. What it gives up:
+a pick only the two changes together move, on a state neither moved alone; every fourth history
+check runs in full (step 4) and catches it. Revisit if a full history check finds such a pick.
+Asked for by the owner 2026-12-04 ("anything to improve about it?", then "Yes, make both").
+
 ## D13. The test suite runs in the test profile, with overflow checks (accepted, amended 2026-11-29)
 
 **Decision.** Step 4's test run is `cargo test`, not `cargo test --release`. The test profile

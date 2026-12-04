@@ -75,16 +75,21 @@ decides or values things follows these steps, in order:
      own, `Shop-check: 144 shops, 3 moved (0 worse)` or `Shop-check: skipped (why)`;
      `tools/status.py` lists the stage commits since the last one that name none.
    - **Measure once.** Before sides run on the base while you work; after sides run once, on the
-     code you mean to commit, after the first review's fixes (step 5). After every later fix,
-     cargo test (its snapshot diffed against the last one's) and clippy; a check, the shop judge
-     included, reruns only on the states the fix reaches, told by its code and that diff, and a
-     run it can't reach stands, its commit named in the check line. A path the change alters that
-     no check ran on is run on the states that reach it, however few; a claim past what the change
-     is committed for that no run measured is written as not measured. A rebase onto commits that
-     touch code your change touches or calls is a new base: both sides again, on what either
-     reaches; onto others, the snapshot diff as after a fix. Checks refuse a test program older
-     than the code (run them through `cargo test`); `tools/checks.py <after folders>` names runs on
-     other code and what changed since: a question, not a rerun order.
+     code you mean to commit, after the first review's fixes (step 5). After every later fix, cargo
+     test (its snapshot diffed against the last one's) and clippy; a check, the shop judge included,
+     reruns only on the states the fix reaches, told by its code and that diff, and a run it can't
+     reach stands, its commit named in the check line. A path the change alters that no check ran on
+     is run on the states that reach it, however few; a claim past what the change is committed for
+     that no run measured is written as not measured. A rebase onto commits that touch code your
+     change touches or calls: cargo test, clippy and the snapshot both sides on the new base, your
+     change's snapshot moves compared with the old base's; the history and shop checks rerun both
+     sides on the new base only on the states your change moved on the old base and those whose
+     snapshot moves differ, and the rest of the old runs stand (the check line names both bases; a
+     pick only the two changes together move is left to the next full history check). A run is never
+     cut for a rebase: one still running finishes on its base first. Onto other commits, the
+     snapshot diff as after a fix. Checks refuse a test program older than the code (run them
+     through `cargo test`); `tools/checks.py <after folders>` names runs on other code and what
+     changed since: a question, not a rerun order.
    - The advice's time: `tools/timing.py --old <the base's build> --new <yours>` (about 10
      minutes; `cargo build --release` in both) times both on the same saved states, one after the
      other. Inside its limit, nothing to say. Over the limit, the commit says what the time buys,

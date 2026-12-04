@@ -159,8 +159,8 @@ otherwise lacks; a skill not in the session's list after that is run by reading 
 there. The data
 is the main PC's as of its last `tools/push-data.sh` (every 10 minutes there, by a systemd user
 timer).
-- **Any card but one that needs bot runs or the parity tier** (both need the game, which stays off
-  GitHub; `tools/botcheck.py` needs neither); timing runs old against new, but the cloud has no
+- **Only cards marked `Where: any`** in the queue (bot runs and the parity tier need the game, which
+  stays off GitHub; `tools/botcheck.py` needs neither); timing runs old against new, but the cloud has no
   budget line of the owner's.
 - **Long checks run detached** (`setsid nohup <check> > <log> 2>&1 &`), split as anywhere by "Split
   runs over ~50 minutes", a part sized at 1.5-3x the main PC's time (the first cloud snapshot took 1.5x, one run) (its `tools/checks.py --times`

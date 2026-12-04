@@ -10,6 +10,8 @@ The order to run the "Balatro advisor decision gaps" chat's work in. This file (
 
 **Bot runs and tests.** Each card says what it changes (the advice, the bot, or both) and which test level it needs, by the repo CLAUDE.md's "Test a card by what it changes"; the rules there aren't repeated here or in the cards.
 
+**Where a card runs (2026-12-04).** Each card has a line `Where:` under its title: `any` (a cloud session too), `the game` (bot runs, the parity tier, the live page or a game profile: a machine with Balatro), or `local` (the owner's vault, their global rules or a machine's timing budget: one of the owner's PCs), with the reason in brackets. A cloud session takes only `any` cards. A chat writing or amending a card gives it the line; a chat picking work that meets a card without one decides from its text and adds it.
+
 **Placing a card (2026-11-10; the repo's `docs/decisions.md` D21).** The file's order is the priority. A chat doesn't decide it by where it inserts; a direction check sets it (below), and the owner can change it by saying so. (1) A follow-up found while working a card is not put on top, nor next to the card that found it. It goes under "Found along the way" near the file's end, with a line `Worth:` under its title: how often its situation comes up in the saved games it is about (states, of how many of their kind) and how far it can move the pick, the chance or a run's money there; `not measured` when it isn't. (2) It moves up from there only at a direction check, on the owner's word, or as a prerequisite: a card above that can't be done without it names it in an `After:` line, and it then sits right above that card. (3) The chat's final report says in one line how many it parked and what the biggest is worth; the next direction check places them, not the owner card by card. (4) What is left of a gap once its main card is done (reads still wrong in the safe direction, ties, the cases the fix didn't reach) is one parked card, `What's left of gap N`, amended as more turns up, not a row of cards. (5) A chat picking work takes the first free card above "Found along the way"; a parked card only when nothing above is free. Cards placed before 2026-11-10 stay where the queue had them until a direction check moves them.
 
 **Direction check (2026-11-11; D21 as amended).** The owner doesn't order cards ("im also not too interested in micromanaging the tasks order myself"; "just order and dont randomly throw cards at the top"). A chat finishing a card adds its title as a line of its own to the list under `Finished since the last direction check` below. A chat picking work that finds five or more titles there does a direction check first, then takes its card. The check, under an hour, no code and no new cards: (a) Where things stand: `tools/status.py`, `docs/owner-view.md`, and the bot's runs on recent code (where they end, what advice the bot couldn't carry out); a measurement made on older code is named as that and not read as today's. (b) The cards above "Found along the way" put in order: first what the goal needs most (the owner's ratings, where runs are lost, what makes every later card cheaper to do), a prerequisite before what needs it. A parked card comes up only with its reason from (a) written in a line under its title, to the place that reason gives it, never to the top because it's new or was just found; a card whose reason is gone goes down to the parked ones. Each move is one exact-match cut and insert. (c) The list below emptied and its line dated, and the owner told in at most five lines, in game terms: what comes next and why, and what moved.
@@ -32,6 +34,8 @@ Finished since the last direction check (2026-11-30, WSL laptop, which kept the 
 
 ## Where the bot's runs end on current code
 
+Where: the game (bot runs)
+
 _Placed on top 2026-12-02 by the review of why cards ran long that the owner asked for (WSL laptop); the owner saw the plan. On the main PC, or any machine with the game. Widened 2026-12-03 on the owner's word: the card also makes this batch a standing benchmark, "not buried in the repo and part of the work"._
 
 Worth: nothing measures the goal (runs won at Gold Stake) since the last full batch: 25 seeds on 0b4af1a (2026-11-02; mean ante 4.60, none won; the first, 6dd28fa on 2026-10-29, Antes 2-5, mean 3.5), 182 commits ago on 2026-12-03 (`tools/status.py` names 6dd28fa, this machine's last). Each card's proof judges picks against an oracle that shares the valuation; this is the one reading of what those cards add up to, and of whether the bot still plays through.
@@ -53,6 +57,8 @@ Done = a reading of where runs end on current code against the last one, as the 
 
 ## The rules, shorter: CLAUDE.md, docs/workflow.md and this header in one pass
 
+Where: local (the owner's global rules in the vault)
+
 _Amended 2026-12-02 (owner, after the d8ad2d3 review): fold two small owner-approved additions into this same net-negative pass (no separate card, still net shorter overall; also read `.claude/agents/advisor-reviewer.md` in step 1 and amend D11/D21 in place if needed): (1) a Frame/Ship Verdict at the top of `.claude/agents/advisor-reviewer.md` that stops before committing and asks the owner if **any one** smell trigger hits — dropped main scope behind a prerequisite, an unexplained `WORSE` pick, slower runtime with zero proven positive moves, or 3+ spawned follow-ups (this also serves as the cross-model handoff point when the owner wants a second opinion); (2) two one-line checks in this header's Direction check — put a full Gold Stake bot batch #1 whenever too many advice commits have passed without one (pick a concrete cadence, e.g. 20–30 advice commits, for the owner's yes in step 3), and report the 14-day advice vs. docs/tools commit ratio from `tools/status.py`._ _Amended 2026-12-03 (owner): the batch half of (2) is now "Where the bot's runs end on current code"'s (a standing benchmark, rerun when the new code changes the last batch's choices on enough seeds, written into the direction check by that card); this card adds no second batch rule and, if that card is done first, only shortens its wording. The commit ratio line stays._
 
 _Placed on top 2026-12-02 by the review of why cards ran long that the owner asked for (WSL laptop); the owner saw the plan._
@@ -69,6 +75,8 @@ Done = the rules a chat loads are shorter, with every rule that holds still in t
 ```
 
 ## The bot's deadline as a fixed amount of work: runs at a limit that replay alike on any load
+
+Where: the game (bot runs)
 
 After: Where the bot's runs end on current code
 
@@ -99,6 +107,8 @@ Done = a bot run at a budget replays the same on any load, and the benchmark not
 
 ## What each part of the depth buys: time against picks moved
 
+Where: local (this machine's timing budget)
+
 After: The bot's deadline as a fixed amount of work: runs at a limit that replay alike on any load
 
 _Moved up 2026-12-03 on the owner's word, behind the benchmark and the work budget: a cut this table argues for is then judged by the benchmark too (the same wins and antes over its 25 seeds, in fewer hours), not only by the picks it moves._
@@ -124,6 +134,7 @@ Done = the table exists, and what follows from it is carded. Claim it by the que
 
 ## The bot follows skip-or-play: measured
 
+Where: the game (bot runs)
 
 After: Tarots and spectrals with targets: the advisor names the cards (gap 31), the bot uses them
 
@@ -143,6 +154,8 @@ Done = skipping measured once on advice that counts every blind. Claim it by the
 ```
 
 ## The jokers' order chosen per moment: copy jokers, the blind's start, each hand (gap 37)
+
+Where: the game (the parity tier: the engine's contexts)
 
 After: The jokers' order search: the same order however they're listed, and `whatif` on it (gap 26's rest)
 
@@ -170,6 +183,8 @@ Done = the jokers' order chosen per moment where it changes the outcome, measure
 
 ## Gap 28: blind odds, shop survival and outlook chained
 
+Where: any
+
 _Amended 2026-12-03 (cloud session; measured, docs/design.md gap 28, the fixtures repo's `patches/gap28-chained-diag-2026-12-03.patch` and `gap28-pick-diag-2026-12-03.patch`): your board's chance through this ante, each blind alone and multiplied against the same blinds chained (`sim::chained_through`), is off by more than 0.05 in roughly 11% of the owner's shops (18% at the next ante's boss), every one a board with a joker a round fades or grows (up to +0.57: a Green Joker board's boss shown at 38% that the chained blinds get through 95% of the time). With each option's survival shifted by its own board's chained difference, the shop's top pick moves outside a tie on about 1.5% of the owner's shops (about 3% counting ties), all at Antes 1-4 and one way, toward a grower bought early (Green Joker, Supernova) and away from Ice Cream; the owner, asked whether wrong odds matter where the pick doesn't move: "only if picks move". Not judged yet: the shop judge has this gap itself (the card above). For the fix: the shop's survival and the next ante's boss on each option's board's chained runs (the pick diagnostic did it as a shift; `save_lift` already runs `sim::chained_through` per option board), then the shown odds; The Pillar's blinds with the cards played left out until gap 15's parked card steers the simulated player there (M9T2ND47's Ante 2 boss 0.94 alone, 0.52 chained, 0.91 with the owner's own Small played); the chain skips the round-end steps (Popcorn, Gros Michel, a perishable's rounds); `Ahead` is now built at the blind select (gap 39, aad3a4a), not in the shop._
 
 _Amended 2026-12-03 (cloud, balatro-advisor 15e7b95): the shop judge now reads each boss on the blinds before it chained (docs/design.md gap 28, its last paragraph). On this card's six moved picks the chained diagnostic's pick reads better on 2 (Z1I5TR1A a1-r1's Green Joker, I6XKKH65 a3-r6's Seltzer sale), worse on 2 (2BTAA2XK a2-r2's and 7JR7ZTZ6 a4-r12's Green Joker: Blue Joker and using Jupiter stay ahead), 2 within, summing -0.05 (read alone -0.73): about even, so building the fix isn't shown worth it by these six (their sum's error about ±0.12; and these were the diagnostic's shifted picks, not a fix's): the owner was asked whether to park it (the cloud report, 2026-12-03); until they answer, the Done line's other ending, recorded as not worth it with numbers, stays open. The judge's policy still picks on boards read alone (parked: "The shop judge's policy reads a held joker as the rounds left it")._
@@ -196,6 +211,8 @@ Done = the shop's survival, the next ante's boss and the shown odds read on each
 
 ## Shop combos: jokers bought together and future partners
 
+Where: any
+
 _Gap 17's reroll inflation (the old sum) is gone since 2026-10-27 (the money's walk); gap 17 stays open for what's left, which doesn't block this card._
 
 _Amended 2026-11-01 (main PC, the owner watching the bot): the same stand-ins make an eternal look cheap. A slot held for good is compared with a stand-in of three kinds, not with the jokers an Ante 8 board needs, so weak eternals fill the board. BAVANG09 at 0b4af1a: Half Joker (eternal, Ante 1), Hanging Chad (eternal, Ante 3) and Mail-In Rebate (eternal, Ante 3 at $14, Egg sold for it, 1.149 against leaving's 1.000 on By Ante 8 x1.59: its money as planet levels, gap 36 (a)); by Ante 5 it held $87 (the capped arm of the reroll-caps series; uncapped, it entered Ante 5's last shop with $79 and rerolled eight times to $8) with the Big Blind at 0.12 and the boss at 0.00, rerolling for the two slots it could still change. The owner: "buying these eternals that probably don't even allow space for an Ante 8 ready joker set"; Hanging Chad could have worked with Photograph (this card's own example). Fixture `shop_mail_in_eternal_full_board` (pending, gap 27: leaving above Mail-In Rebate). When gap 27's stand-ins come from the shop pool's real jokers, check that an eternal's slot is valued as what the run gives up for good._
@@ -219,6 +236,8 @@ Done = jokers bought together ranked as a move (gap 23 closed or narrowed with e
 ```
 
 ## Gap 8: Ceremonial Dagger and unprojected growers
+
+Where: the game (the parity tier: `Board::setting_blind`)
 
 _Amended 2026-10-27 by the round's-start card (laptop, commit "engine: the round's start…"): Ceremonial Dagger's and Madness's `setting_blind` (a joker destroyed, their growth) are still not modelled in `Board::setting_blind`, and belong here. Modelling them as the game does was tried and not kept: a joker the advice adds goes at the right end (gap 26: the shop's quick screen, "replace … put it rightmost", `fill_long`'s finds, the option in the long run), so a rightmost Dagger ate every buy (on a fixture with its Dagger moved last, every shop option's measure fell ~15×); and `sim::grown_over` read a grower destroyed as used up while a joker that doesn't grow lasted. Needs first: one placement step for every joker added (gap 26), and a joker's loss priced as an event for every joker; then the engine step itself (Dagger: the joker to its right if not Eternal, +2× its sell value as Mult, `joker_buffer` −1; Madness: +`extra` ×Mult and a random non-Eternal joker on a Small or Big Blind; the victim's `remove_from_deck` through `Joker::round_mods` and `Board::round_resets`), which wasn't committed. The parity tier's `SETTING_BLIND` group holds their 18 setups._
 
@@ -245,6 +264,9 @@ Done = these growers projected (and `unprojected_growth`'s list shrunk), or the 
 ```
 
 ## The hands' times played valued (gap 18's rest)
+
+Where: any
+
 After: Gap 8: Ceremonial Dagger and unprojected growers
 
 Worth: Obelisk owned on 63 of the owner's 6,298 saved states (2 runs of 52, a lead of at most 1 play), Supernova on 277 (6 runs), none of the bot's 5,333 saved states; how far a pick moves: not measured (no per-play worth exists until the projection carries the counts).
@@ -264,6 +286,8 @@ Done = a play's hands' times played counts by Ante 8 through the projection, or 
 ```
 
 ## Glass cards break in the simulated round (card.lua `Card:shatter`)
+
+Where: the game (the parity tier: the engine's hand step)
 
 _Found by the parity harness (2026-10-23). Small; changes the engine's hand step._
 
@@ -287,6 +311,8 @@ Done = Glass breaking simulated and read by the jokers that read it, or the desi
 
 ## Sampled hands that aren't the round's: Card Sharp's later hands, the hand size
 
+Where: the game (the parity tier, if it changes `Board::at_blind_set`)
+
 _Found reviewing #13 (2026-10-23). Small; changes valuation._
 
 Background:
@@ -309,6 +335,8 @@ Done = Card Sharp valued in typical as its rounds count it (or the gap recorded 
 
 ## The deck path's money on the round-money measure
 
+Where: any
+
 _Found 2026-10-25 by the reviewer of commit 260f37c. Changes valuation (`LongRun::deck_value`, `deck_rounds`); slow tarot checks._
 
 Background:
@@ -327,6 +355,8 @@ Done = a deck change's money measured as a joker's is, proven.
 ```
 
 ## Green Deck and the cash-out interest as the game pays them
+
+Where: any
 
 _Amended 2026-11-15 ("One round's money for the shops ahead"): the cash-out is one function now, `LongRun::cashed_out` (value.rs: the rent off, then the blind's reward, the interest on what's left and the round's measured money), used by the money's walk, skip-or-play's play side and the economy vouchers' ante (`ante_money`). Its interest is still on the money held before the round, not on what the round ends with: `sim::RoundResult::money` holds what's paid while the round is played (scoring, discards, and on a won round the Gold cards held at its end: state_events.lua `end_round` pays them with `ease_dollars`, so they're in `G.GAME.dollars` when `evaluate_round` reads the interest) together with the jokers' round-end money (`calculate_dollar_bonus`, `engine::won_round_money`), which the cash-out pays after the interest, as it does the hands and discards left (`RoundResult::cash`, fields of their own). Split `money` there and `cashed_out` takes the interest on the first part; gap 17's "Left" names it._
 
@@ -349,6 +379,8 @@ Done = the cash-out paid as the game pays it everywhere it's counted, proven.
 
 ## The shop pool read with the profile's unlocks (gap 38)
 
+Where: the game (a game profile's unlocks)
+
 _Small. Found 2026-10-24: the bot's profile had 35 jokers locked. Changes valuation's inputs only; the owner's own profile has every joker unlocked, so it moves nothing in the owner's play: low priority._
 
 Background:
@@ -366,6 +398,8 @@ Done = the shop pool matches the game's on any profile, proven, and gap 38 close
 ```
 
 ## One click on the live page: "this advice looks wrong" saves a fixture
+
+Where: the game (the live page)
 
 _Raised by the owner 2026-10-25. Low priority: a convenience for the workflow's capture step, not a better pick. The live page (crates/cli/src/ui.rs, ui.html), not the advice; small._
 
@@ -385,6 +419,8 @@ Done = one click on the page saves the questionable state as a fixture with the 
 
 ## A joker's sale as a board step: Invisible Joker's copy in the row, its charge grown (gap 33's "Left", gap 36 (e))
 
+Where: the game (the parity tier: `Board::sell_joker`)
+
 _Found 2026-11-03 by "A charged Invisible Joker sold to make room makes none (gap 33)" and its review: a sale now counts the slots it frees as the game does (`Board::slots_freed_by_sale`: a Negative's slot gone, a charged Invisible Joker's copy takes one), but only as a count. The long run's let-go (`value.rs` `Fate`, `let_go_score`, `sold_now`) still puts a typical find in a charged Invisible's slot, or leaves it empty, where the game leaves a copy of one of your other jokers; and the engine never grows `invis_rounds` at a round's end (card.lua `Card:calculate_joker`, `end_of_round`), so the money's walk (`owned_in`, its shops ahead) and the let-go sell a 1/2 Invisible for room it won't free once charged. Labelled "not modelled" in the long run's assumptions. Rare (Invisible Joker on the board). Changes valuation (the long run, the money's walk) and the engine (`Board::sell_joker`, the round's end); slow checks._
 
 Background:
@@ -402,6 +438,8 @@ Done = no part of the advice gives a charged Invisible Joker's slot to anything 
 ```
 
 ## The Temperance tip suggests a buy onto a full row
+
+Where: any
 
 _Found 2026-11-03 by the fan-out review of "A charged Invisible Joker sold to make room makes none (gap 33)": the order tip "Buy X ($n) before using Temperance, then sell it back" (advise.rs, `have("c_temperance")`, from ac371a3) checks room with `run.jokers.len() < run.joker_slots + 1`, so on a full row it still tips a buy the game refuses (no slot), and it names no sale to make room. Untested on a full row (the test has 1 joker of 5). Changes the tips; level 1._
 
