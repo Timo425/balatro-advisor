@@ -5280,13 +5280,33 @@ fn order_tips(run: &RunState, data: &GameData, tarots: &[TarotValue]) -> Vec<Str
     };
     let have = |k: &str| held(k) || offered(k);
     let name = |k: &str| data.name(k).to_string();
-    // Temperance pays your jokers' sell value: buy a cheap joker first, use it, sell it back
+    // Temperance pays your jokers' sell value: buy a cheap joker first, use it, sell it back.
+    // Only a buy the game takes: in the shop with no pack open, a slot free or a Negative
+    // joker's own (button_callbacks.lua `G.FUNCS.check_for_buy_space`), money for it and for a
+    // Temperance still in the shop (one held costs nothing more), and a joker that sells back
+    // (an eternal one doesn't). Its pay past its cap is no gain (`Pays::SellValues`, card.lua
+    // `Card:use_consumeable`). On a full row it says nothing: a sale to make room would cost
+    // that joker, which this tip doesn't weigh.
     if have("c_temperance")
+        && run.screen == crate::save::Screen::Shop
+        && run.open_pack.is_empty()
         && let Some(shop) = &run.shop
+        && let Some(pays) = value::Pays::of(data, run, "c_temperance")
     {
+        let temperance_price = if held("c_temperance") {
+            0
+        } else {
+            shop.other_cards.iter().filter(|c| c.key == "c_temperance").map(|c| c.cost).min().unwrap_or(0)
+        };
+        let free_slot = (run.jokers.len() as i64) < run.joker_slots;
         for j in &shop.jokers {
-            let gain = 2 * j.sell_value - j.cost;
-            if gain > 0 && j.cost as f64 <= run.dollars && (run.jokers.len() as i64) < run.joker_slots + 1 {
+            let room = free_slot || j.edition == Some(Edition::Negative);
+            if j.eternal {
+                continue;
+            }
+            let more_paid = pays.paid(0.0, j.sell_value as f64) - pays.paid(0.0, 0.0);
+            let gain = (more_paid + j.sell_value as f64 - j.cost as f64).round() as i64;
+            if gain > 0 && room && (j.cost + temperance_price) as f64 <= run.dollars {
                 tips.push(format!("Buy {} (${}) before using Temperance, then sell it back: +${gain}", j.name, j.cost));
             }
         }
@@ -11650,6 +11670,53 @@ mod tests {
         // nothing to say when nothing applies
         let plain = shop_run(&[("j_joker", None, None)], &[]);
         assert!(order_tips(&plain, GameData::bundled(), &[]).is_empty());
+    }
+
+    #[test]
+    fn temperance_tip_only_for_a_buy_the_game_takes() {
+        // button_callbacks.lua `G.FUNCS.check_for_buy_space`: a joker needs a free slot, a
+        // Negative one brings its own; Temperance pays at most its cap (card.lua
+        // `Card:use_consumeable`)
+        let data = GameData::bundled();
+        let item = |k: &str, cost: i64| crate::save::ItemCard { key: k.into(), name: data.name(k).to_string(), set: "Tarot".into(), cost, edition: None, card: None, rental: false, eternal: false, perishable: None, ability: serde_json::Value::Null };
+        let tipped = |r: &RunState| order_tips(r, data, &[]).iter().any(|t| t.contains("before using Temperance"));
+        let mut r = shop_run(&[("j_joker", None, None)], &["j_joker"]);
+        r.dollars = 6.0;
+        r.consumables = vec![item("c_temperance", 3)];
+        r.shop.as_mut().unwrap().jokers[0].cost = 1;
+        r.shop.as_mut().unwrap().jokers[0].sell_value = 1;
+        // a free slot: tipped
+        r.joker_slots = 5;
+        assert!(tipped(&r));
+        // the row full: the game refuses the buy, no tip
+        r.joker_slots = r.jokers.len() as i64;
+        assert!(!tipped(&r));
+        // a Negative joker on offer brings its own slot
+        r.shop.as_mut().unwrap().jokers[0].edition = Some(Edition::Negative);
+        assert!(tipped(&r));
+        r.shop.as_mut().unwrap().jokers[0].edition = None;
+        r.joker_slots = 5;
+        // your jokers' sell values already at the cap: its pay doesn't grow, the buy loses
+        let cap = match value::Pays::of(data, &r, "c_temperance") {
+            Some(value::Pays::SellValues { cap, .. }) => cap,
+            other => panic!("{other:?}"),
+        };
+        r.jokers[0].sell_value = cap as i64;
+        assert!(!tipped(&r));
+        r.jokers[0].sell_value = 1;
+        // Temperance still in the shop: the money must cover it and the joker
+        r.consumables.clear();
+        r.shop.as_mut().unwrap().other_cards = vec![item("c_temperance", 6)];
+        assert!(!tipped(&r), "$6 buys Temperance or the joker, not both");
+        r.dollars = 7.0;
+        assert!(tipped(&r));
+        // an eternal joker doesn't sell back
+        r.shop.as_mut().unwrap().jokers[0].eternal = true;
+        assert!(!tipped(&r));
+        r.shop.as_mut().unwrap().jokers[0].eternal = false;
+        // a pack open: no shop buy until it closes
+        r.open_pack = vec![item("c_fool", 0)];
+        assert!(!tipped(&r));
     }
 
     #[test]
