@@ -1319,8 +1319,8 @@ the same retriggered ×Mult.
   another on the boards a branch holds, round-end steps included (gap 28); on gap 28's six moved
   picks the chained pick reads better on 2, worse on 2 (summing −0.05, against −0.73 read alone),
   and boards no round changes judge as before.
-- **Next:** Ceremonial Dagger's value (gap 8); this ante's blinds chained in the shop (gap 28),
-  now judged by a chained shop judge.
+- **Next:** Ceremonial Dagger's value (gap 8). This ante's blinds chained in the shop (gap 28)
+  parked on the owner's word 2026-12-04: the chained shop judge read its moved picks about even.
 - **Not built yet** (ideas, not gaps): a rush check ("skip every small and big blind to Ante
   8", with perishables that age only on played rounds, separate from the options ranking); a
   chance to beat the next boss after the shops before it (a separate forecast line, never part
@@ -4577,7 +4577,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    each boss from the board as held (`whatif`), so it has this gap itself. The owner, asked in
    game terms 2026-12-03 whether a wrong chance on the page matters when the pick doesn't move:
    "only if picks move"; they move, so the card stays open, behind a judge that plays the blinds
-   before each boss chained (the queue's card for it, placed above). The style outlook's plain
+   before each boss chained (built 2026-12-03, below). The style outlook's plain
    boss two antes ahead: not measured.
    Since 2026-12-03 the shop judge reads each branch's two bosses on the rounds before them
    played one after another on the boards the branch held at each (`whatif::chained`: this
@@ -4600,7 +4600,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    (worse → better); summing −0.73 → −0.05, every one toward the grower or away from the fader.
    So the chained pick reads better on 2 of 6 and worse on 2, about even in all (the sum's
    error about ±0.12; and these are the diagnostic's shifted picks, not a fix's): nothing yet
-   shows the fix worth building, asked of the owner 2026-12-03. Five shops whose boards
+   shows the fix worth building, asked of the owner 2026-12-03: parked on their word 2026-12-04 (the queue's card, now among the parked ones). Five shops whose boards
    and offer no round changes (a joker on offer against leaving: 1RVL49LQ a2-r3 and a4-r8,
    CFWUUN7H a3-r7, F9GB99B7 a3-r6, S1XKN84L a2-r5) read the same both ways, each within one
    standard error of the two readings together (−0.023 to +0.025), the same verdicts. Not
