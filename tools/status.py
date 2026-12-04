@@ -226,6 +226,43 @@ def claims():
         print(f"- {f.stem}: {'?' if age is None else f'{age:.1f} days'} since its last change; {state}{flag}")
 
 
+def cards():
+    """Cards finished lately: the wall time from claim to release (the fixtures repo's claims/, which
+    counts sleep and waiting) beside the check hours the finishing commit names (`Check-time:`)."""
+    print("\n## Cards finished in the last 30 days (wall time from claim to release; check hours from the commit)")
+    fx = REPO / "tests/fixtures/private"
+    def fxlog(*a):
+        return subprocess.run(["git", "-C", str(fx), "log", "--since=30.days", *a, "--", "claims/"],
+                              capture_output=True, text=True).stdout
+    def events(flt):
+        out, ts = {}, None
+        for line in fxlog(f"--diff-filter={flt}", "--name-only", "--format=@%ct").splitlines():
+            if line.startswith("@"):
+                ts = int(line[1:])
+            elif line.endswith(".md") and ts:
+                out.setdefault(pathlib.Path(line).stem, []).append(ts)
+        return out
+    took, released = events("A"), events("D")
+    checks = {}
+    for body in git("log", "--since=30.days", "--format=%B%x00").split("\x00"):
+        for line in body.splitlines():
+            m = re.match(r"Check-time:\s*([\d.]+)\s*h,\s*claim\s+(\S+)", line.strip())
+            if m:
+                checks[m.group(2)] = float(m.group(1))
+    rows = []
+    for slug, ends in released.items():
+        end = max(ends)
+        starts = [t for t in took.get(slug, []) if t <= end]
+        wall = (end - max(starts)) / 3600 if starts else None
+        rows.append((end, slug, wall, checks.get(slug)))
+    if not rows:
+        print("None released yet (claims by tools/claim.py since 2026-12-04).")
+    for end, slug, wall, chk in sorted(rows, reverse=True)[:12]:
+        w = "?" if wall is None else f"{wall:.1f} h"
+        c = "no Check-time line" if chk is None else f"{chk:.1f} h of checks"
+        print(f"- {day(end)} {slug}: {w} wall, {c}")
+
+
 def owner(args):
     print("\n## The owner's play (history)")
     hist = DATA / "history"
@@ -425,6 +462,7 @@ def main():
     args = p.parse_args()
     code(args)
     claims()
+    cards()
     owner(args)
     bot(args)
     gaps(args)

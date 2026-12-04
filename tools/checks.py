@@ -21,6 +21,9 @@ saved history) isn't stamped: a fixture changed since shows nowhere here.
 
     tools/checks.py                      the last day's runs
     tools/checks.py --hours 3
+    tools/checks.py --total --since "2026-12-03 18:00"
+                                         the hours checks ran here since then (a card's claim):
+                                         its finishing commit's `Check-time:` line (docs/queue.md)
     tools/checks.py --times              how long each check took here: its last finished run
                                          that didn't carry on a killed one's items
                                          for each scope (the settings that pick what it runs,
@@ -206,8 +209,19 @@ def main():
     ap.add_argument("--hours", type=float, default=24, help="how far back to list without folders (default 24)")
     ap.add_argument("--log", default=os.path.join(temp_dir(), "balatro-advisor-checks.tsv"))
     ap.add_argument("--times", nargs="?", const="", metavar="CHECK", help="how long each check took here (with CHECK: its items that grew most)")
+    ap.add_argument("--total", action="store_true", help="the hours checks ran in the window (--hours, or --since)")
+    ap.add_argument("--since", help="the window's start, 'YYYY-MM-DD HH:MM' local time (when the card was claimed)")
     a = ap.parse_args()
     runs = read_log(a.log)
+    if a.total:
+        since = time.mktime(time.strptime(a.since, "%Y-%m-%d %H:%M")) if a.since else time.time() - a.hours * 3600
+        mine = [r for r in runs if r["when"] >= since]
+        done = sum((r["ended"] or r["when"]) - r["when"] for r in mine)
+        open_ = [r for r in mine if not r["ended"]]
+        print(f"{done / 3600:.1f} h of checks in {len(mine)} runs here since {time.strftime('%Y-%m-%d %H:%M', time.localtime(since))}"
+              + (f"; {len(open_)} with no end logged (running or killed) not counted" if open_ else "")
+              + ". Add other machines' and cloud VMs' own totals; a reboot clears this log.")
+        return 0
     if a.times is not None:
         return times(runs, a.times) if runs else (print(f"no check runs logged in {a.log}") or 1)
     if not runs:
