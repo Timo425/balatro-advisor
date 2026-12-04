@@ -121,7 +121,8 @@ decides or values things follows these steps, in order:
    Check its claims in the code, apply what holds up, then run it once more on the fixes. The
    first review (and its checkers) reads the diff and the message before step 4's after sides,
    told the checks are still to come (nothing heavy of its own); the second also judges their
-   results. `cargo install` once, at the end. Skip only
+   results, given as the raw outputs' paths (each check's output folder or log, `tools/timing.py`'s
+   and `tools/checks.py`'s printout), not a summary of them. `cargo install` once, at the end. Skip only
    for changes that don't touch how advice is decided or valued. A change touching many places also
    gets 4–8 Haiku checkers with the first review (same agent, `model: haiku`, effort high), each with
    ONE bounded check and the files it may read (game fidelity, readers reached, determinism, edge

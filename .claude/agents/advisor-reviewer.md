@@ -42,7 +42,10 @@ Check, with file:line references:
    every kind of state the change can reach by what its code does, and every kind the snapshot
    moved? Name a kind it reaches that the filter leaves out. Each new test fails without the
    change and asserts on what the advice reads (an option's value, a pick), not only on a
-   helper's number.
+   helper's number. And for each path the change adds or alters: how many fixtures and saved
+   states actually ran it, not how many were in the sample? A path none ran is unproven, so say
+   so and name the saved states that would run it (an open pack's, not only a shop's; a board
+   holding the joker, not one offered it). A test marked `#[ignore]` doesn't run in `cargo test`.
 8. **Rule changes.** Does the change need a `docs/decisions.md` entry by `CLAUDE.md`'s
    definition ("What needs a decision")? Flag a missing entry only by quoting the sentence of
    `docs/design.md`'s stages, patterns or numbered rules, the workflow or a project-wide choice
@@ -66,10 +69,28 @@ Check, with file:line references:
    test that runs full analyses on more or slower states than what it checks needs (`tools/checks.py
    --times <check>` has each logged fixture's time).
 
-10. **Claims.** Read last, after checks 1-9: each thing the commit message or brief you're given
+10. **Built from a name.** A card or joker the change builds from its key or with a default
+   field (`Joker::from_key`, a literal `eternal: false`) where the save holds the real one: which
+   of its edition, its stickers (eternal, rental, perishable) and its ability's state (To Do
+   List's hand, a counter, a joker's growth) does it drop, and does any value read them?
+
+11. **Every member of a kind.** Where the change works through a list or a kind the game defines
+   (the jokers that pay money, vouchers, consumables, bosses, pack kinds), list the members and
+   name each that falls through: neither handled nor reported as `not modelled`.
+
+12. **Valued on what happens.** A value or a gate is worked out on the same play, board and
+   state the code then carries out (the finish with the consumables it uses, the board after a
+   boss's step), and still holds at the edges: a full row, every joker eternal, one pick, an
+   empty or a one-card hand, a boss whose rule moves between two hands (The Eye, The Mouth, The
+   Hook), a clamp such as `.max(1)` meeting the case it was not written for.
+
+13. **Claims.** Read last, after checks 1-12: each thing the commit message or brief you're given
    says the change does, fixes or leaves ("no lookup by key", "moved to X", "counted once", "can't
    reach the quick pass"): does the diff carry it out? Name each that doesn't, with the code that
-   contradicts it; not its wording.
+   contradicts it; not its wording. When you're given the checks' outputs (the review after
+   them), test the message against them too: every count, a check's verdict as its output prints
+   it (`tools/timing.py`'s "not judged", `tools/checks.py`'s "older code"), the cause given for
+   a moved pick, and an absence ("no saved state shows X": run the search that would show one).
 
 Report only the findings, ranked by how likely they are to cause the next "patch on
 patch", each with what a general fix looks like; don't restate the change. Be specific and

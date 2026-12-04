@@ -245,7 +245,7 @@ the best `BIG_HAND_PLAYS` by score now, or a discard outside the structure's), o
 
 Approved by the owner 2026-10-08.
 
-## D11. Review: the Opus reviewer, plus narrow Haiku checks on changes that touch many places (accepted, amended 2026-12-02)
+## D11. Review: the Opus reviewer, plus narrow Haiku checks on changes that touch many places (accepted, amended 2026-12-02, 2026-12-04)
 
 **Decision.** Step 5 of the workflow keeps one `advisor-reviewer` on the model the session
 runs (Opus), open-ended over the whole change, and once more on the fixes. A change to how
@@ -278,12 +278,38 @@ model changes the trade.
 Approved by the owner 2026-10-09.
 
 **Amended 2026-12-02: the reviewer gets the commit message as claims.** Step 5 hands the reviewer
-the commit message as it would be written then, and its check 10 tests each claim in it against
+the commit message as it would be written then, and its claims check (13 since 2026-12-04) tests each claim in it against
 the diff; check 2 also looks for every reader of a value whose meaning moved (cache keys,
 comparisons, copies), and check 7 for tests that assert on what the advice reads. Why: on gap 17's
 money walk (99a71d4, 71f96d9) two reviews and an outside one found a cache key, a lookup by key and
 a double count the commit message said were handled, and tests on helpers that passed with the bug.
-Revisit if check 10 finds nothing over several reviews. Approved by the owner 2026-12-02.
+Revisit if the claims check finds nothing over several reviews. Approved by the owner 2026-12-02.
+
+**Amended 2026-12-04: the kinds the outside reviews kept finding.** The owner's Antigravity
+fan-out reviews of pushed work (four on the main PC, 2026-11-28 to 12-02: db1f58d, 277ce8d,
+99a71d4, 2642a81) each confirmed findings after this workflow's own reviews, and each led to a
+fix (cc36368, 4a2c878, 71f96d9, 728d24b). Sorted by kind, the code bugs were a value built from a
+joker's key that dropped what the save held (an offer's edition and To Do List's hand, a bought
+eternal), a member of a kind skipped without `not modelled` (To the Moon among the money jokers,
+a voucher's round), and a value worked out on another play or board than the one carried out
+(the finish without its consumables, a phantom free slot on a full row); the proofs
+"passed" without running the changed code (a search for shops that left out the open packs
+holding the new cards, tests only compiled, a filter of 0 states counted as a run); and the
+messages claimed what the outputs didn't say (timing's "not judged" as inside the limit, "no
+saved state shows it" while 8 did). The reviewer gains checks 10-12 (built from a name, every
+member of a kind, valued on what happens), check 7 asks how many states ran each path, and the
+claims check, now 13, also tests the message against the checks' outputs. Antigravity's usage
+runs out several times faster than a card's own reviews, so these move what it found into the
+review every change to the advice already gets (a change to a judge or a tool, or a verdict in the
+docs, gets the final `/fan-out-review` instead). The second review gets the checks' raw outputs
+(step 5), since the claims check tests the message against them. A fix made on an outside review
+says so in its commit message ("on the owner's review (Antigravity)"), so `git log` keeps the
+record the outside reviews themselves don't. The WSL laptop's reviews (their logs not
+kept) led to a revert (d00ba9e: a cost with no measured gain, which check 9 already asks for)
+and a reopened gap (f954d2e: a docs-only close-out whose sample left out the shops the gap is
+about, which no reviewer check reaches yet). Four reviews are a small sample. Revisit if the
+outside reviews keep finding these kinds after this, or if the checks find nothing over several reviews.
+Approved by the owner 2026-12-04.
 
 ## D12. Proof in two tiers; picks a change moves on the owner's history, judged by the oracle (accepted, amended 2026-10-23, 2026-11-03, 2026-11-14, 2026-11-29, 2026-12-02)
 
