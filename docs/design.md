@@ -4526,9 +4526,11 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    the money the long run's walk holds, gap 17): on that board's pool at $14 it reads 1.04 →
    1.45, above Golden Joker's 1.35, its extra $5 a round at the $25 line bought as about four
    main-hand levels, while holding the line never competes with buying the scoring jokers the
-   board lacks (the walk buys finds only for slots it can change). On the owner's 9 shops that
-   offer it, it stays out of the top three before and after (shop check, 2026-12-04); this gap's fix (the stand-ins as the jokers an Ante 8 board needs)
-   answers it with Mail-In's and Golden's.
+   board lacks (the walk buys finds only for slots it can change). On the owner's 9 saved shop
+   states that offer it (4 shop visits, one below the $25 line: $15-21) it stays out of the
+   top three before and after (shop check, 2026-12-04), one data point for the lift; this
+   gap's fix (the stand-ins as the jokers an Ante 8 board needs) answers it with Mail-In's
+   and Golden's.
 28. **Every blind ahead starts from your board as it is now, not the one the blinds before it
    leave.** The blind odds, the next-ante horizon and the style outlook each simulate their
    round from the current board (`Board::at_blind_set`, through `Board::new_round`, only resets
