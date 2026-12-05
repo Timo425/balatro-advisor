@@ -435,7 +435,7 @@ Where: the game (a bot run)
 
 _Found 2026-12-05 by "Shop combos: jokers bought together and future partners" (e60f13a, cloud session)._
 
-Worth: a pair ranks first on 3 of 34 checked shops that show two jokers the money pays for (about 1 in 12 such screens); until the bot follows it, a run's pair is the first joker bought and whatever the next analysis ranks first, so bot runs can't measure gap 23's pairs.
+Worth: a pair ranks first on 3 of 34 checked shops that show two jokers the money pays for (about 1 in 11 such screens); how far the bot's second buy moves a run there: not measured (the judge puts the advice's own pair +0.077 and +0.019 above the pick it replaced first on two of the three, gap 23); until the bot follows it, a run's pair is the first joker bought and whatever the next analysis ranks first, so bot runs can't measure gap 23's pairs.
 
 What's wrong: the analysis's top option can be a pair ("A + B", `then` naming the second joker, its `key`, `cost` and sale `sell_index`/`sell_key`). `tools/botrun.py` `take()` buys the option's `key` and sells its `sell_key`, then analyses again, so it carries out the first step only. It should make the second step too (sell `then.sell_key` if set, buy `then.key`), checking the shop still shows it, and report in `not_followed` when the game refuses.
 
