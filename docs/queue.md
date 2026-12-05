@@ -14,7 +14,7 @@ The order to run the "Balatro advisor decision gaps" chat's work in. This file (
 
 **Placing a card (2026-11-10; the repo's `docs/decisions.md` D21).** The file's order is the priority. A chat doesn't decide it by where it inserts; a direction check sets it (below), and the owner can change it by saying so. (1) A follow-up found while working a card is not put on top, nor next to the card that found it. It goes under "Found along the way" near the file's end, with a line `Worth:` under its title: how often its situation comes up in the saved games it is about (states, of how many of their kind) and how far it can move the pick, the chance or a run's money there; `not measured` when it isn't. (2) It moves up from there only at a direction check, on the owner's word, or as a prerequisite: a card above that can't be done without it names it in an `After:` line, and it then sits right above that card. (3) The chat's final report says in one line how many it parked and what the biggest is worth; the next direction check places them, not the owner card by card. (4) What is left of a gap once its main card is done (reads still wrong in the safe direction, ties, the cases the fix didn't reach) is one parked card, `What's left of gap N`, amended as more turns up, not a row of cards. (5) A chat picking work takes the first free card above "Found along the way"; a parked card only when nothing above is free. Cards placed before 2026-11-10 stay where the queue had them until a direction check moves them.
 
-**Direction check (2026-11-11; D21 as amended).** The owner doesn't order cards ("im also not too interested in micromanaging the tasks order myself"; "just order and dont randomly throw cards at the top"). A chat finishing a card adds its title as a line of its own to the list under `Finished since the last direction check` below. A chat picking work that finds five or more titles there does a direction check first, then takes its card. The check, under an hour, no code and no new cards: (a) Where things stand: `tools/status.py`, `docs/owner-view.md`, and the bot's runs on recent code (where they end, what advice the bot couldn't carry out); a measurement made on older code is named as that and not read as today's. With them, the bot benchmark (vault `Arvutimängud/Balatro/advisor-bot-benchmark.md`, its last row in `tools/status.py`): first the advice commits since its last batch (`git log --grep=Shop-check --grep=History-check <its commit>..`, their check lines and what the messages say moved): none that moved a pick, no rerun; otherwise `tools/botcheck.py --reanalyse bench-gold-<its commit>` on the main PC (alone; the shortest seeds first, stopped at 50 minutes, so about 7 of the 25, the runs that ended early). A new batch (`tools/botrun.py --bench`, about 11 hours, overnight, the vault note's command) when a fifth or more of the seeds read changed (5 of 25, a heuristic), or, by judgement, when the commits moved picks the read seeds can't reach (later antes' shops, plays in a blind) on spots the bot meets; otherwise the note gets a row "no rerun" with the seeds read, how many changed, and why. A bot change since the batch that changes what every run holds (`tools/botrun.py`, the bot's mods: 1c91aa0, the cash-out paid each round's money a round late) is one `--reanalyse` can't see (it replays the old saved moments): it calls a new batch by judgement, read as a new baseline, its change from the last mixing the bot's fix with the advice's. With them, the timing ceiling (`tools/timing-states.txt`): each group's newest total on the main PC (the timing lines of the advice commits since the last check, `git log -i --grep=timing`, those naming its hostname), or with none there, one `tools/timing.py --new <main's release build>` on the main PC (about 5 minutes); a check made elsewhere cites the newest with its commit and age. A total inside the ceiling counts at any load (load only slows a run); one over it read at a load over 2 is timed again when the PC is quiet. A group over its ceiling goes into the five lines as the owner's call: raise the ceiling again, or move a speedup card up ("What each part of the depth buys" names what to turn down). (b) The cards above "Found along the way" put in order: first what the goal needs most (the owner's ratings, where runs are lost, what makes every later card cheaper to do), a prerequisite before what needs it. A parked card comes up only with its reason from (a) written in a line under its title, to the place that reason gives it, never to the top because it's new or was just found; a card whose reason is gone goes down to the parked ones. Each move is one exact-match cut and insert. (c) The list below emptied and its line dated, and the owner told in at most five lines, in game terms: what comes next and why, and what moved.
+**Direction check (2026-11-11; D21 as amended, last 2026-12-05).** The owner doesn't order cards ("im also not too interested in micromanaging the tasks order myself"; "just order and dont randomly throw cards at the top") or rate them (`docs/owner-view.md`, 2026-12-05: "i'd like to be less involved in rating cards not more"): the check places them. A chat finishing a card adds its title as a line of its own to the list under `Finished since the last direction check` below. A chat picking work that finds five or more titles there does a direction check first, then takes its card. The check, under an hour, no code and no new cards but one for an open gap with none (below): (a) Where things stand: `tools/status.py`, `docs/owner-view.md`, the owner's played benchmark seeds not yet triaged against the bot's (the fixtures repo's `owner-play/`: their notes triaged and the two runs compared, as BAVANG15's), and the bot's runs on recent code (where they end, what advice the bot couldn't carry out); a measurement made on older code is named as that and not read as today's. With them, the bot benchmark (vault `Arvutimängud/Balatro/advisor-bot-benchmark.md`, its last row in `tools/status.py`): first the advice commits since its last batch (`git log --grep=Shop-check --grep=History-check <its commit>..`, their check lines and what the messages say moved): none that moved a pick, no rerun; otherwise `tools/botcheck.py --reanalyse bench-gold-<its commit>` on the main PC (alone; the shortest seeds first, stopped at 50 minutes, so about 7 of the 25, the runs that ended early). A new batch (`tools/botrun.py --bench`, about 11 hours, overnight, the vault note's command) when a fifth or more of the seeds read changed (5 of 25, a heuristic), or, by judgement, when the commits moved picks the read seeds can't reach (later antes' shops, plays in a blind) on spots the bot meets; otherwise the note gets a row "no rerun" with the seeds read, how many changed, and why. A bot change since the batch that changes what every run holds (`tools/botrun.py`, the bot's mods: 1c91aa0, the cash-out paid each round's money a round late) is one `--reanalyse` can't see (it replays the old saved moments): it calls a new batch by judgement, read as a new baseline, its change from the last mixing the bot's fix with the advice's. With them, the timing ceiling (`tools/timing-states.txt`): each group's newest total on the main PC (the timing lines of the advice commits since the last check, `git log -i --grep=timing`, those naming its hostname), or with none there, one `tools/timing.py --new <main's release build>` on the main PC (about 5 minutes); a check made elsewhere cites the newest with its commit and age. A total inside the ceiling counts at any load (load only slows a run); one over it read at a load over 2 is timed again when the PC is quiet. A group over its ceiling goes into the five lines as the owner's call: raise the ceiling again, or move a speedup card up ("What each part of the depth buys" names what to turn down). (b) The cards above "Found along the way" put in order: first what the goal needs most (where runs are lost: what the owner's seeds show the bot missing, and how often the benchmark's runs meet it; what makes every later card cheaper to do; last, the owner's gap ratings, an old rough input), a prerequisite before what needs it. The cards parked since the last check (`git log -p` of this file since its commit) are each read against the cards above: one whose `Worth:` beats a card above moves up, with that reason; a `Worth:` not measured is weighed by what (a) shows of its gap, then by the gap's rating. A gap `tools/status.py`'s gap list shows with `NO CARD`, or named only in passing in another card, read and still open, gets a card (what's wrong, what it changes, which test level), placed by this step like the rest. A parked card comes up only with its reason from (a) written in a line under its title, to the place that reason gives it, never to the top because it's new or was just found; a card whose reason is gone goes down to the parked ones. Each move is one exact-match cut and insert. (c) The list below emptied and its line dated, saying how many newly parked cards were read and which moved up, and the owner told in at most five lines, in game terms: what comes next and why, and what moved.
 
 Finished since the last direction check (2026-12-05, cloud session: two moves, "A joker's sale as a board step: Invisible Joker's copy in the row" up above gap 8 on the owner's "very high" for gap 33, and "The shop pool read with the profile's unlocks (gap 38)" down to the parked cards on their "low"; the owner-placed top three kept, their first now running (pilot BAVANG01-03 at 0e95d7f: Antes 2/3/4, no errors); main PC timing inside the ceiling (d0f7636, bb19696 before its review fixes, quiet, its host not named but the main PC's numbers: 29.0 s and 122.1 s of 40 and 165), the cloud's since +0-5%; no owner play since 2026-11-13. Before it, 2026-12-04 (cloud) and its five titles, from "The Temperance tip suggests a buy onto a full row" to "Gap 27: a joker's future partner the stand-ins can't be, measured"):
 
@@ -413,7 +413,97 @@ Done = one click on the page saves the questionable state as a fixture with the 
 
 ## Found along the way
 
-_Parked follow-ups (the header's "Placing a card"): each waits here for the owner's word, or for an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+_Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## Gap 30: the dollar's weight in Best play, measured
+
+Where: any
+
+_Carded 2026-12-05: docs/design.md gap 30 (raised in play 2026-10-11) had no card since the queue began._
+
+Worth: not measured. The weight sets every Best play trade of win chance for round money (`play.rs` `dollar_gain`, the register's "A dollar in Best play", linear and unmeasured); the gap's I6XKKH65 discard gave up 2 points of a 99% round for $1.30.
+
+What's wrong: gap 30. Measure the weight from what money turned into (`calibration.jsonl`) or on the runs that survive, then check it on saved states where a move trades win chance for money. Changes the advice: CLAUDE.md step 4, the history check on those states.
+
+## Gap 14: a joker you keep, out of every sell choice
+
+Where: the game (the live page)
+
+_Carded 2026-12-05: docs/design.md gap 14 (raised in play 2026-10-05 and 10-12, a joker sold before its Gold sticker) had no card since the queue began._
+
+Worth: not measured; the owner's two raised cases, both a joker played for its Gold sticker.
+
+What's wrong: gap 14. A per-joker "keep" on the page, kept with the run, that every sell choice respects as it does eternal (a shop joker replacing one, a pack's joker, the rescue list, skip-or-play's Buffoon pack); valued only through win chance, as the gap says. Changes the advice and the page: step 4, and the page's text by CLAUDE.md's rule for it.
+
+## Gap 11: advise.rs's shop options, tarot valuation and outlook in modules of their own
+
+Where: any
+
+_Carded 2026-12-05: docs/design.md gap 11 had no card since the queue began; `advise.rs` is 12,948 lines (2026-12-05)._
+
+Worth: none to the advice (a restructuring); every card that touches the shop or the tarots reads less. Also check the outlook's heuristics note, which the gap says still claims growth isn't projected.
+
+What's wrong: gap 11. Move them out as Best play went to `advise/play.rs` (c7d5f19). A pure restructuring: the snapshot diff unchanged, `cargo test`, clippy.
+
+## Gap 19: the card order searched where an effect reads a place
+
+Where: the game (the parity tier)
+
+_Carded 2026-12-05: docs/design.md gap 19 had no card since the queue began._
+
+Worth: not measured: how many saved hands hold Photograph, Hanging Chad or Raised Fist with a choice of order, and what a better order scores there.
+
+What's wrong: gap 19. The engine proposes one order from its cards' maps (`engine/score.rs` `proposed`) and keeps it if it scores more; for each effect that reads a place, try each candidate for it, the rest arranged by their maps. Changes the engine: step 4 and the parity tier.
+
+## Gap 29: winning plays of equal worth shown as a tie
+
+Where: any
+
+_Carded 2026-12-05: docs/design.md gap 29 (raised in play 2026-10-11, I6XKKH65 at The Plant) had no card since the queue began._
+
+Worth: not measured: how often the owner's saved blinds hold two or more plays that win on the spot.
+
+What's wrong: gap 29. Equal plays can leave Best play's race as "budget" rather than "equal" (`advise/compare.rs`, the budget's cut), so the page shows one as the play. Replay the gap's I6XKKH65 state at The Plant first; then the fix the gap names (one group, the highest score first). Changes the advice and the page's text: step 4, and CLAUDE.md's rule for the page.
+
+## Gap 22: a joker bought or sold in a blind changes that blind's hand size and discards
+
+Where: any
+
+_Carded 2026-12-05: docs/design.md gap 22 had no card since the queue began._
+
+Worth: rare by the gap: the advice sells a joker in a blind only under Verdant Leaf (`advise/play.rs` `leaf_sales`), so count the saved Verdant Leaf states holding Juggler, Troubadour, Turtle Bean, Stuntman, Merry Andy or Drunkard before building.
+
+What's wrong: gap 22. `apply_mods` changes only the rounds ahead (`advise.rs` `odds`, `value.rs`); `leaf_sales` keeps the round's start, so the round in play keeps the old hand size and discards. Changes the advice: step 4 on those states.
+
+## Gap 9: the long run's planets for a board that wants several hands levelled
+
+Where: any
+
+_Carded 2026-12-05: docs/design.md gap 9 was named only in passing in another card (the bot's spread boards)._
+
+Worth: measured in part (gap 9, 2026-11-23 at 3143be3): on spread boards (B43IFPN9, hands about 30% each) a planet or Celestial pack moves the next boss ×0.99-1.02 and ranks below leaving; where one level moves the score it ranks clearly above. Not measured on today's code, nor how often the owner's boards are spread.
+
+What's wrong: gap 9. The projection values the planets of one main hand. Changes the advice: step 4, the shop check on Celestial packs and planets.
+
+## Gap 1: Best play's search misses, the budget's early cuts
+
+Where: any
+
+_Carded 2026-12-05: docs/design.md gap 1 was named only in passing in another card ("What each part of the depth buys"); a fixture waits on it (`mark_facedown_spade_kept`)._
+
+Worth: measured on fixtures (gap 1: picks 1% ± 0.5% below the reference's best, wall_cryptid seed 42); how often it costs in the owner's blinds not measured.
+
+What's wrong: gap 1. The budget ranks moves on few rounds and can cut the best early. `search_against_reference` before and after, judged by how close each pick is to the best (step 4); the fixture's `pending_expect` restored when it holds.
+
+## Gap 3: random effects and DNA in the search
+
+Where: any
+
+_Carded 2026-12-05: docs/design.md gap 3 had no card since the queue began._
+
+Worth: not measured; the owner rated it low. First check what still holds: Aura's outcomes reach the Standard pack's cards with a held consumable (`consumable::card_outcomes`), not shown to reach Best play's moves.
+
+What's wrong: gap 3: Aura's random edition as a Best play move with weights, and DNA's race on the same rounds. Changes the advice: step 4.
 
 ## Green Deck's no-interest rule read in the Lua
 
