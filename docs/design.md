@@ -516,6 +516,11 @@ the same retriggered ×Mult.
   oracle's corrections are the estimates ranking moves wrong (2026-12-02; a measure of the chance
   to get through there measured as not worth it); a free junk hand banked before the hand that
   wins, measured on its fixture and closed (gap 34, 2026-12-03).
+- **Measured 2026-12-05:** a joker's future partner (gap 27): stand-ins drawn from the pool
+  by their odds model a player who doesn't choose (not the fix); the best partner bought once
+  seen moves a joker on offer's long ratio past leaving's on about 5 of 173 owner offers, named
+  combos (Photograph with Hanging Chad, Mime with Baron), for about a sixth more shop time. Not
+  built: past the shop judge's reach; parked as its own card.
 - **Done 2026-12-05:** two jokers on the shop's screen bought together as one option (gap 23:
   the sales that make their room raced, valued on the board both leave); of 34 shops showing
   two the money pays for, a pair ranks first on 3 (judged 1 BETTER, 2 within, one of those
@@ -4622,11 +4627,52 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    rounds (too few: two pairs 7% apart can't be told apart, gap 26's case), against a fixed
    Ante +2 boss, and lists picks by their odds per shop even when one is on screen. Raised in
    play 2026-10-11 (run I6XKKH65, Photograph + Hanging Chad in the shop, gaps 23 and 26). The
-   general fix: the stand-ins drawn from your shop pool's real jokers (each at its odds of being
-   found by the ante it would arrive), scored on the projected board with what you own, so a
-   partner's chance counts in the long run, and an option that completes a combo is worth the
-   combo. The outlook then becomes that search shown (which partners lift your board most, and
-   their odds), with the groups only as labels.
+   general fix first named here, the stand-ins drawn from your shop pool's real jokers at their
+   odds, was measured 2026-12-05 not to be it (below): a joker drawn at random is weaker than
+   the find a player picks. What a partner is worth is its chance of being seen and bought, by
+   the ante it would arrive, scored on the projected board with what you own, so an option that
+   completes a combo is worth the combo; the outlook could then show which partners lift your
+   board most, and their odds, with the groups only as labels.
+   Measured 2026-12-05 (base 81242c3, cloud session; the fixtures repo's
+   `patches/gap27-partner-diag-2026-12-05.patch` and its `-results.tar.gz`, not committed here):
+   on each shop, each joker on offer's Ante 8 board (`long_of`'s, before its `past_cap` and
+   once-a-round factors) and the baseline's (the typical find in its slot) were scored again with
+   each pool joker in place of one empty slot's stand-in, the same stand-in at the same share
+   the money pays on both boards (where none is, no slot: 38 of the owner's 211 offers, 41 of
+   the bot's 81, mostly rows with room the money buys no find for, then full rows: so the bot's
+   poorer boards are left out); a partner's lift S is the offer's ratio with it over the
+   baseline's (Blueprint and Brainstorm left out: every strong joker is their partner; a
+   partner the runs use up left out; a partner scored on the board only, at its full Ante 8
+   growth, its own money not counted). On the 144 judge shops (173 offers measured) and 60 of
+   the bot's first shops of a round, Ante 2-6 (40 offers): (1) a stand-in drawn by its odds
+   moves an offer's long ratio by 4.9% on average (|move|), mostly because a random joker is
+   weaker than a chosen find (the stand-ins' level; Green Joker +41%, its own Mult worth more
+   beside a weaker joker), not by partners: the wrong model of a player who chooses. (2) The best
+   partner bought once seen (its chance of showing in two cards a shop, three shops an ante, no
+   rerolls or packs, by Ante 8: 4-32%, a quarter at the median): ≥10% on the offer's long ratio
+   on 26 of 173 owner offers, ≥25% on 7. Its median, 3.4% (bot 3.7%), is noise and selection, not
+   an effect: the same best-of-130 taken downward reads 1.6% (2.2%), and the lift's seed-to-seed
+   σ is 0.037 (a second seed on 16 shops, picked toward large lifts; there pairs at S > 1.25 stay
+   above 1.10 on 760 of 775, the lift correlates 0.90). It crosses leaving's long ratio (before
+   the money past the cap and the sale floor: approximate, not the ranking) on 11 of 173 (none of
+   40 bot offers), of which about 5 are combos past noise: Photograph with Hanging Chad (as offer
+   or partner; I6XKKH65 a2-r3, S1XKN84L a2-r4, CFWUUN7H a1-r1: S 2.2-2.7, its ratio 0.93-1.12 →
+   1.27-1.59; on two other owner shops offering Photograph, S 1.24 and 1.30) and Mime with
+   Baron (I6XKKH65 a4-r7, S 2.6; 2.1 on 35K1TYBU a4-r7); the other six are within 4% of
+   leaving, one of them (Even Steven, its lift 0.36 → 0.48 on the second seed) the stand-ins'
+   level. It swaps two offers' order on 3 of 61 (1 of 12), each a near-tie. Other pairs read
+   high: Blackboard with Pareidolia (4.4), Pareidolia with Scary Face or Smiley, Baseball Card
+   with an Uncommon offer (about 1.5: the stand-ins have no rarity); Stencil with several (S
+   2.0-2.6), likely by the slots each board leaves empty, not traced. Cost: the offers' and the
+   baseline's boards with each of the 133-139 pool jokers took 3.9-4.5 s a shop in the cloud
+   container against shops of 20-68 s (+6% to +23%, three shops timed), before the pairs, a
+   Buffoon pack's jokers and the pool's screen (×136 if it ran there). Not built: what it moves
+   lies by Ante 8, past the next ante's boss the shop judge plays to, so neither the snapshot
+   tools nor the judge can tell a moved pick better or worse, and it moves a few named combos
+   for a sixth more shop time; the parked card "Gap 27: a future partner bought once seen, in
+   the long run of a joker on offer" holds it. An eternal on a full row (Mail-In Rebate below)
+   leaves no slot a partner could take: it needs the eternal's slot valued as what the run gives
+   up for good, not this.
    The deck has the same blind spot. Each change to it is valued alone, on the deck as it is
    (a consumable's targets, D8), so one Death, Strength or Hanged Man that moves the deck a
    step toward a shape (most cards within five ranks for Straights, one suit for Flushes)
