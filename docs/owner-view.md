@@ -127,6 +127,25 @@ said. `tools/status.py` reads the ratings below; CLAUDE.md says when to read thi
   before the boss leave them; the fix moves the top pick in about 1.5% of their shops, judged
   about even), asked in two chats whether to park it: "park it"; and in the other, which named
   "Shop combos" next, chose "Park it, do combos".
+- **2026-12-04** While the bot benchmark ran ("great to see at least one seed is getting
+  further"): "it was getting depressing seeing that i had crunched for 3 weeks at tasks and only
+  performing worse on some seeds this far".
+- **2026-12-05** Their suspicions on the benchmark's runs: skips "might need further tuning [...]
+  in some cases at least they seem to lead the bot to a weaker path", and "playing itself into a
+  corner with eternals that together are just not strong enough for end game". On the batch's
+  eternal pattern: "I'm leaning toward rating eternals locking the board high".
+- **2026-12-05** Playing the benchmark's 25 seeds themself, blind (not looking at the bot's
+  runs), with the page, following it only where they agree; BAVANG15 won. Their notes as they
+  played are in the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, each point triaged there.
+  The judgements in them: Grabber and Nacho Tong "seem undervalued by advisor"; "The advisor
+  seems to undervalue death a lot"; on Strength for a third Full House rank, "i think thats a
+  bit stronger than just noise play?"; on Ouija, "see ouija was not bad idea at all unlike what
+  the advisor thought right?"; on the face-down cards' tip, "nobody in their mind would read this"; the skip
+  lines "should bring up the skip tag doublings special to this deck because i keep forgetting
+  them"; "every game has like 'win conditions' and landing on a double tag full house combo is
+  one of them. maybe the advisor should be more aware of win conditions? [...] or if not win
+  conditions, strong jumps in ante 8 boss chances"; and "does the advisor show in some way how
+  strong my joker board is for ante 8 boss?".
 
 ## Each gap's impact
 
