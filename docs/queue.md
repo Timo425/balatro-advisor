@@ -16,13 +16,7 @@ The order to run the "Balatro advisor decision gaps" chat's work in. This file (
 
 **Direction check (2026-11-11; D21 as amended).** The owner doesn't order cards ("im also not too interested in micromanaging the tasks order myself"; "just order and dont randomly throw cards at the top"). A chat finishing a card adds its title as a line of its own to the list under `Finished since the last direction check` below. A chat picking work that finds five or more titles there does a direction check first, then takes its card. The check, under an hour, no code and no new cards: (a) Where things stand: `tools/status.py`, `docs/owner-view.md`, and the bot's runs on recent code (where they end, what advice the bot couldn't carry out); a measurement made on older code is named as that and not read as today's. With them, the timing ceiling (`tools/timing-states.txt`): each group's newest total on the main PC (the timing lines of the advice commits since the last check, `git log -i --grep=timing`, those naming its hostname), or with none there, one `tools/timing.py --new <main's release build>` on the main PC (about 5 minutes); a check made elsewhere cites the newest with its commit and age. A total inside the ceiling counts at any load (load only slows a run); one over it read at a load over 2 is timed again when the PC is quiet. A group over its ceiling goes into the five lines as the owner's call: raise the ceiling again, or move a speedup card up ("What each part of the depth buys" names what to turn down). (b) The cards above "Found along the way" put in order: first what the goal needs most (the owner's ratings, where runs are lost, what makes every later card cheaper to do), a prerequisite before what needs it. A parked card comes up only with its reason from (a) written in a line under its title, to the place that reason gives it, never to the top because it's new or was just found; a card whose reason is gone goes down to the parked ones. Each move is one exact-match cut and insert. (c) The list below emptied and its line dated, and the owner told in at most five lines, in game terms: what comes next and why, and what moved.
 
-Finished since the last direction check (2026-12-04, cloud session: one move, the gap 17 (b) pair raised from the parked cards above gap 28 on the owner's "highest" rating; the owner-placed top three kept; no owner play since 2026-11-13 and no bot batch since 0b4af1a, 195 commits ago, which the top card measures. Before it, 2026-11-30 (WSL laptop) and its eleven titles, from "The money's walk counts the income of the board each option leaves" to "The jokers' order search: the same order however they're listed, and `whatif` on it (gap 26's rest)": that one freed "The jokers' order chosen per moment", which stays in its place):
-
-The Temperance tip suggests a buy onto a full row
-The deck path's money on the round-money measure
-The shop judge plays a pair of jokers, and an option with the rest of its shop
-Shop combos: jokers bought together and future partners (its gap 23 half; gap 27's is its own card in its place)
-Gap 27: a joker's future partner the stand-ins can't be, measured
+Finished since the last direction check (2026-12-05, cloud session: two moves, "A joker's sale as a board step: Invisible Joker's copy in the row" up above gap 8 on the owner's "very high" for gap 33, and "The shop pool read with the profile's unlocks (gap 38)" down to the parked cards on their "low"; the owner-placed top three kept, their first now running (pilot BAVANG01-03 at 0e95d7f: Antes 2/3/4, no errors); main PC timing inside the ceiling (bb19696, quiet: 29.0 s and 122.1 s of 40 and 165), the cloud's since +0-5%; no owner play since 2026-11-13. Before it, 2026-12-04 (cloud) and its five titles, from "The Temperance tip suggests a buy onto a full row" to "Gap 27: a joker's future partner the stand-ins can't be, measured"):
 
 ## Queue
 
@@ -209,6 +203,26 @@ Prompt:
 Done = every walk of what money buys starts from the board the choice leaves with your jokers to swap, with judged picks no worse and the time inside the limit or said what it buys.
 ```
 
+## A joker's sale as a board step: Invisible Joker's copy in the row, its charge grown (gap 33's "Left", gap 36 (e))
+
+Where: the game (the parity tier: `Board::sell_joker`)
+
+_Found 2026-11-03 by "A charged Invisible Joker sold to make room makes none (gap 33)" and its review: a sale now counts the slots it frees as the game does (`Board::slots_freed_by_sale`: a Negative's slot gone, a charged Invisible Joker's copy takes one), but only as a count. The long run's let-go (`value.rs` `Fate`, `let_go_score`, `sold_now`) still puts a typical find in a charged Invisible's slot, or leaves it empty, where the game leaves a copy of one of your other jokers; and the engine never grows `invis_rounds` at a round's end (card.lua `Card:calculate_joker`, `end_of_round`), so the money's walk (`owned_in`, its shops ahead) and the let-go sell a 1/2 Invisible for room it won't free once charged. Labelled "not modelled" in the long run's assumptions. Rare (Invisible Joker on the board). Changes valuation (the long run, the money's walk) and the engine (`Board::sell_joker`, the round's end); slow checks._
+
+Background:
+```
+balatro-advisor (Rust, this folder), docs/design.md gap 33 (its "Left") and gap 36 (e). card.lua `Card:calculate_joker` `selling_self`: the copy is `pseudorandom_element` over your other jokers (each 1/(n-1)), made only when `#G.jokers.cards <= card_limit` with the seller still in, a Negative's edition stripped (`copy_card`'s `strip_edition`), `invis_rounds` reset on the copy; a copy of a debuffed Negative joker keeps its `ability.queue_negative_removal` (common_events.lua `copy_card` copies the ability), so it carries no edition yet takes a slot of the limit with it when it leaves (card.lua `Card:remove`): read that flag wherever a joker's slot is said to go with it (`slots_freed_by_sale`, `without`, the projection's `negative(i)`); very rare, so only if the step reads the ability anyway. `Board::sell_joker` (engine/score.rs) is the sale step; `slots_freed_by_sale`, `sale_copies`, `sale_acts` are the facts it would replace.
+```
+
+Prompt:
+```
+1. Read docs/design.md gap 33 and 36 (e), `Board::sell_joker` and its callers, value.rs `Fate`/`let_go_score`/`sold_now`, and advise.rs `owned_in`.
+2. Make a sale one engine step that returns the row it leaves (the copy as the game makes it, over each joker it could copy), and grow `invis_rounds` at the round's end; the let-go, `sold_now`, the walk's sales and the room checks read the row, not a count beside it.
+3. Prove it per CLAUDE.md step 4 (`shop_charged_invisible_full_row`; a built board with a 1/2 Invisible a round from charged), reviewer, record (gap 33's "Left" gone), commit and push.
+
+Done = no part of the advice gives a charged Invisible Joker's slot to anything but its copy, nor sells one for room it won't free once charged; Invisible's part of gap 36 (e) closed where the copy is valued. Claim it by the queue header's rule; finishing, delete your claim file.
+```
+
 ## Gap 8: Ceremonial Dagger and unprojected growers
 
 Where: the game (the parity tier: `Board::setting_blind`)
@@ -330,26 +344,6 @@ Prompt:
 Done = the cash-out paid as the game pays it everywhere it's counted, proven.
 ```
 
-## The shop pool read with the profile's unlocks (gap 38)
-
-Where: the game (a game profile's unlocks)
-
-_Small. Found 2026-10-24: the bot's profile had 35 jokers locked. Changes valuation's inputs only; the owner's own profile has every joker unlocked, so it moves nothing in the owner's play: low priority._
-
-Background:
-```
-balatro-advisor (Rust, this folder). The game offers a locked joker in no shop or pack (common_events.lua `get_current_pool`: `v.unlocked ~= false or v.rarity == 4`), but advise.rs `shop_pool` doesn't read the profile's unlocks (`<profile>/meta.jkr`, its `unlocked` table, over the defaults in game.lua's `P_CENTERS` where `unlocked = false`), so on a profile with jokers locked the shops ahead are valued with jokers they can't show (13 of the 20 rares were locked on the bot's profile 3 until the owner unlocked all on 2026-10-23). Recorded as known gap 38. The parity tier (D17) already reads the profile in place for the game's own pools; save.rs reads the run's save, gold.rs reads profile.jkr. Never commit the owner's profile files.
-```
-
-Prompt:
-```
-1. Where we are now (written 2026-10-24, may be stale): run `git log --oneline 5ece69d..origin/main`, read gap 38 in docs/design.md and `shop_pool` in advise.rs. If another chat is on a branch or running a heavy job (`git branch --show-current`, `pgrep -af 'cargo|balatro-advisor'`), stop and tell the owner.
-
-2. Read the unlocks from the profile the save belongs to (missing profile: every joker unlocked, as now, and said in the caveats) and cull `shop_pool` by them as the game does, legendaries aside. Tests that build a pool with jokers locked in code. Step 4 of CLAUDE.md's workflow in its first tier (cargo test exit 0, clippy, the snapshot diff: on the owner's fully unlocked profile it should be unchanged; explain any difference). Update gap 38, commit with the `valuation:` prefix and push to main.
-
-Done = the shop pool matches the game's on any profile, proven, and gap 38 closed.
-```
-
 ## One click on the live page: "this advice looks wrong" saves a fixture
 
 Where: the game (the live page)
@@ -368,26 +362,6 @@ Prompt:
 3. cargo test exit 0, clippy clean; the owner tries it in a run; README (the page) and docs/design.md if the replay test's rule changed; commit with the `tools:` prefix and push to main.
 
 Done = one click on the page saves the questionable state as a fixture with the owner's note, ready for the workflow.
-```
-
-## A joker's sale as a board step: Invisible Joker's copy in the row, its charge grown (gap 33's "Left", gap 36 (e))
-
-Where: the game (the parity tier: `Board::sell_joker`)
-
-_Found 2026-11-03 by "A charged Invisible Joker sold to make room makes none (gap 33)" and its review: a sale now counts the slots it frees as the game does (`Board::slots_freed_by_sale`: a Negative's slot gone, a charged Invisible Joker's copy takes one), but only as a count. The long run's let-go (`value.rs` `Fate`, `let_go_score`, `sold_now`) still puts a typical find in a charged Invisible's slot, or leaves it empty, where the game leaves a copy of one of your other jokers; and the engine never grows `invis_rounds` at a round's end (card.lua `Card:calculate_joker`, `end_of_round`), so the money's walk (`owned_in`, its shops ahead) and the let-go sell a 1/2 Invisible for room it won't free once charged. Labelled "not modelled" in the long run's assumptions. Rare (Invisible Joker on the board). Changes valuation (the long run, the money's walk) and the engine (`Board::sell_joker`, the round's end); slow checks._
-
-Background:
-```
-balatro-advisor (Rust, this folder), docs/design.md gap 33 (its "Left") and gap 36 (e). card.lua `Card:calculate_joker` `selling_self`: the copy is `pseudorandom_element` over your other jokers (each 1/(n-1)), made only when `#G.jokers.cards <= card_limit` with the seller still in, a Negative's edition stripped (`copy_card`'s `strip_edition`), `invis_rounds` reset on the copy; a copy of a debuffed Negative joker keeps its `ability.queue_negative_removal` (common_events.lua `copy_card` copies the ability), so it carries no edition yet takes a slot of the limit with it when it leaves (card.lua `Card:remove`): read that flag wherever a joker's slot is said to go with it (`slots_freed_by_sale`, `without`, the projection's `negative(i)`); very rare, so only if the step reads the ability anyway. `Board::sell_joker` (engine/score.rs) is the sale step; `slots_freed_by_sale`, `sale_copies`, `sale_acts` are the facts it would replace.
-```
-
-Prompt:
-```
-1. Read docs/design.md gap 33 and 36 (e), `Board::sell_joker` and its callers, value.rs `Fate`/`let_go_score`/`sold_now`, and advise.rs `owned_in`.
-2. Make a sale one engine step that returns the row it leaves (the copy as the game makes it, over each joker it could copy), and grow `invis_rounds` at the round's end; the let-go, `sold_now`, the walk's sales and the room checks read the row, not a count beside it.
-3. Prove it per CLAUDE.md step 4 (`shop_charged_invisible_full_row`; a built board with a 1/2 Invisible a round from charged), reviewer, record (gap 33's "Left" gone), commit and push.
-
-Done = no part of the advice gives a charged Invisible Joker's slot to anything but its copy, nor sells one for room it won't free once charged; Invisible's part of gap 36 (e) closed where the copy is valued. Claim it by the queue header's rule; finishing, delete your claim file.
 ```
 
 ## Found along the way
@@ -1703,6 +1677,28 @@ Prompt:
 4. Prove it per step 4 (the player bench, the snapshot), commit with the `simulated player:` prefix and push.
 
 Done = a discard that pays only at one card is cashed where the round stays safe, or the numbers recorded in gap 36 (b) if it doesn't pay.
+```
+
+## The shop pool read with the profile's unlocks (gap 38)
+
+Where: the game (a game profile's unlocks)
+
+_Parked at the direction check of 2026-12-05 (cloud): the owner rates gap 38 low ("white stakes and not finished profiles are low prio for now")._
+
+_Small. Found 2026-10-24: the bot's profile had 35 jokers locked. Changes valuation's inputs only; the owner's own profile has every joker unlocked, so it moves nothing in the owner's play: low priority._
+
+Background:
+```
+balatro-advisor (Rust, this folder). The game offers a locked joker in no shop or pack (common_events.lua `get_current_pool`: `v.unlocked ~= false or v.rarity == 4`), but advise.rs `shop_pool` doesn't read the profile's unlocks (`<profile>/meta.jkr`, its `unlocked` table, over the defaults in game.lua's `P_CENTERS` where `unlocked = false`), so on a profile with jokers locked the shops ahead are valued with jokers they can't show (13 of the 20 rares were locked on the bot's profile 3 until the owner unlocked all on 2026-10-23). Recorded as known gap 38. The parity tier (D17) already reads the profile in place for the game's own pools; save.rs reads the run's save, gold.rs reads profile.jkr. Never commit the owner's profile files.
+```
+
+Prompt:
+```
+1. Where we are now (written 2026-10-24, may be stale): run `git log --oneline 5ece69d..origin/main`, read gap 38 in docs/design.md and `shop_pool` in advise.rs. If another chat is on a branch or running a heavy job (`git branch --show-current`, `pgrep -af 'cargo|balatro-advisor'`), stop and tell the owner.
+
+2. Read the unlocks from the profile the save belongs to (missing profile: every joker unlocked, as now, and said in the caveats) and cull `shop_pool` by them as the game does, legendaries aside. Tests that build a pool with jokers locked in code. Step 4 of CLAUDE.md's workflow in its first tier (cargo test exit 0, clippy, the snapshot diff: on the owner's fully unlocked profile it should be unchanged; explain any difference). Update gap 38, commit with the `valuation:` prefix and push to main.
+
+Done = the shop pool matches the game's on any profile, proven, and gap 38 closed.
 ```
 
 ## Later: overrides, the choices the saves don't show yet
