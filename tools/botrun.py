@@ -968,13 +968,17 @@ def blind_select(args, log, skips, a=None):
         rpc("select")
         return
     s, tag = b["skip"], b.get("skip_tag") or {}
-    # what the verdict compares (the next ante counted at least three wins in its rounds); an
-    # advisor older than 2026-11-17 doesn't give it: the plain products
+    # what the verdict compares (the next ante counted at least three wins in its rounds; since
+    # 2026-12-04 the long run's square root with the next ante's strength, the shop ranking's
+    # measure, and ± the two's standard error); an advisor older than 2026-11-17 doesn't give
+    # it: the plain products
     pv = s.get("play_value", s["play_survive"] * s["play_next"] * s["play_long"])
     sv = s.get("skip_value", s["skip_survive"] * s["skip_next"] * s["skip_long"])
+    st = f" str {s['skip_strength']:.3f}" if "skip_strength" in s else ""
+    err = f" ±{s['error']:.3f}" if "error" in s else ""
     log.append(f"blind a{gs.get('ante_num')} {b.get('slot')} {tag.get('name')}: {s['verdict']} · play {s['play_survive']:.2f}"
-               f"×{s['play_next']:.2f}×{s['play_long']:.3f}={pv:.3f} skip {s['skip_survive']:.2f}×{s['skip_next']:.2f}"
-               f"×{s['skip_long']:.3f}={sv:.3f} · {s['tag']}")
+               f"×{s['play_next']:.2f} long {s['play_long']:.3f}={pv:.3f} skip {s['skip_survive']:.2f}×{s['skip_next']:.2f}"
+               f" long {s['skip_long']:.3f}{st}={sv:.3f}{err} · {s['tag']}")
     if s["verdict"] != "skip":
         rpc("select")
         return

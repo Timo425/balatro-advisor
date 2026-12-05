@@ -911,15 +911,30 @@ pub struct SkipCompare {
     pub skip_survive: f64,
     pub skip_next: f64,
     pub skip_long: f64,
-    /// What the verdict compares: play_survive × play_next × play_long, this ante's chance and
-    /// the next ante's each counted at least three wins in its rounds (as the shop ranking counts
-    /// them)
+    /// Each side's strength at the next ante's boss (a mean score there over another's), the play
+    /// side's the 1 the skip side's is read against: what that side's money finds in the shops
+    /// before it (the shop ranking's next-ante strength of an option that keeps your board,
+    /// `found`), times, skipping, what the boards the skip leaves add there (Meteor's planets, a
+    /// joker the skip grows; a tag's pack or joker isn't counted there, only this ante and in its
+    /// long run)
+    pub play_strength: f64,
+    pub skip_strength: f64,
+    /// What the verdict compares, the shop ranking's measure (`shop_measure`): play_survive ×
+    /// play_next × √(play_long × play_strength), this ante's chance and the next ante's each
+    /// counted at least three wins in its rounds (as the shop ranking counts them)
     pub play_value: f64,
     /// The same for the skip side
     pub skip_value: f64,
-    /// "play", "skip", "close" (within 3%, this ante and the next ante's boss each counted at
-    /// least three wins in its rounds, as the shop ranking counts them), or "not modelled" (the tag's effect isn't
-    /// valued: no verdict, the numbers show only what skipping costs)
+    /// The standard error of the higher value's lead over the other: what their simulated
+    /// rounds' and shops' luck may move it by (`compare::Noise`, read as the shop ranking's ties
+    /// read it, `clearly_better`)
+    pub error: f64,
+    /// "play", "skip", "close" (not clearly better either way by the shop ranking's test,
+    /// `clearly_better`: ahead by more than two standard errors, `error` and 1.5% of the larger
+    /// added in squares, so by 3% of the larger at least;
+    /// this ante and the next ante's boss each counted at least three wins in its rounds, as the
+    /// shop ranking counts them), or "not modelled" (the tag's effect isn't valued: no verdict,
+    /// the numbers show only what skipping costs)
     pub verdict: String,
     /// What the tag was counted as
     pub tag: String,
@@ -3293,6 +3308,16 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         // (playing: the blind's money is in `gain`, so the shop after it adds none; skipping: no
         // shop after it, and it pays nothing)
         let survive_with = |money: f64, shops: Shops, p0: f64| money_value_with(lr, &pool_entries, &kept, p0, money, shops, Start::board(board_rent)).max(p0).min(1.0);
+        // (and each walk's gain, for what the side's value owes to the shops' luck: `compare::Noise`)
+        let survive_walks = |money: f64, shops: Shops, p0: f64| {
+            let mut gains = vec![];
+            let at = money_value_walks(lr, &pool_entries, &kept, p0, money, shops, Start::board(board_rent), Some(&mut gains));
+            // (read no lower than where it starts, as `survive_with`: there its luck moves nothing)
+            if at < p0 {
+                gains.clear();
+            }
+            (at.max(p0).min(1.0), gains)
+        };
         let after_play = |after: usize| Shops { prepaid: 1, ..Shops::after(after) };
         let after_skip = |after: usize| Shops { dropped: 1, ..Shops::after(after) };
         // money spent once, and held (rerolls and packs), as for every option
@@ -3320,10 +3345,25 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         // after each shop (`money_value_by_shop`, one policy for all), the one before the blind
         // between lifting it (below)
         let between = run.blinds.iter().skip_while(|b| b.slot != bv.slot).skip(1).find(|b| b.slot != "Boss" && b.state == "Upcoming");
-        let play_shops = if between.is_some() { value::money_value_by_shop(lr, &pool_entries, &kept, p_boss, run.dollars + gain, after_play(k), Start::board(board_rent)) } else { vec![] };
+        // (the play side's walk to the boss: each shop's chance, and each walk's gain)
+        let mut play_walks = vec![];
+        let play_shops = if between.is_some() {
+            value::money_value_by_shop(lr, &pool_entries, &kept, p_boss, run.dollars + gain, after_play(k), Start::board(board_rent), Some(&mut play_walks))
+        } else {
+            vec![]
+        };
         let play_boss = match play_shops.last() {
-            Some(&p) => p.max(p_boss).min(1.0),
-            None => survive_with(run.dollars + gain, after_play(k), p_boss),
+            Some(&p) => {
+                if p < p_boss {
+                    play_walks.clear();
+                }
+                p.max(p_boss).min(1.0)
+            }
+            None => {
+                let (p, gains) = survive_walks(run.dollars + gain, after_play(k), p_boss);
+                play_walks = gains;
+                p
+            }
         };
         // (the play side's: the skip side's own is told below)
         let p_play_boss = p_boss;
@@ -3369,6 +3409,10 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             (xs.iter().map(|c| value(c).max(p_boss)).sum::<f64>() / n, xs.iter().map(|c| c.long_mult.unwrap_or(1.0).max(1.0)).sum::<f64>() / n)
         };
         let per_count = money_per_run_count(data, &key, run);
+        // An Investment Tag pays its `dollars` at the next boss's cash-out (tag.lua
+        // `Tag:apply_to_run`, 'eval'): after this ante's boss, so in the money the next ante's
+        // shops spend on the skip side, not in this ante's (`Shops::boss_bonus`)
+        let investment = if key == "tag_investment" { data.tag(&key).and_then(|t| t.config.get("dollars")).and_then(|d| d.as_i64()).unwrap_or(0) } else { 0 };
         let what = match key.as_str() {
             "tag_charm" | "tag_ethereal" => {
                 let spectral = key == "tag_ethereal";
@@ -3411,8 +3455,8 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 format!("+${money:.0} now (${rate:.0} a {per} this run: {count})")
             }
             "tag_investment" => {
-                long = money_long(25.0);
-                "+$25 after the boss".to_string()
+                long = money_long(investment as f64);
+                format!("+${investment} after the boss")
             }
             "tag_meteor" => {
                 // Mega Celestial: 5 planets, pick 2. Your main hand's planet is in it 5 times in
@@ -3482,7 +3526,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         } else {
             what
         };
-        let skip_boss = survive_with(run.dollars + held + money, after_skip(k.saturating_sub(1)), boss_p);
+        let (skip_boss, skip_walks) = survive_walks(run.dollars + held + money, after_skip(k.saturating_sub(1)), boss_p);
         // With a blind between, each side's chance through this ante from the blind on offer's
         // end is the boss's as its walk estimates it (above) times what the blind between does to
         // it (`value::Ahead::before_boss`: the runs it loses, and what the board grows in it,
@@ -3519,18 +3563,76 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         let skip_long = long * gain_long(&Gain::money(held + money).with_event(RunEvent::SkipBlind, 1.0));
         // The next ante's boss: the board's chance there plus the shops before it (one fewer
         // when you skip), so being stronger sooner counts.
+        let (play_strength, mut skip_strength) = (1.0, 1.0);
+        // (each side's next-ante boss: its chance, its slope on the chance it starts from, each
+        // walk's gain there, and what its money finds for the strength there, each walk's gain)
+        type Luck = (f64, (f64, f64), Vec<f64>, f64, Vec<f64>);
+        let mut next_luck: [Luck; 2] = Default::default();
         let (play_next, skip_next) = match ctx.specs.iter().position(|x| x.horizon) {
             Some(hz) => {
                 let p_next = base_odds.get(hz).map_or(0.0, |o| o.0);
                 let kept_next = Kept::Chances(ctx.scores_with(hz, &base_odds, reroll_usable(run, None, false)));
                 let shops_next = k + 3;
+                let skip_next_shops = Shops { boss_bonus: investment, ..after_skip(shops_next - 1) };
                 let next_with = |money: f64, shops: Shops, p0: f64| money_value_with(lr, &pool_entries, &kept_next, p0, money, shops, Start::board(board_rent)).max(p0).min(1.0);
-                let skip_p0 = if next_boards.is_empty() {
-                    p_next
-                } else {
-                    next_boards.iter().map(|(w, b)| w * ctx.odds_one(b, &ctx.specs[hz], spec_rounds(&ctx.specs[hz], opts.sims)).0).sum::<f64>().max(p_next)
+                let next_walks = |money: f64, shops: Shops, p0: f64| {
+                    let mut gains = vec![];
+                    let at = money_value_walks(lr, &pool_entries, &kept_next, p0, money, shops, Start::board(board_rent), Some(&mut gains));
+                    if at < p0 {
+                        gains.clear();
+                    }
+                    (at.max(p0).min(1.0), gains)
                 };
-                (next_with(run.dollars + gain, after_play(shops_next), p_next), next_with(run.dollars + held + money, after_skip(shops_next - 1), skip_p0))
+                // (the boards the skip leaves there, each with its weight: its chance and mean score)
+                let next_odds: Vec<(f64, f64, f64)> = next_boards.iter().map(|(w, b)| {
+                    let o = ctx.odds_one(b, &ctx.specs[hz], spec_rounds(&ctx.specs[hz], opts.sims));
+                    (*w, o.0, o.1.mean)
+                }).collect();
+                let base_hz = base_odds.get(hz).map_or(0.0, |o| o.1.mean);
+                let target = ctx.specs[hz].start.target.max(1.0);
+                // (each pool joker's scores there against your board's)
+                let ratio = |c: &Candidate| c.reach.get(hz).map_or(1.0, |r| r * target / base_hz.max(1e-9));
+                // The skip side's chance there: the boards the skip leaves (Meteor's planets, a joker
+                // the skip grows), else your board's. A tag's pack or joker counts in its long run
+                // only, not there: neither in the chance nor in the strength below (tried
+                // 2026-12-04 and not kept, read as the shop reads the same card on offer, by its
+                // strength there: it turned the owner's sampled Charm, Ethereal, Rare, Uncommon
+                // and Buffoon Tags to skip where they played, verdicts against their choice 24 ->
+                // 36 of 75 with the chance, 24 -> 30 in the strength alone, on a reading the shop
+                // judge has found high on Arcana packs; gap 39)
+                let skip_p0 = if next_odds.is_empty() { p_next } else { next_odds.iter().map(|(w, p, _)| w * p).sum::<f64>().max(p_next) };
+                // Each side's strength there, as the shop ranking reads an option's next-ante
+                // strength (`next_strength`): your board's, times what its money finds in the
+                // shops before that boss, each pool joker's scores there against your board's
+                // (`Kept::Weighted`, the walk's finds as score multipliers), the skip side's
+                // times what the boards the skip leaves add there. Its finds start from your board,
+                // as every skip-or-play walk (no joker of yours to swap, the tag's joker taking
+                // no slot: the queue's "One estimate of what money buys")
+                if base_hz > 0.0 {
+                    let kept_w = Kept::Weighted(&ratio);
+                    let finds = |money: f64, shops: Shops| {
+                        let mut gains = vec![];
+                        (money_value_walks(lr, &pool_entries, &kept_w, 1.0, money, shops, Start::board(board_rent), Some(&mut gains)).max(1e-9), gains)
+                    };
+                    // (Meteor's planets, a joker the skip grows: the boards it leaves, at least yours)
+                    let left = if next_odds.is_empty() { 1.0 } else { next_odds.iter().map(|(w, _, m)| w * m / base_hz).sum::<f64>().max(1.0) };
+                    // (read against the play side's: each side's finds alone count every shop to that
+                    // boss, ×4 at Ante 1, where only the two sides' ratio parts them)
+                    let sides = par_map(&[(run.dollars + gain, after_play(shops_next)), (run.dollars + held + money, skip_next_shops)], |&(m, sh)| finds(m, sh));
+                    let [(play, play_found), (skip, skip_found)]: [(f64, Vec<f64>); 2] = sides.try_into().unwrap_or_default();
+                    skip_strength = left * skip / play;
+                    (next_luck[0].3, next_luck[0].4, next_luck[1].3, next_luck[1].4) = (play, play_found, skip, skip_found);
+                }
+                let n = next_rounds(&ctx);
+                let floor = three_wins(n);
+                let walked = par_map(&[(run.dollars + gain, after_play(shops_next), p_next), (run.dollars + held + money, skip_next_shops, skip_p0)], |&(money, shops, p0)| {
+                    let (at, gains) = next_walks(money, shops, p0);
+                    (at, slope_at(|x| next_with(money, shops, x).max(floor), at.max(floor), p0, n), gains)
+                });
+                for (side, (at, slope, gains)) in walked.into_iter().enumerate() {
+                    (next_luck[side].0, next_luck[side].1, next_luck[side].2) = (at, slope, gains);
+                }
+                (next_luck[0].0, next_luck[1].0)
             }
             None => (1.0, 1.0),
         };
@@ -3542,20 +3644,78 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         // between if any; skipping, the boss with the blind between if any)
         let (now_floor, next_floor) = (three_wins(now_rounds(&ctx)), three_wins(next_rounds(&ctx)));
         let play_now = p_blind.max(now_floor) * play_rest.max(now_floor);
-        let (play_value, skip_value) = (play_now * play_next.max(next_floor) * play_long, skip_survive.max(now_floor) * skip_next.max(next_floor) * skip_long);
+        // On the shop ranking's measure (`shop_measure`): the long run's geometric mean with the
+        // strength at the next ante's boss, as every shop option's (the design's top: one measure
+        // ranks shop options, skip-or-play and the best play)
+        let (play_value, skip_value) = (shop_measure(play_now, play_next, next_floor, play_long, play_strength), shop_measure(skip_survive.max(now_floor), skip_next, next_floor, skip_long, skip_strength));
         let (pv, sv) = (play_value, skip_value);
         // A tag whose effect isn't valued leaves no verdict (only what skipping costs is in the
         // numbers)
+        // What each side's value owes to luck (`compare::Noise`), as the shop ranking's options'
+        // (`rank_options`): this ante's boss, its rounds by the walk's slope on the chance it
+        // starts from and each walk's gain (the same rounds and shops for both sides, so what both
+        // owe to one lucky round or shop cancels); playing, the blind on offer's own rounds too;
+        // the next ante's boss the same way, and the strength the two sides' money finds there
+        // (its square root in the measure). A chance under the one told from none adds none
+        // (it's the floor's, the same both ways). Not in it, as not in the shop ranking's: the
+        // long run's own rounds, the pool's screen, a tag's own estimate (its pack's or joker's
+        // chance at the boss, read on your board's rounds here), the Big Blind's chained runs
+        // (`Ahead::before_boss`, a ratio on runs both sides share), the next ante's boards a tag
+        // leaves (read on your board's rounds)
+        let mut noise = [compare::Noise::default(), compare::Noise::default()];
+        {
+            let won = |r: &SampledRounds| r.iter().map(|x| x.won as u8 as f64).collect::<Vec<_>>().into_iter();
+            let n = now_rounds(&ctx);
+            let boss_rounds = base_odds.get(key_round).and_then(|o| o.1.rounds.clone());
+            let sides = [(run.dollars + gain, after_play(k), p_play_boss, play_boss, play_rest), (run.dollars + held + money, after_skip(k.saturating_sub(1)), boss_p, skip_boss, skip_survive)];
+            let counted = |&(_, _, _, at, rest): &(f64, Shops, f64, f64, f64)| rest >= now_floor && at > 0.0;
+            let slopes = par_map(&sides, |side| (counted(side) && boss_rounds.is_some()).then(|| slope_at(|x| survive_with(side.0, side.1, x).max(now_floor), side.3.max(now_floor), side.2, n)));
+            for (side, ((s, sl), walks)) in sides.iter().zip(slopes).zip([&play_walks, &skip_walks]).enumerate() {
+                if !counted(s) {
+                    continue;
+                }
+                let at = s.3;
+                if let (Some(sl), Some(r)) = (sl, boss_rounds.as_ref()) {
+                    noise[side].add(ROUNDS, (sl.0 / at, sl.1 / at), won(r));
+                }
+                noise[side].add(SHOP_WALKS, (1.0 / at, 1.0 / at), walks.iter().copied());
+            }
+            // (the blind on offer, playing: its own rounds where it's the main simulation's)
+            let own = ctx.specs.iter().position(|m| !m.horizon && !m.in_progress() && m.blind_key == run.blinds[bi].key && m.start.target == bv.target);
+            if let Some(r) = own.and_then(|i| base_odds.get(i)).and_then(|o| o.1.rounds.clone()).filter(|_| p_blind >= now_floor && p_blind > 0.0) {
+                noise[0].add(ROUNDS, (1.0 / p_blind, 1.0 / p_blind), won(&r));
+            }
+            let next_base = ctx.specs.iter().position(|x| x.horizon).and_then(|h| base_odds.get(h)).and_then(|o| o.1.rounds.clone());
+            for (side, (at, sl, walks, _, _)) in next_luck.iter().enumerate() {
+                if *at >= next_floor && *at > 0.0 {
+                    if let Some(r) = next_base.as_ref() {
+                        noise[side].add(ROUNDS, (sl.0 / at, sl.1 / at), won(r));
+                    }
+                    noise[side].add(SHOP_WALKS, (1.0 / at, 1.0 / at), walks.iter().copied());
+                }
+            }
+            // (the skip side's strength is its finds over the play side's, as an option's is over
+            // what keeping your money finds: both on its value, the play side's at 1)
+            let ((_, _, _, play_found, play_walks), (_, _, _, skip_found, skip_walks)) = (&next_luck[0], &next_luck[1]);
+            if *play_found > 0.0 && *skip_found > 0.0 {
+                noise[1].add(SHOP_WALKS, (0.5 / skip_found, 0.5 / skip_found), skip_walks.iter().copied());
+                noise[1].add(SHOP_WALKS, (-0.5 / play_found, -0.5 / play_found), play_walks.iter().copied());
+            }
+        }
+        // Told apart as two shop options are (`clearly_better`): ahead by more than two standard
+        // errors, that luck's and a margin for what no round shows added in squares (`SHOP_TIE`:
+        // so by 3% of the larger at least), else close
+        // (the error of the higher side over the other, as `clearly_better` reads it: the two
+        // directions differ where a slope is read each way near none or a sure pass)
+        let (hi, lo, error) = if sv > pv { (sv, pv, compare::over(&noise[1], sv, &noise[0], pv)) } else { (pv, sv, compare::over(&noise[0], pv, &noise[1], sv)) };
         let verdict = if !valued {
             "not modelled"
-        } else if (pv - sv).abs() <= 0.03 * pv.max(sv) {
-            "close"
-        } else if sv > pv {
-            "skip"
+        } else if hi - lo > SHOP_ERRORS * error.hypot(SHOP_TIE * hi / SHOP_ERRORS) {
+            if sv > pv { "skip" } else { "play" }
         } else {
-            "play"
+            "close"
         };
-        blind_views[bi].skip = Some(SkipCompare { play_survive, play_next, play_long, skip_survive, skip_next, skip_long, play_value, skip_value, verdict: verdict.into(), tag: what, valued, grows });
+        blind_views[bi].skip = Some(SkipCompare { play_survive, play_next, play_long, skip_survive, skip_next, skip_long, play_strength, skip_strength, play_value, skip_value, error, verdict: verdict.into(), tag: what, valued, grows });
     }
     // At a blind select with a boss reroll you can use on this ante's boss and its $10: rerolling
     // it against keeping it (`BossReroll`), your board as it is
@@ -3734,7 +3894,7 @@ const HOLD_NOTE: &str = "A money card (The Hermit, Temperance) is held to a shop
 /// Said where a Standard pack is on offer (`standard_pack_kinds`)
 const STANDARD_NOTE: &str = "A Standard pack is valued by its best card added to your deck, projected to Ante 8, or skipping it: the expected best of as many cards as the pack holds, at the game's odds (Enhanced 40%, a seal 20%, an edition 8%, more with Hone or Glow Up, each its own roll; a plain card by its rank, its suit as an average; an enhanced, sealed or edition card as an average over the 52 it can be, not the card you'd pick; one with two or three of them by the best of them, not all together: heuristic, reads low unless one of them costs your deck, as a Stone card's lost rank and suit can); the blinds ahead are played as on your board (one card more in your deck: heuristic), a consumable you hold that could go on the card isn't counted, nor a Mega pack's second pick (not modelled).";
 /// Said with a skip-or-play comparison (`SkipCompare`)
-const SKIP_NOTE: &str = "Skip or play compares the chance to get through this ante (playing, the blind you choose and the boss; the shops before the boss counted, one fewer if you skip; with the Small Blind on offer, each side's boss chance is taken times what the Big Blind does to it (the runs it loses, and what your jokers grow in it): the Big and the boss played one after the other on the same simulated runs, each carrying what that side's shops before it find (playing, the shop after the Small Blind before the Big; skipping, none) as a multiplier on every score, sized so the boss alone gets through as often as that shop estimate says, as Best play's blinds ahead (heuristic); a tag's pack or planets taken at once lift the Big Blind as they lift the boss, a Juggle Tag's hand size counts there) × the next ante's boss × By Ante 8. Each round's chance (the blind you choose and the boss, and the next ante's boss) counts at least a chance told from none (3 wins in its rounds, as in the shop ranking), so a round hopeless both ways leaves the rest to decide. Close: within 3% (heuristic). A tag whose effect isn't valued gives no verdict (not modelled), nor does the comparison count the copies a Double Tag you hold would make (not modelled).";
+const SKIP_NOTE: &str = "Skip or play compares the chance to get through this ante (playing, the blind you choose and the boss; the shops before the boss counted, one fewer if you skip; with the Small Blind on offer, each side's boss chance is taken times what the Big Blind does to it (the runs it loses, and what your jokers grow in it): the Big and the boss played one after the other on the same simulated runs, each carrying what that side's shops before it find (playing, the shop after the Small Blind before the Big; skipping, none) as a multiplier on every score, sized so the boss alone gets through as often as that shop estimate says, as Best play's blinds ahead (heuristic); a tag's pack or planets taken at once lift the Big Blind as they lift the boss, a Juggle Tag's hand size counts there) × the next ante's boss × √(By Ante 8 × the strength at the next ante's boss), as the shop ranking measures its options: that strength is what each side's money finds in the shops before that boss, and skipping, what Meteor's planets or a joker the skip grows add there (heuristic, as the shop ranking's; a tag's pack or joker isn't counted there, only this ante and in By Ante 8). Each round's chance (the blind you choose and the boss, and the next ante's boss) counts at least a chance told from none (3 wins in its rounds, as in the shop ranking), so a round hopeless both ways leaves the rest to decide. Close: as two shop options are tied, unless one is ahead by more than two standard errors, of what the simulated rounds and the shops ahead may move the two by (their luck, the same rounds and shops for both, so what both owe to it cancels) and 1.5% of the larger added in squares, so by 3% of the larger at least (heuristic). A tag whose effect isn't valued gives no verdict (not modelled), nor does the comparison count the copies a Double Tag you hold would make (not modelled).";
 
 /// Said with a shop's first ranking (`FirstSink`)
 const FIRST_RANKING_NOTE: &str = "A first ranking, shown while the rest is worked out: the jokers, planets and vouchers on offer, the planets you hold, your jokers' sales and leaving (with a pack open, its joker and planet picks and skipping it), each with the numbers the full analysis gives it, ranked among themselves. Not in it yet: the reroll, the packs, tarots and a pack's playing cards (they wait on what is worked out after it: every joker's and tarot's By Ante 8 value, the planets not on offer, a pack's playing cards' own rounds), and an option that leaves you more money than the planet-level cap (what money past it buys reads those values). None is made with more money than that cap, or with a pack open when none of its picks is in it. The full analysis replaces it.";
@@ -8230,7 +8390,7 @@ mod tests {
         let rerolled = mix.chance_rerolled(1.0);
         let kept = Kept::Chances(mix);
         with_long_run(&r, |lr| {
-            let by = value::money_value_by_shop(lr, &[], &kept, 0.72, 20.0, Shops { prepaid: 1, ..Shops::after(2) }, Start::BOARD);
+            let by = value::money_value_by_shop(lr, &[], &kept, 0.72, 20.0, Shops { prepaid: 1, ..Shops::after(2) }, Start::BOARD, None);
             assert_eq!(by.len(), 2, "{by:?}");
             assert!((by[0] - 0.72).abs() < 1e-9 && (by[1] - rerolled).abs() < 1e-6, "{by:?} {rerolled}");
         });
@@ -9977,6 +10137,33 @@ mod tests {
     }
 
     #[test]
+    fn an_investment_tags_money_comes_at_the_bosss_cash_out() {
+        // An Investment Tag pays its dollars at the next boss's cash-out (tag.lua
+        // `Tag:apply_to_run`, 'eval'): skipping the Small Blind for it, the shops after the boss
+        // find more with its $25, the shop after the Big Blind (before the boss) the same. Fails
+        // if `Shops::boss_bonus` lands on another cash-out, or on none
+        let mut r = shop_run(&[("j_joker", None, None)], &[]);
+        r.dollars = 0.0;
+        let blind = |slot: &str, state: &str, reward: i64| crate::save::BlindSlot { slot: slot.into(), key: String::new(), name: slot.into(), state: state.into(), target: 300.0, reward, skip_tag: None };
+        r.blinds = vec![blind("Small", "Select", 3), blind("Big", "Upcoming", 4), blind("Boss", "Upcoming", 5)];
+        let c = |r: u8, m: f64, cost: i64| Candidate {
+            key: String::new(), name: String::new(), rarity: String::new(), cost, edition: None, action: "add".into(),
+            p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
+            rarity_n: r, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(m), sell_index: None, sell_tied: vec![],
+        };
+        let pool = [c(1, 1.2, 4), c(1, 1.5, 6), c(2, 1.8, 7), c(3, 2.5, 8)];
+        let long = |c: &Candidate| c.long_mult.unwrap_or(1.0);
+        let kept = Kept::Weighted(&long);
+        with_long_run(&r, |lr| {
+            let skip = |after: usize, bonus: i64| money_value_with(lr, &pool, &kept, 1.0, 0.0, Shops { dropped: 1, boss_bonus: bonus, ..Shops::after(after) }, Start::BOARD);
+            // this ante: the shop after the Big Blind alone, before the boss pays it
+            assert_eq!(skip(1, 25), skip(1, 0));
+            // the shops after the boss: the boss's reward and the $25
+            assert!(skip(3, 25) > skip(3, 0) + 0.01, "{} vs {}", skip(3, 25), skip(3, 0));
+        });
+    }
+
+    #[test]
     fn a_weak_find_leaves_the_money_for_a_better_one() {
         // A shop more with $4 before the Big Blind, where only a weak $3 find is in reach, and
         // after it the same shops with the same money: a player can pass a find, so the walk's
@@ -10040,7 +10227,7 @@ mod tests {
             assert!(without > 1.8, "the strong find bought: {without}");
             assert!(with >= without - 0.01, "a shop more: {with} against {without}");
             // the shop left: the Big Blind gets the board the walk started with
-            let by = value::money_value_by_shop(lr, &pool, &kept, 1.0, 4.0, Shops { prepaid: 1, ..Shops::after(2) }, Start::BOARD);
+            let by = value::money_value_by_shop(lr, &pool, &kept, 1.0, 4.0, Shops { prepaid: 1, ..Shops::after(2) }, Start::BOARD, None);
             assert!(by.len() == 2 && by[0] == 1.0 && (by[1] - with).abs() < 1e-9, "{by:?} {with}");
         });
     }
@@ -10065,13 +10252,13 @@ mod tests {
         with_long_run(&r, |lr| {
             let shops = Shops { prepaid: 1, ..Shops::after(2) };
             let pool = [c(1.5, 4), c(1.5, 5)];
-            let by = value::money_value_by_shop(lr, &pool, &kept, 1.0, 10.0, shops, Start::BOARD);
+            let by = value::money_value_by_shop(lr, &pool, &kept, 1.0, 10.0, shops, Start::BOARD, None);
             let all = money_value_with(lr, &pool, &kept, 1.0, 10.0, shops, Start::BOARD);
             assert_eq!(by.len(), 2, "{by:?}");
             assert!((by[1] - all).abs() < 1e-9, "{by:?} {all}");
             assert!(by[0] > 1.2 && by[0] <= by[1] + 1e-9, "{by:?}");
             // nothing in reach before the Big Blind: it's lifted by nothing
-            let by = value::money_value_by_shop(lr, &pool, &kept, 1.0, 0.0, shops, Start::BOARD);
+            let by = value::money_value_by_shop(lr, &pool, &kept, 1.0, 0.0, shops, Start::BOARD, None);
             assert_eq!(by[0], 1.0, "{by:?}");
             assert!(by[1] > 1.0, "{by:?}");
         });
@@ -10739,6 +10926,44 @@ mod tests {
         let (juggle, none) = (skip(6000.0, "tag_juggle"), skip(6000.0, "tag_boss"));
         assert!(juggle.valued && juggle.verdict != "not modelled" && juggle.tag.contains("Big Blind"), "{juggle:?}");
         assert!(juggle.skip_survive > none.skip_survive, "+3 hand size at the Big Blind: {} vs {}", juggle.skip_survive, none.skip_survive);
+    }
+
+    #[test]
+    fn skip_or_play_is_valued_and_told_apart_as_shop_options() {
+        // Both sides on the shop ranking's measure (`shop_measure`): this ante × the next ante's
+        // boss × √(the long run × the strength at the next ante's boss), not the long run whole;
+        // and close unless clearly better by the shop's test, two standard errors of the sides'
+        // luck (`error`) and 1.5% of the larger added in squares
+        let skip = |tag: &str| {
+            let mut r = shop_run(&[("j_joker", None, None), ("j_joker", None, None)], &[]);
+            r.screen = crate::save::Screen::BlindSelect;
+            r.shop = None;
+            r.joker_slots = 5;
+            r.dollars = 12.0;
+            r.blinds[0].state = "Select".into();
+            r.blinds[0].skip_tag = Some(tag.into());
+            for (b, t) in r.blinds.iter_mut().zip([300.0, 450.0, 600.0]) {
+                b.target = t;
+            }
+            let a = analyze(&r, GameData::bundled(), None, &Options { sims: 300, ..quick() });
+            a.blinds[0].skip.clone().expect("skip or play")
+        };
+        let s = skip("tag_economy");
+        let floor = three_wins(300);
+        assert!(s.play_survive > floor && s.play_next > floor && s.skip_survive > floor && s.skip_next > floor, "{s:?}");
+        let play = s.play_survive * s.play_next * (s.play_long * s.play_strength).sqrt();
+        let skipped = s.skip_survive * s.skip_next * (s.skip_long * s.skip_strength).sqrt();
+        assert!((s.play_value - play).abs() < 1e-9 && (s.skip_value - skipped).abs() < 1e-9, "{s:?}");
+        assert!(s.play_strength == 1.0 && s.skip_strength > 0.0, "{s:?}");
+        let (hi, lo) = (s.play_value.max(s.skip_value), s.play_value.min(s.skip_value));
+        let told = hi - lo > SHOP_ERRORS * s.error.hypot(SHOP_TIE * hi / SHOP_ERRORS);
+        assert_eq!(s.verdict == "close", !told, "{s:?}");
+        // Meteor's planets level your main hand for the next ante's boss: the skip side is
+        // stronger there than skipping for a tag that changes nothing there (the Boss Tag, not
+        // valued); a Rare Tag's joker isn't counted there, only in its long run (gap 39)
+        let (meteor, rare, none) = (skip("tag_meteor"), skip("tag_rare"), skip("tag_boss"));
+        assert!(meteor.skip_strength > none.skip_strength, "{} vs {}", meteor.skip_strength, none.skip_strength);
+        assert!((rare.skip_strength - none.skip_strength).abs() < 1e-9 && rare.skip_long > none.skip_long, "{rare:?} vs {none:?}");
     }
 
     #[test]

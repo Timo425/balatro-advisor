@@ -422,7 +422,7 @@ vs actual blind results and every shop seen).
 | A shop's Standard Pack: the expected best of as many cards as it holds, drawn independently (its center's `extra`; a Mega's second pick not counted, a skip instead of it) each card as the game rolls it (card.lua `Card:open`, each its own roll: Enhanced 40%, the eight alike; a seal 20%, the four alike; an edition 8% × the edition rate, never Negative; any of the 52): a plain card by its rank's kind (its suit any of the four); each enhancement, edition and seal a kind over all 52 cards with it alone, valued as one random outcome over them (`decks_value`); a card with two or three of them worth the best of their kinds (`standard_pack_draws`); each kind a deck change as above; at the blinds ahead your board's chance | `advise.rs` `standard_odds`, `standard_pack_kinds`, `standard_pack_draws`, `best_of_drawn` | a card with two or three modifiers (about 12% of a pack's cards at the base edition rate, 22% with Glow Up) worth the best of them, their gains together not counted (reads low, unless one costs the card: a Stone card's lost rank and suit); a plain card's suit and a modified card's rank and suit as an average, not the one picked (reads low where your deck or a joker wants a rank or suit) | each kind's best front picked (13 kinds per modifier, at 13× the projections) or the modifiers' pairs as kinds, where a fixture shows the pick matters |
 | Vouchers: Overstock half a reroll a shop, Reroll Surplus $2 a shop, Clearance 25% of ~$8, Hone one buy an ante, a voucher shows 1 in 16, Planet Merchant one in as many planets as the game offers on your main hand (`main_planet_share`: 1 in 9 until a secret hand is played); one that changes your consumable slots (Crystal Ball) or what a round starts with (Grabber, Wasteful, Paint Brush: hands, discards, hand size) by what it changes in the run (`plan::apply_voucher`, card.lua `Card:apply_to_run`), through `Gain::consumable_slots` / `hand_size` / `hands` / `discards` with its price (`voucher_gain`; a slot's only by its Blue Seal planets: room to hold more tarots and planets isn't modelled, and says so; a hand's money left at cash-out counts in the long run's income, `income`'s `more`, and in the money's walk, `more_round_money`, as a joker bought's money counts in both; Hieroglyph and Petroglyph are not valued, and say so); this round's odds with it from the same change, the blind's rules on top (`Board::at_blind_set`: The Needle, The Water) | `advise.rs` economy and voucher values | what each voucher saves | logged shops |
 | Tags: Meteor's main-hand planet 5 in as many planets as the game offers (`main_planet_share`: 5 in 9 until a secret hand is played), best 1 of the pick 2; Investment not discounted for arriving later; a Mega Buffoon pack's second pick $2.50 (shop and tag); Emperor the average² of the tarots valued (not the spectrals: it makes Tarots; in a blind's quick pass only those held, at least ×1.00). Any pack can be skipped once while a pick is left: a one-pick pack is worth at least the skip, a Mega pack's second pick at least the skip (`pack_value`); a skipped blind's growth (Throwback) counted by Ante 8 and for this ante's boss and the next ante's (the skip side's board after `Board::after`), the jokers the shops ahead may show measured on your board as it is (their lift on top understated); a tag paying $ per hand played or per discard left unused this run (Handy, Garbage: the tag's config rate) as money now, from the save's counts (`GAME.hands_played`, `GAME.unused_discards`, paid when the tag is given: tag.lua `Tag:apply_to_run`); with the Small Blind on offer, a tag whose config type acts at once (`new_blind_choice`: the packs, Meteor, Boss) lifts the Big Blind by what it adds to the boss, a `round_start_bonus` (Juggle) gives the Big Blind its hand size, the others (a shop's joker, money) count from the shop after the Big Blind (gap 39) | `advise.rs` skip-or-play, packs, tarots, `pack_value` | — | logged tags and packs |
-| Skip-or-play "close": within 3% (and a boss reroll's at the boss's blind select, `BossReroll`, gap 13 (a): the boss's chance against the average of those it can become, each counted at least three wins in its rounds; a reroll ahead also close unless its chance is above the boss's by two standard errors, as the walks read a reroll); each round this ante (playing: the blind on offer, and the boss or, with the Small Blind on offer, the Big Blind and the boss on one set of chained runs; skipping: the boss, or those two) and the next ante's boss each counted at least three wins in its rounds on both sides (`three_wins(now_rounds)`, `three_wins(next_rounds)`, as the shop ranking counts them; the next ante since 2026-11-17, this ante since 2026-11-19), so a round hopeless both ways leaves the rest to decide (what the skip gives and costs later: its tag, its money, the long run); a tag not valued gives no verdict ("not modelled") | `advise.rs` skip-or-play | noise | (should become `compare.rs`) |
+| Skip-or-play "close": as two shop options are tied (since 2026-12-04, gap 39 (a): `clearly_better`'s test, ahead by more than two standard errors, `SHOP_ERRORS`, the two sides' luck and 1.5% of the larger added in squares, `SHOP_TIE`, so by 3% at least; each side's `compare::Noise` from this ante's boss rounds by the walk's slope and each walk's gain, the blind on offer's own rounds playing, the next ante's boss the same way and the strength finds' walks; not the long run's rounds, the pool screen, a tag's own estimate nor the Big Blind's chained runs), each side on the shop ranking's measure (`shop_measure`: the long run's geometric mean with the strength at the next ante's boss: what each side's money finds in the shops before it, `Kept::Weighted`, and skipping, what the boards the skip leaves add there, Meteor's planets or a joker the skip grows; an Investment Tag's $25 in the next ante's shops, `Shops::boss_bonus`; a tag's pack or joker isn't counted there, only this ante and in its long run, heuristic) (before: within 3%, the long run multiplied in whole) (and a boss reroll's, still within 3% and the long run whole at the boss's blind select, `BossReroll`, gap 13 (a): the boss's chance against the average of those it can become, each counted at least three wins in its rounds; a reroll ahead also close unless its chance is above the boss's by two standard errors, as the walks read a reroll); each round this ante (playing: the blind on offer, and the boss or, with the Small Blind on offer, the Big Blind and the boss on one set of chained runs; skipping: the boss, or those two) and the next ante's boss each counted at least three wins in its rounds on both sides (`three_wins(now_rounds)`, `three_wins(next_rounds)`, as the shop ranking counts them; the next ante since 2026-11-17, this ante since 2026-11-19), so a round hopeless both ways leaves the rest to decide (what the skip gives and costs later: its tag, its money, the long run); a tag not valued gives no verdict ("not modelled") | `advise.rs` skip-or-play | noise | (should become `compare.rs`) |
 | Shop ranking: an option is above another by a finding when its rank is higher by more than 2 standard errors of their difference (`SHOP_ERRORS`, as `compare.rs` asks of Best play's moves; `clearly_better`). The error has two parts, added in squares. What the rounds show: the simulated rounds (this ante's blinds before its hardest round among them since 2026-11-17, in the same set as that round, each by the rank's share through it) and the walks through the shops ahead each rank rests on, paired round by round and walk by walk (`compare::Noise`, `compare::over`; gap 7 says how and what isn't in it), each chance's part by the rank's slope on it, measured over two standard errors of the chance below it and above it, the walk rerun at both ends (`slope_at`: 2 more walks an option and ante; a standard error at least one round's worth). What no round shows, as a margin (half of it the standard error): 3% of the higher rank (`SHOP_TIE`, the band's old width, not sized to what it stands for) for every pair, standing for two kinds of thing. Luck no round of the ranking carries: the long run's own (0.3% of the rank by seed at the median, 1.1% at the 75th percentile, 2-3% for one option in ten, 54 shops on 3 seeds at 4910659: the margin covers the first two, not the tail), a pack's or a reroll's cards not seen yet. And worth left out, which no number of rounds would show: a tarot's or a voucher's estimate, an effect not modelled, what the long run leaves out of a joker's worth later (its money past the planet-level cap, gap 36 (a); a copy it would make, gap 33), which a sale gives up for money and a slot. 1% for options simulated throughout made sales of jokers that still do something findings at +2.8% (fixture shop_mail_in_sold_rich), which no luck explains: the left-out worth was in it too. The order is anchored on the status quo (leaving the shop, skipping an open pack: D8): the options found better than it (`ShopOption::beats_keep`, which the bot buys on), then it with what it isn't clearly better than, then the rest; within each, ties (shown: `ShopOption::tied`, ≈ in the page) are the best by value and every option not clearly worse than it, then the best of the rest, and so on, ordered by value (two planets by the easier hand first), then the score reached; in its own tie the status quo goes where what it keeps puts it (D8): leaving first (the money it keeps is spent in the shops ahead); skipping a pack above the shop's buys and a held consumable's use (it keeps what they spend) and below the pack's picks worth more by value, since 2026-11-14 (gap 32: the pack's cards are gone once it closes and its price is paid, so against a pick the skip keeps nothing, also against one that sells a joker to make room, both boards valued (a sale alone can wait for a later shop: leaving wins that tie), and the best estimate leads, as a race's leader does, unless the pick leaves less money (Wraith), which it keeps; a joker that grows from the skip, Red Card, is in the skip's own value; a pick valued exactly as the skip, a tarot with no target worth it or a card not valued, isn't worth more and stays below); a win chance told from none at 3 wins in its rounds (`three_wins`: with none, up to 3 in n can't be ruled out, the rule of three; with 1 or 2 more): each round's chance in this ante's survival (every blind before its hardest round, and that round with the money's walk; their rounds: the simulations', `now_rounds`) and next-ante survival (a third of the simulations, at least 20, `spec_rounds`) each counted at least that (the survival `analyze_as_given` builds, blind by blind and in its walk loop; `option_value` where an option has none; a round's slope and its part of the error none below it, round by round, so a blind before the boss that is told from none still tells options apart: a round hopeless whatever you pick is then the same factor for every option, so what each leaves you ranks them, the money it spends included, and a lucky round doesn't zero the others; a cut at 1% for every option did, shop_gros_michel_for_mail_in 2026-10-05), and a joker the shops or packs ahead may show adds to a survival or expected-buy estimate only from 3 wins in its own rounds (`measured_p`: 100 at the next ante, 20 for a screened joker). Until 2026-11-19, under 20% this round for every option (`TROUBLE`) the score reached decided, no ties shown, a rule from 2026-10-01, before the survival counted the shops ahead or had a floor: in the bot's runs (Gold Stake, 1,276 shop visits, as each run's own build ranked them) 172 opened in it, and the bot spent by the score reached there (a reroll's best find always above your board's, so it rerolled while it could pay); in the 44 where every rank was under 0.0005 (the bot's log keeps three decimals) the run never got through the ante, in the 128 where one was above it 30% did; of the 30 entered with over $25, 50% got through, and they spent $19 each. The owner's 5 shops in it (8 antes whose blind started under 20%) were all in runs that ended there; they spent in 4 ($2-21). | `advise.rs` `rank_options`, `option_value`, `three_wins`, `clearly_better`, `slope_at`, `SHOP_ERRORS`, `SHOP_TIE`; `advise/compare.rs` `Noise`, `over` | noise and hopeless rounds | the 3% margin's luck: its own error read as the rounds' is (the long run's rounds paired too, a pack's cards, a reroll's); its left-out worth only by closing those gaps (33, 36 (a), the tarot and voucher estimates), each estimate then carrying what it still leaves out (gap 7) |
 | A joker that saves a lost round in the shop ranking (Mr. Bones): on the board each option leaves, the analysis's simulation count of chained runs (`sim::chained_through`: each save played on without the copy that made it) through every blind still to come this ante (a round in progress first), then the next ante's Small and Big Blind at their plain sizes (×1, ×1.5 its base) and its boss (any of those the game can draw there, gap 15); each round with what the joker sold or bought adds to it; of the runs that lose a round on score, the share the saves get through, this ante and the next ante among the runs alive after this one (one group of runs each, nothing told from fewer than 3 lost), applied to the option's own losses (`p + (1 − p)·share`, on its survivals with the money walk's finds (`survive`, `survive_next`); labelled heuristic in the note; measured on the shared runs; its own luck isn't in the ranking's error, gap 7); the board an option leaves read from its kind (yours, a sale's, a joker bought's: a tarot that makes or destroys jokers, Ankh, Hex, Judgement, keeps yours; gap 17's walk sees them since 2026-11-29, `BoardChange`) | `advise.rs` `save_lift`, `SAVE_DRAWS` | a save spent once on the rounds ahead, beside what money finds | the save played on in the shop judge (`tests/shop_playon.rs` counts score only) |
 | The next ante's bosses read off scores: your board against each boss the next ante can be (`next_boss_pool`), each on a third of the next ante's own count of rounds (that a third of the simulations, `spec_rounds`; so 33 at 300, at least 20: `NEXT_BOSS_SHARE`, a budget), a lognormal for each (`Scores::from_odds`: the spread of its p10 and p90, placed at its simulated chance, at none or a sure pass by half a round), the bosses each as likely, all moved by one shift so the mix gives your board's simulated chance against the pool (at none or a sure pass half a round short, no nearer the target than the bosses' own fits); an option's chance there at a multiplier on your scores is the mix's (`Scores::mixed`), read on a grid of 4,097 multipliers from ×1/3000 to ×3000 (`MIX_POINTS`, a budget: at most about 2e-4 of a chance off). With a boss reroll in hand (gap 13 (a)), the chance at each multiplier with each boss kept or rerolled into the others, whichever reads higher, on the same grid (`Scores::with_reroll`); this ante's known boss against the bosses a reroll can draw instead, each simulated on a third of its round's rounds as the next ante's are (`Ctx::reroll_into`, the same `NEXT_BOSS_SHARE`; 100 at 300, where the voucher's note had 150 each before), read as `from_odds` reads one; one reroll a boss (Retcon's more not counted), a boss rerolled only where the others' average is above it by two standard errors (`SHOP_ERRORS`; each chance's on its own rounds, read no nearer 0 or 1 than 3 wins in them) | `value.rs` `Scores::mixed`, `Scores::with_reroll`, `MIX_POINTS`; `advise.rs` `Ctx::next_bosses`, `Ctx::reroll_into`, `NEXT_BOSS_SHARE` | how a stronger board's chance moves against bosses of different sizes and rules (each boss's fit on its own rounds: its luck shapes the mix and isn't in the ranking's error, gap 7) | each boss's chance simulated on the option's board (its cost: a simulation per boss per option); the fits from the pool's own rounds split by the boss each met (the pick is the setup seed's), so their luck is on rounds the ranking pairs |
@@ -1332,6 +1332,13 @@ the same retriggered ×Mult.
   more (head_dig_for_flush_finish at $114: 1.07 → 1.03). Shop check on 345 shops: no top pick moved,
   3 second places did (a Holographic Superposition twice, a Polychrome Credit Card: the edition
   now kept), on 0b5f969's base too.
+- **Done 2026-12-04:** skip-or-play on the shop ranking's measure and ties (gap 39 (a)): each
+  side's long run under the square root with its strength at the next ante's boss (its money's
+  finds, and Meteor's planets or a joker the skip grows), a verdict only when clearly better by
+  the shop's test, and an Investment Tag's $25 in the next ante's shops; on the owner's 75
+  sampled blind selects with a valued tag, verdicts against their choice 25 -> 13 (none on a
+  state they skipped), play against skip between two seeds 1 -> 0; no shop option or Best play
+  pick moved.
 - **Next:** Ceremonial Dagger's value (gap 8). This ante's blinds chained in the shop (gap 28)
   parked on the owner's word 2026-12-04: the chained shop judge read its moved picks about even.
 - **Not built yet** (ideas, not gaps): a rush check ("skip every small and big blind to Ante
@@ -2038,7 +2045,12 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      at 0 of 100 next ante reads as sure of it.
    - *No more rounds are simulated where options are close.* Rule 6's "simulate more where
      options are close" isn't carried out in the shop: the error is read, not raced down.
-   - *Skip-or-play still ties within 3%.*
+   - *Skip-or-play ties as the shop's options do since 2026-12-04* (gap 39 (a)): what this
+     list says the shop's error leaves out it leaves out too, and more: the Big Blind between
+     (its chained runs; the shop carries the blinds before the hardest round), the skip side's
+     boards read on your board's rounds at this ante's boss and the next's, and the mean score
+     the boards the skip leaves add to the strength. Its error falls short of what a seed moves
+     the lead by (gap 39), on the Big Blind's selects as much as on the Small's.
    - Since 2026-10-26 a sale's score ratio also scales what its money finds (gap 17), so what
      moves that ratio moves near-ties too. The debuffed suit joker that showed it (a perished
      rental Greedy's sale 3% under your board, blamed in ff02159 on the simulated player's suit
@@ -2315,8 +2327,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    once more keeping the $10 (register "the money's walk"); the voucher on offer is your board
    with its price paid and those walks, and skip-or-play's walks use a reroll you hold. At a
    blind select with one you can use and $10, the boss's row says keep or reroll (`BossReroll`:
-   skip-or-play's measure, your board as it is, the $10 off the next ante's walk and the long
-   run; within 3% a close call), a verdict only at the boss's own blind select (before it the
+   skip-or-play's measure until 2026-12-04, the chance × the next ante × the long run whole,
+   your board as it is, the $10 off the next ante's walk and the long run; within 3% a close
+   call; not yet on the shop ranking's measure and ties as skip-or-play is since then, gap 39), a verdict only at the boss's own blind select (before it the
    reroll can wait for the board the shops leave: "decide at its blind select"). On the owner's A7LD1T91 Ante 7 shop (the fixture
    `shop_directors_cut_for_the_final_boss`, its expectation restored) the voucher went from
    below leaving (0.744 against 0.747) to first (0.925: the next ante 75% → 93%, Violet Vessel
@@ -5140,9 +5153,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    parity tier already reads the profile for the game's own pools.
 39. **Skip-or-play on a poor board: the money's walk and the blind it doesn't count (partly done
    2026-11-17: the walk's greedy buy, the next ante's floor, an unvalued tag's verdict; done
-   2026-12-02: the Big Blind between, a shop paid for up front never lower; left: one measure
-   with the shop ranking, an unvalued tag's skip that wins without it, a Double Tag's
-   copies).** Found 2026-10-31 by the bot following skip-or-play (3127f3e, BAVANG01-03,
+   2026-12-02: the Big Blind between, a shop paid for up front never lower; 2026-12-04: the
+   shop ranking's measure and ties; left: an unvalued tag's skip that wins without it, a Double
+   Tag's copies, the rest of "What's left of gap 39").** Found 2026-10-31 by the bot following skip-or-play (3127f3e, BAVANG01-03,
    Anaglyph Deck, Gold Stake): on BAVANG01 (Photograph rental and eternal, Wrathful Joker, $1-7)
    it skipped both blinds of Antes 2 and 3, the skip side's chance through the shops ahead (the
    money's walk: `survive_with`, `next_with`) coming out higher with a shop fewer (the next
@@ -5265,14 +5278,74 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    skip), the owner's call above; `shop_keep_unfaded_ramen` (not modelled -> skip) skips on this
    ante, 0.46 against 0.58: the Small's own risk and the Juggle's hand size at the Big, not the
    rent ($21: playing's interest pays it).
-   Left: one measure with the shop ranking
-   (`shop_measure`'s long run with the next ante's strength, ties by
-   `compare::Noise` rather than the 3% margin): until then the design's top, "The same measure
-   ranks shop options, skip-or-play and the best play", isn't true of skip-or-play, which
-   multiplies the long run in where the shop ranking takes √(long × next-ante strength), and
-   whether its sides can be told apart on the paired rounds and walks they rest on (every part
-   but the Big Blind's chained runs rests on the boss's and the next ante's rounds and the walks,
-   none of which carries a `Noise` here yet), a tag not valued (a skip that wins without it
+   Done 2026-12-04 (gap 39 (a)): skip-or-play on the shop ranking's measure and ties. Each side
+   is `shop_measure`'s survival × the next ante's boss × √(the long run × the strength at the
+   next ante's boss), where it multiplied the long run in whole: that strength is what the
+   side's money finds in the shops before that boss (`money_value_walks` on `Kept::Weighted`,
+   each pool joker's scores there against your board's, as the shop's `next_strength` of an
+   option that keeps your board), skipping times what the boards the skip leaves add there
+   (Meteor's planets, a joker the skip grows: the boards its next-ante chance is played on), the
+   skip side's against the play side's. A tag's pack or joker isn't counted there (it counts this
+   ante and in the long run), as its chance there doesn't count it (heuristic): read as the shop reads the same card on offer
+   (a Buffoon pack by `reach_draw`, Arcana and Spectral packs by their best card's reach, a
+   Rare or Uncommon Tag's joker as its rarity's mean), tried and not kept: it turned the owner's
+   sampled Charm, Ethereal, Rare, Uncommon and Buffoon Tags to skip where they played, verdicts
+   against their choice 24 → 30 of 75 in the strength alone and 24 → 36 with its chance there
+   too (`Scores::chance` of that strength, as the shop reads a card it doesn't simulate), on a
+   pack reading the shop judge has found high (BLZMQ7NJ a3-r7's Arcana Pack, P4NKP4S7 a3-r6's);
+   the fixtures repo's `patches/gap39a-tag-strength-2026-12-04.patch`.
+   Each side carries a `compare::Noise` (this ante's boss rounds by
+   the walk's slope and each walk's gain, the blind on offer's own rounds playing, the next
+   ante's boss the same, the strength finds' walks), and a verdict is play or skip only when
+   clearly better by the shop's test (`clearly_better`: more than two standard errors, the
+   error and 1.5% of the larger added in squares, so 3% at least), else close. Measured before it, on the owner's 75 sampled blind selects with a
+   valued tag (the fixtures repo's `patches/gap39-owner-samples-2026-12-03.txt`, 45 Small, 30
+   Big; 301bb9c, seeds 42 and 7): the verdict differed between the seeds on 15, the lead's
+   spread a seed about 3.4% (Small) and 4.9% (Big), median 2.3% between the two, most of it
+   this ante's and the next ante's rounds and walks (log sd 0.058 and 0.064; the long run's
+   0.019); skip on 31 of the 75 where the owner skipped 11. After it (seed 42; both sides rebased
+   on 0ddca1e, the Investment Tag's money below included): verdicts against the owner's choice
+   25 → 13 of the 75, every one on a state they played (their plays 25 → 13, their skips 0 →
+   0), with it 30 → 37 (their plays 23 → 28, their skips 7 → 9); skip on 22 of the 75 (32
+   before) where they skipped 11; 20 moved (Small: 6 skips and 4 closes to close or play, 3
+   skips to play, 1 close to skip; Big: 3 skips to close, 2 plays to close, 1 close to skip).
+   Their 12 shops after a boss (8 with their choice saved): against them 3 → 2, with them 4 →
+   3, 4 moved, all to close; their 11 Juggle Small selects: none moved. No judge reads skip
+   verdicts, and the owner plays 85% of these states, so agreement leans toward play by
+   itself: their skips are the side to read. Between seeds 42 and 7 (on 301bb9c, before the
+   Investment money) the verdict differs on 17 of the 75 (15 before), play against skip on
+   none (1 before); the 10 Investment states on 0ddca1e give the same verdict on both seeds
+   (the base 7 of 10, one play against skip). The error falls short of what a seed moves the
+   lead by (the lead's difference between the two seeds over its error: median about 1.0 to
+   1.1 on the Small and 1.1 to 1.2 on the Big, by how it's scaled, 0.67 if it were right; the
+   error then the larger of the two directions'), as short on the Big Blind's selects, which
+   have no blind between, as on the Small's: so not the Big Blind's chained runs alone; the
+   tail is the long run, a tag's own estimate and the next ante's boss near a sure pass
+   (2BTAA2XK a3-r5, CFWUUN7H a4-r9), and a verdict near the line still moves between close and
+   play by a seed. An Investment Tag's $25, paid at the next boss's cash-out (tag.lua
+   `Tag:apply_to_run`, 'eval'), is in the skip side's money for the next ante's shops
+   (`Shops::boss_bonus`), where it was in the long run alone: without it, under the square
+   root, the measure turned 5 of the owner's sampled Investment skips away from them (BUIGUYZ3
+   Ante 1: the next ante 0.75 → 0.94 with it, play → skip). Not in its noise: the
+   Big Blind's chained runs, though its lifts come from the walks (`[play_big − p, play_boss −
+   p]`), and the rest the shop's leaves out. Its walks still start from your board (no joker
+   of yours to swap, the tag's joker taking no slot, the queue's "One estimate of what money
+   buys"). An Investment Tag you hold already pays its $25 in no walk (only the tag on
+   offer sets `boss_bonus`): the queue's gap 39 card. The boss reroll (`BossReroll`, gap 13 (a)) still multiplies the
+   long run in whole and closes within 3% (and its reroll's luck). A tag's pack or joker
+   isn't counted at the next ante's boss (it counts this ante and in the long run), where the
+   same card on offer in the shop counts there by its strength (`next_strength`): this bends
+   the design's top, "The same measure ranks shop options, skip-or-play and the best play", for
+   now, the same card read two ways, until a judge of skip verdicts says which reading is
+   right (the queue's gap 39 card; the shop's own pack reading has its doubts, gap 17). The
+   play side's board at the next ante is your board as it is: a played round's Blue Seal
+   planets count in its long run only, where Meteor's count in the skip side's chance and
+   strength there too (the queue's gap 39 card, with the board the Small leaves). The rent a
+   skip saves on a rental board now counts in the strength too, through the skip side's money
+   there (its finds: `shop_third_rental_into_debt`'s skip side 1.17 of playing's, not
+   modelled; `shop_money_tree_rich` 1.10, skip): the queue's (c), on the owner's word about
+   rent.
+   Left: a tag not valued (a skip that wins without it
    would win with it, every tag but the Boss Tag only adding, tag.lua `Tag:apply_to_run`: tried
    2026-12-02 and not kept, in the same patch, it turned 4 of 57 fixtures' no verdicts to skip, all on Gold Stake
    rental boards, where skipping saves a round's rent and the Small pays nothing from Red Stake

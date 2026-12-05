@@ -3873,7 +3873,9 @@ impl Start<'static> {
 /// the next blind are drawn as they are for the side that plays it: skipping and playing are
 /// compared on the same shops ahead); `left`: you're in a shop and leave it, so the shops after
 /// it are drawn as they are for an option that stays in it (leaving and buying are compared on
-/// the same shops ahead)
+/// the same shops ahead); `boss_bonus`: dollars the next Boss Blind's cash-out pays besides its
+/// reward (an Investment Tag taken, tag.lua `Tag:apply_to_run` 'eval': its `dollars` after the
+/// boss is beaten)
 #[derive(Clone, Copy)]
 pub(super) struct Shops {
     pub here: bool,
@@ -3882,18 +3884,19 @@ pub(super) struct Shops {
     pub prepaid: usize,
     pub dropped: usize,
     pub left: bool,
+    pub boss_bonus: i64,
 }
 
 impl Shops {
     /// The shops still to come before a target round, from `shops_ahead`
     pub(super) fn ahead(run: &RunState, next_ante: bool) -> Shops {
         let (here, after) = shops_ahead(run, next_ante);
-        Shops { here, after, forced: 0, prepaid: 0, dropped: 0, left: false }
+        Shops { here, after, forced: 0, prepaid: 0, dropped: 0, left: false, boss_bonus: 0 }
     }
 
     /// `after` shops after a blind, not in one now
     pub(super) fn after(after: usize) -> Shops {
-        Shops { here: false, after, forced: 0, prepaid: 0, dropped: 0, left: false }
+        Shops { here: false, after, forced: 0, prepaid: 0, dropped: 0, left: false, boss_bonus: 0 }
     }
 }
 
@@ -3959,11 +3962,12 @@ pub(super) fn money_value_walks(lr: &LongRun, pool: &[Candidate], kept_as: &Kept
 /// in one, then each after a blind), under the one policy it chooses, read on the walks it's
 /// valued on: so a blind before the target round is lifted by the shops before it as the same
 /// walks lift the target round (the last is `money_value_with`'s own; the others without a boss
-/// reroll in hand, which only the target round, the boss, can take)
+/// reroll in hand, which only the target round, the boss, can take); into `gains` each walk's
+/// gain at the last, as `money_value_walks`
 #[allow(clippy::too_many_arguments)]
-pub(super) fn money_value_by_shop(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now: f64, money: f64, shops: Shops, from: Start) -> Vec<f64> {
+pub(super) fn money_value_by_shop(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now: f64, money: f64, shops: Shops, from: Start, gains: Option<&mut Vec<f64>>) -> Vec<f64> {
     let mut by_shop = vec![];
-    money_walks(lr, pool, kept_as, now, money, shops, from, None, None, Some(&mut by_shop));
+    money_walks(lr, pool, kept_as, now, money, shops, from, gains, None, Some(&mut by_shop));
     by_shop
 }
 
@@ -4022,7 +4026,7 @@ pub(super) fn money_walks(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now:
 /// they come
 #[allow(clippy::too_many_arguments)]
 pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now: f64, money: f64, shops: Shops, from: Start, mut gains: Option<&mut Vec<f64>>, mut paid: Option<(Pays, &mut Vec<[f64; 2]>)>, mut by_shop: Option<&mut Vec<f64>>) -> Option<(f64, f64)> {
-    let Shops { here: in_shop, after: future, forced, prepaid, dropped, left } = shops;
+    let Shops { here: in_shop, after: future, forced, prepaid, dropped, left, boss_bonus } = shops;
     // (a blind skipped comes before the shops after a blind, never with the shop you're in)
     debug_assert!(!(in_shop && dropped > 0), "a skipped blind with a shop here");
     use crate::engine::Rolls;
@@ -4037,7 +4041,11 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
     let before: Vec<i64> = run.blinds.iter().filter(|b| b.slot != "Boss" && matches!(b.state.as_str(), "Select" | "Upcoming" | "Current")).map(|b| b.reward).collect();
     let boss = run.blinds.iter().find(|b| b.slot == "Boss").map_or(0, |b| b.reward);
     let cycle: Vec<i64> = std::iter::once(boss).chain(run.blinds.iter().filter(|b| b.slot != "Boss").map(|b| b.reward)).collect();
-    let rewards: Vec<i64> = before.iter().copied().chain(cycle.iter().copied().cycle()).skip(dropped).take(future).collect();
+    let mut rewards: Vec<i64> = before.iter().copied().chain(cycle.iter().copied().cycle()).skip(dropped).take(future).collect();
+    // (the next boss's cash-out: the blinds before it, less the ones skipped)
+    if let Some(r) = before.len().checked_sub(dropped).and_then(|i| rewards.get_mut(i)) {
+        *r += boss_bonus;
+    }
     // free rerolls a shop (state_events.lua `new_round`: one for each Chaos the Clown, a name in
     // valuation: retire list); in the shop you're in, the ones the save says are left
     let chaos = run.jokers.iter().filter(|j| j.key == "j_chaos").count();
