@@ -11446,7 +11446,11 @@ mod tests {
         assert_eq!(eggs.iter().filter(|l| l.starts_with("pick ")).count(), 1, "{eggs:?}");
         let todo = a.options.iter().find(|o| o.kind == "joker" && o.key.as_deref() == Some("j_todo_list")).expect("the pack's To Do List");
         assert!(todo.label.starts_with("pick ") && todo.board.money > 0.2, "{} {:?}", todo.label, todo.board);
-        assert!(todo.desc.as_deref().is_some_and(|d| d.contains("Pair")), "{:?}", todo.desc);
+        // The description is read from the player's own Balatro.exe (describe.rs): checked only
+        // where it loads, as `describes_from_the_local_install` is
+        if crate::describe::texts().is_some() {
+            assert!(todo.desc.as_deref().is_some_and(|d| d.contains("Pair")), "{:?}", todo.desc);
+        }
     }
 
     #[test]
