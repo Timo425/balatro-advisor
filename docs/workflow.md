@@ -21,6 +21,10 @@ decides or values things follows these steps, in order:
    or scratch programs), not by guessing. Name the stage that failed and run `git log --oneline |
    grep -i '<stage>'` (commits before d8c27ef aren't prefixed: read the recent log too); if it was
    fixed before, change how the stage works for every case instead of adding a rule to it.
+   Search by the mechanic's own words too (eternal, rental, a joker's or boss's name), across
+   `git log -i --grep`, `docs/queue.md`, the known gaps in `docs/design.md` and the fixtures'
+   names (`ls tests/fixtures/private | grep -i`): earlier work on it often sits under another
+   gap. Name what turns up only where it changes the diagnosis, in one line.
    Then say what the fix can be worth at most, before building it: how often the situation comes
    up in the saved games it is about (the owner's, or the bot's for spots only the bot reaches:
    "Which saved data serves what"; states, of how many of their kind), and how far the pick, the
