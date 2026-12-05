@@ -212,7 +212,7 @@ Done = no part of the advice gives a charged Invisible Joker's slot to anything 
 
 Where: any (the owner's saved blind selects)
 
-_Seen again 2026-12-05 by the owner's BAVANG15 run (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, its states in their history `BAVANG15/`): with two Double Tags held, a Handy Tag skip the page put at about $13 paid $39 (three copies), a Foil Tag came twice, and an Orbital Tag three times (+9 Full House levels, the hand they won on: "used it, my full houses are lvl 11 now"). The owner: "imo the skip advisor should bring up the skip tag doublings special to this deck because i keep forgetting them". The shop before that Handy skip (a3-r5, $34) ranked leaving first with none of the $39 in it ("What's left of gap 39", (i)). The case the owner asked to "dig deep on on its own" (a7-r13, before The Tooth, Bootstraps and Throwback on the board): a skip for a Charm Tag the Double Tags turn into two Mega Arcana packs, against keeping the Doubles for an Investment Tag ($25 each copy): "how well does the advisor currently consider this conundrum?". Step 1's Doubles kept by playing are this choice; capture that blind select._
+_Seen again 2026-12-05 by the owner's BAVANG15 run (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, its states in their history `BAVANG15/`): with two Double Tags held, a Handy Tag skip the page put at about $13 paid $39 (three copies), a Foil Tag came twice, and an Orbital Tag three times (+9 Full House levels, the hand they won on: "used it, my full houses are lvl 11 now"). The owner: "imo the skip advisor should bring up the skip tag doublings special to this deck because i keep forgetting them". The shop before that Handy skip (a3-r5, $34) ranked leaving first with none of the $39 in it ("What's left of gap 39", (i)). The case the owner asked to "dig deep on on its own" (a7-r13, before The Tooth, Bootstraps and Throwback on the board): a skip for a Charm Tag the Double Tags turn into two Mega Arcana packs, against keeping the Doubles for an Investment Tag ($25 each copy): "how well does the advisor currently consider this conundrum?". Step 1's Doubles kept by playing are this choice; capture that blind select The bot on the same seed (the 0e95d7f batch, which reached The Verdant Leaf at -$2 and lost): it spent its one Double on a Garbage Tag at Ante 2 (+$2, the copy "not modelled"), played the Ante 3 Small Blind the owner skipped for a Handy Tag tripled to $39 (play 0.086 against skip 0.078, the copy "not modelled"), and played the Ante 6 Small Blind the owner skipped for the Orbital Tag tripled to +9 Full House levels (not modelled). Of the choices where the two runs parted, these and the money they made are the largest (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, "Against the bot's run")._
 
 _Moved up 2026-12-05 on the owner's word ("reprioritize and improve them"): gap 21, rated high by the owner; every benchmark seed is Anaglyph Deck, and three of the skips that shaped the owner's BAVANG15 win were tripled or doubled by Double Tags (above)._
 
@@ -234,6 +234,31 @@ Prompt:
 3. Prove it per CLAUDE.md step 4 (`skip_verdict` fixtures); record in gaps 21 and 39.
 
 Done = a skip with Double Tags held is weighed against keeping them, or gap 21 says why it never moves a verdict.
+```
+
+## Next-ante survival sees a voucher's hand, discard or hand size (gap 12): Grabber and Nacho Tong
+
+Where: any (the owner's saved shops)
+
+_Found 2026-12-05 by the owner's BAVANG15 run (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, its states in their history `BAVANG15/`): "remember grabber and nacho tong from earlier? [...] they seem undervalued by advisor". The advice's own numbers point at docs/design.md gap 12 ("Next-ante survival doesn't see a voucher"). At a3-r5 ($34) Grabber's next ante read 0.692 against leaving's 0.790: the $10 shows there and the hand doesn't. This ante it moves the rank almost nothing (survival through the ante 1.0 against 0.9997), By Ante 8 it reads ×1.24, and it ranked 0.757 under leaving's 0.790 (to pass leaving its next ante would need about 0.722). At a4-r7 ($64) Nacho Tong's next ante read 0.118 against leaving's 0.133 (Crazy Joker 0.150), and it ranked under Crazy Joker (0.111 against 0.120, shown tied). Changes valuation (the next ante's rounds in `rank_options`); level 1, the shop check on shops with such a voucher on offer._
+
+_Moved up 2026-12-05 on the owner's word ("grabber and nacho tong seem like major things, so im surprised it was parked") with the count below: the owner buys these vouchers almost every time; the advice ranks them under leaving most of the time._
+
+Worth: offered in 45 of the owner's run-antes (27 of their 52 runs); they bought 32: Grabber 11 of 13, Paint Brush 11 of 13, Nacho Tong 3 of 3, Recyclomancy 2 of 2, Palette 1 of 1, Wasteful 4 of 13. In the benchmark's 0e95d7f shops (shop visits where the bot could pay) the advice put them above leaving 13 times of 39: Grabber 10 of 23, Wasteful 3 of 8, Nacho Tong 0 of 4 (2 within 3%), Paint Brush 0 of 4. Not judged: how much of that gap is this card's next ante and how much the rest of the voucher's value.
+
+Background:
+```
+balatro-advisor (Rust, this folder): docs/design.md gap 12 ("Next-ante survival doesn't see a voucher"), the register's voucher row and its "next ante's bosses read off scores" row; advise.rs `rank_options`, `next_boss_pool`, `spec_rounds`, `voucher_gain`, `Ctx::before_odds`; plan.rs `apply_voucher`. The owner's states: `~/.local/share/balatro-advisor/history/BAVANG15/1796483969318-a3-r5-Shop.jkr` (Grabber, $34) and `1796485903724-a4-r7-Shop.jkr` (Nacho Tong, $64).
+```
+
+Prompt:
+```
+1. Read gap 12 and how this ante's rounds play a voucher (`Ctx::before_odds`), then how the next ante's rounds are built.
+2. Capture the two BAVANG15 shops as fixtures (an `above` only where the diagnosis says the voucher should lead; else the note says what it reads).
+3. Play the next ante's rounds with the voucher's change, as this ante's are; a planet's or tarot's next ante stays as it is (say so in gap 12).
+4. Prove it per CLAUDE.md step 4 (the shop check on the owner's shops with these vouchers on offer), reviewer, record, commit and push.
+
+Done = a voucher that changes the round counts at the next ante's boss as it does this ante.
 ```
 
 ## An eternal's slot valued as what the run gives up for good
@@ -1742,7 +1767,7 @@ Done = the shop pool matches the game's on any profile, proven, and gap 38 close
 
 Where: any (the advice and the page, on saved states)
 
-_Found 2026-12-05 by the owner's BAVANG15 run (Ante 4, The Pillar): the page named a "2♦ [stone]" (holo, Gold Seal) the owner never saw as a 2♦ ("at no point did i know its a 2 diamond so why does it tell me that? i thought that gap was already fixed?": face-down cards were, gap 25; Stone fronts weren't). docs/design.md gap 24 holds the fix: a front known only where the history saw the card before it turned Stone (`sort_id`), shown as "Stone (?)" otherwise, read nowhere it isn't known. Changes the page and the advice where a front is read (counts over the hand's and deck's suits and ranks, Best play's names and order)._
+_Found 2026-12-05 by the owner's BAVANG15 run (Ante 4, The Pillar): the page named a "2♦ [stone]" (holo, Gold Seal) the owner never saw as a 2♦ ("at no point did i know its a 2 diamond so why does it tell me that? i thought that gap was already fixed?": face-down cards were, gap 25; Stone fronts weren't). docs/design.md gap 24 holds the fix: a front known only where the history saw the card before it turned Stone (`sort_id`), shown as "Stone (?)" otherwise, read nowhere it isn't known. Changes the page and the advice where a front is read (counts over the hand's and deck's suits and ranks, Best play's names and order) Why there was no card before: gap 24 was written up in full on 2026-10-11 (five commits that day: the `sort_id` rule, look-alike Stones, the order line naming a hidden front) and the owner rated it medium, but no version of the queue since 2026-10-23 held a card for it, and none of this PC's chats since 2026-12-02 offered one (older transcripts are gone). The owner: "its not the first or 2nd time i see this or report this"._
 
 Worth: Stones in the owner's saved states: not counted; seen three times (two runs 2026-10-11, this one); its one measured cost, I6XKKH65's Ante 4 Big Blind: Best play's order named a Q♠ the owner couldn't see, 99.8% → 84% on that hand.
 
@@ -1788,28 +1813,13 @@ _Found 2026-12-05 by the owner's BAVANG15 run (a5-r11, `BAVANG15/1796488622266-a
 
 Worth: The Mouth in the owner's saved in-blind states: not counted; one state measured, 25 points.
 
-## Next-ante survival sees a voucher's hand, discard or hand size (gap 12): Grabber and Nacho Tong
+## The bot's Investment Tag pays a round late
 
-Where: any (the owner's saved shops)
+Where: the game (bot runs)
 
-_Found 2026-12-05 by the owner's BAVANG15 run (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, its states in their history `BAVANG15/`): "remember grabber and nacho tong from earlier? [...] they seem undervalued by advisor". The advice's own numbers point at docs/design.md gap 12 ("Next-ante survival doesn't see a voucher"). At a3-r5 ($34) Grabber's next ante read 0.692 against leaving's 0.790: the $10 shows there and the hand doesn't. This ante it moves the rank almost nothing (survival through the ante 1.0 against 0.9997), By Ante 8 it reads ×1.24, and it ranked 0.757 under leaving's 0.790 (to pass leaving its next ante would need about 0.722). At a4-r7 ($64) Nacho Tong's next ante read 0.118 against leaving's 0.133 (Crazy Joker 0.150), and it ranked under Crazy Joker (0.111 against 0.120, shown tied). Changes valuation (the next ante's rounds in `rank_options`); level 1, the shop check on shops with such a voucher on offer._
+_Found 2026-12-05 comparing the owner's BAVANG15 run with the bot's: after the Ante 1 boss the owner's shop had $39, the bot's $2 with its Investment Tag already gone (`bot/shops/BAVANG15-6/a2-r2-009-shop.jkr`; `$0` going in, so the boss's $25 is missing), and its next shop, after one Big Blind, had about $25 more than that blind pays ($6 at its blind select, $36 in the shop). The same in every bot run with an Ante 1 Investment skip: the 0e95d7f batch's 4 (the first shop after the boss $0-6, the next $30-50) and older runs (0b4af1a: $5 → $38, $6 → $37). The real game pays it in the boss's cash-out (tag.lua `Tag:apply_to_run`, `eval`, `G.GAME.last_blind.boss`). Cause not found: the bot's cash-out (`tools/botrun.py` `rpc("cash_out")`, BalatroBot's) is the first suspect. Changes the bot; level 2 on a seed that skips for an Investment Tag at Ante 1 (BAVANG15)._
 
-Worth: Grabber, Nacho Tong, Wasteful, Recyclomancy, Paint Brush and Palette on offer in the owner's saved shops: not counted (count it first, then how often leaving or a cheaper option outranks them); in both BAVANG15 shops the voucher's next ante fell below leaving's by its price alone.
-
-Background:
-```
-balatro-advisor (Rust, this folder): docs/design.md gap 12 ("Next-ante survival doesn't see a voucher"), the register's voucher row and its "next ante's bosses read off scores" row; advise.rs `rank_options`, `next_boss_pool`, `spec_rounds`, `voucher_gain`, `Ctx::before_odds`; plan.rs `apply_voucher`. The owner's states: `~/.local/share/balatro-advisor/history/BAVANG15/1796483969318-a3-r5-Shop.jkr` (Grabber, $34) and `1796485903724-a4-r7-Shop.jkr` (Nacho Tong, $64).
-```
-
-Prompt:
-```
-1. Read gap 12 and how this ante's rounds play a voucher (`Ctx::before_odds`), then how the next ante's rounds are built.
-2. Capture the two BAVANG15 shops as fixtures (an `above` only where the diagnosis says the voucher should lead; else the note says what it reads).
-3. Play the next ante's rounds with the voucher's change, as this ante's are; a planet's or tarot's next ante stays as it is (say so in gap 12).
-4. Prove it per CLAUDE.md step 4 (the shop check on the owner's shops with these vouchers on offer), reviewer, record, commit and push.
-
-Done = a voucher that changes the round counts at the next ante's boss as it does this ante.
-```
+Worth: 4 of the batch's 25 runs skipped for an Investment Tag at Ante 1, each then shopping one shop on about $25 less than the game gives (BAVANG15: Ice Cream, the advice's top pick, unaffordable at $2); a later Investment skip pays a round late too, if the cause is the same (not checked).
 
 ## Later: overrides, the choices the saves don't show yet
 
