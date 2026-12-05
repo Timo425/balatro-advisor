@@ -4022,7 +4022,14 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    judge plays by a rule not yet read in the game source, the parked card "The shop judge's new
    play checked with the game"); EH6FFRAK a5-r10 Reserved Parking + Zany Joker over Reserved Parking alone +0.000
    ± 0.000 (the judge's policy buys Zany Joker after Reserved Parking anyway). LK1JWUX3 a3-r4
-   (Banner and Mime, both Negative) still ranks the Mega Arcana Pack first. The shop judge plays a pair
+   (Banner and Mime, both Negative) still ranks the Mega Arcana Pack first. The owner, on the
+   three: bought both on RB51DNGQ (Half Joker sold) and I6XKKH65 (Joker and Chaos the Clown sold,
+   not Marble Joker), neither on EH6FFRAK. After the pair's first step the shop ranked again
+   (fixtures repo `patches/gap23-combo-diag-2026-12-04.patch`, 300 sims, 2026-12-05) puts its
+   second first on I6XKKH65 (Hanging Chad for Chaos the Clown ×1.88, the pack ×1.31) and
+   RB51DNGQ (The Tribe for Half Joker, tied with the Spectral Pack), tied with leaving on
+   EH6FFRAK (Zany Joker), so following the top pick one screen at a time mostly reaches the
+   pair already. The shop judge plays a pair
    (`sell:x+joker:a+sell:y+joker:b`, gap 17's "How the picks were judged"); before the fix it put
    the owner's pair on I6XKKH65 a2-r3 −0.068 ± 0.028 below the Mega Buffoon Pack (12 trials, to
    the next ante's boss; mostly the "cap" policy, why not traced; not a reliable reading, gap
@@ -4046,7 +4053,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    ×1.043 below the reroll's ×1.052); two jokers that change a card each round (DNA) each count
    their factor measured alone, multiplied (a heuristic); (f) `LongRun::past_reached` (the money past the cap's
    find) counts each joker on offer, not a pair; (g) the bot carries out only a pair's first
-   step and analyses again (the card "The bot buys both jokers of a pair").
+   step and analyses again, which reaches the second on the three checked but tied on two (the
+   card "The bot buys both jokers of a pair").
 24. **A Stone card's rank and suit are shown and used, though the game hides them.** The game
    draws no front on a Stone card and its tooltip names only the enhancement (card.lua
    `Card:draw`: `ability.effect ~= 'Stone Card'`; common_events.lua `generate_card_UI`), but
@@ -4606,7 +4614,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    typical find (×1.25) in its slot. A stand-in never works with what you own, so a joker that
    is strong only with a partner (Photograph with Hanging Chad, Sock and Buskin or Pareidolia;
    Baron with Mime; Idol with Sock and Buskin) is worth the same by Ante 8 as if the partner
-   could never show up, and a partner you'd buy later is worth only its stand-in's score.
+   could never show up, and a partner you'd buy later is worth only its stand-in's score. A
+   partner already on the shop's screen is gap 23's pair option since 2026-12-05 (Photograph and
+   Hanging Chad on I6XKKH65 a2-r3); what's left here is a partner in a later shop.
    The style outlook (`archetype_outlook`) is a rough answer kept apart from the valuation: it
    picks pairs within hand-made style groups, greedily from the top 3 single jokers, on 32
    rounds (too few: two pairs 7% apart can't be told apart, gap 26's case), against a fixed
