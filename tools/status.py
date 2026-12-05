@@ -25,7 +25,10 @@ Four parts:
   docstring), by the machine and the commit each run played: a series never mixes machines.
 - every numbered gap in docs/design.md "Known gaps" in one line: the replay fixtures waiting on
   it (`pending_gap`), the commits that name it (`git log --grep`: noisy, it matches the body and
-  passing mentions) and the owner's impact rating from docs/owner-view.md.
+  passing mentions), the queue's cards on it (docs/queue.md: placed above "Found along the way",
+  parked below it; else the card whose text names it; `NO CARD` when none does and its title
+  doesn't end "(closed <date>)" or "(done <date>)") and the owner's impact rating
+  from docs/owner-view.md.
 
 What isn't on this machine (a cloud session has only tracked files) prints "not available
 here". A measurement older than --stale-days or --stale-commits is marked STALE.
@@ -480,6 +483,40 @@ def ratings():
     return out
 
 
+def gap_numbers(text):
+    """The gap numbers a text names: "gap 24", "gaps 2 and 31", "gap 17 (b)", "gaps 5, 12 or 36"."""
+    out = set()
+    for m in re.finditer(r"\b[Gg]aps? ((?:\d+(?: \([a-z]\))?(?:, | and | or |/|-)?)+)", text):
+        out.update(int(n) for n in re.findall(r"\d+", m.group(1)))
+    return out
+
+
+def queue_cards():
+    """docs/queue.md's cards as (title, text, placed): placed above "Found along the way", parked below."""
+    q = (REPO / "docs/queue.md").read_text(encoding="utf-8")
+    q = q[q.find("\n## Queue"):]
+    parked_from = q.find("\n## Found along the way")
+    cards = []
+    for m in re.finditer(r"^## ([^\n]+)\n(.*?)(?=^## |\Z)", q, re.M | re.S):
+        if m.group(1) in ("Queue", "Found along the way"):
+            continue
+        cards.append((m.group(1), m.group(2), parked_from < 0 or m.start() < parked_from))
+    return cards
+
+
+def gap_cards(n, title, cards):
+    """The queue's cards on gap n, as the gap list prints them: by title, else the first card whose
+    text names it (in passing, maybe: the direction check reads it); a gap whose title ends
+    "(closed <date>)" or "(done <date>)", whole, needs none."""
+    titled = [placed for card, _, placed in cards if n in gap_numbers(card)]
+    if titled:
+        return f"cards: {sum(titled)} placed, {len(titled) - sum(titled)} parked"
+    named = [card for card, text, _ in cards if n in gap_numbers(text)]
+    if named:
+        return f"only named in: {named[0][:50]}" + (f" (+{len(named) - 1})" if len(named) > 1 else "")
+    return "closed" if re.search(r"\((?:[a-z]+, )?(?:closed|done) \d{4}-\d{2}-\d{2}\)\W*$", title) else "NO CARD"
+
+
 def gaps(args):
     print("\n## Known gaps (docs/design.md)")
     text = (REPO / "docs/design.md").read_text(encoding="utf-8")
@@ -497,15 +534,16 @@ def gaps(args):
         if m:
             pending[int(m.group(1))].append(f.stem)
     rate = ratings()
+    cards = queue_cards()
     print("columns: gap. title | fixtures waiting on it (pending_gap) | commits naming it, last date "
-          "(git log --grep: noisy) | the owner's rating")
+          "(git log --grep: noisy) | the queue's cards on it | the owner's rating")
     if not have_fixtures:
         print("(fixtures: not available here)")
     for n, title in found:
         n = int(n)
         log = git("log", "-E", "-i", f"--grep=gap {n}([^0-9]|$)", "--format=%as").splitlines()
         fx = ", ".join(pending[n]) if pending[n] else "-"
-        print(f"{n:>2}. {title[:90]} | {fx if have_fixtures else 'n/a'} | {len(log)}, {log[0] if log else '-'} | {rate.get(n, '?')}")
+        print(f"{n:>2}. {title[:90]} | {fx if have_fixtures else 'n/a'} | {len(log)}, {log[0] if log else '-'} | {gap_cards(n, title, cards)} | {rate.get(n, '?')}")
 
 
 def view(args):
