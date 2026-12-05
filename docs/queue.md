@@ -208,6 +208,81 @@ Prompt:
 Done = no part of the advice gives a charged Invisible Joker's slot to anything but its copy, nor sells one for room it won't free once charged; Invisible's part of gap 36 (e) closed where the copy is valued. Claim it by the queue header's rule; finishing, delete your claim file.
 ```
 
+## Skip-or-play weighs a Double Tag's copies against the Doubles playing keeps (gap 21)
+
+Where: any (the owner's saved blind selects)
+
+_Seen again 2026-12-05 by the owner's BAVANG15 run (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, its states in their history `BAVANG15/`): with two Double Tags held, a Handy Tag skip the page put at about $13 paid $39 (three copies), a Foil Tag came twice, and an Orbital Tag three times (+9 Full House levels, the hand they won on: "used it, my full houses are lvl 11 now"). The owner: "imo the skip advisor should bring up the skip tag doublings special to this deck because i keep forgetting them". The shop before that Handy skip (a3-r5, $34) ranked leaving first with none of the $39 in it ("What's left of gap 39", (i)). The case the owner asked to "dig deep on on its own" (a7-r13, before The Tooth, Bootstraps and Throwback on the board): a skip for a Charm Tag the Double Tags turn into two Mega Arcana packs, against keeping the Doubles for an Investment Tag ($25 each copy): "how well does the advisor currently consider this conundrum?". Step 1's Doubles kept by playing are this choice; capture that blind select._
+
+_Moved up 2026-12-05 on the owner's word ("reprioritize and improve them"): gap 21, rated high by the owner; every benchmark seed is Anaglyph Deck, and three of the skips that shaped the owner's BAVANG15 win were tripled or doubled by Double Tags (above)._
+
+_Seen again 2026-11-19 by "The bot against the owner on the owner's seeds" (Q815VJET, 9bf6ea6): at Ante 8's Small Blind, two Doubles held, the Uncommon Tag it skipped for came three times (three free Uncommons in the next shop, one of them eternal; it took two and sold both for $3 each); whether valuing the copies moves that skip: not measured._
+
+_Found 2026-11-17 by "Skip-or-play on a poor board: find what the money's walk decides, then count every blind (gap 39)" (a289c0d): skip-or-play's money's walk keeps money for a better find, a tag it doesn't value gets no verdict, and a next ante hopeless both ways leaves this ante to decide. Not done: Anaglyph's Double Tag copies the next tag taken (functions/UI_definitions.lua `add_tag` gives every tag held a 'tag_add'; tag.lua `Tag:apply_to_run`: each untriggered Double Tag adds one copy), so a skip with d Doubles held takes its tag 1+d times (two free Rare jokers, two Mega Celestial packs); skip-or-play values it once and says "would copy it: not modelled". Counting the copies on the skip side alone would lean every verdict toward skip: playing keeps the Doubles for a later tag, which nothing values yet (gap 21's general fix: a tag's effect as a `Gain`, held tags counted). Changes valuation (advise.rs skip-or-play); level 1 with the snapshot and the owner's blind selects, level 3 only if the copies' effect lies past the next ante._
+
+Worth: a Double Tag is held at 313 of the owner's 453 saved blind selects (all Anaglyph Deck), 148 of the 213 with a choice whose tag skip-or-play values (a Juggle Tag only on a Big Blind); the owner skipped 17 of those 148 (one, BAKEXS26 Ante 3 Small, Ethereal Tag with two Doubles held: three Spectral packs, read as one, and skip-or-play says skip as the owner did). How far a verdict moves there: not measured (a copy is about the tag's own lift again, against what the kept Doubles bring a later skip).
+
+Background:
+```
+balatro-advisor (Rust, this folder): docs/design.md gap 39 ("Left"), gap 21, the register's tag rows; advise.rs the skip-or-play block (the tag `match`, the Double Tag note), `RunState::tags`. Game: functions/UI_definitions.lua `add_tag`, tag.lua `Tag:apply_to_run` ('tag_add', 'immediate', 'new_blind_choice'), functions/button_callbacks.lua `G.FUNCS.skip_blind`.
+```
+
+Prompt:
+```
+1. Read gap 21 and gap 39's "Left", and the skip-or-play block. On the owner's blind selects with a Double Tag held and a valued tag (148 states: the history's BlindSelect saves whose `balatro-advisor state --file <save> --json` holds `tag_double` in `tags` and whose blind on offer has a `skip_tag` skip-or-play values), count where valuing the tag's copies (1+d times: a free joker each, a pack each, money each) would move the verdict, with the copies counted alone and with a value for the Doubles kept by playing.
+2. If verdicts move: read the Double Tags held by what they do (`data/game.json`'s tag config type 'tag_add', not the key), value the copies tag by tag, and the Doubles playing keeps as what they'd copy on a later skip (a tag's chance and value from the owner's history), not one without the other; else record the count in gap 21 and stop.
+3. Prove it per CLAUDE.md step 4 (`skip_verdict` fixtures); record in gaps 21 and 39.
+
+Done = a skip with Double Tags held is weighed against keeping them, or gap 21 says why it never moves a verdict.
+```
+
+## An eternal's slot valued as what the run gives up for good
+
+Where: any (the owner's and the bot's saved shops)
+
+_Amended 2026-12-05 by the owner: "I'm leaning toward rating eternals locking the board high" (docs/owner-view.md). In their BAVANG15 run they took eternal Bootstraps, a Foil eternal Egg and an eternal rental Flower Pot, passed an eternal face joker, 8 Ball and Smeared Joker, and at Ante 8 every joker but the Trio was eternal, so a spectral's "destroy a random joker" could only take the Trio._
+
+_Moved up 2026-12-05 on the owner's word ("reprioritize and improve them"): their lean toward rating it high (above), and the benchmark's runs took 46 eternals in 25 runs._
+
+_Found 2026-12-05 by the benchmark's 0e95d7f batch, read outcome-blind (docs/design.md, the bot bench paragraph; the owner, 2026-11-01: "buying these eternals that probably don't even allow space for an Ante 8 ready joker set"). Gap 27 names it ("An eternal on a full row … needs the eternal's slot valued as what the run gives up for good"); the 2026-11-01 amendment carrying it sat on gap 27's measuring card, which 2e61e04 cut without carrying it over, and gap 27's parked follow-up is about future partners, a different fix (the gap says so of this case). By Ante 8 replaces sellable jokers weaker than a typical find and keeps eternal ones (f73ad01), so an eternal is compared with the stand-ins it keeps out, never with the jokers an Ante 8 board needs; an eternal that pays money (Rocket, Cloud 9) is raised by that money though a locked row may have nothing left to buy with it (gap 36)._
+
+Worth: in the 25 runs, 46 eternal takes; most first by clear margins on the next ante's reach, and By Ante 8 rated 7 at ×1.68 to ×4.92 with nothing charged for the slot held for good (Bootstraps ×4.92 selling Lusty Joker, BAVANG04 a3; Card Sharp ×1.97; Baseball Card ×1.80; Abstract Joker ×1.74, BAVANG25; Crazy Joker ×1.72; Shoot the Moon ×1.70; Rocket ×1.68, BAVANG09 a3-r7, over a Mega Arcana Pack 1.145 against 1.036). How much of those ratings is the joker itself and how much the missing charge isn't measured (step 2). 7 of 25 runs died with 3 or more eternals (12 at 0b4af1a), among them all 3 that died with $50-78 unspent (BAVANG09, 12, 13: every option within the tie band at the end). Not shown: that eternals cost antes (the eternal-heavy runs went further on average: a long run gathers more of them). Fixture `shop_mail_in_eternal_full_board` (pending, gaps 27 and 36 (a)).
+
+Prompt:
+```
+1. Read gap 27 (its eternal paragraph), gap 36 (a), the register's By Ante 8 rows and f73ad01; the takes above are in `bot/shops/<seed>/*.advice.json` (`long_mult`, `note` "eternal").
+2. Diagnose (workflow step 2): on those 7 takes and the owner's eternal buys in the history, what By Ante 8 counts for the eternal against a sellable copy of the same joker, and what the locked slot keeps out by Ante 8; whether the money of an eternal money joker is spent in the walks on a row with no free slot.
+3. If a stage fix follows (an eternal's slot charged what a typical Ante 8 joker would add, or its money valued by what the locked row can still buy), the workflow in full; if it moves nothing judged, record the numbers in gap 27 and stop.
+```
+
+## The live page's older texts in the player's words
+
+Where: any (`tools/page_shot.py` on saved states: a headless Chrome)
+
+_Amended 2026-12-05 by the owner's BAVANG15 run (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, its states in their history `BAVANG15/`): texts they couldn't read mid-game, each still to become a label with its reason in a tooltip. (1) The face-down 💡 tip (`play.rs` `FACE_DOWN_NOTE`), a paragraph where a label goes: "nobody in their mind would read this". (2) A skip line with no verdict ("Skip → Garbage Tag: +$1 per unused discard this run") read as either what the tag does or advice to skip ("i dont know if its explaining what the skip is or telling me to skip"); a tag with no verdict says so on its line. (3) The Orbital Tag's "+3 levels to a random poker hand" (`ui.html` `tagInfo`), where the game has already set the hand (tag.lua `Tag:set_ability`, `G.GAME.orbital_choices`): name it, and the copies held Double Tags make (+9 there). (4) Best play's pick doesn't say whether it wins the round or is still short. (5) Two chances for one blind with no word on which is what: The Mouth's row 64% beside Best play's 89% (a5-r11; the gap itself is the card "The simulated player at The Mouth: 25 points under Best play on one hand"). (6) "Worth drawing: 7♠ (The Lovers, +2.1% by Ante 8) …" read as where to put The Lovers; it named 6♣ while 6♣ was in hand, then nothing once both were. (7) At Verdant Leaf only "sell the Trio" shows; that keeping every joker was raced and lost (`play.rs` `leaf_sales`) doesn't, so the owner read it as the only path seen. (8) Judgement's "needs a free joker slot, so sell one first" names no joker. (9) A tie in a pick's note ("Wild on 4♠ … can't be told apart from: 7♦") read as the advice preferring 4♠ ("isnt 7 much better here?"). (10) At the blind select the Big Blind's tag line shows a chance (the Buffoon Tag "at 98% it would get my pillar to at least 75%") but only the blind on offer gets a verdict, so the line read as a verdict missing: "why it doesnt actually suggest me to skip or not? that seems like a gap and inconsistent?"._
+
+_Moved up 2026-12-05 on the owner's word ("reprioritize and improve them", after BAVANG15): they now play the 25 benchmark seeds with the page, and ten of their notes in one run were texts they couldn't read mid-game (above); the advice they can't read is advice they don't use._
+
+_Amended 2026-11-23 by "A Standard pack in the shop is an option": a reader given only the page_shot of LK1JWUX3 a3-r5 (an agent) misread three of the options panel's texts. (1) The header says "ranked by win chance × By Ante 8", every win chance read 100%, yet a Standard Pack at ×1.08 sat 6th under leaving at ×1.00: it couldn't tell what the order follows (why it sits there isn't diagnosed: the tie order, the next ante's strength or the money spent). (2) "≈" before a name read as "approximately", not "can't be told apart from the one above". (3) "×1.08" next to "(now 100%)" read as 108%._
+
+_Found 2026-11-13 after "The shop's answer on screen while you're still in the shop": the owner couldn't connect its two new page texts to what was on screen ("long explainy text", "jargony"); they were rewritten as rows, and CLAUDE.md got the rule "The live page's text is for the owner mid-game" with `tools/page_shot.py` (screenshots of the page on a saved state). The first screenshot shows the same in older text: an option's note saying how its number is made, in the code's words, over 3 to 5 lines (Delayed Gratification's, Wasteful's), and section subtitles of the same kind. Changes what the page says, not what the advice picks: level 1 (the snapshot's picks and numbers unchanged; its note texts change and are listed)._
+
+Worth: moves no pick; it decides whether the owner can read the advice mid-game. On one Ante 2 shop's screenshot 2 of 3 option notes were of this kind (one data point); how many of the page's notes, subtitles and tips are, over the kinds of screen: not measured, step 1 counts them.
+
+Background:
+```
+balatro-advisor (Rust, this folder). CLAUDE.md: "The live page's text is for the owner mid-game". tools/page_shot.py. The texts: crates/cli/src/ui.html (titles, subtitles, tooltips) and the notes, tips and heuristics labels the core writes (crates/core/src/advise.rs and advise/: `note`, `order_tips`, `heuristics`).
+```
+
+Prompt:
+```
+1. Screenshot one saved state of each kind of screen (a shop early and late, each kind of pack, a blind's hand, the blind select) with tools/page_shot.py. A reader that hasn't seen the code (an agent given only the screenshots) says for each text what it tells them to do or expect; list the ones it gets wrong or can't use, by where they come from. Report the count and the worst ten to the owner before rewriting.
+2. Rewrite those: what the player is looking at or should do, in the game's words, one short line, on the thing it's about; how the number is made moves to the tooltip. Heuristics stay labelled and "not modelled" stays said (CLAUDE.md), in short form with the detail in the tooltip.
+3. Check again with a fresh reader on new screenshots. The snapshot before and after: picks and numbers identical, the changed texts listed. Commit and push.
+
+Done = the fresh reader says what each text on the screenshots tells it, and the owner has looked at one shop and one blind on the main PC.
+```
+
 ## Gap 8: Ceremonial Dagger and unprojected growers
 
 Where: the game (the parity tier: `Board::setting_blind`)
@@ -444,6 +519,10 @@ Done = the rules a chat loads are shorter, with every rule that holds still in t
 ```
 
 ## What's left of gap 39: one measure with the shop ranking, the Big Blind's multiplier, the board the Small leaves, an unvalued tag's skip, leaving shops in every walk
+
+Where: any (the owner's saved blind selects and shops)
+
+_Amended 2026-12-05 by the owner's BAVANG15 run: (i) a shop's walks play every blind ahead, so a skip right after the shop isn't in its money (gap 13 names it: "the shop ranking doesn't weigh skipping the next blind"). At a3-r5 ($34) leaving led (Grabber 0.757 under it: the card "Next-ante survival sees a voucher's hand, discard or hand size"), and the owner then skipped for a Handy Tag that paid $39 with two Double Tags ("even more puzzling then why it didnt suggest grabber and all that if i could just go for a skip right after the shop and get all that money"). Worth: shops whose next blind select says skip, not counted. (ii) Throwback: skip-or-play counts the skip on offer (`Board::after` `SkipBlind`), but the long run projects no later skip (value.rs `event_cap`: none for `SkipBlind`), so Throwback's By Ante 8 worth on a run that skips on isn't seen (the owner, a7-r13: "should skip evaluation take into account throwback scaling in case i have it"). Worth: boards with Throwback, not counted._
 
 _Parked 2026-12-02 by "Skip-or-play counts the Big Blind through `Ahead`; playing's walk can leave the shop it paid for (gap 39)" (cloud session, aad3a4a and its review fixes 2808105). Its steps 1 and 2 are done. What's left of its steps 3 and 4, and what its checks found:_
 
@@ -828,7 +907,11 @@ Done = a shop and a blind's quick pass answer by the deadline plus a few seconds
 
 ## The live page's best so far, updated while it runs: one answer that grows, not fixed tiers
 
+Where: the game (the live page)
+
 After: What's left of gap 20: a shop's pool screen and a held tarot's value in a blind, past the deadline
+
+_Seen 2026-12-05 by the owner's BAVANG15 run (Ante 8, Verdant Leaf): after the sale Best play advised, the page showed the quick pass's discard, then the full pass's, which was the first one again ("seems a bit gappish here"). A quick pick that the full pass overturns is what this card's Worth measures._
 
 _Found 2026-11-24 on the owner's question ("3 timing tiers, 10s, 30s and long [...] or perhaps it could just give an answer in each tier but keep going as long as the user hasnt done anything yet in the game?"). The page already keeps going until your next move (the full pass runs on after the 30 s quick pass and is dropped when the game writes a new state), but between answers it shows nothing new: Best play's race has a leader after every batch, and a shop its first ranking, then nothing until the full ranking. Showing the leader so far after each batch, marked as still checking, gives the 10 s / 30 s / long tiers without a setting: you act when you like. What can't answer early (a shop's pool screen) is the same obstacle as for a deadline, so this sits after that card. Changes the page and the analysis' sinks, not the picks; page text by the CLAUDE.md label rule._
 
@@ -919,6 +1002,10 @@ Worth: one save of 31 sampled; how many such saves the history holds, and what t
 
 ## By Ante 8 against the final bosses: the long run sees the boss the board must beat to win
 
+Where: any (the owner's and the bot's saved shops)
+
+_Amended 2026-12-05 by the owner's BAVANG15 run: at Ante 6 with $72 the shop's top was leaving, and the owner asked "does the advisor show in some way how strong my joker board is for ante 8 boss? because if the eye is 78%, ante 8 must be rough and i should dig a bit more". They also named "win conditions" (a Double Tag on an Orbital Full House, Blackboard): the jumps in the Ante 8 boss's chance a run steers toward. Both are this card's question, the second seen from the page: where the board stands against the boss it must beat._
+
 _Found 2026-11-22 by "The next ante's boss read as the game draws it", from the owner's words of 2026-11-19 ("a better player than me or the bot could already anticipate earlier which of the ante 8 blinds they actually have chance to beat and play these odds and prepare accordingly"). Since that card the next ante's boss is the one the game draws (at Ante 7 a showdown boss, Violet Vessel 1 time in 5), but at Antes 5-6 only the long run (By Ante 8) could see a final boss the board can't beat, and it plays its rounds with no boss and no target (`value.rs` `long_spec`): what it values is strength, not getting through Ante 8's boss. docs/design.md gap 13's general fix (the projection's horizon is the run's end) is the same work (gap 13 (b)). Changes valuation (the long run)._
 
 Worth: 10 of the owner's 52 runs reached Ante 8 (7 won, 3 not: GA74B7U3 lost at Amber Acorn; tools/status.py 2026-11-22); the bot's runs on recent code end there on 2 of 3 seeds (Q815VJET at Violet Vessel). How far a pick at Antes 5-6 moves: not measured.
@@ -933,6 +1020,10 @@ Done = By Ante 8 values getting through Ante 8's boss, or the card closed with t
 ```
 
 ## What's left of gap 16: rent and debt in the long run's money model, and the money cards held
+
+Where: the game (its bot runs on rent-heavy seeds; the rest any)
+
+_Seen again 2026-12-05 by the owner's BAVANG15 run: at The Arm with two rentals, the owner sold one during the blind to save its $3 ("whether the advisor should consider such a move too"); Best play's only sale is Verdant Leaf's (`play.rs` `leaf_sales`), so a sale for rent before a round's end isn't tried. Their question on a Negative perishable rental: the game charges rent at every round's end, perished or not (card.lua `Card:calculate_rental` checks no perish); whether the long run charges it past the perish: not checked._
 
 _Seen again 2026-12-05 by the benchmark's 0e95d7f batch: 7 of 25 runs ended below $0 (-$1 to -$17), every one holding 1-3 rentals (0b4af1a: 5, -$1 to -$61); shops below $0 18 → 16._
 
@@ -1175,28 +1266,6 @@ Prompt:
 
 Done = on the owner's saved later shop screens after a reroll, how often the whole pass is on screen before the next save, against now (say how many), and the full pass says what it said.
 
-## The live page's older texts in the player's words
-
-_Amended 2026-11-23 by "A Standard pack in the shop is an option": a reader given only the page_shot of LK1JWUX3 a3-r5 (an agent) misread three of the options panel's texts. (1) The header says "ranked by win chance × By Ante 8", every win chance read 100%, yet a Standard Pack at ×1.08 sat 6th under leaving at ×1.00: it couldn't tell what the order follows (why it sits there isn't diagnosed: the tie order, the next ante's strength or the money spent). (2) "≈" before a name read as "approximately", not "can't be told apart from the one above". (3) "×1.08" next to "(now 100%)" read as 108%._
-
-_Found 2026-11-13 after "The shop's answer on screen while you're still in the shop": the owner couldn't connect its two new page texts to what was on screen ("long explainy text", "jargony"); they were rewritten as rows, and CLAUDE.md got the rule "The live page's text is for the owner mid-game" with `tools/page_shot.py` (screenshots of the page on a saved state). The first screenshot shows the same in older text: an option's note saying how its number is made, in the code's words, over 3 to 5 lines (Delayed Gratification's, Wasteful's), and section subtitles of the same kind. Changes what the page says, not what the advice picks: level 1 (the snapshot's picks and numbers unchanged; its note texts change and are listed)._
-
-Worth: moves no pick; it decides whether the owner can read the advice mid-game. On one Ante 2 shop's screenshot 2 of 3 option notes were of this kind (one data point); how many of the page's notes, subtitles and tips are, over the kinds of screen: not measured, step 1 counts them.
-
-Background:
-```
-balatro-advisor (Rust, this folder). CLAUDE.md: "The live page's text is for the owner mid-game". tools/page_shot.py. The texts: crates/cli/src/ui.html (titles, subtitles, tooltips) and the notes, tips and heuristics labels the core writes (crates/core/src/advise.rs and advise/: `note`, `order_tips`, `heuristics`).
-```
-
-Prompt:
-```
-1. Screenshot one saved state of each kind of screen (a shop early and late, each kind of pack, a blind's hand, the blind select) with tools/page_shot.py. A reader that hasn't seen the code (an agent given only the screenshots) says for each text what it tells them to do or expect; list the ones it gets wrong or can't use, by where they come from. Report the count and the worst ten to the owner before rewriting.
-2. Rewrite those: what the player is looking at or should do, in the game's words, one short line, on the thing it's about; how the number is made moves to the tooltip. Heuristics stay labelled and "not modelled" stays said (CLAUDE.md), in short form with the detail in the tooltip.
-3. Check again with a fresh reader on new screenshots. The snapshot before and after: picks and numbers identical, the changed texts listed. Commit and push.
-
-Done = the fresh reader says what each text on the screenshots tells it, and the owner has looked at one shop and one blind on the main PC.
-```
-
 ## Face-down cards: a face-up play beside a held face-down card, scored over the draws (gap 25 (g))
 
 _Found 2026-11-04 by "Face-down cards: the last reads of the real card (gap 25 (d), (f))" and its second review: in Best play's look-ahead a face-up play that keeps a face-down card held shows the stand-in's score and `sure` alone (`play.rs` `to_opt`'s play branch), though the card held moves them (Baron, Raised Fist, Shoot the Moon, Steel cards), and `sure` orders the moves tied with the leader (`wins_now`), so one draw's can reorder them. Under a consumable used first on a face-down card, the play's name, dig and order are of the hand before the change (`move_hand` adds Cryptid's copies only), while `hidden_hands` applies the change. Best play's fallback already scores such a play over the draws (`OverDraws`). The live page shows a range whenever `score_range` is set (since 2026-11-04). Changes Best play's listing and its tie order (`play.rs`); quick checks plus the history check on the saved states with a face-down card in hand (`BAV_HISTORY` on a folder of them, as that card's check did: 70 states; `BAV_SEED` for a placebo)._
@@ -1401,6 +1470,10 @@ Done = in a blind, a held tarot whose target wins it is offered as a move and va
 
 ## Best play counts what a held tarot's use leaves for the run: the simulated round values the deck it ends with (gap 4, gap 2's general fix)
 
+Where: any (the owner's saved in-blind states)
+
+_Seen again 2026-12-05 by the owner's BAVANG15 run: a held The Magician was never named for use ("hm i wonder why magician is not used in look-ahead, is there a card for this?": this card), and at The Tooth a held The Lovers was named only in "Worth drawing" for cards not in hand, then for none once they were. From a pack the owner also asked about The Lovers used first and The Fool then copying it (two Wilds from one pack): a sequence of uses, past gap 2's one target per consumable. And the benchmark's 0e95d7f batch: in 2 of 25 runs a held Justice, The Hanged Man or The Tower, whose use the shop ranked first, was never named by Best play (5 `not_followed` items)._
+
 Worth: a held tarot that goes on cards is used by Best play only where the use raises this blind's chance, so the bot buys none in the shop: the card below, gap 31 (a) (the advisor's top pick refused in 10 of the bot's 161 Gold Stake runs, older code). How much a use that pays only in later blinds adds to a run: not measured.
 
 _Found 2026-11-21 by "A tarot whose target wins this blind is used" (parked) and its review: that card weighs this blind in the target race, but Best play still races a use by this round's value, so a use whose deck pays only later still isn't named, which is what gap 31 (a) waits on; no card for gap 4 was in the queue. docs/design.md gap 2: "The general fix comes with the next gap: the race's best sets go to Best play as separate uses, once a simulated round values the deck it leaves"; gap 4: "It should report the board, deck and consumables it ends with, valued by `LongRun`". Changes the advice (Best play's moves and how they're valued)._
@@ -1421,7 +1494,11 @@ Done = Best play names a held tarot's use where the deck it leaves pays later an
 
 ## What's left of gap 31: the bot buys shop tarots that go on cards
 
+Where: the game (bot runs)
+
 After: Best play counts what a held tarot's use leaves for the run: the simulated round values the deck it ends with (gap 4, gap 2's general fix)
+
+_Seen again 2026-12-05 by the benchmark's 0e95d7f batch (`not_followed`): 5 shop tarots that go on cards refused in 3 of 25 runs ("would hold it until Best play uses it": Strength, Death, The Hanged Man, The Lovers), this card. 5 more items in 2 runs were tarots already held (Justice, The Hanged Man, The Tower) whose use the shop ranked first and Best play never named: the card above, "Best play counts what a held tarot's use leaves for the run". The rest are Judgement and The Emperor (the card "The bot makes room for Judgement and uses The Emperor")._
 
 _Found 2026-11-15 by "Tarots and spectrals with targets: the advisor names the cards (gap 31), the bot uses them" (10a7f09, d9e91cf): the advisor names a consumable's cards (`targets`, Best play's `use_targets`), and the bot picks pack tarots and spectrals on them and uses a held one when Best play says "use X first". Left: (a) the bot buys no shop tarot that goes on cards (`why_not_tarot`: "would hold it until Best play uses it (gap 2)"): a held one's own value says using it beats never using it, not that now beats later, so Best play names one only when the use helps the blind played, and the card above changes that. By tarot it differs: in 130 blind states of the owner's holding one, Best play named The Empress first in 11 of the 16 holding it, The Magician in 3 of 10, Justice in 1 of 16, The Hanged Man, The Devil and The Moon in none of 50, so a rule by tarot could lift the refusal for some before the card above is done. (b) When a use Best play names is refused, the bot plays the best listed move without a use, but Best play lists 4 next moves, and in 8 of the 26 states of the owner's where it names one, all 4 use it too ("blind: no move without X listed"). (c) A held Aura can't be given its card through BalatroBot's `use` (use.lua selects cards only for a consumable with `max_highlighted`). (d) A card in hand is matched to the deck ignoring a perma bonus (docs/design.md gap 31, "Not fixed, as small")._
 
@@ -1466,6 +1543,10 @@ Done = a price's interest read along the money's path, proven.
 
 ## Skip-or-play values the edition tags: Foil, Holographic, Polychrome, Negative (gap 21)
 
+Where: any (the owner's saved blind selects)
+
+_Seen again 2026-12-05 by the owner's BAVANG15 run (Ante 4): a Foil Tag with a Double Tag held got no verdict (not modelled); the owner skipped for it ("i need chips") and the Foil came twice (a Foil eternal Egg in the next shop)._
+
 _Found 2026-11-17 by "Skip-or-play on a poor board: find what the money's walk decides, then count every blind (gap 39)" (a289c0d): a tag skip-or-play doesn't value now gives "not modelled" (the bot plays) instead of a verdict on what skipping costs alone. The edition tags make the next shop's first joker without an edition free and give it that edition (tag.lua `Tag:apply_to_run`, 'store_joker_modify'; card.lua `Card:set_edition`, `Card:set_cost` for the couponed price), as the Rare and Uncommon Tags give a free joker in the next shop ('store_joker_create'), which skip-or-play already values with `rarity_avg` (advise.rs, the tag `match`). Changes valuation (advise.rs skip-or-play); level 1 with the snapshot and the owner's blind selects (`skip_verdict` fixtures)._
 
 Worth: the edition tags were offered at 75 of the owner's 451 saved blind selects with a choice (Polychrome 24, Foil 20, Holo 18, Negative 13) and the owner skipped 24 of them, the most of any tags skip-or-play doesn't value (33 of their 55 skips are on tags it doesn't value); all get "not modelled" now and the bot plays them. How far a verdict moves: not measured (a free joker of the shop's rarity odds, plus the edition: Negative's extra slot the most).
@@ -1485,6 +1566,10 @@ Done = the owner's blind selects with an edition tag get a verdict.
 
 ## Skip-or-play values the Coupon, Orbital and Top-up Tags, and the Meteor Tag's planet odds (gap 21)
 
+Where: any (the owner's saved blind selects)
+
+_Amended 2026-12-05 by the owner's BAVANG15 run: the Orbital Tag's hand is no longer random once the tag is shown. The game sets it per ante and blind (tag.lua `Tag:set_ability`, `G.GAME.orbital_choices[ante][blind]`, in the save), so value it on that hand. There it was Full House, tripled by two Double Tags (+9 levels), and the owner won on Full Houses._
+
 _Amended 2026-11-24 by "Planets and Celestial Packs early in a run at about keeping the money: the bot levels its hands late or not at all" (96c908c): the Meteor arm's odds now read the pool the game offers, 5 in 9 until a secret hand is played (`advise::main_planet_share`, also Planet Merchant's and the shop's Celestial pack's). Left of the odds: a planet that exists (held or for sale) is left out of the pool unless you own Showman, so one held and kept never comes; and Telescope puts the main hand's planet first, for the shop's Celestial pack too (gap 10)._
 
 _Found 2026-11-17 by "Skip-or-play on a poor board: find what the money's walk decides, then count every blind (gap 39)" (a289c0d): a tag skip-or-play doesn't value now gives "not modelled" (the bot plays). Three it can value on measures the advice has, each its own small step (tag.lua `Tag:apply_to_run`): Orbital levels a hand by 3 and Top-up gives up to 2 Common jokers at once ('immediate'), beside the Meteor Tag's planets (`value::add_levels`); Coupon makes the next shop's first jokers and packs free ('shop_final_pass'), through the money's walk (`money_value_with`). And the Meteor arm's chance that your main hand's planet is in the pack is a constant 5 in 12, where the game's pack holds 5 distinct planets (card.lua `Card:set_ability` marks each one used, common_events.lua `get_current_pool` leaves used ones out) of the 9 shown until Five of a Kind, Flush House or Flush Five is played (the `softlock` planets, which advise.rs's planet list already leaves out), less the planets you hold, and Telescope puts it first for certain (card.lua, `v_telescope`): the Meteor Tag is undervalued, toward play. The edition tags have their own card; D6, Voucher, Boss and Standard stay "not modelled" (gap 21: the owner never skipped for them). Changes valuation (advise.rs skip-or-play); level 1 with the snapshot and the owner's blind selects (`skip_verdict` fixtures)._
@@ -1502,28 +1587,6 @@ Prompt:
 2. Prove it per CLAUDE.md step 4 (`skip_verdict` fixtures from the owner's skips on Coupon and Orbital); record in gaps 21 and 39 and the register's tag row.
 
 Done = the owner's Coupon, Orbital and Top-up selects get a verdict, and the Meteor Tag's planet odds are the game's.
-```
-
-## Skip-or-play weighs a Double Tag's copies against the Doubles playing keeps (gap 21)
-
-_Seen again 2026-11-19 by "The bot against the owner on the owner's seeds" (Q815VJET, 9bf6ea6): at Ante 8's Small Blind, two Doubles held, the Uncommon Tag it skipped for came three times (three free Uncommons in the next shop, one of them eternal; it took two and sold both for $3 each); whether valuing the copies moves that skip: not measured._
-
-_Found 2026-11-17 by "Skip-or-play on a poor board: find what the money's walk decides, then count every blind (gap 39)" (a289c0d): skip-or-play's money's walk keeps money for a better find, a tag it doesn't value gets no verdict, and a next ante hopeless both ways leaves this ante to decide. Not done: Anaglyph's Double Tag copies the next tag taken (functions/UI_definitions.lua `add_tag` gives every tag held a 'tag_add'; tag.lua `Tag:apply_to_run`: each untriggered Double Tag adds one copy), so a skip with d Doubles held takes its tag 1+d times (two free Rare jokers, two Mega Celestial packs); skip-or-play values it once and says "would copy it: not modelled". Counting the copies on the skip side alone would lean every verdict toward skip: playing keeps the Doubles for a later tag, which nothing values yet (gap 21's general fix: a tag's effect as a `Gain`, held tags counted). Changes valuation (advise.rs skip-or-play); level 1 with the snapshot and the owner's blind selects, level 3 only if the copies' effect lies past the next ante._
-
-Worth: a Double Tag is held at 313 of the owner's 453 saved blind selects (all Anaglyph Deck), 148 of the 213 with a choice whose tag skip-or-play values (a Juggle Tag only on a Big Blind); the owner skipped 17 of those 148 (one, BAKEXS26 Ante 3 Small, Ethereal Tag with two Doubles held: three Spectral packs, read as one, and skip-or-play says skip as the owner did). How far a verdict moves there: not measured (a copy is about the tag's own lift again, against what the kept Doubles bring a later skip).
-
-Background:
-```
-balatro-advisor (Rust, this folder): docs/design.md gap 39 ("Left"), gap 21, the register's tag rows; advise.rs the skip-or-play block (the tag `match`, the Double Tag note), `RunState::tags`. Game: functions/UI_definitions.lua `add_tag`, tag.lua `Tag:apply_to_run` ('tag_add', 'immediate', 'new_blind_choice'), functions/button_callbacks.lua `G.FUNCS.skip_blind`.
-```
-
-Prompt:
-```
-1. Read gap 21 and gap 39's "Left", and the skip-or-play block. On the owner's blind selects with a Double Tag held and a valued tag (148 states: the history's BlindSelect saves whose `balatro-advisor state --file <save> --json` holds `tag_double` in `tags` and whose blind on offer has a `skip_tag` skip-or-play values), count where valuing the tag's copies (1+d times: a free joker each, a pack each, money each) would move the verdict, with the copies counted alone and with a value for the Doubles kept by playing.
-2. If verdicts move: read the Double Tags held by what they do (`data/game.json`'s tag config type 'tag_add', not the key), value the copies tag by tag, and the Doubles playing keeps as what they'd copy on a later skip (a tag's chance and value from the owner's history), not one without the other; else record the count in gap 21 and stop.
-3. Prove it per CLAUDE.md step 4 (`skip_verdict` fixtures); record in gaps 21 and 39.
-
-Done = a skip with Double Tags held is weighed against keeping them, or gap 21 says why it never moves a verdict.
 ```
 
 ## Gros Michel's break in the long run, and the Cavendish it lets into the shops
@@ -1548,6 +1611,10 @@ Done = a Gros Michel held, on offer or in the pool is valued with his break and 
 ```
 
 ## What's left of gap 36 (a): money past the cap for the pool, the race, the floor and one-off money
+
+Where: any (the owner's saved shops)
+
+_Amended 2026-12-05 by the owner's BAVANG15 run: two shops past the cap where leaving led a tie and the owner spent. a3-r6 at $76: leaving 0.979, a reroll 1.002 and Castle 0.996 in its tie, leaving first by D8; the owner rerolled into Half Joker and Earth ("okay why does it tell to do next round at 76$? this seems like a huge plunder"). a6-r11 at $72: leaving 0.246, a reroll 0.246, Hone 0.236; the owner bought Hone and rerolled, and found nothing ("right, these rerolls were a waste"). The owner's reads on one run, not judged._
 
 _Amended 2026-12-05 by "Green Deck and the cash-out interest as the game pays them" (67ef701, cloud session), Green Deck's readers left as they were (no saved state is a Green Deck run: worth none on the saved games): (m) its no interest is read (`RunState::interest`) but the interest line is still the cap (`LongRun::line`), so the walk, the planets' and events' spare money and `Spending` hold back money that earns nothing there (gap 36: a known gap; the line would be $0 where nothing pays interest); (n) the page on such a run: the blind's "+ interest", Seed Money's and Money Tree's "interest cap" note, the interest tooltip, Best play's money (`ui.html` `money`, `PlayOption::round_money`) without the discards left; (o) the simulated player's discards the win doesn't need (the burn, a paying discard) don't net the $1 a discard left pays there: the same gap as Delayed Gratification's, measured 2026-11-29 and not built (gap 36's paragraph on round money, "a paying discard is cashed without netting what it costs it")._
 
@@ -1671,19 +1738,77 @@ Prompt:
 Done = the shop pool matches the game's on any profile, proven, and gap 38 closed.
 ```
 
-## An eternal's slot valued as what the run gives up for good
+## Gap 24: a Stone card shown as a Stone, its front read only where you saw it
 
-Where: any (the owner's and the bot's saved shops)
+Where: any (the advice and the page, on saved states)
 
-_Found 2026-12-05 by the benchmark's 0e95d7f batch, read outcome-blind (docs/design.md, the bot bench paragraph; the owner, 2026-11-01: "buying these eternals that probably don't even allow space for an Ante 8 ready joker set"). Gap 27 names it ("An eternal on a full row … needs the eternal's slot valued as what the run gives up for good"); the 2026-11-01 amendment carrying it sat on gap 27's measuring card, which 2e61e04 cut without carrying it over, and gap 27's parked follow-up is about future partners, a different fix (the gap says so of this case). By Ante 8 replaces sellable jokers weaker than a typical find and keeps eternal ones (f73ad01), so an eternal is compared with the stand-ins it keeps out, never with the jokers an Ante 8 board needs; an eternal that pays money (Rocket, Cloud 9) is raised by that money though a locked row may have nothing left to buy with it (gap 36)._
+_Found 2026-12-05 by the owner's BAVANG15 run (Ante 4, The Pillar): the page named a "2♦ [stone]" (holo, Gold Seal) the owner never saw as a 2♦ ("at no point did i know its a 2 diamond so why does it tell me that? i thought that gap was already fixed?": face-down cards were, gap 25; Stone fronts weren't). docs/design.md gap 24 holds the fix: a front known only where the history saw the card before it turned Stone (`sort_id`), shown as "Stone (?)" otherwise, read nowhere it isn't known. Changes the page and the advice where a front is read (counts over the hand's and deck's suits and ranks, Best play's names and order)._
 
-Worth: in the 25 runs, 46 eternal takes; most first by clear margins on the next ante's reach, and By Ante 8 rated 7 at ×1.68 to ×4.92 with nothing charged for the slot held for good (Bootstraps ×4.92 selling Lusty Joker, BAVANG04 a3; Card Sharp ×1.97; Baseball Card ×1.80; Abstract Joker ×1.74, BAVANG25; Crazy Joker ×1.72; Shoot the Moon ×1.70; Rocket ×1.68, BAVANG09 a3-r7, over a Mega Arcana Pack 1.145 against 1.036). How much of those ratings is the joker itself and how much the missing charge isn't measured (step 2). 7 of 25 runs died with 3 or more eternals (12 at 0b4af1a), among them all 3 that died with $50-78 unspent (BAVANG09, 12, 13: every option within the tie band at the end). Not shown: that eternals cost antes (the eternal-heavy runs went further on average: a long run gathers more of them). Fixture `shop_mail_in_eternal_full_board` (pending, gaps 27 and 36 (a)).
+Worth: Stones in the owner's saved states: not counted; seen three times (two runs 2026-10-11, this one); its one measured cost, I6XKKH65's Ante 4 Big Blind: Best play's order named a Q♠ the owner couldn't see, 99.8% → 84% on that hand.
 
 Prompt:
 ```
-1. Read gap 27 (its eternal paragraph), gap 36 (a), the register's By Ante 8 rows and f73ad01; the takes above are in `bot/shops/<seed>/*.advice.json` (`long_mult`, `note` "eternal").
-2. Diagnose (workflow step 2): on those 7 takes and the owner's eternal buys in the history, what By Ante 8 counts for the eternal against a sellable copy of the same joker, and what the locked slot keeps out by Ante 8; whether the money of an eternal money joker is spent in the walks on a row with no free slot.
-3. If a stage fix follows (an eternal's slot charged what a typical Ante 8 joker would add, or its money valued by what the locked row can still buy), the workflow in full; if it moves nothing judged, record the numbers in gap 27 and stop.
+1. Read docs/design.md gap 24 and gap 25 (the face-down rule it follows), `save.rs`, how the page names cards (`ui.html`), and every count over the hand's or deck's suits and ranks.
+2. Measure first (CLAUDE.md step 2): the owner's states with a Stone in hand or deck, and where a front is read.
+3. Read `sort_id`, mark each Stone's front known or unknown, show it as gap 24 says, value an unknown front over what it could be where it matters; prove it per step 4, look at the page drawn (`tools/page_shot.py`), commit and push.
+
+Done = no text or value uses a Stone's front the player never saw.
+```
+
+## The bot makes room for Judgement and uses The Emperor
+
+Where: the game (bot runs)
+
+_Found 2026-12-05 by the benchmark's 0e95d7f batch (its runs' `not_followed`): Judgement onto a full row in 5 of 25 runs (11 items: 5 pack picks in 3 runs, a held Judgement 5 times in one, 1 buy; the advice: "needs a free joker slot, so sell one first", naming no joker), The Emperor in 3 runs (4 items: "makes tarots it would hold"); `tools/botrun.py` `why_not_tarot` refuses both (`MAKES_JOKER`, `MAKES_TAROTS`). The advice's half: say which joker a Judgement pick's value assumed sold (first check what it assumes: a sale or a free slot), on the page too. The bot's half: sell that one, then pick; The Emperor's tarots used or held as the advice says of each. Changes the bot and the advice's note; level 1 (`tools/botcheck.py` on the moments kept) and level 2 (a seed where Judgement comes with a full row)._
+
+Worth: Judgement in 5 of the batch's 25 runs, The Emperor in 3 (of the 9 runs with anything not followed); how far a pick moves a run: not measured.
+
+## Tarots and spectrals that shape the deck toward one hand: the owner's picks against the advice's
+
+Where: any (the owner's saved packs)
+
+_Found 2026-12-05 by the owner's BAVANG15 run, won on Full Houses (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, its states in their history `BAVANG15/`): they took Death at a5-r10, which the advice read third of the pack's picks (0.503 against The Wheel of Fortune's 0.536: "The advisor seems to undervalue death a lot"), Strength on both 5s for a third Full House rank, where the advice read Strength (on K♥ 6♠, its own targets) at 0.693 under The Hierophant, The Wheel of Fortune and skipping the pack (a6-r12: "i think thats a bit stronger than just noise play?"), and Ouija (all 9s) over Ankh and skipping the pack (a8-r14), which the advice read as worse; they won with 9 9 7 7 7. One run, read after the fact. What it asks: whether the tarot estimates (gap 7's "a tarot's estimate") see a deck built toward its main hand's ranks. The next ante read lower than taking nothing for the advice's Strength there (0.774 against 0.795: "next ante reach 108% → 104%") and for Death at a5-r10 (0.509 against 0.512), higher for Death at a5-r9 and a7-r13: check a deck change's next-ante read against its noise first. Ouija's rank averaged over the 13 is the game's (card.lua, `pseudorandom_element` over 13 ranks): the 9s were one draw._
+
+Worth: deck-shaping picks (Death, Strength, The Hanged Man, the suit tarots, Ouija, Sigil, Immolate, Cryptid, Familiar, Grim, Incantation; the owner also took The Hanged Man on the 3s and Immolate "as it improves full house" in this run) in the owner's saved packs, and how often they took another than the advice's: not counted.
+
+Prompt:
+```
+1. Count first (CLAUDE.md step 2): the owner's saved packs with such a pick, their choice against the advice's (the next saved state shows it).
+2. Where they differ often, find the stage (the tarot estimate, the long run's deck, the noise) on the BAVANG15 states and the like; capture them.
+3. Fix the stage generally, prove it per step 4 (the shop check on open packs), reviewer, record, commit and push; or record the count in the gap and stop.
+
+Done = the advice's deck-shaping picks match a good player's where the run's deck pays for them, or the count says it rarely matters.
+```
+
+## The simulated player at The Mouth: 25 points under Best play on one hand
+
+Where: any (the owner's saved states)
+
+_Found 2026-12-05 by the owner's BAVANG15 run (a5-r11, `BAVANG15/1796488622266-a5-r11-SelectingHand.jkr`): The Mouth's row read 64.3% where Best play's Two Pair read 88.9% (the owner: "i wonder which sees the actual chance better"; they won it). After Best play's first move the same simulated player plays both, so the likely 25 points is its own first move, the hand it locks The Mouth on: not checked. The same player plays The Mouth in the shops' survival before it. Changes the simulated player; the player benchmark (D9) and step 4._
+
+Worth: The Mouth in the owner's saved in-blind states: not counted; one state measured, 25 points.
+
+## Next-ante survival sees a voucher's hand, discard or hand size (gap 12): Grabber and Nacho Tong
+
+Where: any (the owner's saved shops)
+
+_Found 2026-12-05 by the owner's BAVANG15 run (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, its states in their history `BAVANG15/`): "remember grabber and nacho tong from earlier? [...] they seem undervalued by advisor". The advice's own numbers point at docs/design.md gap 12 ("Next-ante survival doesn't see a voucher"). At a3-r5 ($34) Grabber's next ante read 0.692 against leaving's 0.790: the $10 shows there and the hand doesn't. This ante it moves the rank almost nothing (survival through the ante 1.0 against 0.9997), By Ante 8 it reads ×1.24, and it ranked 0.757 under leaving's 0.790 (to pass leaving its next ante would need about 0.722). At a4-r7 ($64) Nacho Tong's next ante read 0.118 against leaving's 0.133 (Crazy Joker 0.150), and it ranked under Crazy Joker (0.111 against 0.120, shown tied). Changes valuation (the next ante's rounds in `rank_options`); level 1, the shop check on shops with such a voucher on offer._
+
+Worth: Grabber, Nacho Tong, Wasteful, Recyclomancy, Paint Brush and Palette on offer in the owner's saved shops: not counted (count it first, then how often leaving or a cheaper option outranks them); in both BAVANG15 shops the voucher's next ante fell below leaving's by its price alone.
+
+Background:
+```
+balatro-advisor (Rust, this folder): docs/design.md gap 12 ("Next-ante survival doesn't see a voucher"), the register's voucher row and its "next ante's bosses read off scores" row; advise.rs `rank_options`, `next_boss_pool`, `spec_rounds`, `voucher_gain`, `Ctx::before_odds`; plan.rs `apply_voucher`. The owner's states: `~/.local/share/balatro-advisor/history/BAVANG15/1796483969318-a3-r5-Shop.jkr` (Grabber, $34) and `1796485903724-a4-r7-Shop.jkr` (Nacho Tong, $64).
+```
+
+Prompt:
+```
+1. Read gap 12 and how this ante's rounds play a voucher (`Ctx::before_odds`), then how the next ante's rounds are built.
+2. Capture the two BAVANG15 shops as fixtures (an `above` only where the diagnosis says the voucher should lead; else the note says what it reads).
+3. Play the next ante's rounds with the voucher's change, as this ante's are; a planet's or tarot's next ante stays as it is (say so in gap 12).
+4. Prove it per CLAUDE.md step 4 (the shop check on the owner's shops with these vouchers on offer), reviewer, record, commit and push.
+
+Done = a voucher that changes the round counts at the next ante's boss as it does this ante.
 ```
 
 ## Later: overrides, the choices the saves don't show yet
@@ -1707,6 +1832,10 @@ Done = consumable use, pack cards and the winning hand read and graded where the
 ```
 
 ## Later: overrides logged as they happen, the advice shown beside your choice and reason
+
+Where: the game (the live page)
+
+_Seen 2026-12-05: playing BAVANG15 blind, the owner wrote each override and its reason by hand as they went (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, its states in their history `BAVANG15/`), about 25 in one run: what this card would log, a sample to shape it on._
 
 _Low priority, parked by the owner 2026-10-25: it doesn't make the advice pick better by itself, and it pays once the advice changes slowly enough that a whole run's list stays current. Step 2 of the overrides chain. The live page (crates/cli/src/ui.rs), not the advice._
 
