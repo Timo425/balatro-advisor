@@ -212,7 +212,7 @@ Done = every walk of what money buys starts from the board the choice leaves wit
 
 Where: any
 
-_Split 2026-12-05 (cloud session) from "Shop combos: jokers bought together and future partners", whose gap 23 half landed with commit SHOPCOMMIT: two jokers on the shop's screen bought together as one option (docs/design.md gap 23; what's left of it is the parked card "What's left of gap 23"). This is that card's other half, in its place._
+_Split 2026-12-05 (cloud session) from "Shop combos: jokers bought together and future partners", whose gap 23 half landed with commit e60f13a: two jokers on the shop's screen bought together as one option (docs/design.md gap 23; what's left of it is the parked card "What's left of gap 23"). This is that card's other half, in its place._
 
 _Amended 2026-11-01 (main PC, the owner watching the bot): the same stand-ins make an eternal look cheap. A slot held for good is compared with a stand-in of three kinds, not with the jokers an Ante 8 board needs, so weak eternals fill the board. BAVANG09 at 0b4af1a: Half Joker (eternal, Ante 1), Hanging Chad (eternal, Ante 3) and Mail-In Rebate (eternal, Ante 3 at $14, Egg sold for it, 1.149 against leaving's 1.000 on By Ante 8 x1.59: its money as planet levels, gap 36 (a)); by Ante 5 it held $87 (the capped arm of the reroll-caps series; uncapped, it entered Ante 5's last shop with $79 and rerolled eight times to $8) with the Big Blind at 0.12 and the boss at 0.00, rerolling for the two slots it could still change. The owner: "buying these eternals that probably don't even allow space for an Ante 8 ready joker set"; Hanging Chad could have worked with Photograph (this card's own example). Fixture `shop_mail_in_eternal_full_board` (pending, gap 27: leaving above Mail-In Rebate). When gap 27's stand-ins come from the shop pool's real jokers, check that an eternal's slot is valued as what the run gives up for good._
 
@@ -421,11 +421,11 @@ _Parked follow-ups (the header's "Placing a card"): each waits here for the owne
 
 Where: any
 
-_Found 2026-12-05 by "Shop combos: jokers bought together and future partners" (SHOPCOMMIT, cloud session) and its review._
+_Found 2026-12-05 by "Shop combos: jokers bought together and future partners" (e60f13a, cloud session) and its review._
 
 Worth: a pair ranks first on 3 of the 34 shops checked that show two jokers the money pays for (343 of the owner's 2,027 saved shop screens, 162 visits); each item below reaches a part of those, not measured how far.
 
-What's wrong (docs/design.md gap 23's "What's left"): (a) neither joker of a pair is one the money's walk may later sell for a find (`BoardChange::added` none), so it reads a pair low where a later find would beat one; (b) a swap's money left (`money_after`) leaves out its sale's money, a single swap's as a pair's (overlaps gap 17 (b)'s money's walk: check its claim first); (c) the money's walk counts Chaos the Clown's free reroll from `run.jokers` even on an option that sells it (value.rs `money_value_walks`' `chaos`), I6XKKH65 a2-r3's pair sells it; (d) not tried: a perishable joker in a pair (said `not modelled`), three jokers, a Mega Buffoon Pack's two picks, a pair bought on Credit Card's debt, a sale before the first buy where a free slot would take it, an over-full row; (e) the reroll after the buys, and a reroll against the shop it throws away; (f) `LongRun::past_reached` counts each joker on offer, not a pair.
+What's wrong (docs/design.md gap 23's "What's left"): (a) neither joker of a pair is one the money's walk may later sell for a find (`BoardChange::added` none), so it reads a pair low where a later find would beat one; (b) a swap's money left (`money_after`) leaves out its sale's money, a single swap's as a pair's (overlaps gap 17 (b)'s money's walk: check its claim first); (c) the money's walk counts Chaos the Clown's free reroll from `run.jokers` even on an option that sells it (value.rs `money_value_walks`' `chaos`), I6XKKH65 a2-r3's pair sells it; (d) not tried: a perishable joker in a pair (said `not modelled`), three jokers, a Mega Buffoon Pack's two picks, a pair bought on Credit Card's debt, a sale before the first buy where a free slot would take it, an over-full row; (e) the reroll after the buys, and a reroll against the shop it throws away; (f) `LongRun::past_reached` counts each joker on offer, not a pair. (g) Unproven paths: `in_your_row`'s remap of the second sale where the order advice rearranges the row; "as if bought" takes a shop joker by key, so with two copies on screen it may buy the one the pair didn't value (as a single's does: the card "Two of one joker on offer"). (h) Heuristics: with both jokers used up by Ante 8 the second's place is an empty slot's stand-in, not the typical find; two DNAs' factors multiplied. (i) The unit test `two_jokers_on_screen_are_one_option_bought_together` runs several full analyses (minutes in debug): `pair_sims` on a built `Ctx` would test the room and sale cases faster.
 
 Test level 1 (the snapshot, the shop check on the states each reaches, `shop_judge` on the moved picks); runs only where the bot follows pairs ("The bot buys both jokers of a pair").
 
@@ -433,7 +433,7 @@ Test level 1 (the snapshot, the shop check on the states each reaches, `shop_jud
 
 Where: the game (a bot run)
 
-_Found 2026-12-05 by "Shop combos: jokers bought together and future partners" (SHOPCOMMIT, cloud session)._
+_Found 2026-12-05 by "Shop combos: jokers bought together and future partners" (e60f13a, cloud session)._
 
 Worth: a pair ranks first on 3 of 34 checked shops that show two jokers the money pays for (about 1 in 12 such screens); until the bot follows it, a run's pair is the first joker bought and whatever the next analysis ranks first, so bot runs can't measure gap 23's pairs.
 
@@ -454,6 +454,8 @@ What's wrong, four checks on `crates/core/tests/shop_playon.rs` (docs/design.md 
 2. I6XKKH65 a2-r3: the pair's deficit is mostly the "cap" policy (−0.084 ± 0.030; "spend" −0.051 ± 0.040, within), why not traced. With `BAV_PLAYON_LEGS` at 12 trials, both options, say for each trial when Photograph and Hanging Chad are bought (this shop, after the pack's sales, or drawn again in a later shop) and what "cap" buys instead; then say whether the reading stands.
 3. Paths no run exercised: the Credit Card floor (a saved shop holding Credit Card), the new errors (an eternal sale, e.g. `sell:j_order` on P4NKP4S7 a4-r10; a joker not on screen, e.g. `joker:j_blueprint` on I6XKKH65 a2-r3; a full row of eternals), a later step's pack or tarot (`step_seed` with a step past the first), the rest of the shop after a single joker, tarot, planet, voucher, Celestial or Arcana option, a Chaos the Clown bought (its free reroll). A few `BAV_PLAYON` lines at 2 trials each: each plays or errors as the module's doc says.
 4. Leaving: it walks out while every option then shops the rest of this shop, so on a move to or from leaving the option is credited with what the policy does after it. Add an "option, then walk out" reading beside each option's (both policies, the same trials), printed and used by `shop_judge` for moves where one side is leaving, or report both; say how many of the 144 judge shops' moved picks have a side that's leaving.
+
+_Amended 2026-12-05 (cloud session, e60f13a): gap 23's pair option landed; on I6XKKH65 a2-r3 the advice's own pair (Photograph + Hanging Chad, selling Marble Joker and Chaos the Clown) reads +0.019 ± 0.045 above the Mega Buffoon Pack (24 trials a policy, within), not yet reliable for the same Chaos rule. Its fixture's expectation now rests on the owner's play of the pair, not on the judge (the condition "Shop combos" set for it); this card's readings say whether the judge agrees._
 
 Test level 1: `cargo test`, clippy; the readings above rerun at 12 trials once 1 and 4 land; docs/design.md gap 17's paragraph and gap 23 amended with what holds.
 
