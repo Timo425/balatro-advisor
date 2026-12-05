@@ -727,7 +727,7 @@ check misses what live runs then catch.
 Approved by the owner 2026-11-02 ("bot running is proportional to the task and to the bot's
 current state"; the plan with the three levels and per-card preconditions).
 
-## D21. The advice's time is weighed against what a change moves; work is placed by what it's worth to the goal (accepted, amended 2026-11-11, 2026-11-28, 2026-12-03, 2026-12-04)
+## D21. The advice's time is weighed against what a change moves; work is placed by what it's worth to the goal (accepted, amended 2026-11-11, 2026-11-28, 2026-12-03, 2026-12-04, 2026-12-05)
 
 **What.** Four changes to the workflow, and the goal said as the owner means it.
 - The goal (CLAUDE.md's first line, `docs/owner-view.md` 2026-11-10): advice that beats Gold
@@ -888,6 +888,24 @@ the room left, or the ceiling is raised twice with no speedup card between. Aske
 2026-12-04 (drop the gate on each card, a shop ceiling with real headroom, about 160-165 s, looked
 at during the direction check; `docs/owner-view.md`); the quick ceiling followed at the same room,
 the implementer's proposal, since 33 s left it 6%.
+
+**Amended 2026-12-05: parked cards read at each check, and every open gap has a card.** Two things
+fell through on 2026-12-05, D21's "parked follow-ups pile up unread". Gap 24 (written 2026-10-11)
+and gaps 3, 11, 14, 19, 22, 29 and 30 had no card in any version of the queue: they predate it
+(2026-10-22), and nothing compared the gaps with the cards. And findings the owner would have
+placed high sat parked (Grabber and Nacho Tong; the bot's late cash-out): the check ordered the
+cards above the parked ones and moved a parked card only with a reason from its step (a), so with
+76 parked against 17 placed, parked read as "never". Now `tools/status.py`'s gap list names each
+gap's cards, and the check (the queue's header) writes a card for an open gap that has none,
+replacing "It writes no cards" above for that case only, and reads every card parked since the
+last check against the cards above, its dated line saying how many it read and which moved. The
+owner doesn't rate cards (`docs/owner-view.md`, 2026-12-05): their gap ratings stay an old, rough
+input, the last one the check weighs, and no new rating round is asked for; step 2's one question
+in game terms on a gap rated unsure (2026-12-03) is about that gap, and stays. What they find
+productive, their played seeds compared with the bot's on the same seed, is read by the check
+with the benchmark. Placing new cards by the gap's rating was weighed and not taken: a high gap's
+leftovers would take its rating and crowd the order. Revisit if the parked cards still don't
+move, or the check's hour goes into re-reading them.
 
 ## D22. An answer by a deadline (accepted 2026-11-23)
 

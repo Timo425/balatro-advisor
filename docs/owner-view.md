@@ -84,6 +84,13 @@ said. `tools/status.py` reads the ratings below; CLAUDE.md says when to read thi
   build: "more machinery and extra runs than this problem needs", instead "raise the shop
   ceiling to something with real headroom (like 160–165 s), and simply glance at the latest
   logged main-PC quiet timings during the direction check".
+- **2026-12-05** On rating cards and gaps, after two findings they'd have placed higher sat
+  parked: "rating cards was what i did once and i was not particularly a fan of the process,
+  overall i'd like to be less involved in rating cards not more"; "me rating cards has the same
+  issue as when i played through BAVANG15, like i didnt have good awareness of where i was doing
+  better than bot [...] but that process of comparing my plays with my comments to bot plays i
+  think is much more productive then me just sitting down and ranking cards as if i know what is
+  going to benefit the outcome of the advisor better for the most part".
 
 ## The state, in the owner's words
 
@@ -150,7 +157,7 @@ said. `tools/status.py` reads the ratings below; CLAUDE.md says when to read thi
 ## Each gap's impact
 
 The gap's number and title are `docs/design.md`'s "Known gaps". Impact: high, medium, low or ?
-(not rated yet), with the owner's one-line reason.
+(not rated yet), with the owner's one-line reason. On rating more: 2026-12-05, above.
 
 | Gap | Title                                                                                                                                                                                                                                     | Impact    | Why                                                                                                                                           |
 | ---:| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
