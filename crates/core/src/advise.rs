@@ -755,8 +755,9 @@ pub struct OptionRounds {
 
 type SampledRounds = std::sync::Arc<Vec<sim::Sampled>>;
 
-/// Interest the game pays on `money` (`$1` per `$5`, capped; state_events.lua end of round).
-pub fn interest(money: f64, amount: i64, cap: i64) -> i64 {
+/// Interest the game pays on `money` (`$1` per `$5`, capped; state_events.lua end of round). A
+/// run's goes through `RunState::interest` (a deck that pays none, Green Deck), its only caller.
+pub(crate) fn interest(money: f64, amount: i64, cap: i64) -> i64 {
     if money < 5.0 {
         return 0;
     }
@@ -767,7 +768,7 @@ pub fn interest(money: f64, amount: i64, cap: i64) -> i64 {
 /// off or put on: `BoardChange::interest`; a share of one rounded), as the money's walk pays it
 /// (`LongRun::cash_out`)
 fn interest_at(money: f64, run: &RunState, rate: f64) -> i64 {
-    ((run.interest_amount as f64 + rate).max(0.0) * interest(money, 1, run.interest_cap) as f64).round() as i64
+    ((run.interest_amount as f64 + rate).max(0.0) * run.interest(money, 1, run.interest_cap) as f64).round() as i64
 }
 
 /// A tarot's value for this run: used the way a player sensibly would, on your real deck.
@@ -2656,7 +2657,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         // caps only pay once you hold more.
         let ante_income = lr.ante_money(run.dollars, board_rent);
         let held_later = run.dollars + ante_income / 2.0;
-        let per_round_interest = |cap: i64| interest(held_later, run.interest_amount, cap) as f64;
+        let per_round_interest = |cap: i64| run.interest(held_later, run.interest_amount, cap) as f64;
         let mut extra_money: std::collections::HashMap<String, f64> = std::collections::HashMap::new();
         for o in options.iter_mut().filter(|o| o.kind == "voucher" && o.long_mult.is_none()) {
             let reroll = run.shop.as_ref().map_or(run.base_reroll_cost, |s| s.reroll_cost) as f64;
@@ -2686,8 +2687,8 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             p_win: now_p,
             note,
             money_after: run.dollars,
-            interest_now: interest(run.dollars, run.interest_amount, run.interest_cap),
-            interest_after: interest(run.dollars, run.interest_amount, run.interest_cap),
+            interest_now: run.interest(run.dollars, run.interest_amount, run.interest_cap),
+            interest_after: run.interest(run.dollars, run.interest_amount, run.interest_cap),
             unaffordable: false,
             money_gain: 0.0,
             long_mult: Some(long),
@@ -5654,7 +5655,7 @@ fn shop_options(
         // (a pair's money is checked step by step where it's made, its sales counted: `pair_options`)
         o.unaffordable = o.then.is_none() && o.cost as f64 > run.dollars;
         o.money_after = run.dollars - o.cost as f64 + o.money_gain;
-        o.interest_now = interest(run.dollars, run.interest_amount, run.interest_cap);
+        o.interest_now = run.interest(run.dollars, run.interest_amount, run.interest_cap);
         // (a voucher's on the cap it leaves: Seed Money's, Money Tree's, `plan::apply_voucher`)
         let after = o.key.as_deref().filter(|_| o.kind == "voucher").map(|k| {
             let mut a = run.clone();
@@ -10734,6 +10735,26 @@ mod tests {
                 let buy = BoardChange::joker(&moon, &Board::from_run(&moon, data), (&Joker::from_key("j_to_the_moon", data).unwrap(), false, 2), Some(1), Some(lm));
                 assert_eq!(buy.interest, 1.0 - 0.0, "{buy:?}");
                 assert_eq!(lm.cash_out(40.0, 0.0, 0.0, 0.0, buy.interest) - lm.cash_out(40.0, 0.0, 0.0, 0.0, 0.0), 5.0);
+            });
+            // on a deck that pays no interest (Green Deck, `RunState::interest`), neither the
+            // run's rate nor To the Moon's raise pays any, and nothing changes when it's sold.
+            // Fails if the cash-out reads the rate without the deck's rule
+            let mut green = moon.clone();
+            green.no_interest = true;
+            with_long_run(&green, |lg| {
+                let sale = BoardChange::sale(&green, &Board::from_run(&green, data), 0, Some(lg));
+                assert_eq!(lg.cash_out(25.0, 0.0, 4.0, 0.0, 0.0), 29.0);
+                assert_eq!(lg.cash_out(25.0, 0.0, 4.0, 0.0, sale.interest), 29.0);
+                assert_eq!(lg.cashed_out(25.0, 0.0, 4.0), 29.0 + lg.round_money_now().max(0.0));
+            });
+            // and the round goals Best play and the simulated player play to price a discard
+            // left at the deck's rate, a hand left at its own. Fails if `round_goals` drops
+            // the run's `money_per_discard`
+            green.money_per_discard = 1.0;
+            green.money_per_hand = 2.0;
+            with_long_run(&green, |lg| {
+                let g = lg.round_goals(false, 0.0, false, None, &Board::from_run(&green, data), (&[], &[]));
+                assert_eq!((g.per_hand, g.per_discard), (2.0, 1.0));
             });
             // and the walk pays it so: from $25, the shop after the Big Blind has its $4, the
             // round's money and $10 of interest on your board, $5 on the board without To the

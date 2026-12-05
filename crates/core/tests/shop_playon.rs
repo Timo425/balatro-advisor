@@ -680,8 +680,8 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
     // `G.FUNCS.evaluate_round` pays the interest), into debt if need be
     let cash = |b: &mut Branch, reward: i64| {
         b.money -= RENT * b.js.iter().filter(|h| h.rental).count() as f64;
-        let besides = advise::interest(run.dollars, moons(&b.js), run.interest_cap) as f64;
-        b.money += reward as f64 + j.round_money(&b.js, &b.rest) - besides + advise::interest(b.money, base_interest + moons(&b.js), b.cap) as f64;
+        let besides = run.interest(run.dollars, moons(&b.js), run.interest_cap) as f64;
+        b.money += reward as f64 + j.round_money(&b.js, &b.rest) - besides + run.interest(b.money, base_interest + moons(&b.js), b.cap) as f64;
     };
     // a shop's `k`th reroll's jokers, each at its base price, drawn on `seed` and `k`
     let reroll_cards = |seed: u64, k: usize, held: &[Held]| -> Vec<(Held, f64)> {

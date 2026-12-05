@@ -303,7 +303,7 @@ pub fn run(run: &RunState, data: &GameData, plan: &Plan, sims: usize, seed: u64)
                 p_win: p,
                 p_with_bones: bones.then_some(st.p_saved),
                 reach: st.mean / start.target.max(1.0),
-                round_money: st.money + st.hands_left * run.money_per_hand,
+                round_money: st.money + st.hands_left * run.money_per_hand + st.discards_left * run.money_per_discard,
             });
         }
         // Next ante: its boss as the game draws it (any of the bosses allowed there, each
@@ -318,7 +318,7 @@ pub fn run(run: &RunState, data: &GameData, plan: &Plan, sims: usize, seed: u64)
         let start = RoundStart { hand: vec![], deck: full.to_vec(), hand_size: run.hand_size, hands: run.round_hands, discards: run.round_discards, scored: 0.0, target, fresh: true, pool: Some(pool), ..Default::default() };
         let start = crate::advise::apply_mods(&start, added, removed);
         let (p, st) = sim::round_odds(&b, &start, sims, seed);
-        out.push(BlindOdds { label: format!("Ante {ante} boss (any of {n}; target and reach a plain one's{not})"), target, p_win: p, p_with_bones: None, reach: st.mean / target.max(1.0), round_money: st.money + st.hands_left * run.money_per_hand });
+        out.push(BlindOdds { label: format!("Ante {ante} boss (any of {n}; target and reach a plain one's{not})"), target, p_win: p, p_with_bones: None, reach: st.mean / target.max(1.0), round_money: st.money + st.hands_left * run.money_per_hand + st.discards_left * run.money_per_discard });
         out
     };
     // Money: the jokers sold and bought (by key, as above), and the payouts and rent of the

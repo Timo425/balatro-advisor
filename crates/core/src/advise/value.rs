@@ -9,7 +9,7 @@
 
 use std::sync::{Mutex, OnceLock};
 
-use super::{best_of_subsets, glass_presence, grow_antes, interest, par_map, sample_hands, seal_planets_a_round, target_race_priced, UsePrice, TARGET_MAX, Candidate, Ctx, HandShare, Spec, TarotValue};
+use super::{best_of_subsets, glass_presence, grow_antes, par_map, sample_hands, seal_planets_a_round, target_race_priced, UsePrice, TARGET_MAX, Candidate, Ctx, HandShare, Spec, TarotValue};
 use crate::engine::HandType;
 use crate::data::GameData;
 use crate::engine::{Board, Joker, Kind, RunEvent};
@@ -185,7 +185,7 @@ pub(crate) fn won_mean(rounds: &[Option<f64>]) -> f64 {
 /// `payout_past_interest` and the interest it adds at your money now, a round's measure (the
 /// long run's walk pays that interest on the money it holds each round instead: `Projected::rate`)
 pub(crate) fn payout_besides(j: &Joker, b: &Board, run: &RunState, antes: f64) -> f64 {
-    payout_past_interest(j, b, antes) + interest(run.dollars, j.interest_added(), run.interest_cap) as f64
+    payout_past_interest(j, b, antes) + run.interest(run.dollars, j.interest_added(), run.interest_cap) as f64
 }
 
 /// `payout_besides` but the interest: its round-end payout's rises at the bosses ahead and the
@@ -1332,7 +1332,7 @@ impl<'a> LongRun<'a> {
     /// earns little)
     pub(super) fn cash_out(&self, held: f64, rent: f64, reward: f64, round: f64, rate: f64) -> f64 {
         let m = held - rent;
-        m + reward + (self.run.interest_amount as f64 + rate).max(0.0) * interest(m, 1, self.run.interest_cap) as f64 + round.max(0.0)
+        m + reward + (self.run.interest_amount as f64 + rate).max(0.0) * self.run.interest(m, 1, self.run.interest_cap) as f64 + round.max(0.0)
     }
 
     /// What an ante of rounds you play brings from `held` with nothing spent: `cashed_out` for
@@ -1662,6 +1662,7 @@ impl<'a> LongRun<'a> {
             dollar_ahead,
             ahead: base,
             per_hand: self.run.money_per_hand,
+            per_discard: self.run.money_per_discard,
             jokers: std::sync::Arc::new(jokers),
             played_ahead: std::sync::Arc::new(played_ahead),
             ..Default::default()
@@ -2236,7 +2237,7 @@ impl<'a> LongRun<'a> {
         // it, `income`; `(x − cap)⁺` doesn't move by a constant, so what's past the cap counts
         // only from the board's whole)
         let yours: f64 = self.ctx.base.jokers.iter().map(|j| j.interest_added() as f64).sum();
-        let rate = 3.0 * (yours + rate) * interest(held, 1, self.run.interest_cap) as f64;
+        let rate = 3.0 * (yours + rate) * self.run.interest(held, 1, self.run.interest_cap) as f64;
         (held + flow + rate - cap).max(0.0) - (held - cap).max(0.0)
     }
 

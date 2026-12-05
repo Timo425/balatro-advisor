@@ -43,6 +43,11 @@ pub struct RunState {
     /// otherwise)
     #[serde(default)]
     pub money_per_discard: f64,
+    /// The deck pays no interest (`modifiers.no_interest`: Green Deck's; state_events.lua
+    /// `G.FUNCS.evaluate_round` pays none with it, a raised `interest_amount` included):
+    /// `RunState::interest`
+    #[serde(default)]
+    pub no_interest: bool,
     /// What a shop's first reroll costs (`GAME.base_reroll_cost`; vouchers lower it).
     pub base_reroll_cost: i64,
     pub skips: i64,
@@ -129,6 +134,18 @@ pub struct ShopRates {
     pub playing_card: f64,
     /// Card slots per shop (`GAME.shop.joker_max`).
     pub slots: i64,
+}
+
+impl RunState {
+    /// The interest this run pays on `money` at `amount` a $5 up to `cap` (`advise::interest`),
+    /// none on a deck that pays none (`no_interest`): the one place the cash-out's interest is
+    /// read, whatever rate or cap a board or voucher would give it
+    pub fn interest(&self, money: f64, amount: i64, cap: i64) -> i64 {
+        if self.no_interest {
+            return 0;
+        }
+        crate::advise::interest(money, amount, cap)
+    }
 }
 
 impl ShopRates {
@@ -676,6 +693,7 @@ pub fn from_value(g: &Value, data: &GameData, path: &Path, age_secs: Option<u64>
         interest_cap: int(game.get("interest_cap")),
         money_per_hand: game.at("modifiers.money_per_hand").num().unwrap_or(1.0),
         money_per_discard: game.at("modifiers.money_per_discard").num().unwrap_or(0.0),
+        no_interest: game.at("modifiers.no_interest").truthy(),
         base_reroll_cost: game.get("base_reroll_cost").int().unwrap_or(5),
         skips: int(game.get("skips")),
         hands_played: int(game.get("hands_played")),
@@ -903,6 +921,20 @@ mod tests {
         assert_eq!(shop.jokers[0].cost, 0);
         assert_eq!(s.tags, vec!["tag_double"]);
         assert_eq!((s.hand_size, s.round_hand_size_delta), (8, 0));
+    }
+
+    #[test]
+    fn green_decks_cash_out_is_read() {
+        // Green Deck (back.lua `Back:apply_to_run`): $1 a discard left at the cash-out and no
+        // interest (state_events.lua `G.FUNCS.evaluate_round`), whatever the rate or cap. Fails
+        // if `modifiers.no_interest` isn't read, or a run without it pays none
+        let green = SYNTHETIC.replace(r#"["modifiers"]={["scaling"]=3,}"#, r#"["modifiers"]={["scaling"]=3,["money_per_hand"]=2,["money_per_discard"]=1,["no_interest"]=true,}"#);
+        let s = from_value(&crate::lua::parse(&green).unwrap(), GameData::bundled(), Path::new("x"), None).unwrap();
+        assert_eq!((s.money_per_hand, s.money_per_discard, s.no_interest), (2.0, 1.0, true));
+        assert_eq!((s.interest(80.0, 2, 50), s.interest(25.0, 1, s.interest_cap)), (0, 0));
+        let plain = from_value(&synthetic_save(), GameData::bundled(), Path::new("x"), None).unwrap();
+        assert!(!plain.no_interest);
+        assert_eq!((plain.interest(80.0, 1, 25), plain.interest(80.0, 2, 50)), (5, 20));
     }
 
     #[test]

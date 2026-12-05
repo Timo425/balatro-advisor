@@ -777,7 +777,11 @@ pub fn all_discards(hand: &[Card], discards: i64) -> Vec<Move> {
 pub struct Outcome {
     pub won: f64,
     pub total: f64,
+    /// Hands left over in a won round (each pays `RoundGoals::per_hand` at the cash-out)
     pub spare: f64,
+    /// Discards left over in a won round (each pays `RoundGoals::per_discard` at the cash-out:
+    /// Green Deck's)
+    pub spare_discards: f64,
     pub cash: f64,
     pub planets: f64,
     /// The first hand played for points after a discard (not a junk hand played to dig)
@@ -924,6 +928,7 @@ fn round_after(b: &Board, start: &RoundStart, first: Option<&Move>, i: usize, se
                 if total >= start.target {
                     o.won = 1.0;
                     o.spare = (hands - 1) as f64;
+                    o.spare_discards = discards as f64;
                     o.last = Some(s.hand);
                     o.seen = bb.goals.as_ref().map_or(0.0, |g| g.seen_gain(&hand).max(g.carried.iter().map(|e| e.1).fold(0.0, f64::max)));
                     o.planets = seal_planets(&bb, &held);
@@ -953,6 +958,7 @@ fn round_after(b: &Board, start: &RoundStart, first: Option<&Move>, i: usize, se
     o.won = r.won as u8 as f64;
     if r.won {
         o.spare = r.hands_left as f64;
+        o.spare_discards = r.discards_left as f64;
     }
     o.cash += r.money;
     o.total = r.total;
@@ -3741,7 +3747,11 @@ pub struct RoundGoals {
     /// (with the shops before them, `value::Ahead::base`), where the shifts are taken from;
     /// nothing counted there: every shift none
     pub ahead: f64,
+    /// What each hand and each discard left over in a won round pays at the cash-out
+    /// (state_events.lua `G.FUNCS.evaluate_round`: `modifiers.money_per_hand`,
+    /// `money_per_discard`, the run's `money_per_hand` and `money_per_discard`)
     pub per_hand: f64,
+    pub per_discard: f64,
     /// Cards worth drawing this round, and by how much: (the held consumable's key, the card,
     /// how much more it's worth used on that card than on the best card in your hand). Gone
     /// once the consumable is used.
@@ -3978,7 +3988,7 @@ impl RoundGoals {
     /// any point of a round are valued alike.
     pub fn value(&self, o: &Outcome) -> f64 {
         let (planet, planet_ahead) = o.last.map_or((0.0, 0.0), |h| (self.planet[h as usize], self.planet_ahead[h as usize]));
-        let money = o.spare * self.per_hand + o.cash;
+        let money = o.spare * self.per_hand + o.spare_discards * self.per_discard + o.cash;
         let long = (1.0 + planet * o.planets + self.dollar * money + o.seen).max(0.0) * o.grown.long.exp();
         o.won * long * chance_ratio(self.ahead, o.grown.ahead + planet_ahead * o.planets + self.dollar_ahead * money, 0.0)
     }
@@ -4455,7 +4465,7 @@ fn line_pace(b: &Board, hand: &[Card], idx: &[usize], hands: i64) -> f64 {
 /// What winning now with `win` is worth (`RoundGoals::value`, the measure every move is ranked
 /// by): the planets of the Blue Seals left in hand (the planet of the hand played), the money
 /// it pays and the Gold cards' held, the hands left over, and the best card drawn for a
-/// consumable still held (`seen`).
+/// consumable still held (`seen`), and the discards left over (the board's: a play spends none).
 fn finish_value(b: &Board, g: &RoundGoals, hand: &[Card], win: &[usize], hands: i64, seen: f64) -> f64 {
     let played: Vec<Card> = win.iter().map(|&i| hand[i]).collect();
     let held: Vec<Card> = (0..hand.len()).filter(|i| !win.contains(i)).map(|i| hand[i]).collect();
@@ -4467,7 +4477,7 @@ fn finish_value(b: &Board, g: &RoundGoals, hand: &[Card], win: &[usize], hands: 
             let _ = after.after_hand(s);
             g.at(&after) + Grown { long: 0.0, ahead: g.played_shift(&played) }
         };
-        let o = Outcome { won: 1.0, spare: (hands - 1) as f64, cash: s.dollars + money, planets, last: Some(s.hand), seen, grown, ..Default::default() };
+        let o = Outcome { won: 1.0, spare: (hands - 1) as f64, spare_discards: b.discards_left as f64, cash: s.dollars + money, planets, last: Some(s.hand), seen, grown, ..Default::default() };
         g.value(&o)
     };
     // the boss's press-play discard first (The Hook): when which cards go changes the hand, the
@@ -5422,6 +5432,9 @@ pub struct Stats {
     /// Mean hands left at the end, per round (0 for a round lost; round simulations only)
     #[serde(skip)]
     pub hands_left: f64,
+    /// Mean discards left at the end, per round (0 for a round lost; round simulations only)
+    #[serde(skip)]
+    pub discards_left: f64,
     /// Chance of getting through with Mr. Bones' save counted (round simulations only).
     #[serde(skip)]
     pub p_saved: f64,
@@ -5447,7 +5460,7 @@ impl Stats {
         }
         v.sort_by(f64::total_cmp);
         let q = |p: f64| v[((v.len() - 1) as f64 * p).round() as usize];
-        Stats { mean: v.iter().sum::<f64>() / v.len() as f64, p10: q(0.1), p50: q(0.5), p90: q(0.9), n: v.len(), money: 0.0, hands_left: 0.0, p_saved: 0.0, rounds: None }
+        Stats { mean: v.iter().sum::<f64>() / v.len() as f64, p10: q(0.1), p50: q(0.5), p90: q(0.9), n: v.len(), money: 0.0, hands_left: 0.0, discards_left: 0.0, p_saved: 0.0, rounds: None }
     }
 }
 
@@ -5517,10 +5530,12 @@ pub fn round_odds(b: &Board, start: &RoundStart, sims: usize, seed: u64) -> (f64
     let saved = results.iter().filter(|r| r.saved).count();
     let money = results.iter().map(|r| r.money).sum::<f64>() / results.len().max(1) as f64;
     let hands_left = results.iter().map(|r| if r.won { r.hands_left as f64 } else { 0.0 }).sum::<f64>() / results.len().max(1) as f64;
+    let discards_left = results.iter().map(|r| if r.won { r.discards_left as f64 } else { 0.0 }).sum::<f64>() / results.len().max(1) as f64;
     let rounds: Vec<Sampled> = results.iter().map(|r| Sampled { won: r.won, total: r.total }).collect();
     let mut st = Stats::of(results.into_iter().map(|r| r.total).collect());
     st.money = money;
     st.hands_left = hands_left;
+    st.discards_left = discards_left;
     st.p_saved = (wins + saved) as f64 / sims.max(1) as f64;
     st.rounds = Some(std::sync::Arc::new(rounds));
     (wins as f64 / sims.max(1) as f64, st)
@@ -5872,6 +5887,39 @@ mod tests {
                 assert!(kept.iter().all(|(_, e)| e.as_ref().is_some_and(|e| e.played_ante.len() == 3)), "a first hand that wins at once");
             }
         }
+    }
+
+    #[test]
+    fn a_won_rounds_discards_left_pay_at_the_decks_rate() {
+        // Green Deck pays $1 a discard left at the cash-out (state_events.lua
+        // `G.FUNCS.evaluate_round`, `modifiers.money_per_discard`): a won round's outcome holds
+        // its discards left (all 3 when the first hand wins at once), and its value counts them
+        // as that much money, as it counts a hand left at `per_hand`. Fails if the outcome
+        // drops them or the value prices them at nothing
+        let hand = Card::parse_list("AS AH AD KS KH QC 3D 2C").unwrap();
+        let deck: Vec<Card> = standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.same_kind(c))).collect();
+        let b = sample_board(&["j_joker"]);
+        let start = RoundStart { hand: hand.clone(), deck: deck.clone(), hand_size: 8, hands: 4, discards: 3, scored: 0.0, target: 60.0, fresh: false, ..Default::default() };
+        let won = outcomes_after(&b, &start, &Move::Play(vec![0, 1, 2]), 0..4, 5, &[]);
+        assert!(won.iter().all(|o| o.won == 1.0 && o.spare == 3.0 && o.spare_discards == 3.0), "{won:?}");
+        // a discard first spends one, and the next hand wins (the rest of the round played out,
+        // `play_round`): 2 left
+        let dug = outcomes_after(&b, &start, &Move::Discard(vec![6, 7]), 0..4, 5, &[]);
+        assert!(dug.iter().all(|o| o.won == 1.0 && o.spare == 3.0 && o.spare_discards == 2.0), "{dug:?}");
+        let g = RoundGoals { dollar: 0.01, per_hand: 1.0, per_discard: 1.0, ..Default::default() };
+        let left = Outcome { won: 1.0, spare_discards: 2.0, ..Default::default() };
+        assert!(g.value(&left) > g.value(&Outcome { won: 1.0, ..Default::default() }));
+        assert_eq!(g.value(&left), g.value(&Outcome { won: 1.0, cash: 2.0, ..Default::default() }));
+        assert_eq!(RoundGoals { per_discard: 0.0, ..g.clone() }.value(&left), g.value(&Outcome { won: 1.0, ..Default::default() }));
+        // and the win now (`finish_value`) counts the board's discards left as the round's
+        // futures do, so winning now isn't read short against playing on. Fails if it drops them
+        let mut held = b.clone();
+        held.discards_left = 2;
+        let now = |b: &Board, g: &RoundGoals| finish_value(b, g, &hand, &[0, 1, 2], 4, 0.0);
+        let flat = RoundGoals { per_discard: 0.0, ..g.clone() };
+        assert!(now(&held, &g) > now(&held, &flat), "{} {}", now(&held, &g), now(&held, &flat));
+        held.discards_left = 0;
+        assert_eq!(now(&held, &g), now(&held, &flat));
     }
 
     #[test]

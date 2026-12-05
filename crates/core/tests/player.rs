@@ -496,7 +496,7 @@ fn player_values() {
             let v: Vec<f64> = rs
                 .iter()
                 .map(|r| {
-                    let o = sim::Outcome { won: r.won as u8 as f64, total: r.total, spare: r.hands_left as f64, cash: r.money, planets: r.planets, next: None, seen: r.seen, last: r.plays.last().map(|p| p.0), grown: r.grown };
+                    let o = sim::Outcome { won: r.won as u8 as f64, total: r.total, spare: r.hands_left as f64, spare_discards: r.discards_left as f64, cash: r.money, planets: r.planets, next: None, seen: r.seen, last: r.plays.last().map(|p| p.0), grown: r.grown };
                     goals.value(&o)
                 })
                 .collect();
