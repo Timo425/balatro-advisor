@@ -86,7 +86,9 @@ verdict on the advice. As of 2026-10-24 the bot:
   `time_limited`; the steps that can't stop yet (the joker pool's screen before a shop's first
   ranking, a held tarot's value in a blind) run on, the process limit then S + 120 s, at least 300 s. Skip-or-play
   doesn't read the tags held (gap 21). Vouchers move the money a run holds: compare runs on
-  either side of 2026-11-02 knowing it.
+  either side of 2026-11-02 knowing it, and of 2026-12-05: before, from the second round each
+  shop had the round before's payout in place of its own (`cash_out`; a median $4 short at
+  Antes 2-6 in the 0e95d7f batch, short in most shops).
   Counted in `not_followed` (all but the held tarot: holding it is Best play's own call), as is a
   pack pick it couldn't make ("pack
   pick needing a sale", "pack pick refused", "pack pick not in the pack": the bot then takes the
@@ -1020,6 +1022,63 @@ def settled():
     return rpc("gamestate")
 
 
+CASH_OUT_SAVES = 6  # settled saves to wait for the round's payout, each at most 5 s
+
+
+def round_dollars(path):
+    """The round's payout as a saved state holds it (`G.GAME.current_round.dollars`), None if it
+    can't be read."""
+    try:
+        raw = zlib.decompress(path.read_bytes(), -15).decode()
+    except (OSError, zlib.error, UnicodeDecodeError):
+        return None
+    i = raw.find('["current_round"]={')
+    if i < 0:
+        return None
+    depth = 0  # only current_round's own key, not one in a table inside it
+    for m in re.finditer(r'[{}]|\["dollars"\]=(-?\d+)', raw[i + len('["current_round"]='):]):
+        if m.group(0) == "{":
+            depth += 1
+        elif m.group(0) == "}":
+            depth -= 1
+            if depth == 0:
+                return None
+        elif depth == 1:
+            return int(m.group(1))
+    return None
+
+
+def cash_out(log):
+    """Cashes out once the round's payout rows have run. BalatroBot's `play` answers at the round's
+    end once the first payout row is drawn and a Cash Out button exists, but from the second round
+    the button it finds can be the round before's: that button's UIBox is tied to the payout panel
+    by `major`, not as its child, so it stays in G.I.UIBOX (common_events.lua `add_round_eval_row`,
+    its 'bottom' row). `cash_out` then paid `G.GAME.current_round.dollars` (button_callbacks.lua
+    `G.FUNCS.cash_out`) before the 'bottom' row's event set it to this round's total: every round
+    from the second paid the round before's total, an Ante 1 Investment Tag's $25 a round late
+    (BAVANG15, a shop at $2 where the game held $33 to pay; every bot run before 2026-12-05).
+    coder/balatrobot#231 reports the race, open. The rows are all queued before the first is drawn
+    (state_events.lua `G.FUNCS.evaluate_round`; game.lua `Game:update_round_eval` before it), so
+    the patched `save`'s wait for no blocking event covers them. Logged when the money paid isn't
+    the total the game then holds (`cash-out paid ...`): late, the 'bottom' row would set it after
+    the payout."""
+    for _ in range(CASH_OUT_SAVES):
+        if (rpc("save", path=WIN_STATE) or {}).get("settled"):
+            break
+    else:
+        log.append(f"cash-out: the round's payout not settled after {CASH_OUT_SAVES * 5} s")
+    before = rpc("gamestate")["money"]
+    rpc("cash_out")
+    gs = settled()
+    due = round_dollars(STATE)
+    paid = gs["money"] - before
+    if gs["state"] == "SHOP" and due is not None and paid != due:
+        log.append(f"cash-out paid ${paid}, the round's total ${due}")
+        print(f"  {log[-1]}")
+    elif VERBOSE:
+        print(f"  cash out ${paid} (the round's total ${due})")
+
+
 def won(gs):
     """The game sets `G.GAME.won` at the end of the win ante's boss round whether it was beaten
     or not (state_events.lua `end_round`): a loss there is a game over with it set."""
@@ -1522,7 +1581,7 @@ def one_run(args, n, seed=None):
             elif st == "SELECTING_HAND":
                 play_hand(args.sims, log)
             elif st == "ROUND_EVAL":
-                rpc("cash_out")
+                cash_out(log)
             elif st == "SHOP":
                 shop_money.append([gs.get("ante_num"), gs["money"]])
                 shop(args.sims, log)
