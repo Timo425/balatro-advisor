@@ -3825,6 +3825,24 @@ impl Kept<'_> {
         }
     }
 
+    /// A pool joker (its gain over the walk's `now` and its scores against your board's, `of`)
+    /// with what the joker of yours its simulation replaced added given back, that joker ×`ratio`
+    /// as `Start::replaced` reads it (none on a board with room: `None`, or 1): on a full board
+    /// a pool joker is simulated in place of one of yours (`evaluate_candidate`), so what it
+    /// reads is net of that joker, and the walk takes one of yours away again where it puts it
+    /// (`together`); given back as the share of your board's scores that joker adds
+    /// (`owned_share`), in both kinds, so a find reads its own gain whether the walk takes that
+    /// joker off again (then less what `owned` charges for it) or starts without it (an option
+    /// that sold it or bought in its place, a free slot)
+    pub(super) fn given_back(&self, (gain, x): (f64, f64), ratio: Option<f64>) -> (f64, f64) {
+        let Some(r) = ratio.filter(|r| r.is_finite() && *r > 0.0) else { return (gain, x) };
+        let share = owned_share(r);
+        match self {
+            Kept::Chances(_) => (gain, x + share),
+            Kept::Weighted(_) => (gain + share, x),
+        }
+    }
+
     /// What a kept joker's loss costs, to choose the one a find takes the place of
     pub(super) fn loss(&self, k: &KeptJoker) -> f64 {
         match self {
@@ -3845,7 +3863,7 @@ impl Kept<'_> {
             // joker that adds nothing adds nothing)
             // (a joker of yours ×x adds 1 − 1/x of the board's scores; one found, x − 1 of yours)
             Kept::Chances(s) if !kept.is_empty() || rerolled => {
-                let added: f64 = kept.iter().map(|k| if k.2 { 1.0 - 1.0 / k.1.max(1e-9) } else { k.1 - 1.0 }).sum();
+                let added: f64 = kept.iter().map(|k| if k.2 { owned_share(k.1) } else { k.1 - 1.0 }).sum();
                 let x = from * (1.0 + added - owned);
                 let start = s.chance(from);
                 // (the best find's own simulated gain, with the reroll read at the multiplier
@@ -3863,6 +3881,14 @@ impl Kept<'_> {
             }
         }
     }
+}
+
+/// The share of a board's scores a joker of yours on it adds, its scores against that board
+/// without it ×`x` (`Kept::Chances`' unit: 1 − 1/x), read the same wherever the walk takes one
+/// off (`Kept::together`), counts what's on the board (`walk_policies`' `share`) or gives one
+/// back (`Kept::given_back`)
+fn owned_share(x: f64) -> f64 {
+    1.0 - 1.0 / x.max(1e-9)
 }
 
 /// Where the money's walk starts (`money_value_with`): the board a shop option leaves, its
@@ -3885,6 +3911,11 @@ pub(super) struct Start<'a> {
     pub(super) interest: f64,
     /// A money consumable held on that board, used at a shop ahead (`HeldMoney`)
     pub(super) card: Option<HeldMoney>,
+    /// Each pool joker's (by its place in the pool) joker of yours its simulation replaced on a
+    /// full board (`Candidate::sell_index`), its scores against your board without it as
+    /// `Owned::ratio` reads them on yours (1 where it replaced none), given back where the walk
+    /// reads the pool joker (`Kept::given_back`); empty: none given back
+    pub(super) replaced: &'a [f64],
 }
 
 /// A joker on the board a walk starts from that a find may take the place of (`Start::owned`):
@@ -3955,7 +3986,7 @@ pub struct HeldMoney {
 
 impl Start<'static> {
     /// Your board as it is, none of its jokers swapped, no rent (the tests' board)
-    pub(super) const BOARD: Start<'static> = Start { ratio: 1.0, slots: 0, owned: &[], rent: 0.0, money: 0.0, interest: 0.0, card: None };
+    pub(super) const BOARD: Start<'static> = Start { ratio: 1.0, slots: 0, owned: &[], rent: 0.0, money: 0.0, interest: 0.0, card: None, replaced: &[] };
 
     /// Your board as it is, paying `rent` a round
     pub(super) fn board(rent: f64) -> Start<'static> {
@@ -4153,13 +4184,17 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
     // each pool joker: (its gain over `now`, its scores against your board's, its price, its place
     // in the pool: one kept isn't shown again, common_events.lua `get_current_pool`)
     type Card = (f64, f64, f64, usize);
+    // (given for this pool or none)
+    debug_assert!(from.replaced.is_empty() || from.replaced.len() == pool.len(), "replaced for another pool");
+    let replaced = if from.replaced.len() == pool.len() { from.replaced } else { &[] };
     let by_rarity: [Vec<Card>; 4] = [0u8, 1, 2, 3].map(|r| {
         pool.iter()
             .enumerate()
             .filter(|(_, c)| c.rarity_n == r)
             .map(|(i, c)| {
                 let (v, x) = kept_as.of(ctx, c, now);
-                (v - now, x, c.cost as f64, i)
+                let (gain, x) = kept_as.given_back((v - now, x), replaced.get(i).copied());
+                (gain, x, c.cost as f64, i)
             })
             .collect()
     });
@@ -4188,7 +4223,7 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
     // the jokers of yours a find may take the place of, kept from the start (at no place in the
     // pool); the share of the scores they add
     let owned: Vec<KeptJoker> = from.owned.iter().map(|o| kept_as.owned(o.ratio)).collect();
-    let share: f64 = from.owned.iter().map(|o| 1.0 - 1.0 / o.ratio.max(1e-9)).sum();
+    let share: f64 = from.owned.iter().map(|o| owned_share(kept_as.owned(o.ratio).1)).sum();
     let base = kept_as.together(&owned, from.ratio, share, &mut order, false);
     // What a joker a shop shows adds per dollar of its price, on average over what the shops
     // show (each rarity at the odds `draw` rolls it, its jokers alike; each joker on its own

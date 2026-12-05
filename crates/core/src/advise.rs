@@ -2850,6 +2850,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             let kept_r = options.iter().any(|o| reroll_usable(run, buying(o), true)).then(|| Kept::Chances(ctx.scores_with(key_round, &base_odds, true)));
             let kept_of = |o: &ShopOption| kept_r.as_ref().filter(|_| reroll_usable(run, buying(o), true)).unwrap_or(&kept);
             let owned = owned_in(key_round, &|p, m| scores.ratio_for(p, ctx.opts.sims, Some(m)));
+            let replaced = replaced_ratios(pool_entries, &owned);
             // (each option's walk as a function of the chance it starts from: your board's for a
             // reroll or a money tarot, else its own; its slopes there for the ranking's noise)
             let walked = par_map(&(0..options.len()).collect::<Vec<_>>(), |&k| {
@@ -2860,12 +2861,12 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 let walk = |p: f64, mut gains: Option<&mut Vec<f64>>| {
                     if on_board {
                         let mine = o.board.owned(&owned, 1.0);
-                        let from = o.board.start(&mine, 1.0, board_rent, card_of(o));
+                        let from = o.board.start(&mine, 1.0, board_rent, card_of(o), &replaced);
                         survival_with(lr, pool_entries, kept, p, if stay == Stay::Reroll { run.dollars } else { o.money_after }, false, stay, from, gains)
                     } else {
                         let ratio = scores.ratio_for(p, ctx.opts.sims, o.reach.filter(|_| base > 0.0).map(|r| r / base));
                         let mine = o.board.owned(&owned, ratio);
-                        let with = survival_with(lr, pool_entries, kept, p, o.money_after, false, stay, o.board.start(&mine, ratio, board_rent, card_of(o)), gains.as_deref_mut());
+                        let with = survival_with(lr, pool_entries, kept, p, o.money_after, false, stay, o.board.start(&mine, ratio, board_rent, card_of(o), &replaced), gains.as_deref_mut());
                         // (held at its own chance, the walks move nothing)
                         if let Some(g) = gains.filter(|_| with < p) {
                             g.clear();
@@ -2905,6 +2906,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             let n = next_rounds(&ctx);
             let floor = three_wins(n);
             let owned = owned_in(hz, &|p, m| scores.ratio_for(p, n, Some(m)));
+            let replaced = replaced_ratios(pool_entries, &owned);
             let walked = par_map(&(0..options.len()).collect::<Vec<_>>(), |&k| {
                 let o = &options[k];
                 let stay = Stay::of(o);
@@ -2918,12 +2920,12 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 let survive = |p: f64, mut gains: Option<&mut Vec<f64>>| {
                     if on_board {
                         let mine = o.board.owned(&owned, 1.0);
-                        let board = o.board.start(&mine, 1.0, board_rent, card_of(o));
+                        let board = o.board.start(&mine, 1.0, board_rent, card_of(o), &replaced);
                         survival_with(lr, pool_entries, kept, p, if stay == Stay::Reroll { run.dollars } else { o.money_after }, true, stay, board, gains)
                     } else {
                         let ratio = scores.ratio_for(p, n, Some(strength));
                         let mine = o.board.owned(&owned, ratio);
-                        let with = survival_with(lr, pool_entries, kept, p, o.money_after, true, stay, o.board.start(&mine, ratio, board_rent, card_of(o)), gains.as_deref_mut());
+                        let with = survival_with(lr, pool_entries, kept, p, o.money_after, true, stay, o.board.start(&mine, ratio, board_rent, card_of(o), &replaced), gains.as_deref_mut());
                         if let Some(g) = gains.filter(|_| with < p) {
                             g.clear();
                         }
@@ -2953,13 +2955,14 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 // (your jokers' scores there against your board without each, as the pool's are read)
                 let owned = owned_in(hz, &|_, m| m);
                 let yours: Vec<Owned> = owned.iter().map(|e| e.1).collect();
+                let replaced = replaced_ratios(pool_entries, &owned);
                 // (with each walk's gain: the luck of the shops ahead in it, for the ranking's noise)
                 let finds = |money: f64, stay: Stay, from: Start| {
                     let mut gains = vec![];
                     (money_value_walks(lr, pool_entries, &kept, 1.0, money, Stay::shops(run, true, stay), from, Some(&mut gains)), gains)
                 };
                 // (keeping your money: a money card you hold kept to where it pays most, too)
-                found_kept = finds(run.dollars, Stay::Out, BoardChange::default().start(&yours, 1.0, board_rent, held_money.as_ref().map(|h| h.1)));
+                found_kept = finds(run.dollars, Stay::Out, BoardChange::default().start(&yours, 1.0, board_rent, held_money.as_ref().map(|h| h.1), &replaced));
                 let keep = found_kept.0.max(1e-9);
                 // (the money, the stay, the board change (all of it, `BoardChange::key`; the joker
                 // bought's strength where it puts one on or takes one off), the money card held:
@@ -2973,7 +2976,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                     let bought = if b.added.is_some() || !b.removed.is_empty() { own.to_bits() } else { 0 };
                     let card = card_of(o);
                     let key = (money.round() as i64, stay, b.key(), bought, card.map(|c| (c.at, c.about.to_bits(), matches!(c.pays, Pays::Doubles(_)))));
-                    let f = cache.entry(key).or_insert_with(|| finds(money, stay, b.start(&b.owned(&owned, own), 1.0, board_rent, card))).clone();
+                    let f = cache.entry(key).or_insert_with(|| finds(money, stay, b.start(&b.owned(&owned, own), 1.0, board_rent, card, &replaced))).clone();
                     o.next_strength = Some(own * f.0 / keep);
                     *fd = Some(f);
                 }
@@ -7799,10 +7802,19 @@ impl BoardChange {
 
     /// The money's walk's start on the board it leaves: its scores ×`ratio` yours, the jokers a
     /// find may take the place of there (`owned`, from it), your board's rent a round `rent` with
-    /// its change, what a round pays there more than on yours, the money card held
-    fn start<'a>(&self, owned: &'a [Owned], ratio: f64, rent: f64, card: Option<HeldMoney>) -> Start<'a> {
-        Start { ratio, slots: self.slots, owned, rent: rent + self.rent, money: self.money, interest: self.interest, card }
+    /// its change, what a round pays there more than on yours, the money card held, and each
+    /// pool joker's joker of yours its simulation replaced (`replaced`: `replaced_ratios`)
+    fn start<'a>(&self, owned: &'a [Owned], ratio: f64, rent: f64, card: Option<HeldMoney>, replaced: &'a [f64]) -> Start<'a> {
+        Start { ratio, slots: self.slots, owned, rent: rent + self.rent, money: self.money, interest: self.interest, card, replaced }
     }
+}
+
+/// Each pool joker's joker of yours its simulation replaced on a full board
+/// (`Candidate::sell_index`, `evaluate_candidate`), its scores against your board without it as
+/// `owned` reads them in that round (`Owned::ratio`), 1 where it replaced none or one `owned`
+/// doesn't hold (`Start::replaced`)
+fn replaced_ratios(pool: &[Candidate], owned: &[(usize, Owned)]) -> Vec<f64> {
+    pool.iter().map(|c| c.sell_index.and_then(|r| owned.iter().find(|e| e.0 == r)).map_or(1.0, |e| e.1.ratio)).collect()
 }
 
 /// The rent your rentals take at each round's end (card.lua `Card:calculate_rental`)
@@ -8697,6 +8709,58 @@ mod tests {
         r.boss_rerolled = true;
         assert!(!reroll_usable(&r, None, true) && reroll_usable(&r, None, false));
         assert!(reroll_usable(&r, Some("v_retcon"), true));
+    }
+
+    #[test]
+    fn a_find_on_a_full_row_counts_the_joker_it_replaces_once() {
+        // Two slots, both full: Joker (its board ×1.2 over the board without it) and Greedy Joker
+        // (×1.3). A pool joker simulated in place of Joker (`evaluate_candidate`: its long run
+        // ×1.5 over your board is net of Joker, which adds 1 − 1/1.2 of your board) is given that
+        // share back: put in Joker's place, the walk takes Joker off again and reads ×1.5 less
+        // what it charges for Joker past its share ((1 − m)²/m, m = 1/1.2: the queue's gap 17
+        // card's (f)); put in a free slot (a start that sold Joker), the find's own gain over
+        // your board, ×1.5 with Joker's share. Fails if a full row's find is net of the joker it
+        // replaces twice (×1.3), or given back in the walk's other unit (×1.7 in a free slot)
+        let mut r = shop_run(&[("j_joker", None, None), ("j_greedy_joker", None, None)], &[]);
+        r.joker_slots = 2;
+        let find = Candidate {
+            key: String::new(), name: String::new(), rarity: String::new(), cost: 4, edition: None, action: "replace Joker".into(),
+            p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
+            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(1.5), sell_index: Some(0), sell_tied: vec![],
+        };
+        let pool = [find];
+        let long = |c: &Candidate| c.long_mult.unwrap_or(1.0);
+        let own = |ratio: f64| Owned { ratio, sells: 0.0, rent: 0.0, money: 0.0, interest: 0.0 };
+        let owned = [(0, own(1.2)), (1, own(1.3))];
+        let yours: Vec<Owned> = owned.iter().map(|e| e.1).collect();
+        let replaced = replaced_ratios(&pool, &owned);
+        assert_eq!(replaced, vec![1.2]);
+        with_long_run(&r, |lr| {
+            let v = |replaced: &[f64]| money_value_with(lr, &pool, &Kept::Weighted(&long), 1.0, 30.0, Shops::after(1), BoardChange::default().start(&yours, 1.0, 0.0, None, replaced));
+            let m = 1.0 / 1.2;
+            assert!((v(&replaced) - (1.5 - (1.0 - m) * (1.0 - m) / m)).abs() < 1e-9, "{}", v(&replaced));
+            assert!((v(&[]) - 1.3).abs() < 1e-9, "{}", v(&[]));
+            let sold = Start { slots: 1, owned: &yours[1..], ..BoardChange::default().start(&yours, 1.0, 0.0, None, &replaced) };
+            let free = money_value_with(lr, &pool, &Kept::Weighted(&long), 1.0, 30.0, Shops::after(1), sold);
+            assert!((free - (1.5 + (1.0 - m))).abs() < 1e-9, "{free}");
+        });
+        // The chances read the same way, in their units: a joker of yours ×x is 1 − 1/x of your
+        // board's scores, a pool joker ×x over your board adds x − 1 of them. Fails if the
+        // share given back is the walk's other unit (x − 1)
+        let st = Stats { mean: 100.0, p10: 60.0, p50: 100.0, p90: 160.0, n: 100, ..Default::default() };
+        let scores = Scores::from_odds(0, 0.3, &st, 120.0);
+        let found = scores.chance(1.5) - scores.chance(1.0);
+        let kept = Kept::Chances(scores);
+        let mut order = vec![];
+        let mine: Vec<(f64, f64, bool)> = yours.iter().map(|o| kept.owned(o.ratio)).collect();
+        let share: f64 = yours.iter().map(|o| 1.0 - 1.0 / o.ratio).sum();
+        // (its own gain left out, so the walk's floor, the best find's own simulated gain, reads
+        // nothing)
+        let (_, x) = kept.given_back((0.0, 1.5), Some(1.2));
+        let with = kept.together(&[mine[1], (0.0, x, false)], 1.0, share, &mut order, false);
+        assert!((with - found).abs() < 1e-9, "{with} against {found}");
+        let without = kept.together(&[mine[1], (0.0, 1.5, false)], 1.0, share, &mut order, false);
+        assert!(without < found - 0.01, "{without} against {found}");
     }
 
     #[test]
@@ -10681,7 +10745,7 @@ mod tests {
             let data = GameData::bundled();
             let sale = BoardChange::sale(&r, &Board::from_run(&r, data), 0, Some(lr));
             assert!((sale.money + 4.0).abs() < 0.5, "{sale:?}");
-            let sold = |cost: i64| money_value_with(lr, &[find(cost)], &Kept::Weighted(&long), 1.0, 2.0, Shops::after(1), sale.start(&[], 1.0, 0.0, None));
+            let sold = |cost: i64| money_value_with(lr, &[find(cost)], &Kept::Weighted(&long), 1.0, 2.0, Shops::after(1), sale.start(&[], 1.0, 0.0, None, &[]));
             let paid_sold = (2.0 + 4.0 + round + sale.money).floor() as i64;
             assert!(paid_sold < paid, "${paid_sold} against ${paid}");
             assert!(sold(paid_sold) > 1.0, "a ${paid_sold} find: {}", sold(paid_sold));
@@ -10689,7 +10753,7 @@ mod tests {
             // a board whose round money falls below nothing (each measure on the rounds it wins)
             // is paid nothing for the round, not charged: the shop has the $2 and the Big
             // Blind's $4. Fails if the walk takes a round's money below $0
-            let mut broke = sale.start(&[], 1.0, 0.0, None);
+            let mut broke = sale.start(&[], 1.0, 0.0, None, &[]);
             broke.money = -(round + 10.0);
             let poor = |cost: i64| money_value_with(lr, &[find(cost)], &Kept::Weighted(&long), 1.0, 2.0, Shops::after(1), broke);
             assert!(poor(6) > 1.0, "a $6 find: {}", poor(6));
@@ -10729,7 +10793,7 @@ mod tests {
             with_long_run(&moon, |lm| {
                 let sale = BoardChange::sale(&moon, &Board::from_run(&moon, data), 0, Some(lm));
                 assert_eq!(sale.interest, -1.0, "{sale:?}");
-                assert_eq!(sale.start(&[], 1.0, 0.0, None).interest, -1.0);
+                assert_eq!(sale.start(&[], 1.0, 0.0, None, &[]).interest, -1.0);
                 assert_eq!(lm.cash_out(25.0, 0.0, 0.0, -100.0, 0.0) - lm.cash_out(25.0, 0.0, 0.0, -100.0, sale.interest), 5.0);
                 // and one bought adds its $1 for each $5 at $40, up to the cap's 5 of them: $5 a round
                 let buy = BoardChange::joker(&moon, &Board::from_run(&moon, data), (&Joker::from_key("j_to_the_moon", data).unwrap(), false, 2), Some(1), Some(lm));
