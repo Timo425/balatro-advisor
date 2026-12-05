@@ -22,6 +22,7 @@ A test that reads the game's text skips where the game isn't
 Where the bot's runs end on current code
 Green Deck and the cash-out interest as the game pays them (its Green Deck half; the interest on a round's money is parked, measured)
 The bot's Investment Tag pays a round late (every round's payout from the second; fixed in 1c91aa0)
+The full-board double count in the money's walk (gap 17 (b))
 
 ## Queue
 
@@ -136,32 +137,13 @@ Prompt:
 Done = the jokers' order chosen per moment where it changes the outcome, measured on the owner's boards and proven, or the measurement recorded in gap 37 if it doesn't pay.
 ```
 
-## The full-board double count in the money's walk (gap 17 (b))
-
-Where: any
-
-_Moved up 2026-12-04 by the direction check (cloud session): gap 17 is the owner's "highest" gap (docs/owner-view.md), its bend of design rule 1 is still open, and this card blocks the one below, whose try measured moved verdicts on full boards (skip-or-play 2 of 25, rerolls 2 of 20 rich shops). Placed with it, above the medium-rated gap 28._
-
-_Split off 2026-12-02 from "What's left of gap 17" (its (b)) by the revert of "One estimate of what money buys: your board's walk with your jokers to swap, for every caller" (cloud session), whose two callers that move picks wait on it._
-
-Worth: every full board's shop reads the finds' gains through it (how many of the owner's saved shops have a full row: not counted); how far a pick moves once the high reading is found: not measured. It blocks "One estimate of what money buys: your board's walk with your jokers to swap, for every caller": given your jokers, skip-or-play's skip side alone carried it.
-
-What's wrong: on a full board a find's multiplier is already net of the joker its simulation replaced, and the walk takes one of yours away again; the option's own board multiplies the finds' gains (docs/design.md gap 17's "Left"). Tried 2026-10-27 with leaving's own next-ante chance and not kept: it moved judged picks the wrong way, likely offsetting finds that read high on full boards. Given your jokers to swap, skip-or-play's skip side alone carried it (the walk's floor gave the play side its own gain back). Changes the advice (valuation: `money_walks`, `Kept`, `BoardChange::owned`); test level 1: the snapshot, the shop check on full-board shops and the shop judge on what moves.
-
-Prompt:
-```
-1. Where we are now: `git log --oneline -15 origin/main`, docs/design.md gap 17 whole (its "Left" and the 2026-12-02 revert), the fixtures repo's patches/gap17-walk-with-your-jokers-d8ad2d3-2026-12-02.patch.
-2. On one full-board shop, trace a find's walk: the multiplier its simulation measured against the board it's applied to, and the joker of yours taken away. Find why finds read high on full boards before changing the count (the 2026-10-27 try moved judged picks the wrong way).
-3. Fix it in the one measure; prove by CLAUDE.md step 4 on full-board shops and blind selects.
-
-Done = a full board's find counted once, judged on full-board shops.
-```
-
 ## One estimate of what money buys: your board's walk with your jokers to swap, for every caller
 
 Where: any
 
 After: The full-board double count in the money's walk (gap 17 (b))
+
+_Amended 2026-12-05 by "The full-board double count in the money's walk (gap 17 (b))" (done, 53ad918): a walk that starts with your jokers to swap now gives each pool joker back the joker of yours its simulation replaced (`Start::replaced`, built by `replaced_ratios` from the same `owned` as the walk's `Start::owned`); a caller this card gives your jokers passes `replaced` too, or the double count comes back on that caller alone (the walk checks the slice's length only in debug builds). Measured: on 12 of the owner's full-row shops the walk's lift from money has no lean of its own against the judge (docs/design.md gap 17, "Done 2026-12-05"), so the full rows' double count wasn't offsetting a high reading there._
 
 _Moved up 2026-12-04 with its prerequisite above, by the same direction check._
 
@@ -244,6 +226,8 @@ Where: any (the owner's saved shops)
 _Found 2026-12-05 by the owner's BAVANG15 run (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, its states in their history `BAVANG15/`): "remember grabber and nacho tong from earlier? [...] they seem undervalued by advisor". The advice's own numbers point at docs/design.md gap 12 ("Next-ante survival doesn't see a voucher"). At a3-r5 ($34) Grabber's next ante read 0.692 against leaving's 0.790: the $10 shows there and the hand doesn't. This ante it moves the rank almost nothing (survival through the ante 1.0 against 0.9997), By Ante 8 it reads ×1.24, and it ranked 0.757 under leaving's 0.790 (to pass leaving its next ante would need about 0.722). At a4-r7 ($64) Nacho Tong's next ante read 0.118 against leaving's 0.133 (Crazy Joker 0.150), and it ranked under Crazy Joker (0.111 against 0.120, shown tied). Changes valuation (the next ante's rounds in `rank_options`); level 1, the shop check on shops with such a voucher on offer._
 
 _Moved up 2026-12-05 on the owner's word ("grabber and nacho tong seem like major things, so im surprised it was parked") with the count below: the owner buys these vouchers almost every time; the advice ranks them under leaving most of the time._
+
+_Amended 2026-12-05 by "The full-board double count in the money's walk (gap 17 (b))" (53ad918): one more state where Grabber reads low: M9T2ND47 a6-r13's top pick moved Grabber → Saturn, Grabber out of the top 3 (a full row's finds given back the joker each one's simulation replaced, so what the money left buys reads higher on full rows; not judged: the shop judge doesn't play vouchers)._
 
 Worth: offered in 45 of the owner's run-antes (27 of their 52 runs); they bought 32: Grabber 11 of 13, Paint Brush 11 of 13, Nacho Tong 3 of 3, Recyclomancy 2 of 2, Palette 1 of 1, Wasteful 4 of 13. In the benchmark's 0e95d7f shops (shop visits where the bot could pay) the advice put them above leaving 13 times of 39: Grabber 10 of 23, Wasteful 3 of 8, Nacho Tong 0 of 4 (2 within 3%), Paint Brush 0 of 4. Not judged: how much of that gap is this card's next ante and how much the rest of the voucher's value.
 
@@ -1133,6 +1117,8 @@ Done = one of gap 7's Left bullets closed and proven, the rest left here.
 
 
 ## What's left of gap 17: the shop judge plays an option with the rest of its shop, and past the next ante's boss
+
+_Amended 2026-12-05 by "The full-board double count in the money's walk (gap 17 (b))" (done, 53ad918; its review), three leftovers: (i) the option's own board still multiplies the finds' gains (`Kept::together`'s `from ×`: a find's share of your board's scores counted as a share of the option's; the other unit error gap 17's "Left" names; likely part of `shop_money_tree_rich`'s Arcana Pack rising more than leaving with the give-back, not traced). (f) stands where it stood: the give-back is the replaced joker's share of your board (1 − m) in both kinds, so a find reads its own gain where the walk starts without that joker, and where the walk takes it off again next-ante strength still charges (f)'s (1 − m)²/m (the review caught a first version that gave back in (f)'s unit, x − 1, which read a find over a joker not taken off again that much high). (j) `per_dollar`, the bar's unit, reads each find beside every joker of yours, which a full row can't hold (`walk_policies`), and since this card at its free-slot gain (given back): on full rows it rose (one traced walk, shop_bones_save_counted: 0.00194 → 0.01188), so the bars above 0 got stricter there; build its trial where the buy would go, as the buy loop's `places`. (k) the walk isn't monotone in its finds' readings: on shop_bones_save_counted's sale of Card Sharp the next-ante walk reads its finds a little higher with the give-back (the bars with no rerolls: 244.8 → 247.0 per 1000 walks) but lower in the reroll phases (bar 0 with one reroll ahead 351.6 → 301.3, two 289.4 → 244.4, one in the shop here 317.9 → 258.8); shop_money_tree_rich's options that leave Erosion's slot empty fall too (sell Erosion 0.239 → 0.219, every pool joker's simulation replaced Erosion), where the give-back is exact. Not traced: the buy loop with rerolls (money spent on a find a reroll needed, which find takes the free slot, the bar and caps not tried together); first step: one walk at one reroll ahead traced both ways (buys, money left, the joker each find replaced; the `BAV_T17`/`BAV_NOGB` trace: the fixtures repo's `patches/gap17b-walk-trace-2026-12-05.patch`, on top of this commit). Worth: not measured; on 12 full-row shops the give-back moved leaving's lift ≤ 0.06._
 
 _Amended 2026-12-05 by "Green Deck and the cash-out interest as the game pays them" (67ef701, cloud session), (h) the money paid while a round is played earns no interest: `LongRun::cash_out` pays the interest on the money held before the round, its rent off; the game reads it after the round is played (state_events.lua `end_round` pays Gold cards held with `ease_dollars`, scoring money as it scores, then `G.FUNCS.evaluate_round` reads `G.GAME.dollars`; docs/design.md gap 17). `sim::RoundResult::money` holds that money with the jokers' round-end money (`engine::won_round_money`), paid after the interest as the hands and discards left are. Fix: split it, carry both parts through the round money measure (`plain_round_cash`, `plain_round_cash_dealt`, `deck_income`, `money_board_on`, `money_difference`, `round_money_now`, `money_between`, `BoardChange::money`, `Start::money`, the walk's `round`) and the judge's cash-out (`shop_playon` `cash`), and `cash_out` takes the interest on the money held plus the first part. Only after "The full-board double count in the money's walk (gap 17 (b))", which rebuilds `Start` and `walk_policies`. Worth, a sensitivity on the owner's play, not a bound: on 349 of the owner's rounds with both a hand-select save before the first hand and the round-end save (rounds whose hands differ from the ante's, Burglar's and The Needle's, left out), the round money netted before the cash-out (Gold cards held and the jokers' round-end pay included) was nonzero in 53, and taking it out of that one cash-out's interest changes 28 of them, $30 in all ($0.09 a round; 27 and $31 if one rental gone mid-round, 628NURF2 Ante 1, is its rent); a choice that earns more in a round, and money held on into later cash-outs, can move more. An option's own share: not measured._
 
