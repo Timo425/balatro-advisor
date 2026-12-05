@@ -22,6 +22,7 @@ The Temperance tip suggests a buy onto a full row
 The deck path's money on the round-money measure
 The shop judge plays a pair of jokers, and an option with the rest of its shop
 Shop combos: jokers bought together and future partners (its gap 23 half; gap 27's is its own card in its place)
+Gap 27: a joker's future partner the stand-ins can't be, measured
 
 ## Queue
 
@@ -208,30 +209,6 @@ Prompt:
 Done = every walk of what money buys starts from the board the choice leaves with your jokers to swap, with judged picks no worse and the time inside the limit or said what it buys.
 ```
 
-## Gap 27: a joker's future partner the stand-ins can't be, measured
-
-Where: any
-
-_Split 2026-12-05 (cloud session) from "Shop combos: jokers bought together and future partners", whose gap 23 half landed with commit e60f13a: two jokers on the shop's screen bought together as one option (docs/design.md gap 23; what's left of it is the parked card "What's left of gap 23"). This is that card's other half, in its place._
-
-_Amended 2026-11-01 (main PC, the owner watching the bot): the same stand-ins make an eternal look cheap. A slot held for good is compared with a stand-in of three kinds, not with the jokers an Ante 8 board needs, so weak eternals fill the board. BAVANG09 at 0b4af1a: Half Joker (eternal, Ante 1), Hanging Chad (eternal, Ante 3) and Mail-In Rebate (eternal, Ante 3 at $14, Egg sold for it, 1.149 against leaving's 1.000 on By Ante 8 x1.59: its money as planet levels, gap 36 (a)); by Ante 5 it held $87 (the capped arm of the reroll-caps series; uncapped, it entered Ante 5's last shop with $79 and rerolled eight times to $8) with the Big Blind at 0.12 and the boss at 0.00, rerolling for the two slots it could still change. The owner: "buying these eternals that probably don't even allow space for an Ante 8 ready joker set"; Hanging Chad could have worked with Photograph (this card's own example). Fixture `shop_mail_in_eternal_full_board` (pending, gap 27: leaving above Mail-In Rebate). When gap 27's stand-ins come from the shop pool's real jokers, check that an eternal's slot is valued as what the run gives up for good._
-
-Background:
-```
-balatro-advisor (Rust, this folder) ranks shop options (shop_options in advise.rs, LongRun in advise/value.rs). Gap 27 in docs/design.md: the long run fills empty slots with stand-ins of three kinds that never work with what you own, so a joker strong only with a partner (Photograph + Hanging Chad, Baron + Mime) is worth the same by Ante 8 as if the partner never came, and an eternal looks cheap (the slot is compared with a stand-in, not with what an Ante 8 board needs). Two partners on one shop screen are valued together since gap 23's pair option (pair_options, LongRun::long_of_pair); a partner a later shop may bring isn't.
-```
-
-Prompt:
-```
-1. Where we are now: tools/status.py, docs/owner-view.md, gaps 23 and 27 and "Where things stand" in docs/design.md.
-
-2. Follow CLAUDE.md's "Refining the advice" workflow. Measure whether a general mechanism is worth building for gap 27 (e.g. stand-ins drawn from the shop pool's real jokers, by their odds, instead of three kinds): how often a joker the owner or the bot bought or passed over has a partner in the pool, and how far its long run moves with one drawn in. If it isn't worth it, record the numbers in gap 27 and stop there. Keep CPU in budget: the stand-ins are in every long run.
-
-3. If built, prove it as step 4 says (the snapshot, the shop check and shop_judge on the moved picks, timing), review, record gap 27, commit with the `valuation:` prefix and push to main.
-
-Done = gap 27 measured (and closed or narrowed, if built).
-```
-
 ## Gap 8: Ceremonial Dagger and unprojected growers
 
 Where: the game (the parity tier: `Board::setting_blind`)
@@ -416,6 +393,25 @@ Done = no part of the advice gives a charged Invisible Joker's slot to anything 
 ## Found along the way
 
 _Parked follow-ups (the header's "Placing a card"): each waits here for the owner's word, or for an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## Gap 27: a future partner bought once seen, in the long run of a joker on offer
+
+Where: the game (bot runs: what it moves lies by Ante 8, past the next ante's boss the shop judge plays to)
+
+_Found 2026-12-05 (cloud session) by "Gap 27: a joker's future partner the stand-ins can't be, measured": docs/design.md gap 27's "Measured 2026-12-05", the diagnostic in the fixtures repo's `patches/gap27-partner-diag-2026-12-05.patch` (its outputs in `-results.tar.gz`). Whether to build it is the owner's call (gap 27 rated high, "very prone to heavy searching and overhead"): a few named combos against about a sixth more shop time._
+
+Worth: on the owner's 144 judge shops, a partner bought once seen moves a joker on offer's long ratio past leaving's on 11 of 173 offers, about 5 of them combos past noise (Photograph with Hanging Chad on three shops, Mime with Baron), the rest within 4%; ≥25% on 7 offers; two offers swapped on 3 of 61, each a near-tie (the bot's 40 offers: none, 1 of 12). Its median lift (3.4%) is noise and selection, not an effect. How far a run moves: not measured. Cost: +3.9-4.5 s a shop in the cloud container (+6% to +23%) for the offers alone.
+
+What's wrong: the long run fills empty slots with stand-ins that never work with what you own, so Photograph is worth the same by Ante 8 whether Hanging Chad can still come or not (Photograph's ratio 0.93-1.12 → 1.27-1.59 with it, on three owner shops). Measured not to do: stand-ins drawn from the pool by their odds (the fix gap 27 first named): a random joker is weaker than the find a player picks, and that, not partners, moves most offers. The change: a joker on offer (and a pair, a Buffoon pack's jokers) valued with its best partner from the pool in an empty slot's stand-in place, at its chance of showing by Ante 8, the rest of the time as now; partners screened cheaply before the full long score (S within 5% of 1 on about two thirds of pairs), with a margin over the best-of-many bias (the same max taken downward: 1.6%). Changes the advice (valuation: `LongRun::long_of`, `long_of_pair`, `fill_slots`) and needs the bot to carry it out: buy the joker the partner term lifts, buy the partner when a later shop shows it (the term again, now on screen: gap 23's pair or a single), and play them together (a run's `not_followed` says where it couldn't). Test level 1 (the snapshot, the shop check, timing) and level 3 as choices, not wins: bot runs on the seeds whose shops offer Photograph, Hanging Chad, Mime or Baron (I6XKKH65, S1XKN84L, CFWUUN7H), old code against new, read at the first different choice and whether the partner was bought and scored with it; wins over batches can't see a few percent of offers.
+
+Prompt:
+```
+1. Where we are now: docs/design.md gap 27 whole (its "Measured 2026-12-05"), gap 23, the patch above. The owner's word on building it, if not given yet: ask it in one question in game terms.
+2. Build the bought-once-seen term in the one measure (no second valuation), its partner screen within the timing limit; Blueprint, Brainstorm and Baseball Card's rarity read as the measurement notes.
+3. Prove by CLAUDE.md step 4 (level 1) and the level 3 choices above.
+
+Done = a joker that needs a partner is worth its partner's chance by Ante 8, and on the combo seeds the bot buys the pair and plays it.
+```
 
 ## What's left of gap 23: a pair's money, perishables, three jokers, packs, the reroll after the buys
 
