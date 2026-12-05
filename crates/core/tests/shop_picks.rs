@@ -63,6 +63,31 @@ fn pack_size(data: &GameData, key: &str) -> Option<(i64, i64)> {
     Some((c.config.get("extra")?.as_i64()?, c.config.get("choose").and_then(|v| v.as_i64()).unwrap_or(1)))
 }
 
+/// The judge's sale of your joker `key` (at `index` in your row): its place (from 1) named where
+/// you hold that joker more than once
+fn sell_step(key: Option<&str>, index: Option<usize>, run: &save::RunState) -> Option<String> {
+    let k = key?;
+    let twice = run.jokers.iter().filter(|j| j.key == k).count() > 1;
+    Some(match index.filter(|_| twice) {
+        Some(i) => format!("sell:{k}:{}", i + 1),
+        None => format!("sell:{k}"),
+    })
+}
+
+/// The judge's buy of the shop's joker `k`: its edition from the shop's card of that key, the one
+/// at `cost` first where given
+fn joker_step(k: &str, cost: Option<i64>, run: &save::RunState) -> String {
+    let shop = run.shop.as_ref().map(|s| s.jokers.as_slice()).unwrap_or_default();
+    let card = shop.iter().filter(|c| c.key == k).min_by_key(|c| (Some(c.cost) != cost) as u8);
+    let ed = card.and_then(|c| c.edition).map(|e| match e {
+        Edition::Foil => ":foil",
+        Edition::Holo => ":holo",
+        Edition::Polychrome => ":poly",
+        Edition::Negative => ":negative",
+    });
+    format!("joker:{k}{}", ed.unwrap_or(""))
+}
+
 /// The option the shop judge plays for `o`, or why it can't
 pub fn judge_option(o: &advise::ShopOption, run: &save::RunState, data: &GameData) -> Result<String, String> {
     let key = o.key.as_deref();
@@ -70,28 +95,18 @@ pub fn judge_option(o: &advise::ShopOption, run: &save::RunState, data: &GameDat
     match (o.kind.as_str(), key) {
         ("leave", _) => Ok("leave".into()),
         ("reroll", _) => Ok("reroll".into()),
-        ("sell", _) => {
-            let k = o.sell_key.as_ref().ok_or("a sale without its joker's key")?;
-            // the place in your row (from 1) where you hold that joker more than once
-            let twice = run.jokers.iter().filter(|j| &j.key == k).count() > 1;
-            Ok(match o.sell_index.filter(|_| twice) {
-                Some(i) => format!("sell:{k}:{}", i + 1),
-                None => format!("sell:{k}"),
-            })
-        }
+        ("sell", _) => sell_step(o.sell_key.as_deref(), o.sell_index, run).ok_or_else(|| "a sale without its joker's key".to_string()),
         ("joker", Some(k)) if in_pack(k) => Err("a joker picked from an open pack".into()),
-        ("joker", Some(k)) => {
-            let shop = run.shop.as_ref().map(|s| s.jokers.as_slice()).unwrap_or_default();
-            // the shop's card of that key, the one at the option's price first
-            let card = shop.iter().filter(|c| c.key == k).min_by_key(|c| (c.cost != o.cost) as u8);
-            let ed = card.and_then(|c| c.edition).map(|e| match e {
-                Edition::Foil => ":foil",
-                Edition::Holo => ":holo",
-                Edition::Polychrome => ":poly",
-                Edition::Negative => ":negative",
-            });
-            Ok(format!("joker:{k}{}", ed.unwrap_or("")))
+        // a pair bought together (`ShopOption::then`): each joker's sale first, then its buy
+        ("joker", Some(k)) if o.then.is_some() => {
+            let t = o.then.as_ref().expect("a pair's second buy");
+            // (the second sale's place in the row as it is then: one fewer below it where the
+            // first sale was below it; the joker bought goes to the right end)
+            let second = t.sell_index.map(|i| i - o.sell_index.is_some_and(|f| f < i) as usize);
+            let steps = [sell_step(o.sell_key.as_deref(), o.sell_index, run), Some(joker_step(k, Some(o.cost - t.cost), run)), sell_step(t.sell_key.as_deref(), second, run), Some(joker_step(&t.key, Some(t.cost), run))];
+            Ok(steps.into_iter().flatten().collect::<Vec<_>>().join("+"))
         }
+        ("joker", Some(k)) => Ok(joker_step(k, Some(o.cost), run)),
         ("planet", Some(k)) => {
             let hand = data.center(k).and_then(|c| c.config.get("hand_type")?.as_str().map(str::to_string)).ok_or_else(|| format!("{k}: no hand"))?;
             Ok(format!("planet:{hand}:{}", o.cost))

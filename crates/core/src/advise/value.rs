@@ -782,7 +782,7 @@ impl<'a> LongRun<'a> {
             // (`yours` itself has no Blue Seal round delta against itself: keep `round` unset
             // while `fill_split_with` runs `spare_to_events` on it, then set `round` to `yours`'s)
             lr.round = None;
-            let (yours, yours_spare) = lr.fill_split_with(p, None, 0.0, None);
+            let (yours, yours_spare) = lr.fill_split_with(p, &[], None, 0.0, None);
             let (_, s) = yours.at_blind_set(&lr.long_spec_for(&yours, (0, 0, 0)).start);
             lr.round = Some((s.hand_size, s.hands, s.discards));
             let (before, before_rs) = Self::stats_rounds(&lr.long_stats_more(&yours, (0, 0, 0), 0, 0.0), 1.0);
@@ -890,11 +890,7 @@ impl<'a> LongRun<'a> {
         lr.full = lasting >= ctx.base.joker_slots - gone_slots;
         lr.sell_base = if lr.full {
             par_map(&(0..run.jokers.len()).collect::<Vec<_>>(), |&i| {
-                (!run.jokers[i].eternal && ctx.base.sale_frees_slot(i) && lr.lasts(i)).then(|| {
-                    let p = lr.project(&|k| k != i, run.dollars);
-                    let past = lr.past_cap(&p);
-                    lr.long_score(&lr.fill_long(p, None, run.jokers[i].sell_value as f64)) * past
-                })
+                lr.has_sold_base(i).then(|| lr.sold_base(&[i]))
             })
         } else {
             vec![]
@@ -1061,7 +1057,9 @@ impl<'a> LongRun<'a> {
     /// Blueprint's, is counted once, and goes with the joker it copies), 3 rounds an ante; plus
     /// what they pay besides a round's play but the interest (`payout_past_interest`: the walk
     /// pays that on the money it holds, `Projected::rate`).
-    fn income(&self, keep: &dyn Fn(usize) -> bool, added: Option<&Joker>, more: (i64, i64, i64)) -> f64 {
+    /// With every joker of `added` on the board (one bought, or a pair bought together:
+    /// `long_of_pair`).
+    fn income(&self, keep: &dyn Fn(usize) -> bool, added: &[&Joker], more: (i64, i64, i64)) -> f64 {
         let jokers = &self.money_rounds.0.jokers;
         let all = |_: usize| true;
         let paid = |i: usize| crate::engine::PAYS_MONEY.contains(&jokers[i].key.as_str());
@@ -1069,10 +1067,10 @@ impl<'a> LongRun<'a> {
         // (a money joker replaced by its find keeps the find in both)
         let unpaid = |i: usize| !(self.on_projection(&all, i) && paid(i));
         let anchor = if (0..jokers.len()).any(|i| !unpaid(i)) { money_difference(&yours, &self.money_board(&unpaid, None, (0, 0, 0), false)) } else { 0.0 };
-        let same = added.is_none() && more == (0, 0, 0) && self.money_mask(keep, false) == self.money_mask(&all, false);
-        let change = if same { 0.0 } else { money_difference(&self.money_board(keep, added, more, false), &yours) };
+        let same = added.is_empty() && more == (0, 0, 0) && self.money_mask(keep, false) == self.money_mask(&all, false);
+        let change = if same { 0.0 } else { money_difference(&self.money_board_with(keep, added, more, false), &yours) };
         // (the interest they add isn't income: the walk pays it on the money it holds, `Projected::rate`)
-        let besides: f64 = (0..jokers.len()).filter(|&i| self.on_projection(keep, i)).map(|i| payout_past_interest(&jokers[i], &self.ctx.base, self.antes_left)).sum::<f64>() + added.map_or(0.0, |j| payout_past_interest(j, &self.ctx.base, self.antes_left));
+        let besides: f64 = (0..jokers.len()).filter(|&i| self.on_projection(keep, i)).map(|i| payout_past_interest(&jokers[i], &self.ctx.base, self.antes_left)).sum::<f64>() + added.iter().map(|j| payout_past_interest(j, &self.ctx.base, self.antes_left)).fold(0.0, |a, x| a + x);
         3.0 * (anchor + change + besides)
     }
 
@@ -1091,6 +1089,11 @@ impl<'a> LongRun<'a> {
     /// same rounds for every board (`advise::plain_rounds_of`, `advise::plain_round_cash`).
     /// Measured once for each board.
     fn money_board(&self, keep: &dyn Fn(usize) -> bool, added: Option<&Joker>, more: (i64, i64, i64), now: bool) -> std::sync::Arc<Vec<Option<f64>>> {
+        self.money_board_on(keep, added.as_slice(), more, now, None)
+    }
+
+    /// `money_board` with every joker of `added` on it
+    fn money_board_with(&self, keep: &dyn Fn(usize) -> bool, added: &[&Joker], more: (i64, i64, i64), now: bool) -> std::sync::Arc<Vec<Option<f64>>> {
         self.money_board_on(keep, added, more, now, None)
     }
 
@@ -1099,11 +1102,11 @@ impl<'a> LongRun<'a> {
     /// same rounds, each dealt from one of them (`deck_dealt`), the jokers that read the deck
     /// counting it (`Board::count_deck`: Cloud 9's 9s, Steel and Stone Joker), what a deck change
     /// makes a round (`deck_income`)
-    fn money_board_on(&self, keep: &dyn Fn(usize) -> bool, added: Option<&Joker>, more: (i64, i64, i64), now: bool, decks: Option<&[(f64, Vec<Card>)]>) -> std::sync::Arc<Vec<Option<f64>>> {
+    fn money_board_on(&self, keep: &dyn Fn(usize) -> bool, added: &[&Joker], more: (i64, i64, i64), now: bool, decks: Option<&[(f64, Vec<Card>)]>) -> std::sync::Arc<Vec<Option<f64>>> {
         let (bb, starts) = &self.money_rounds;
         let mask = self.money_mask(keep, now);
         let place = |i: usize| mask.as_bytes()[i] as char;
-        let key = format!("{mask} {more:?} {} {}", added.map_or(String::new(), |j| serde_json::to_string(j).unwrap_or_default()), decks.map_or(String::new(), |d| self.decks_key(d)));
+        let key = format!("{mask} {more:?} {} {}", added.iter().map(|j| serde_json::to_string(j).unwrap_or_default()).collect::<Vec<_>>().join(","), decks.map_or(String::new(), |d| self.decks_key(d)));
         if let Some(m) = self.money.lock().unwrap().get(&key) {
             return m.clone();
         }
@@ -1121,14 +1124,13 @@ impl<'a> LongRun<'a> {
                 }
             })
             .collect();
-        b.jokers.extend(added.cloned());
+        b.jokers.extend(added.iter().map(|j| (*j).clone()));
         // (as you'd arrange it: `Ctx::placed`)
         let b = self.ctx.placed(b);
-        let added: Vec<&Joker> = added.into_iter().collect();
         let starts: Vec<RoundStart> = starts
             .iter()
             .map(|s| {
-                let mut s = super::apply_mods(s, &added, &gone);
+                let mut s = super::apply_mods(s, added, &gone);
                 s.hand_size = (s.hand_size + more.0).max(1);
                 s.hands = (s.hands + more.1).max(1);
                 s.discards = (s.discards + more.2).max(0);
@@ -1190,7 +1192,7 @@ impl<'a> LongRun<'a> {
         // (against your deck dealt the same way: `dealt_order`)
         let all = |_: usize| true;
         let yours = [(1.0, self.ctx.fresh_deck.clone())];
-        3.0 * money_difference(&self.money_board_on(&all, None, more, false, Some(&merged)), &self.money_board_on(&all, None, (0, 0, 0), false, Some(&yours)))
+        3.0 * money_difference(&self.money_board_on(&all, &[], more, false, Some(&merged)), &self.money_board_on(&all, &[], (0, 0, 0), false, Some(&yours)))
     }
 
     /// A key for a change's decks (`money_board_on`'s cache): a hash of each one's chance and
@@ -1251,11 +1253,11 @@ impl<'a> LongRun<'a> {
     /// carries with the board (`Start::interest`, `cash_out`). The one measure of a
     /// change in a round's money between two boards: `owned_round_money`, `added_round_money`,
     /// `left_round_money` say which two
-    fn money_between(&self, to: (&[usize], Option<&Joker>), from: (&[usize], Option<&Joker>)) -> f64 {
-        let board = |(off, add): (&[usize], Option<&Joker>)| self.money_board(&|k: usize| !off.contains(&k), add, (0, 0, 0), true);
+    fn money_between(&self, to: (&[usize], &[&Joker]), from: (&[usize], &[&Joker])) -> f64 {
+        let board = |(off, add): (&[usize], &[&Joker])| self.money_board_with(&|k: usize| !off.contains(&k), add, (0, 0, 0), true);
         let besides = Joker::sell_value_a_round;
         let sells = |off: &[usize]| off.iter().filter_map(|&i| self.money_rounds.0.jokers.get(i)).map(besides).sum::<f64>();
-        let adds = |add: Option<&Joker>| add.map_or(0.0, besides);
+        let adds = |add: &[&Joker]| add.iter().map(|j| besides(j)).fold(0.0, |a, x| a + x);
         money_difference(&board(to), &board(from)) + (adds(to.1) - adds(from.1)) + (sells(from.0) - sells(to.0))
     }
 
@@ -1278,14 +1280,14 @@ impl<'a> LongRun<'a> {
         if i >= self.money_rounds.0.jokers.len() {
             return 0.0;
         }
-        self.money_between((&[], None), (&[i], None))
+        self.money_between((&[], &[]), (&[i], &[]))
     }
 
     /// What joker `j` (the one on offer, as the shop or the pack has it) put on your board as it
     /// is, without your jokers at `without` (the one it replaces), adds to a round's money there:
     /// that board with it against without it (`money_between`)
     pub fn added_round_money(&self, without: &[usize], j: &Joker) -> f64 {
-        self.money_between((without, Some(j)), (without, None))
+        self.money_between((without, &[j]), (without, &[]))
     }
 
     /// What your board with your jokers at `without` taken off and joker `j` put on (a sale: none;
@@ -1295,7 +1297,12 @@ impl<'a> LongRun<'a> {
     /// ones' `owned_round_money`: each of those passes the draws' threshold or not on its own, so
     /// a loss that clears it beside a gain that doesn't would count the loss alone
     pub fn left_round_money(&self, without: &[usize], j: Option<&Joker>) -> f64 {
-        self.money_between((without, j), (&[], None))
+        self.left_round_money_with(without, j.as_slice())
+    }
+
+    /// `left_round_money` with every joker of `js` put on (a pair bought together)
+    pub fn left_round_money_with(&self, without: &[usize], js: &[&Joker]) -> f64 {
+        self.money_between((without, js), (&[], &[]))
     }
 
     /// The money you hold after a round you play, from `held` before its end: its `rent` off
@@ -1487,6 +1494,12 @@ impl<'a> LongRun<'a> {
     /// jokers pay (`income`) on the board with the jokers kept, `added` (a joker bought: it goes
     /// in its slot in `fill_long`) and `more` (a `Gain`'s round), measured on this ante's rounds.
     pub(super) fn project_as(&self, keep: &dyn Fn(usize) -> bool, dollars: f64, extra_rent: f64, changed: Option<(usize, &Joker)>, added: Option<&Joker>, more: (i64, i64, i64)) -> Projected {
+        self.project_with(keep, dollars, extra_rent, changed, added.as_slice(), more)
+    }
+
+    /// `project_as` with every joker of `added` on the board (a pair bought together:
+    /// `long_of_pair`)
+    pub(super) fn project_with(&self, keep: &dyn Fn(usize) -> bool, dollars: f64, extra_rent: f64, changed: Option<(usize, &Joker)>, added: &[&Joker], more: (i64, i64, i64)) -> Projected {
         let (ctx, run) = (self.ctx, self.run);
         let mut b = ctx.base.clone();
         let sold = |i: usize| keep(i) && self.lasts(i) && self.fate(i) == Fate::Sold;
@@ -1531,7 +1544,7 @@ impl<'a> LongRun<'a> {
         if let (Some(top), Some(l)) = (self.top_hand, top_base) {
             b.levels[top as usize] = self.top_level(l, dollars, flow, (dollars - self.line).max(0.0));
         }
-        let rate = added.map_or(0.0, |j| j.interest_added() as f64) - (0..n).filter(|&i| !self.on_projection(keep, i)).map(|i| ctx.base.jokers[i].interest_added() as f64).sum::<f64>();
+        let rate = added.iter().map(|j| j.interest_added() as f64).fold(0.0, |a, x| a + x) - (0..n).filter(|&i| !self.on_projection(keep, i)).map(|i| ctx.base.jokers[i].interest_added() as f64).sum::<f64>();
         Projected { board: b, dollars, flow, held, top_base, sales, empty, replaced, rate }
     }
 
@@ -1697,16 +1710,28 @@ impl<'a> LongRun<'a> {
         self.fill_split(p, option, once, None)
     }
 
+    /// `fill_long` with `pushed` on the board too, each as it is by Ante 8 (a Negative with its
+    /// slot), before the option: a pair's first joker (`long_of_pair`)
+    fn fill_long_with(&self, p: Projected, pushed: &[Joker], option: Option<Joker>, once: f64) -> Board {
+        self.fill_split_with(p, pushed, option, once, None).0
+    }
+
     /// `fill_long` with the split forced (`Some(true)`: events first) or chosen (`None`)
     fn fill_split(&self, p: Projected, option: Option<Joker>, once: f64, events_first: Option<bool>) -> Board {
-        self.fill_split_with(p, option, once, events_first).0
+        self.fill_split_with(p, &[], option, once, events_first).0
     }
 
     /// `fill_split`, also returning the `(grower_key, events_first)` split chosen when
     /// `events_first` is `None` and a bought-event grower is on the board
-    fn fill_split_with(&self, p: Projected, option: Option<Joker>, once: f64, events_first: Option<bool>) -> (Board, Option<(String, bool)>) {
+    fn fill_split_with(&self, p: Projected, pushed: &[Joker], option: Option<Joker>, once: f64, events_first: Option<bool>) -> (Board, Option<(String, bool)>) {
         let grower_option = option.as_ref().filter(|j| RunEvent::ALL.iter().any(|&ev| j.mult_from(ev) != 0.0 || j.xmult_from(ev) != 0.0)).cloned();
         let Projected { board: mut b, dollars, flow, held, top_base, sales, empty, replaced, rate } = p;
+        for j in pushed {
+            if j.edition == Some(crate::model::Edition::Negative) {
+                b.joker_slots += 1;
+            }
+            b.jokers.push(j.clone());
+        }
         // (a Negative option brings its slot: card.lua `Card:add_to_deck`, the joker limit +1)
         if option.as_ref().is_some_and(|j| j.edition == Some(crate::model::Edition::Negative)) {
             b.joker_slots += 1;
@@ -1816,7 +1841,7 @@ impl<'a> LongRun<'a> {
                 let first = match events_first {
                     Some(c) => c,
                     None => {
-                        let c = self.spare_to_events(&b, grower_option, &mut || (finish(levels_first()), finish(events_first_board())));
+                        let c = self.spare_to_events(&b, pushed, grower_option, &mut || (finish(levels_first()), finish(events_first_board())));
                         chosen = Some((Self::grower_key(&b), c));
                         c
                     }
@@ -1864,9 +1889,11 @@ impl<'a> LongRun<'a> {
     /// projection scores higher (events only when clearly higher: within `compare::EQUAL` it's
     /// levels, as on a board nothing grows on). Decided once for each set of jokers that grow
     /// from events, on one board: your projected board with the option that grows (if it's one)
-    /// in the typical find's slot, slots filled; until the projection knows which of your
-    /// jokers it lets go, on `board`'s own two splits (`these`), not kept.
-    fn spare_to_events(&self, board: &Board, option: Option<Joker>, these: &mut dyn FnMut() -> (Board, Board)) -> bool {
+    /// in the typical find's slot (and `pushed`, a pair's first joker, beside it: `board`'s
+    /// growers are the key, so the decision is made on a board that holds them all), slots
+    /// filled; until the projection knows which of your jokers it lets go, on `board`'s own two
+    /// splits (`these`), not kept.
+    fn spare_to_events(&self, board: &Board, pushed: &[Joker], option: Option<Joker>, these: &mut dyn FnMut() -> (Board, Board)) -> bool {
         let pick = |(levels, events): (Board, Board)| self.long_score(&events) > self.long_score(&levels) * (1.0 + super::compare::EQUAL);
         if !self.fates_set {
             return pick(these());
@@ -1877,7 +1904,7 @@ impl<'a> LongRun<'a> {
             return c;
         }
         let p = self.project(&|_| true, self.run.dollars);
-        let c = pick((self.fill_split(p.clone(), option.clone(), 0.0, Some(false)), self.fill_split(p, option, 0.0, Some(true))));
+        let c = pick((self.fill_split_with(p.clone(), pushed, option.clone(), 0.0, Some(false)).0, self.fill_split_with(p, pushed, option, 0.0, Some(true)).0));
         cache.insert(key, c);
         c
     }
@@ -2052,9 +2079,37 @@ impl<'a> LongRun<'a> {
     /// changes a card in (a flow, at the price its race used), times what its deck makes your
     /// run worth. Any other joker: `long_score`.
     pub fn round_effect_long(&self, b: Board, key: &str) -> f64 {
-        let full = self.long_score(&b);
-        let Some(change) = self.round_decks(key) else { return full };
-        full * (1.0 - change.share * (1.0 - change.hand)) * change.value
+        self.round_parts(key).into_iter().fold(self.long_score(&b), |v, x| v * x)
+    }
+
+    /// What a joker that changes a card each round (`round_decks`) multiplies its board's
+    /// projected score by, in two parts: your first hand spent on it in the share of rounds it
+    /// changes a card in, and what its deck makes your run worth; none for any other joker
+    fn round_parts(&self, key: &str) -> Vec<f64> {
+        self.round_decks(key).map_or(vec![], |change| vec![1.0 - change.share * (1.0 - change.hand), change.value])
+    }
+
+    /// Joker `j` on offer as it is by Ante 8 (`Growths::pool_after`, else grown by `grow_antes`;
+    /// Madness an ante): `None` where the runs use it up, its slot then filled like any empty one
+    fn grown_by_end(&self, j: &Joker) -> Option<Joker> {
+        let horizon = if j.key == "j_madness" { 1.0 } else { self.antes_left };
+        self.growths.pool_after(j, self.growths.rounds).unwrap_or_else(|| Some(grow_antes(j, horizon).map_or_else(|| j.clone(), |g| g.0)))
+    }
+
+    /// Whether your joker `i` has a baseline sold (`sell_base`): one you could sell (not eternal,
+    /// its sale frees a slot) that lasts to Ante 8
+    fn has_sold_base(&self, i: usize) -> bool {
+        !self.run.jokers[i].eternal && self.ctx.base.sale_frees_slot(i) && self.lasts(i)
+    }
+
+    /// Your board with your jokers at `sold` sold, their sales counted and a typical find bought
+    /// in each place on the money's walk: the baseline a joker bought in place of them is read on
+    /// (`sell_base`, `pair_ratio`)
+    fn sold_base(&self, sold: &[usize]) -> f64 {
+        let p = self.project(&|k| !sold.contains(&k), self.run.dollars);
+        let past = self.past_cap(&p);
+        let back = sold.iter().map(|&i| self.run.jokers[i].sell_value as f64).fold(0.0, |a, x| a + x);
+        self.long_score(&self.fill_long(p, None, back)) * past
     }
 
     /// A joker's projected score: bought for `cost` (selling `sell`, if any), rent paid if
@@ -2063,13 +2118,55 @@ impl<'a> LongRun<'a> {
         let run = self.run;
         let back = sell.map_or(0, |i| run.jokers[i].sell_value) as f64;
         let rent = if rental { RENT_PER_ANTE } else { 0.0 };
-        let horizon = if j.key == "j_madness" { 1.0 } else { self.antes_left };
         // used up by Ante 8 (`Growths`): its slot is filled like any empty one
-        let g = self.growths.pool_after(j, self.growths.rounds).unwrap_or_else(|| Some(grow_antes(j, horizon).map_or_else(|| j.clone(), |g| g.0)));
+        let g = self.grown_by_end(j);
         let p = self.project_as(&|k| Some(k) != sell, run.dollars, rent, None, Some(j), (0, 0, 0));
         let past = self.past_cap(&p);
         let b = self.fill_long(p, g, back - cost as f64);
         self.round_effect_long(b, &j.key) * past
+    }
+
+    /// Two jokers on offer bought together (`advise.rs` `pair_options`): `js` each the joker as
+    /// it's on offer with its price and whether it's a rental, your jokers at `sells` sold to
+    /// make room; projected as `long_of` projects one (each grown with the money you'd hold, its
+    /// rent paid, its money and interest counted, one the runs use up leaving its slot to the
+    /// walk's finds), both on the board, the sales' money and both prices one-off money, a
+    /// joker that changes a card each round taking its share (`round_effect_long`; two such, each
+    /// one's factor measured alone and multiplied: heuristic). As a ratio
+    /// on the baseline a joker bought is read on (`pair_ratio`).
+    pub fn long_of_pair(&self, js: [(&Joker, i64, bool); 2], sells: &[usize]) -> f64 {
+        let run = self.run;
+        let back = sells.iter().map(|&i| run.jokers[i].sell_value as f64).fold(0.0, |a, x| a + x);
+        let rent = js.iter().filter(|x| x.2).count() as f64 * RENT_PER_ANTE;
+        let cost: i64 = js.iter().map(|x| x.1).sum();
+        let p = self.project_with(&|k| !sells.contains(&k), run.dollars, rent, None, &[js[0].0, js[1].0], (0, 0, 0));
+        let past = self.past_cap(&p);
+        // (one on the board beside the projection, a Negative with its slot while it lasts, the
+        // other the option `fill_long` puts in its own slot, as it puts a single's; one the runs
+        // use up is that option, so the typical find takes its place as a single's (with both
+        // used up, the other's place is an empty slot's stand-in: heuristic); the order changes
+        // nothing else, `spare_to_events` deciding on the board with both)
+        let (g0, g1) = (self.grown_by_end(js[0].0), self.grown_by_end(js[1].0));
+        let (pushed, option) = if g0.is_none() { (g1, g0) } else { (g0, g1) };
+        let b = self.fill_long_with(p, pushed.as_slice(), option, back - cost as f64);
+        // (two that change a card each round, two DNAs: each one's factor measured alone, the
+        // product a heuristic)
+        let v = self.round_parts(&js[0].0.key).into_iter().chain(self.round_parts(&js[1].0.key)).fold(self.long_score(&b), |v, x| v * x);
+        self.pair_ratio(v * past, sells)
+    }
+
+    /// A pair's projected score (`long_of_pair`) as a ratio, on the baseline one joker bought is
+    /// read on (`ratio`): your board's, or on a full row your board with the jokers `sells`
+    /// sold, their sales counted and a typical find bought in each place on the money's walk
+    /// (`sell_base`'s with one sold)
+    fn pair_ratio(&self, v: f64, sells: &[usize]) -> f64 {
+        // (as `sell_base` has it: only on a full row, for jokers that last and could be sold)
+        let based: Vec<usize> = sells.iter().copied().filter(|&i| self.full && self.has_sold_base(i)).collect();
+        match based.as_slice() {
+            [] => v / self.l0,
+            [i] => self.ratio(v, Some(*i)),
+            _ => v / self.sold_base(&based).max(1e-9),
+        }
     }
 
     /// Planets used on a board: whole levels and the rest as a share of a level's chips and

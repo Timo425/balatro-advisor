@@ -701,6 +701,26 @@ pub struct ShopOption {
     /// joker, Showman's, or a shop's and a pack's, are told apart)
     #[serde(skip)]
     pub offer: Option<usize>,
+    /// Two jokers on offer bought together (`pair_options`): the second buy, made right after
+    /// the first (this option's own `key`, `sell_index`, `sell_key`, `offer`)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub then: Option<ThenBuy>,
+}
+
+/// The second joker of a pair bought together (`ShopOption::then`): its key, its price, its place in
+/// `analyze`'s `offers` and the joker of yours sold to make room for it, if any (its place in your
+/// row, the save's order, which is the game's, and its key)
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ThenBuy {
+    pub key: String,
+    /// Its price
+    pub cost: i64,
+    #[serde(skip)]
+    pub offer: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sell_index: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sell_key: Option<String>,
 }
 
 /// A shop option against keeping your money (`ShopOption::vs_keep`): `gap`, its rank less
@@ -1698,6 +1718,9 @@ fn in_your_row(a: &mut Analysis, order: &[usize], advice: &OrderAdvice) {
     }
     for o in a.options.iter_mut() {
         o.sell_index = o.sell_index.map(back);
+        if let Some(t) = o.then.as_mut() {
+            t.sell_index = t.sell_index.map(back);
+        }
         for i in o.board.removed.iter_mut() {
             *i = back(*i);
         }
@@ -2129,6 +2152,14 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
     fill(&mut pool_entries, &[]);
     fill(&mut shop, &offers);
     fill(&mut rescue, &[]);
+    // (two on screen bought together: simulated once, valued on each long run, `pair_options`)
+    let mut pairs = pair_sims(&ctx, &lr, run, data, &base_odds, &shop, &offers);
+    // (a sale that gives up a Gold sticker, as a single's says it: below)
+    if run.stake >= 8 {
+        for p in pairs.sims.iter_mut() {
+            p.notes.extend([p.plan.1, p.plan.3].into_iter().flatten().filter(|&i| missing(&ctx.base.jokers[i].key)).map(|i| format!("★ {} has no Gold sticker yet: selling it gives that up this run", data.name(&ctx.base.jokers[i].key))));
+        }
+    }
     // The long run of a joker bought (on offer, or one the shops could offer): with the joker
     // it replaces sold (`evaluate_candidate`) while your slots are still full by Ante 8 (a
     // perishable that runs out makes room), at least what it's worth to sell it later for a
@@ -2268,7 +2299,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         // and one on offer bought to hold (`shop_hold_plans`), so it's planned alike once held
         let hz_reach = ctx.specs.iter().position(|x| x.horizon).and_then(|h| base_odds.get(h).zip(ctx.specs.get(h))).map_or(0.0, |(o, sp)| o.1.mean / sp.start.target.max(1.0));
         let shop_holds = shop_hold_plans(lr, run, data, pool_entries, hz_reach);
-        let (mut options, mut tarots) = shop_options(&ctx, lr, run, data, pool_entries, &base_odds, key_round, per_rarity, joker_share, &shop, &offers, &shop_holds, first);
+        let (mut options, mut tarots) = shop_options(&ctx, lr, run, data, pool_entries, &base_odds, key_round, per_rarity, joker_share, &shop, &offers, &pairs, &shop_holds, first);
         // A money card you hold that pays more held to a shop ahead (`hold_plan`; of two, the one
         // worth more held, the other held as well isn't: not modelled): used there in every
         // option's walks but the one using it now, whose long run is then against holding it.
@@ -2646,7 +2677,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             extra_money.insert(o.label.clone(), flow * antes_left);
         }
         let now_p = base_odds.get(key_round).map_or(0.0, |o| o.0);
-        let keep_money = |label: &str, kind: &str, note: String, long: f64| ShopOption { board: Default::default(), hold: None, offer: None,
+        let keep_money = |label: &str, kind: &str, note: String, long: f64| ShopOption { then: None, board: Default::default(), hold: None, offer: None,
         tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None,
             reach: None,
             label: label.into(),
@@ -2697,7 +2728,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 if lr.gone_anyway(i) {
                     extra_money.insert(label.clone(), -money);
                 }
-                options.push(ShopOption { hold: None, offer: None, board: BoardChange::sale(run, &ctx.base, i, Some(lr)),
+                options.push(ShopOption { then: None, hold: None, offer: None, board: BoardChange::sale(run, &ctx.base, i, Some(lr)),
                 rounds: OptionRounds { now: st.rounds.clone(), next: hz.and_then(|h| contrib[i].1.get(h)).and_then(|o| o.1.rounds.clone()), next_base: None, before: contrib[i].2.iter().map(|(p, st)| (*p, st.rounds.clone())).collect(), before_yours: false },
                     sell_index: Some(i),
                     sell_key: Some(sj.key.clone()),
@@ -2953,7 +2984,16 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         // lift it gives this ante's survival and the next ante's given this one (`save_lift`)
         {
             // (the board, the joker bought, the joker sold)
-            let board_of = |o: &ShopOption| -> (Board, Option<Joker>, Option<Joker>) {
+            let board_of = |o: &ShopOption| -> (Board, Vec<Joker>, Vec<Joker>) {
+                // (a pair: both sold, both bought, put at the right end as `pair_options` puts them)
+                if let (Some(t), Some(a)) = (&o.then, o.offer.and_then(|i| offers.get(i))) {
+                    let mut sold: Vec<usize> = [o.sell_index, t.sell_index].into_iter().flatten().collect();
+                    sold.sort_unstable_by(|x, y| y.cmp(x));
+                    let rest = sold.iter().fold(ctx.base.clone(), |b, &i| without(&b, i));
+                    let at = rest.jokers.len();
+                    let b = with_joker(&with_joker(&rest, a.joker.clone(), at), offers[t.offer].joker.clone(), at + 1);
+                    return (b, vec![a.joker.clone(), offers[t.offer].joker.clone()], sold.iter().filter_map(|&i| ctx.base.jokers.get(i).cloned()).collect());
+                }
                 let sold = o.sell_index.and_then(|i| ctx.base.jokers.get(i).cloned());
                 let rest = o.sell_index.map_or_else(|| ctx.base.clone(), |i| without(&ctx.base, i));
                 match o.offer.and_then(|i| offers.get(i)).map(|x| &x.joker) {
@@ -2961,23 +3001,23 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                     // else the right end, so both arrange the same board)
                     Some(j) => {
                         let at = o.sell_index.unwrap_or(rest.jokers.len());
-                        (with_joker(&rest, j.clone(), at), Some(j.clone()), sold)
+                        (with_joker(&rest, j.clone(), at), vec![j.clone()], sold.into_iter().collect())
                     }
-                    None => (rest, None, sold),
+                    None => (rest, vec![], sold.into_iter().collect()),
                 }
             };
             // (in the shop and its packs, where every option has its survivals)
             let ranked = run.screen == crate::save::Screen::Shop || run.screen.in_pack();
-            let boards: Vec<(Board, Option<Joker>, Option<Joker>)> = if ranked { options.iter().map(board_of).collect() } else { vec![] };
+            let boards: Vec<(Board, Vec<Joker>, Vec<Joker>)> = if ranked { options.iter().map(board_of).collect() } else { vec![] };
             if boards.iter().any(|b| b.0.round_saves() > 0) {
                 // (one measure for each board: the options that keep yours share it)
-                let key = |o: &ShopOption| (o.sell_index, o.offer);
-                let mut lifts: std::collections::HashMap<(Option<usize>, Option<usize>), (f64, f64)> = Default::default();
+                let key = |o: &ShopOption| (o.sell_index, o.offer, o.then.as_ref().map(|t| (t.offer, t.sell_index)));
+                let mut lifts: std::collections::HashMap<_, (f64, f64)> = Default::default();
                 let firsts: Vec<usize> = (0..options.len()).filter(|&i| (0..i).all(|k| key(&options[k]) != key(&options[i]))).collect();
                 let lift = |i: usize| {
                     let (b, bought, sold) = &boards[i];
                     // (as you'd arrange it: `Ctx::placed`; yours already is)
-                    let b = if bought.is_none() && sold.is_none() { b.clone() } else { ctx.placed(b.clone()) };
+                    let b = if bought.is_empty() && sold.is_empty() { b.clone() } else { ctx.placed(b.clone()) };
                     save_lift(&ctx, &b, &bought.iter().collect::<Vec<_>>(), &sold.iter().collect::<Vec<_>>())
                 };
                 for (&i, l) in firsts.iter().zip(par_map(&firsts, |&i| lift(i))) {
@@ -3167,7 +3207,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 best_play: None,
                 gold: gold.map(|g| GoldSummary { have: g.have_gold, total: g.total, this_run_counts: run.stake >= 8 }),
                 caveats: run.snapshot.caveats.clone(),
-                heuristics: analysis_notes(&ctx, run, false, holds, false, false).into_iter().chain([FIRST_RANKING_NOTE]).collect(),
+                heuristics: analysis_notes(&ctx, run, false, holds, false, false).into_iter().chain((!pairs.sims.is_empty()).then_some(PAIR_NOTE)).chain([FIRST_RANKING_NOTE]).collect(),
                 save_age_secs: run.snapshot.age_secs,
                 live: run.snapshot.live,
                 order_tips: vec![],
@@ -3240,6 +3280,14 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 continue;
             }
             match o.kind.as_str() {
+                // (a pair's long run with both: `pair_options`)
+                "joker" if o.then.is_some() => {
+                    if let (Some(a), Some(t)) = (o.offer.and_then(|k| offers.get(k)), o.then.as_ref()) {
+                        let b = &offers[t.offer];
+                        let sold: Vec<usize> = [o.sell_index, t.sell_index].into_iter().flatten().collect();
+                        o.long_mult = Some(l2.long_of_pair([(&a.joker, a.cost, a.rental), (&b.joker, b.cost, b.rental)], &sold));
+                    }
+                }
                 "joker" => {
                     // (its candidate: the shop's are in the offers' order, `ShopOption::offer`)
                     let k = o.offer.filter(|&k| k < again.len());
@@ -3810,7 +3858,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             best_play,
             gold: gold.map(|g| GoldSummary { have: g.have_gold, total: g.total, this_run_counts: run.stake >= 8 }),
             caveats: run.snapshot.caveats.clone(),
-            heuristics: analysis_notes(&ctx, run, skips, holds, grows, counts_ahead),
+            heuristics: analysis_notes(&ctx, run, skips, holds, grows, counts_ahead).into_iter().chain((!pairs.sims.is_empty()).then_some(PAIR_NOTE)).collect(),
             save_age_secs: run.snapshot.age_secs,
             live: run.snapshot.live,
             order_tips: order_tips(run, data, &tarots),
@@ -3895,6 +3943,9 @@ const HOLD_NOTE: &str = "A money card (The Hermit, Temperance) is held to a shop
 const STANDARD_NOTE: &str = "A Standard pack is valued by its best card added to your deck, projected to Ante 8, or skipping it: the expected best of as many cards as the pack holds, at the game's odds (Enhanced 40%, a seal 20%, an edition 8%, more with Hone or Glow Up, each its own roll; a plain card by its rank, its suit as an average; an enhanced, sealed or edition card as an average over the 52 it can be, not the card you'd pick; one with two or three of them by the best of them, not all together: heuristic, reads low unless one of them costs your deck, as a Stone card's lost rank and suit can); the blinds ahead are played as on your board (one card more in your deck: heuristic), a consumable you hold that could go on the card isn't counted, nor a Mega pack's second pick (not modelled).";
 /// Said with a skip-or-play comparison (`SkipCompare`)
 const SKIP_NOTE: &str = "Skip or play compares the chance to get through this ante (playing, the blind you choose and the boss; the shops before the boss counted, one fewer if you skip; with the Small Blind on offer, each side's boss chance is taken times what the Big Blind does to it (the runs it loses, and what your jokers grow in it): the Big and the boss played one after the other on the same simulated runs, each carrying what that side's shops before it find (playing, the shop after the Small Blind before the Big; skipping, none) as a multiplier on every score, sized so the boss alone gets through as often as that shop estimate says, as Best play's blinds ahead (heuristic); a tag's pack or planets taken at once lift the Big Blind as they lift the boss, a Juggle Tag's hand size counts there) × the next ante's boss × √(By Ante 8 × the strength at the next ante's boss), as the shop ranking measures its options: that strength is what each side's money finds in the shops before that boss, and skipping, what Meteor's planets or a joker the skip grows add there (heuristic, as the shop ranking's; a tag's pack or joker isn't counted there, only this ante and in By Ante 8). Each round's chance (the blind you choose and the boss, and the next ante's boss) counts at least a chance told from none (3 wins in its rounds, as in the shop ranking), so a round hopeless both ways leaves the rest to decide. Close: as two shop options are tied, unless one is ahead by more than two standard errors, of what the simulated rounds and the shops ahead may move the two by (their luck, the same rounds and shops for both, so what both owe to it cancels) and 1.5% of the larger added in squares, so by 3% of the larger at least (heuristic). A tag whose effect isn't valued gives no verdict (not modelled), nor does the comparison count the copies a Double Tag you hold would make (not modelled).";
+
+/// Said where two jokers on screen are an option bought together (`pair_options`)
+const PAIR_NOTE: &str = "Two jokers on the shop's screen that the money pays for are also one option, bought together (its note gives the steps: which is bought first and what's sold for each), valued on the board both leave as one joker on offer is, with your jokers to sell for their room raced as a joker's swaps are. Neither of the two is counted as one a later find may take the place of (heuristic: reads a pair low where a later find would beat one of them); the money left shown leaves out the sales' money, as a single swap's does. Neither is valued at least at what selling it later for a typical find would give, as a single joker is, and two jokers that change a card each round (DNA) each count their factor measured alone, multiplied (heuristic). Not modelled: a perishable joker in a pair, three jokers bought together, a pack's two picks together, a pair on a row with more jokers than slots, one bought on Credit Card's debt, or a sale made before the first buy where a free slot would take it.";
 
 /// Said with a shop's first ranking (`FirstSink`)
 const FIRST_RANKING_NOTE: &str = "A first ranking, shown while the rest is worked out: the jokers, planets and vouchers on offer, the planets you hold, your jokers' sales and leaving (with a pack open, its joker and planet picks and skipping it), each with the numbers the full analysis gives it, ranked among themselves. Not in it yet: the reroll, the packs, tarots and a pack's playing cards (they wait on what is worked out after it: every joker's and tarot's By Ante 8 value, the planets not on offer, a pack's playing cards' own rounds), and an option that leaves you more money than the planet-level cap (what money past it buys reads those values). None is made with more money than that cap, or with a pack open when none of its picks is in it. The full analysis replaces it.";
@@ -4364,39 +4415,12 @@ fn evaluate_candidate(lr: &value::LongRun, j: Joker, cost: i64, rental: bool, ba
     sales.dedup();
     let sale_long: Vec<f64> = par_map(&sales, |&i| lr.long_of(&j, i, cost, rental) / lr.l0);
     let long: Vec<f64> = sold.iter().map(|i| sale_long[sales.iter().position(|x| x == i).unwrap_or(0)]).collect();
-    let key_round = ctx.specs.iter().rposition(|s| !s.horizon).unwrap_or(0);
     let hz = ctx.specs.iter().position(|x| x.horizon);
     let next_mean = hz.and_then(|h| base_odds.get(h)).map_or(1.0, |o| o.1.mean.max(1e-9));
     let floor = three_wins(next_rounds(ctx));
     let rounds_of = |(_, b, removed, _, _): &Pick, long: f64, range: std::ops::Range<usize>| -> Vec<SwapRound> {
         let r: Vec<&Joker> = removed.iter().collect();
-        let spec = &ctx.specs[key_round];
-        let now = sim::round_results(b, &apply_mods(&spec.start, &[&j], &r), range.clone(), ctx.opts.seed);
-        let next = |salt: u64| hz.map(|h| sim::round_results(b, &apply_mods(&ctx.specs[h].start, &[&j], &r), range.clone(), ctx.opts.seed ^ salt));
-        let (next, strength) = (next(NEXT_DRAWS), next(STRENGTH_DRAWS));
-        // (this ante's blinds before its hardest round, each on draws of its own: for a joker on
-        // offer, `full`, as its option reads them; one the shops ahead may show is mostly bought
-        // after them)
-        let before: Vec<Vec<sim::RoundResult>> = if full { ctx.before.iter().enumerate().map(|(i, (sp, _))| sim::round_results(b, &apply_mods(&sp.start, &[&j], &r), range.clone(), ctx.opts.seed ^ BEFORE_DRAWS.wrapping_mul(i as u64 + 1))).collect() } else { vec![] };
-        now.iter()
-            .enumerate()
-            .map(|(k, x)| {
-                let n = next.as_ref().map(|v| &v[k]);
-                // (a save spent on a round leaves one for a later round only with another copy:
-                // the saves left after the blinds before this round, and after this round)
-                let lost = before.iter().filter(|v| !v[k].won).count();
-                let left = b.round_saves().saturating_sub(lost);
-                SwapRound {
-                    before: lost == 0 || (before.iter().all(|v| v[k].won || v[k].saved) && lost <= b.round_saves()),
-                    won: x.won,
-                    saved: x.saved && left > 0,
-                    next: n.is_none_or(|n| n.won || (n.saved && left > (!x.won) as usize)),
-                    strength: strength.as_ref().map_or(1.0, |v| v[k].total / next_mean),
-                    reach: x.total / spec.start.target.max(1.0),
-                    long,
-                }
-            })
-            .collect()
+        swap_rounds(ctx, b, &[&j], &r, long, range, full, next_mean)
     };
     // The first batch for every place; a sale's places that play it the same (the joker's place
     // changes nothing there) are one swap, the first kept: they'd take the race's budget twice
@@ -4433,6 +4457,282 @@ fn evaluate_candidate(lr: &value::LongRun, j: Joker, cost: i64, rental: bool, ba
     }
     c.sell_tied = tied;
     c
+}
+
+/// A pair's steps: (the joker on offer bought first, your joker sold for it, the one bought
+/// then, your joker sold for that)
+type PairPlan = (usize, Option<usize>, usize, Option<usize>);
+
+/// A pair of jokers on screen simulated: its plan, the sale sets the race couldn't tell from it,
+/// the board's odds at each blind ahead and before this ante's hardest
+struct PairSim {
+    plan: PairPlan,
+    tied: Vec<PairPlan>,
+    odds: Vec<(f64, Stats)>,
+    before: Vec<(f64, Option<SampledRounds>)>,
+    /// What else its option says (a sale that gives up a Gold sticker: `analyze`)
+    notes: Vec<String>,
+}
+
+/// The pairs of jokers on screen simulated (`pair_sims`), and the jokers on offer left out of
+/// every pair the money and room allow only for being perishable (said `not modelled` on their
+/// own options)
+struct Pairs {
+    sims: Vec<PairSim>,
+    perishable: Vec<usize>,
+}
+
+/// The board a pair's plan leaves (as you'd arrange it), and your jokers it sells, last first
+fn pair_board(ctx: &Ctx, offers: &[Offer], &(first, s1, then, s2): &PairPlan) -> (Board, Vec<usize>) {
+    let mut sold: Vec<usize> = [s1, s2].into_iter().flatten().collect();
+    sold.sort_unstable_by(|a, b| b.cmp(a));
+    let rest = sold.iter().fold(ctx.base.clone(), |b, &i| without(&b, i));
+    let at = rest.jokers.len();
+    (ctx.placed(with_joker(&with_joker(&rest, offers[first].joker.clone(), at), offers[then].joker.clone(), at + 1)), sold)
+}
+
+/// Two jokers on the shop's screen bought together, simulated once a shop, one option each pair (`pair_options`; gap 23: two that pay
+/// together are worth more than each alone, and a pair is bought only where one of them ranks
+/// first alone otherwise): each pair the money pays for, your sales counted (each step's price no
+/// more than the money held then), with your jokers sold where the two need room (every set of
+/// sellable jokers that makes it, a perished one always among them, raced as a joker's swaps are:
+/// `swap_rounds`), valued as one joker on offer is on the board both leave (as you'd arrange it,
+/// `Ctx::placed`): this ante's rounds and the next ante's boss simulated with both, the long run
+/// with both (`LongRun::long_of_pair`), the money's walk from the board they leave
+/// (`BoardChange::pair`). In the shop only (outside a blind: an open pack's jokers are picked one
+/// at a time); not a perishable one (its fall-back plan is `held_for`'s, which a pair's long run
+/// doesn't read: not modelled). The option's first step is its first joker's buy (`key`,
+/// `sell_index`, `offer`), the second `then`: the first is the one whose price the money held
+/// pays first, of two that both can the one on offer first.
+fn pair_sims(ctx: &Ctx, lr: &value::LongRun, run: &RunState, data: &GameData, base_odds: &[(f64, Stats)], shop_jokers: &[Candidate], offers: &[Offer]) -> Pairs {
+    let free = run.joker_slots - run.jokers.len() as i64;
+    // (an over-full row, more jokers than slots, takes no buy until sales make room: not tried)
+    if run.screen != crate::save::Screen::Shop || !ctx.arrange || free < 0 {
+        return Pairs { sims: vec![], perishable: vec![] };
+    }
+    let base = &ctx.base;
+    let negative = |j: &Joker| j.edition == Some(Edition::Negative);
+    let can_go = |i: usize| run.jokers.get(i).is_some_and(|sj| !sj.eternal) && i < base.jokers.len() && base.sale_frees_slot(i);
+    let sale_money = |i: usize| run.jokers.get(i).map_or(0, |j| j.sell_value) as f64;
+    // (a perished joker, debuffed with no rounds left, is dead weight: sold first, as
+    // `evaluate_candidate` sells it)
+    let perished: Vec<usize> = (0..run.jokers.len()).filter(|&i| run.jokers[i].perishable == Some(0) && can_go(i)).collect();
+    let sellable: Vec<usize> = (0..run.jokers.len()).filter(|&i| can_go(i)).collect();
+    // (a perishable one too, to say where it's left out: not paired, its fall-back plan being
+    // `held_for`'s, which a pair's long run doesn't read)
+    let on_offer: Vec<usize> = (0..offers.len().min(shop_jokers.len())).filter(|&k| !offers[k].from_pack && !shop_jokers[k].p_win.is_empty()).collect();
+    let mut perishable: Vec<usize> = vec![];
+    // Each pair's steps for a set of your jokers sold: (first, its sale, then, its sale), the one
+    // on offer first where the money held pays both in that order, each sale made right before the
+    // buy it makes room for (the one that pays more first)
+    let steps = |a: usize, b: usize, sold: &[usize]| -> Option<(usize, Option<usize>, usize, Option<usize>)> {
+        let mut sold = sold.to_vec();
+        sold.sort_by(|&x, &y| sale_money(y).total_cmp(&sale_money(x)).then(x.cmp(&y)));
+        [(a, b), (b, a)].into_iter().find_map(|(first, then)| {
+            let mut sales = sold.iter().copied();
+            let mut room = free;
+            let mut sell_for = |j: &Joker| -> Option<Option<usize>> {
+                if negative(j) {
+                    return Some(None);
+                }
+                if room > 0 {
+                    room -= 1;
+                    return Some(None);
+                }
+                let i = sales.next()?;
+                room += base.slots_freed_by_sale(i) - 1;
+                Some(Some(i))
+            };
+            let s1 = sell_for(&offers[first].joker)?;
+            let s2 = sell_for(&offers[then].joker)?;
+            let held = run.dollars + s1.map_or(0.0, sale_money) - offers[first].cost as f64;
+            (held >= 0.0 && held + s2.map_or(0.0, sale_money) - offers[then].cost as f64 >= 0.0).then_some((first, s1, then, s2))
+        })
+    };
+    // (for each pair, every set of your jokers whose sales make the room it needs)
+    let mut pairs: Vec<Vec<PairPlan>> = vec![];
+    for (x, &a) in on_offer.iter().enumerate() {
+        for &b in &on_offer[x + 1..] {
+            let takes = [a, b].iter().filter(|&&k| !negative(&offers[k].joker)).count() as i64;
+            let need = (takes - free.max(0)).max(0) as usize;
+            let sets: Vec<Vec<usize>> = match need {
+                0 => vec![vec![]],
+                1 => sellable.iter().map(|&i| vec![i]).collect(),
+                _ => sellable.iter().enumerate().flat_map(|(y, &i)| sellable[y + 1..].iter().map(move |&k| vec![i, k])).collect(),
+            };
+            let forced = need.min(perished.len());
+            let plans: Vec<_> = sets.iter().filter(|set| set.iter().filter(|i| perished.contains(i)).count() == forced).filter_map(|set| steps(a, b, set)).collect();
+            let left_out: Vec<usize> = [a, b].into_iter().filter(|&k| offers[k].perishable.is_some()).collect();
+            if plans.is_empty() {
+                continue;
+            }
+            if left_out.is_empty() {
+                pairs.push(plans);
+            } else {
+                perishable.extend(left_out);
+            }
+        }
+    }
+    let sims = ctx.opts.sims;
+    let next_mean = ctx.specs.iter().position(|x| x.horizon).and_then(|h| base_odds.get(h)).map_or(1.0, |o| o.1.mean.max(1e-9));
+    let floor = three_wins(next_rounds(ctx));
+    let board_of = |p: &PairPlan| pair_board(ctx, offers, p);
+    let long_of = |&(first, s1, then, s2): &(usize, Option<usize>, usize, Option<usize>)| {
+        let sold: Vec<usize> = [s1, s2].into_iter().flatten().collect();
+        let (o1, o2) = (&offers[first], &offers[then]);
+        lr.long_of_pair([(&o1.joker, o1.cost, o1.rental), (&o2.joker, o2.cost, o2.rental)], &sold)
+    };
+    // Which of your jokers to sell for a pair: its sale sets raced as a joker's swaps are
+    // (`evaluate_candidate`: on the shop ranking's measure, `SwapRound::value`; a cost limit, not
+    // a finding, `SWAP_BUDGET`), the leader kept
+    // (with the sale sets the race can't tell from the leader's)
+    let plans: Vec<(PairPlan, Vec<PairPlan>)> = par_map(&pairs, |plans| {
+        if plans.len() == 1 {
+            return (plans[0], vec![]);
+        }
+        let boards: Vec<(Board, Vec<usize>)> = plans.iter().map(board_of).collect();
+        let longs: Vec<f64> = par_map(plans, long_of);
+        let sample = |p: usize, range: std::ops::Range<usize>| -> Vec<SwapRound> {
+            let (b, sold) = &boards[p];
+            let (first, _, then, _) = plans[p];
+            let r: Vec<&Joker> = sold.iter().map(|&i| &base.jokers[i]).collect();
+            swap_rounds(ctx, b, &[&offers[first].joker, &offers[then].joker], &r, longs[p], range, true, next_mean)
+        };
+        let tie_order = |x: usize, y: usize| y.cmp(&x);
+        let now_floor = three_wins(sims);
+        let race = compare::race(plans.len(), SWAP_FIRST, sims.max(SWAP_FIRST), compare::halving(SWAP_BUDGET, SWAP_FIRST, plans.len()), sample, |s: &SwapRound| s.value(now_floor, floor), |s: &SwapRound| s.reach, tie_order, true);
+        race.note_time_up(&format!("which jokers to sell for {} and {}", data.name(&offers[plans[0].0].joker.key), data.name(&offers[plans[0].2].joker.key)));
+        let tied = (0..plans.len()).filter(|&p| p != race.leader && (race.tied[p] || race.undecided[p])).map(|p| plans[p]).collect();
+        (plans[race.leader], tied)
+    });
+    let simulated = par_map(&plans, |(plan, tied)| {
+        let (b, sold) = board_of(plan);
+        let added = [&offers[plan.0].joker, &offers[plan.2].joker];
+        let removed: Vec<&Joker> = sold.iter().map(|&i| &base.jokers[i]).collect();
+        let odds = ctx.odds(&b, &added, &removed, sims);
+        let before = ctx.before_odds(&b, &added, &removed, &odds, sims).into_iter().map(|(p, st)| (p, st.rounds)).collect();
+        PairSim { plan: *plan, tied: tied.clone(), odds, before, notes: vec![] }
+    });
+    perishable.sort_unstable();
+    perishable.dedup();
+    Pairs { sims: simulated, perishable }
+}
+
+/// The options buying two jokers on screen together (`pair_sims`, simulated once a shop), each
+/// valued on the long run given
+#[allow(clippy::too_many_arguments)]
+fn pair_options(ctx: &Ctx, lr: &value::LongRun, run: &RunState, data: &GameData, base_odds: &[(f64, Stats)], round: usize, shop_jokers: &[Candidate], offers: &[Offer], pairs: &Pairs) -> Vec<ShopOption> {
+    let base = &ctx.base;
+    let hz = ctx.specs.iter().position(|x| x.horizon);
+    let now = base_odds.get(round).map_or(0.0, |o| o.0);
+    let name = |k: usize| {
+        let ed = offers[k].joker.edition.map_or(String::new(), |e| format!(" ({e:?})"));
+        format!("{}{ed}", data.name(&offers[k].joker.key))
+    };
+    pairs.sims.iter().map(|PairSim { plan: (first, s1, then, s2), tied, odds, before, notes: more }| {
+        let (first, s1, then, s2) = (*first, *s1, *then, *s2);
+        let (o1, o2) = (&offers[first], &offers[then]);
+        let sold: Vec<usize> = [s1, s2].into_iter().flatten().collect();
+        let long = lr.long_of_pair([(&o1.joker, o1.cost, o1.rental), (&o2.joker, o2.cost, o2.rental)], &sold);
+        let reach_at = |i: usize| odds.get(i).zip(ctx.specs.get(i)).map(|((_, st), sp)| st.mean / sp.start.target.max(1.0));
+        // (each step as a single buy says its sale: "sell X for it")
+        let sell_name = |i: Option<usize>| i.map(|i| format!(", sell {} for it", data.name(&base.jokers[i].key))).unwrap_or_default();
+        let mut notes = vec![format!("1st {}{}", name(first), sell_name(s1)), format!("2nd {}{}", name(then), sell_name(s2))];
+        for k in [first, then] {
+            let o = &offers[k];
+            // (each joker's own, as its single option says it: `joker_note`)
+            if let Some(n) = joker_note(&o.joker.key) {
+                notes.push(format!("{}: {n}", name(k)));
+            }
+            if o.rental {
+                notes.push(format!("{} rental $3/round", name(k)));
+            }
+            if o.joker.eternal {
+                notes.push(format!("{} eternal: can't sell", name(k)));
+            }
+        }
+        notes.extend(sold.iter().flat_map(|&i| sale_unmodelled(ctx, i)));
+        notes.extend(more.iter().cloned());
+        // (as a joker's swap says its tied sales: `evaluate_candidate`)
+        let sets: Vec<String> = tied.iter().map(|&(_, a, _, b)| [a, b].into_iter().flatten().map(|i| data.name(&base.jokers[i].key)).collect::<Vec<_>>().join(" + ")).filter(|x| !x.is_empty()).collect();
+        if !sets.is_empty() {
+            notes.push(format!("selling {} instead is as good, as far as the simulated rounds can tell", sets.join(", or ")));
+        }
+        notes.push("heuristic: valued as one move".into());
+        let desc = [first, then].iter().filter_map(|&k| shop_jokers[k].desc.as_ref().map(|d| format!("{}: {d}", name(k)))).collect::<Vec<_>>();
+        ShopOption {
+            then: Some(ThenBuy { key: o2.joker.key.clone(), cost: o2.cost, offer: then, sell_index: s2, sell_key: s2.and_then(|i| run.jokers.get(i)).map(|j| j.key.clone()) }),
+            board: BoardChange::pair(run, base, [(&o1.joker, o1.rental, o1.sells), (&o2.joker, o2.rental, o2.sells)], &sold, Some(lr)),
+            hold: None,
+            offer: Some(first),
+            tied: false,
+            rounds: OptionRounds { now: odds.get(round).and_then(|o| o.1.rounds.clone()), next: hz.and_then(|h| odds.get(h)).and_then(|o| o.1.rounds.clone()), next_base: None, before: before.clone(), before_yours: false },
+            noise: Default::default(),
+            vs_keep: None,
+            beats_keep: None,
+            rank: None,
+            survive: None,
+            survive_next: None,
+            flex: None,
+            reach: reach_at(round),
+            sell_index: s1,
+            sell_key: s1.and_then(|i| run.jokers.get(i)).map(|j| j.key.clone()),
+            label: format!("{} + {}", name(first), name(then)),
+            kind: "joker".into(),
+            cost: o1.cost + o2.cost,
+            p_win: odds.get(round).map_or(now, |o| o.0),
+            note: notes.join(" · "),
+            money_after: 0.0,
+            interest_now: 0,
+            interest_after: 0,
+            unaffordable: false,
+            money_gain: 0.0,
+            long_mult: Some(long),
+            key: Some(o1.joker.key.clone()),
+            desc: (!desc.is_empty()).then(|| desc.join(" · ")),
+            next_p: hz.and_then(|h| odds.get(h)).map(|o| o.0),
+            next_strength: hz.and_then(|h| {
+                let base = base_odds.get(h).map(|o| o.1.mean / ctx.specs[h].start.target.max(1.0))?;
+                reach_at(h).map(|r| r / base.max(1e-9))
+            }),
+        }
+    }).collect()
+}
+
+/// Board `b`'s rounds `range` for the race between the swaps of a joker (`evaluate_candidate`) or
+/// a pair's sales (`pair_options`), with `added` put on and `removed` taken off (what they change
+/// in a round: `apply_mods`), its long run `long`: this ante's hardest round, the next ante's boss
+/// and the strength there (against your board's mean there, `next_mean`), and where `full` (a
+/// joker on offer, as its option reads them; one the shops ahead may show is mostly bought after
+/// them) this ante's blinds before its hardest round, each on draws of its own
+#[allow(clippy::too_many_arguments)]
+fn swap_rounds(ctx: &Ctx, b: &Board, added: &[&Joker], r: &[&Joker], long: f64, range: std::ops::Range<usize>, full: bool, next_mean: f64) -> Vec<SwapRound> {
+    let key_round = ctx.specs.iter().rposition(|s| !s.horizon).unwrap_or(0);
+    let hz = ctx.specs.iter().position(|x| x.horizon);
+    let spec = &ctx.specs[key_round];
+    let now = sim::round_results(b, &apply_mods(&spec.start, added, r), range.clone(), ctx.opts.seed);
+    let next = |salt: u64| hz.map(|h| sim::round_results(b, &apply_mods(&ctx.specs[h].start, added, r), range.clone(), ctx.opts.seed ^ salt));
+    let (next, strength) = (next(NEXT_DRAWS), next(STRENGTH_DRAWS));
+    let before: Vec<Vec<sim::RoundResult>> = if full { ctx.before.iter().enumerate().map(|(i, (sp, _))| sim::round_results(b, &apply_mods(&sp.start, added, r), range.clone(), ctx.opts.seed ^ BEFORE_DRAWS.wrapping_mul(i as u64 + 1))).collect() } else { vec![] };
+    now.iter()
+        .enumerate()
+        .map(|(k, x)| {
+            let n = next.as_ref().map(|v| &v[k]);
+            // (a save spent on a round leaves one for a later round only with another copy:
+            // the saves left after the blinds before this round, and after this round)
+            let lost = before.iter().filter(|v| !v[k].won).count();
+            let left = b.round_saves().saturating_sub(lost);
+            SwapRound {
+                before: lost == 0 || (before.iter().all(|v| v[k].won || v[k].saved) && lost <= b.round_saves()),
+                won: x.won,
+                saved: x.saved && left > 0,
+                next: n.is_none_or(|n| n.won || (n.saved && left > (!x.won) as usize)),
+                strength: strength.as_ref().map_or(1.0, |v| v[k].total / next_mean),
+                reach: x.total / spec.start.target.max(1.0),
+                long,
+            }
+        })
+        .collect()
 }
 
 /// What selling your joker `i` does that isn't modelled, said on every option that sells it,
@@ -4896,6 +5196,7 @@ fn shop_options(
     joker_share: f64,
     shop_jokers: &[Candidate],
     offers: &[Offer],
+    pairs: &Pairs,
     shop_holds: &[(String, HeldMoney)],
     first: bool,
 ) -> (Vec<ShopOption>, Vec<TarotValue>) {
@@ -4937,17 +5238,17 @@ fn shop_options(
     let shop_cards = run.shop.as_ref().map(|s| s.other_cards.clone()).unwrap_or_default();
     for c in shop_cards.iter().filter(|c| c.set == "Planet") {
         if let Some(p) = p_of(&c.key) {
-            out.push(ShopOption { board: Default::default(), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: c.name.clone(), kind: "planet".into(), cost: c.cost, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: 0.0, long_mult: None, key: Some(c.key.clone()), desc: None, p_win: p, note: format!("levels up {}", data.center(&c.key).and_then(|x| x.config.get("hand_type")).and_then(|v| v.as_str()).unwrap_or("")) });
+            out.push(ShopOption { then: None, board: Default::default(), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: c.name.clone(), kind: "planet".into(), cost: c.cost, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: 0.0, long_mult: None, key: Some(c.key.clone()), desc: None, p_win: p, note: format!("levels up {}", data.center(&c.key).and_then(|x| x.config.get("hand_type")).and_then(|v| v.as_str()).unwrap_or("")) });
         }
     }
     for c in run.open_pack.iter().filter(|c| c.set == "Planet") {
         if let Some(p) = p_of(&c.key) {
-            out.push(ShopOption { board: Default::default(), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("pick {}", c.name), kind: "planet".into(), cost: 0, p_win: p, note: format!("levels up {}", data.center(&c.key).and_then(|x| x.config.get("hand_type")).and_then(|v| v.as_str()).unwrap_or("")), money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: 0.0, long_mult: None, key: Some(c.key.clone()), desc: None });
+            out.push(ShopOption { then: None, board: Default::default(), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("pick {}", c.name), kind: "planet".into(), cost: 0, p_win: p, note: format!("levels up {}", data.center(&c.key).and_then(|x| x.config.get("hand_type")).and_then(|v| v.as_str()).unwrap_or("")), money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: 0.0, long_mult: None, key: Some(c.key.clone()), desc: None });
         }
     }
     for c in run.consumables.iter().filter(|c| c.set == "Planet") {
         if let Some(p) = p_of(&c.key) {
-            out.push(ShopOption { board: Default::default(), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("{} (you have it)", c.name), kind: "planet".into(), cost: 0, p_win: p, note: "use it before the blind".into(), money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: 0.0, long_mult: None, key: Some(c.key.clone()), desc: None });
+            out.push(ShopOption { then: None, board: Default::default(), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("{} (you have it)", c.name), kind: "planet".into(), cost: 0, p_win: p, note: "use it before the blind".into(), money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: 0.0, long_mult: None, key: Some(c.key.clone()), desc: None });
         }
     }
 
@@ -4991,7 +5292,7 @@ fn shop_options(
             // (on the rounds of the planet it picks most often there: a stand-in for the mix,
             // dealt as every board's are)
             let before = before_sum.iter().enumerate().map(|(j, s)| (s / count.max(1.0), planet_rounds[top].before.get(j).and_then(|x| x.1.clone()))).collect();
-            out.push(ShopOption { board: Default::default(), hold: None, offer: None, tied: false, rounds: OptionRounds { before, ..Default::default() }, noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None,
+            out.push(ShopOption { then: None, board: Default::default(), hold: None, offer: None, tied: false, rounds: OptionRounds { before, ..Default::default() }, noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None,
                 money_after: 0.0,
                 interest_now: 0,
                 interest_after: 0,
@@ -5009,7 +5310,7 @@ fn shop_options(
         } else if pk.key.starts_with("p_buffoon") {
             // Jokers picked from a pack are free: no budget limit on what's inside.
             let e = expected_best(ctx, pool, round, now, extra, 1.0, f64::INFINITY, per_rarity, &mut rng);
-            out.push(ShopOption { board: BoardChange::buffoon_pick(run, pk.cost, choose), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: pk.name.clone(), kind: "pack".into(), cost: pk.cost, p_win: e, note: format!("{extra} jokers{pick_note}"), money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: 0.0, long_mult: None, key: Some(pk.key.clone()), desc: None });
+            out.push(ShopOption { then: None, board: BoardChange::buffoon_pick(run, pk.cost, choose), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: pk.name.clone(), kind: "pack".into(), cost: pk.cost, p_win: e, note: format!("{extra} jokers{pick_note}"), money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: 0.0, long_mult: None, key: Some(pk.key.clone()), desc: None });
         }
     }
 
@@ -5025,7 +5326,7 @@ fn shop_options(
             }
             let budget = run.dollars - spent as f64;
             let e = expected_best(ctx, pool, round, now, slots * k, joker_share, budget, per_rarity, &mut rng);
-            out.push(ShopOption { board: Default::default(), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None,
+            out.push(ShopOption { then: None, board: Default::default(), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None,
                 money_after: 0.0,
                 interest_now: 0,
                 interest_after: 0,
@@ -5100,7 +5401,7 @@ fn shop_options(
             };
             let (p, now_rounds) = if sim { let (p, st) = ctx.odds_one(&ctx.base, &sp, ctx.opts.sims); (p, st.rounds) } else { (now, None) };
             let before = if sim_before { ctx.before.iter().map(|(b, _)| ctx.odds_one(&ctx.base, &with_voucher(b), ctx.opts.sims)).map(|(p, st)| (p, st.rounds)).collect() } else { vec![] };
-            out.push(ShopOption { board: BoardChange::voucher(run, &after, Some(lr)), hold: None, offer: None, tied: false, rounds: OptionRounds { now: now_rounds, before, before_yours: !sim_before, ..Default::default() }, noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: v.name.clone(), kind: "voucher".into(), cost: v.cost, p_win: p, note, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: 0.0, long_mult: None, key: Some(v.key.clone()), desc: None });
+            out.push(ShopOption { then: None, board: BoardChange::voucher(run, &after, Some(lr)), hold: None, offer: None, tied: false, rounds: OptionRounds { now: now_rounds, before, before_yours: !sim_before, ..Default::default() }, noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: v.name.clone(), kind: "voucher".into(), cost: v.cost, p_win: p, note, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: 0.0, long_mult: None, key: Some(v.key.clone()), desc: None });
         }
     }
     // Tarots: applied to the deck the way a player sensibly would, then the round re-simulated.
@@ -5136,7 +5437,7 @@ fn shop_options(
                 Some(p) if p.paid(after_price, 0.0) != t.money_gain => (p.paid(after_price, 0.0), p.note(after_price)),
                 _ => (t.money_gain, t.note.clone()),
             };
-            let o = ShopOption { board: BoardChange::consumable(run, &ctx.base, data, &c.key, Some(lr)), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: c.name.clone(), kind: "tarot".into(), cost: c.cost, p_win: t.p_win, note, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain, long_mult: None, key: Some(c.key.clone()), desc: None };
+            let o = ShopOption { then: None, board: BoardChange::consumable(run, &ctx.base, data, &c.key, Some(lr)), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: c.name.clone(), kind: "tarot".into(), cost: c.cost, p_win: t.p_win, note, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain, long_mult: None, key: Some(c.key.clone()), desc: None };
             // bought to hold in a slot, where it pays more at a shop ahead (`shop_hold_plans`)
             if let Some(h) = shop_holds.iter().find(|(name, _)| *name == c.name).map(|(_, h)| *h) {
                 out.push(ShopOption { label: format!("{} · hold it", c.name), note: hold_note(run, &h), money_gain: 0.0, hold: Some(h), p_win: now, board: BoardChange::default(), ..o.clone() });
@@ -5146,12 +5447,12 @@ fn shop_options(
     }
     for c in run.open_pack.iter().filter(|c| c.set == "Tarot" || c.set == "Spectral") {
         if let Some(t) = tarot_p(&c.key) {
-            out.push(ShopOption { board: BoardChange::consumable(run, &ctx.base, data, &c.key, Some(lr)), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("pick {}", c.name), kind: "tarot".into(), cost: 0, p_win: t.p_win, note: if ctx.specs.iter().any(|x| x.horizon) { format!("{} · next ante reach {:.0}% → {:.0}%", t.note, t.reach_now * 100.0, t.reach * 100.0) } else { t.note.clone() }, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: t.money_gain, long_mult: None, key: Some(c.key.clone()), desc: None });
+            out.push(ShopOption { then: None, board: BoardChange::consumable(run, &ctx.base, data, &c.key, Some(lr)), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("pick {}", c.name), kind: "tarot".into(), cost: 0, p_win: t.p_win, note: if ctx.specs.iter().any(|x| x.horizon) { format!("{} · next ante reach {:.0}% → {:.0}%", t.note, t.reach_now * 100.0, t.reach * 100.0) } else { t.note.clone() }, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: t.money_gain, long_mult: None, key: Some(c.key.clone()), desc: None });
         }
     }
     for c in run.consumables.iter().filter(|c| c.set == "Tarot" || c.set == "Spectral") {
         if let Some(t) = tarot_p(&c.key) {
-            out.push(ShopOption { board: BoardChange::consumable(run, &ctx.base, data, &c.key, Some(lr)), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("{} (you have it)", c.name), kind: "tarot".into(), cost: 0, p_win: t.p_win, note: if Pays::of(data, run, &c.key).is_some() { t.note.clone() } else { format!("{} · use it during a blind", t.note) }, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: t.money_gain, long_mult: None, key: Some(c.key.clone()), desc: None });
+            out.push(ShopOption { then: None, board: BoardChange::consumable(run, &ctx.base, data, &c.key, Some(lr)), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("{} (you have it)", c.name), kind: "tarot".into(), cost: 0, p_win: t.p_win, note: if Pays::of(data, run, &c.key).is_some() { t.note.clone() } else { format!("{} · use it during a blind", t.note) }, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: t.money_gain, long_mult: None, key: Some(c.key.clone()), desc: None });
         }
     }
     for pk in run.shop.as_ref().map(|s| s.boosters.clone()).unwrap_or_default().iter().filter(|p| p.key.starts_with("p_spectral")) {
@@ -5159,7 +5460,7 @@ fn shop_options(
         let spectrals: Vec<&TarotValue> = tarots.iter().filter(|t| t.spectral).collect();
         let vals: Vec<f64> = spectrals.iter().map(|t| t.p_win.max(now)).collect();
         let (avg, top) = best_of_subsets(&vals, extra);
-        out.push(ShopOption { board: Default::default(), hold: None, offer: None,
+        out.push(ShopOption { then: None, board: Default::default(), hold: None, offer: None,
             tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None,
             reach: None,
             label: pk.name.clone(),
@@ -5182,7 +5483,7 @@ fn shop_options(
         let arcana: Vec<&TarotValue> = tarots.iter().filter(|t| !t.spectral).collect();
         let vals: Vec<f64> = arcana.iter().map(|t| t.p_win.max(now)).collect();
         let (avg, top) = best_of_subsets(&vals, extra);
-        out.push(ShopOption { board: Default::default(), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None,
+        out.push(ShopOption { then: None, board: Default::default(), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None,
             label: pk.name.clone(),
             kind: "pack".into(),
             cost: pk.cost,
@@ -5203,7 +5504,7 @@ fn shop_options(
     // heuristic, `STANDARD_NOTE`)
     for pk in run.shop.as_ref().map(|s| s.boosters.clone()).unwrap_or_default().iter().filter(|p| p.key.starts_with("p_standard")) {
         let Some((extra, choose)) = pack_size(data, &pk.key) else { continue };
-        out.push(ShopOption { board: Default::default(), hold: None, offer: None, tied: false, rounds: OptionRounds { before_yours: true, ..Default::default() }, noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None,
+        out.push(ShopOption { then: None, board: Default::default(), hold: None, offer: None, tied: false, rounds: OptionRounds { before_yours: true, ..Default::default() }, noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None,
             label: pk.name.clone(),
             kind: "pack".into(),
             cost: pk.cost,
@@ -5231,7 +5532,7 @@ fn shop_options(
         let (p, st) = with_card(spec);
         // (this ante's blinds before its hardest round, for the ranking's survival)
         let before = ctx.before.iter().map(|(b, _)| with_card(b)).map(|(p, st)| (p, st.rounds)).collect();
-        out.push(ShopOption { board: Default::default(), hold: None, offer: None,
+        out.push(ShopOption { then: None, board: Default::default(), hold: None, offer: None,
             tied: false, rounds: OptionRounds { now: st.rounds, before, ..Default::default() }, noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None,
             reach: None,
             label: format!("pick {}", card.label()),
@@ -5268,6 +5569,10 @@ fn shop_options(
             let mut v = Vec::new();
             if let Some(n) = offer.perishable {
                 v.push(format!("perishable: {n} rounds"));
+                // (where the money and room would pair it: `pair_sims` leaves it out)
+                if pairs.perishable.contains(&at) {
+                    v.push("not modelled: bought with another joker on screen".into());
+                }
             }
             if offer.rental {
                 v.push("rental $3/round".into());
@@ -5279,7 +5584,7 @@ fn shop_options(
         };
         let note = [stickers, Some(action).filter(|a| !a.is_empty()), c.note.clone(), later].into_iter().flatten().collect::<Vec<_>>().join(" · ");
         let from_pack = offer.from_pack;
-        out.push(ShopOption { board: BoardChange::joker(run, &ctx.base, (j, *rental, *sells), c.sell_index, Some(lr)), hold: None, offer: Some(at), tied: false, rounds: OptionRounds { now: c.rounds.get(round).cloned().flatten(), next: ctx.specs.iter().position(|x| x.horizon).and_then(|h| c.rounds.get(h).cloned().flatten()), next_base: None, before: c.before.clone(), before_yours: false }, noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, survive: None, survive_next: None, flex: None, reach: c.reach.get(round).copied(),
+        out.push(ShopOption { then: None, board: BoardChange::joker(run, &ctx.base, (j, *rental, *sells), c.sell_index, Some(lr)), hold: None, offer: Some(at), tied: false, rounds: OptionRounds { now: c.rounds.get(round).cloned().flatten(), next: ctx.specs.iter().position(|x| x.horizon).and_then(|h| c.rounds.get(h).cloned().flatten()), next_base: None, before: c.before.clone(), before_yours: false }, noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, survive: None, survive_next: None, flex: None, reach: c.reach.get(round).copied(),
             sell_index: c.sell_index,
             sell_key: c.sell_index.and_then(|i| run.jokers.get(i)).map(|j| j.key.clone()),
             label: {
@@ -5305,6 +5610,7 @@ fn shop_options(
             }),
         });
     }
+    out.extend(pair_options(ctx, lr, run, data, base_odds, round, shop_jokers, offers, pairs));
     let base_reach = base_odds.get(round).map_or(0.0, |o| o.1.mean / spec.start.target.max(1.0));
     let reachable = sim::hand_reachability(&ctx.base, &ctx.fresh_deck, run.hand_size.max(1) as usize, 400, ctx.opts.seed);
     // Packs: the best of what they hold, at the next ante too
@@ -5345,7 +5651,8 @@ fn shop_options(
             let hand = o.key.as_ref().and_then(|k| data.center(k)).and_then(|c| c.config.get("hand_type")).and_then(|v| v.as_str()).and_then(HandType::from_name);
             o.flex = hand.map(|h| reachable[h as usize]);
         }
-        o.unaffordable = o.cost as f64 > run.dollars;
+        // (a pair's money is checked step by step where it's made, its sales counted: `pair_options`)
+        o.unaffordable = o.then.is_none() && o.cost as f64 > run.dollars;
         o.money_after = run.dollars - o.cost as f64 + o.money_gain;
         o.interest_now = interest(run.dollars, run.interest_amount, run.interest_cap);
         // (a voucher's on the cap it leaves: Seed Money's, Money Tree's, `plan::apply_voucher`)
@@ -5664,7 +5971,7 @@ pub fn next_boss_pool(run: &RunState, data: &GameData) -> Option<std::sync::Arc<
 /// common_events.lua: allowed at this ante, showdown ones only on the final ante, banned ones
 /// out, least drawn first; `Ctx::reroll_into`)
 fn boss_reroll_option(ctx: &Ctx, run: &RunState, data: &GameData, spec: &Spec, now: f64) -> ShopOption {
-    let mut o = ShopOption { board: Default::default(), hold: None, offer: None,
+    let mut o = ShopOption { then: None, board: Default::default(), hold: None, offer: None,
         tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None,
         reach: None,
         label: String::new(),
@@ -7344,6 +7651,24 @@ impl BoardChange {
         BoardChange { removed, added, slots, rent: rent_of(rental) - sold_rent, money, interest }
     }
 
+    /// Two jokers on offer bought together (`pair_options`), each `offer` as `joker` reads one,
+    /// your jokers at `sold` (on `base`, your board) sold to make room: the slots they take less
+    /// those the sales free, their rent and interest less the sold ones', and what a round pays
+    /// on the board they leave against yours as one difference (`left_round_money_with`). Neither
+    /// is one a find may later take the place of (`added` none: a heuristic, so the walk never
+    /// sells half a pair; it reads the pair low where a find would beat one of them)
+    fn pair(run: &RunState, base: &Board, offers: [(&Joker, bool, i64); 2], sold: &[usize], lr: Option<&value::LongRun>) -> BoardChange {
+        let negative = |j: &Joker| j.edition == Some(Edition::Negative);
+        let freed: i64 = sold.iter().filter(|&&i| i < base.jokers.len()).map(|&i| base.slots_freed_by_sale(i)).sum();
+        let taken = offers.iter().filter(|o| !negative(o.0)).count() as i64;
+        let rent: f64 = offers.iter().map(|o| rent_of(o.1)).sum::<f64>() - sold.iter().map(|&i| rent_of(run.jokers.get(i).is_some_and(|j| j.rental))).sum::<f64>();
+        let interest: f64 = offers.iter().map(|o| o.0.interest_added() as f64).sum::<f64>() - sold.iter().map(|&i| interest_of(base, i)).sum::<f64>();
+        let money = lr.map_or(0.0, |lr| lr.left_round_money_with(sold, &[offers[0].0, offers[1].0]));
+        let mut removed = sold.to_vec();
+        removed.sort_unstable();
+        BoardChange { removed, added: None, slots: freed - taken, rent, money, interest }
+    }
+
     /// A Buffoon pack bought: its pick (not seen yet) in a free slot, selling for half the pack's
     /// price (at least $1, card.lua `Card:set_cost`), each of its `choose` picks a rental as often
     /// as the stake makes them (from stake 8: common_events.lua `create_card`)
@@ -8528,6 +8853,62 @@ mod tests {
     }
 
     #[test]
+    fn two_jokers_on_screen_are_one_option_bought_together() {
+        let data = GameData::bundled();
+        let pair = |a: &Analysis| a.options.iter().filter(|o| o.then.is_some()).cloned().collect::<Vec<_>>();
+        // two free slots, $30: both bought, none sold, the two slots taken
+        let mut r = shop_run(&[("j_joker", None, None)], &["j_cavendish", "j_gros_michel"]);
+        r.joker_slots = 3;
+        let a = analyze(&r, data, None, &quick());
+        let p = pair(&a);
+        assert_eq!(p.len(), 1, "{:?}", a.options.iter().map(|o| &o.label).collect::<Vec<_>>());
+        let (o, t) = (&p[0], p[0].then.as_ref().unwrap());
+        assert_eq!((o.label.as_str(), o.key.as_deref(), t.key.as_str(), o.kind.as_str()), ("Cavendish + Gros Michel", Some("j_cavendish"), "j_gros_michel", "joker"));
+        assert_eq!((o.cost, o.sell_index, t.sell_index), (data.center("j_cavendish").unwrap().cost + data.center("j_gros_michel").unwrap().cost, None, None));
+        assert_eq!((o.board.slots, o.board.removed.clone(), o.board.added), (-2, vec![], None), "{:?}", o.board);
+        assert!(o.rank.is_some() && o.long_mult.is_some_and(|m| m > 0.0) && o.next_p.is_some() && o.note.contains("heuristic"), "{o:?}");
+        assert!(a.heuristics.contains(&PAIR_NOTE), "{:?}", a.heuristics);
+        // the long run with both jokers above either one's alone on the same board (×3 and +15 Mult)
+        let single = |k: &str| a.options.iter().find(|x| x.then.is_none() && x.key.as_deref() == Some(k)).and_then(|x| x.long_mult).unwrap();
+        assert!(o.long_mult.unwrap() > single("j_cavendish").max(single("j_gros_michel")), "{:?} {} {}", o.long_mult, single("j_cavendish"), single("j_gros_michel"));
+        // "as if bought" makes both steps: both on the row, both prices paid
+        let (bought, said) = crate::plan::apply(&r, &a, data, std::slice::from_ref(&o.label));
+        assert_eq!((bought.jokers.len(), bought.dollars, bought.shop.as_ref().map_or(9, |s| s.jokers.len())), (3, r.dollars - o.cost as f64, 0), "{said:?}");
+        // a full row: the perished joker is always one of the two sold (with one other: both here)
+        let mut full = shop_run(&[("j_joker", None, None), ("j_greedy_joker", None, Some(0))], &["j_cavendish", "j_gros_michel"]);
+        full.joker_slots = 2;
+        let a = analyze(&full, data, None, &quick());
+        let p = pair(&a);
+        assert_eq!(p.len(), 1);
+        let mut sold: Vec<usize> = [p[0].sell_index, p[0].then.as_ref().unwrap().sell_index].into_iter().flatten().collect();
+        sold.sort_unstable();
+        assert_eq!((sold, p[0].board.slots), (vec![0, 1], 0), "{:?}", p[0]);
+        // no room the sales can make (an eternal one can't be sold): no pair
+        full.jokers[0].eternal = true;
+        assert!(pair(&analyze(&full, data, None, &quick())).is_empty());
+        // one free slot, two of yours that could go: one sold, which one raced (a typical
+        // joker, Joker, against one that pays only on Diamonds, Greedy Joker)
+        let mut one = shop_run(&[("j_joker", None, None), ("j_greedy_joker", None, None)], &["j_cavendish", "j_gros_michel"]);
+        one.joker_slots = 3;
+        let a = analyze(&one, data, None, &quick());
+        let p = pair(&a);
+        assert_eq!(p.len(), 1);
+        let sold: Vec<usize> = [p[0].sell_index, p[0].then.as_ref().unwrap().sell_index].into_iter().flatten().collect();
+        assert_eq!((sold.len(), p[0].board.slots, p[0].board.removed.len()), (1, -1, 1), "{:?}", p[0]);
+        assert!(p[0].sell_index.is_none(), "the free slot is used first, the sale made for the second buy: {:?}", p[0]);
+        // a Negative brings its slot: the same row, nothing sold
+        one.shop.as_mut().unwrap().jokers[1].edition = Some(Edition::Negative);
+        let p = pair(&analyze(&one, data, None, &quick()));
+        assert_eq!(p.len(), 1);
+        assert_eq!((p[0].sell_index, p[0].then.as_ref().unwrap().sell_index, p[0].board.slots), (None, None, -1), "{:?}", p[0]);
+        // nor the money for both
+        let mut poor = shop_run(&[("j_joker", None, None)], &["j_cavendish", "j_gros_michel"]);
+        poor.joker_slots = 3;
+        poor.dollars = 8.0;
+        assert!(pair(&analyze(&poor, data, None, &quick())).is_empty());
+    }
+
+    #[test]
     fn a_shops_first_ranking_has_the_finished_numbers_and_changes_nothing() {
         let data = GameData::bundled();
         let caught: std::sync::Arc<std::sync::Mutex<Vec<Analysis>>> = Default::default();
@@ -8907,7 +9288,7 @@ mod tests {
 
     #[test]
     fn options_rank_by_surviving_times_the_long_run() {
-        let opt = |label: &str, p: f64, long: Option<f64>| ShopOption { board: Default::default(), hold: None, offer: None,
+        let opt = |label: &str, p: f64, long: Option<f64>| ShopOption { then: None, board: Default::default(), hold: None, offer: None,
             tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None,
             reach: None, label: label.into(), kind: "tarot".into(), cost: 0, p_win: p, note: String::new(), money_after: 0.0,
             interest_now: 0, interest_after: 0, unaffordable: false, money_gain: 0.0, long_mult: long, key: None, desc: None,
@@ -8981,7 +9362,7 @@ mod tests {
     #[test]
     fn an_open_packs_skip_gives_way_in_its_tie_to_a_pick_worth_more() {
         // (gap 32) These carry no rounds, so within 3% (`SHOP_TIE`) is a tie
-        let opt = |label: &str, kind: &str, p: f64| ShopOption { board: Default::default(), hold: None, offer: None,
+        let opt = |label: &str, kind: &str, p: f64| ShopOption { then: None, board: Default::default(), hold: None, offer: None,
             tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None,
             reach: None, label: label.into(), kind: kind.into(), cost: 0, p_win: p, note: String::new(), money_after: 0.0,
             interest_now: 0, interest_after: 0, unaffordable: false, money_gain: 0.0, long_mult: Some(1.0), key: None, desc: None,
@@ -9918,7 +10299,7 @@ mod tests {
     fn leaving_the_shop_wins_a_tie_with_a_sale() {
         // Within the ranking's noise, keeping the joker (leaving) goes first (D8: leaving keeps
         // the joker to sell at a later shop)
-        let opt = |label: &str, kind: &str, long: f64, reach: Option<f64>| ShopOption { board: Default::default(), hold: None, offer: None,
+        let opt = |label: &str, kind: &str, long: f64, reach: Option<f64>| ShopOption { then: None, board: Default::default(), hold: None, offer: None,
             tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: Some(0.9), survive_next: None, next_p: None, next_strength: None, flex: None, reach,
             label: label.into(), kind: kind.into(), cost: 0, p_win: 0.9, note: String::new(), money_after: 0.0,
             interest_now: 0, interest_after: 0, unaffordable: false, money_gain: 0.0, long_mult: Some(long), key: None, desc: None,
@@ -10421,7 +10802,7 @@ mod tests {
     fn shop_options_are_told_apart_on_their_paired_rounds() {
         // Each option's rank with what it owes to its simulated rounds' luck (`compare::Noise`):
         // `luck` is each round's part as a share of the rank, the same rounds for every option
-        let opt = |label: &str, kind: &str, long: f64, luck: &[f64]| ShopOption { board: Default::default(), hold: None, offer: None,
+        let opt = |label: &str, kind: &str, long: f64, luck: &[f64]| ShopOption { then: None, board: Default::default(), hold: None, offer: None,
             tied: false, rounds: Default::default(), noise: compare::Noise { parts: vec![(ROUNDS, luck.iter().map(|&x| [x, x]).collect())] }, vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: Some(0.9), survive_next: None, next_p: None, next_strength: None, flex: None, reach: Some(0.6),
             label: label.into(), kind: kind.into(), cost: 0, p_win: 0.9, note: String::new(), money_after: 0.0,
             interest_now: 0, interest_after: 0, unaffordable: false, money_gain: 0.0, long_mult: Some(long), key: None, desc: None,

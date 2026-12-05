@@ -16,6 +16,43 @@ pub fn apply(run: &RunState, a: &Analysis, data: &GameData, picks: &[String]) ->
             notes.push(format!("{label}: no longer on offer"));
             continue;
         };
+        // two jokers bought together (`ShopOption::then`): each sale, then each buy, in its order
+        if let Some(t) = o.kind.eq("joker").then_some(o.then.as_ref()).flatten() {
+            let mut steps = vec![];
+            let mut s = r.clone();
+            let mut ok = true;
+            for (key, sold, place) in [(o.key.clone().unwrap_or_default(), o.sell_key.clone(), o.sell_index), (t.key.clone(), t.sell_key.clone(), t.sell_index)] {
+                if let Some(k) = sold {
+                    // (the joker at its place while it's still there, else the first of that key)
+                    let Some(i) = place.filter(|&i| s.jokers.get(i).is_some_and(|j| j.key == k)).or_else(|| s.jokers.iter().position(|j| j.key == k)) else {
+                        ok = false;
+                        break;
+                    };
+                    let gone = s.jokers.remove(i);
+                    s.dollars += gone.sell_value as f64;
+                    steps.push(format!("sold {} +${}", data.name(&gone.key), gone.sell_value));
+                }
+                let Some(idx) = s.shop.as_ref().and_then(|sh| sh.jokers.iter().position(|j| j.key == key)) else {
+                    ok = false;
+                    break;
+                };
+                let card = s.shop.as_mut().map(|sh| sh.jokers.remove(idx)).expect("shop checked above");
+                if card.cost as f64 > s.dollars {
+                    ok = false;
+                    break;
+                }
+                s.dollars -= card.cost as f64;
+                steps.push(format!("{} −${}", data.name(&card.key), card.cost));
+                s.jokers.push(card);
+            }
+            if ok {
+                r = s;
+                notes.push(format!("{label} ({})", steps.join(", ")));
+            } else {
+                notes.push(format!("{label}: can't be bought as planned (no longer on offer, or the money)"));
+            }
+            continue;
+        }
         if (o.cost as f64) > r.dollars {
             notes.push(format!("{label}: can't afford it (${} left)", r.dollars));
             continue;
