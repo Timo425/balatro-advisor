@@ -4014,7 +4014,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    `shop_pair_photograph_hanging_chad_full_row`, its expectation on the owner's play; the ×2.22
    counts Chaos the Clown's free reroll after it's sold, (c) below, by how much not measured). How often a pair ranks first: of the owner's 2,027 saved shop
    screens, 343 (162 visits) show two jokers the money pays for; on the 34 checked (the 33 of
-   the 144 judge shops that do, and I6XKKH65 a2-r3 and LK1JWUX3 a3-r4) a pair is in the top
+   the 144 judge shops that do, I6XKKH65 a2-r3 among them, and LK1JWUX3 a3-r4) a pair is in the top
    three on 10 and first on 3, all three judged (`shop_judge`, 24 trials a policy, to the next
    ante's boss): RB51DNGQ a3-r6 Green Joker + The Tribe (selling Half Joker) over Green Joker
    alone, BETTER +0.077 ± 0.028; I6XKKH65 a2-r3 over the Mega Buffoon Pack +0.019 ± 0.045,
