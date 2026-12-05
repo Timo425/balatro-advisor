@@ -20,6 +20,7 @@ Finished since the last direction check (2026-12-05, cloud session: two moves, "
 
 A test that reads the game's text skips where the game isn't
 Where the bot's runs end on current code
+Green Deck and the cash-out interest as the game pays them (its Green Deck half; the interest on a round's money is parked, measured)
 
 ## Queue
 
@@ -305,29 +306,6 @@ Prompt:
 Done = Card Sharp valued in typical as its rounds count it (or the gap recorded with its size), the sampled hand size the round's, proven and reviewed.
 ```
 
-## Green Deck and the cash-out interest as the game pays them
-
-Where: any
-
-_Amended 2026-11-15 ("One round's money for the shops ahead"): the cash-out is one function now, `LongRun::cashed_out` (value.rs: the rent off, then the blind's reward, the interest on what's left and the round's measured money), used by the money's walk, skip-or-play's play side and the economy vouchers' ante (`ante_money`). Its interest is still on the money held before the round, not on what the round ends with: `sim::RoundResult::money` holds what's paid while the round is played (scoring, discards, and on a won round the Gold cards held at its end: state_events.lua `end_round` pays them with `ease_dollars`, so they're in `G.GAME.dollars` when `evaluate_round` reads the interest) together with the jokers' round-end money (`calculate_dollar_bonus`, `engine::won_round_money`), which the cash-out pays after the interest, as it does the hands and discards left (`RoundResult::cash`, fields of their own). Split `money` there and `cashed_out` takes the interest on the first part; gap 17's "Left" names it._
-
-_Found 2026-10-25 by the reviewer of commit 260f37c. Changes the simulated player (`RoundGoals::value`) and valuation (skip-or-play); small._
-
-Background:
-```
-balatro-advisor (Rust, this folder): since commit 260f37c a round's cash pays `modifiers.money_per_discard` for each discard left (Green Deck, state_events.lua `G.FUNCS.evaluate_round`), but the simulated player's `RoundGoals::value` prices only spare hands (`o.spare × per_hand`; `sim::Outcome` records no discards left), and Green Deck's `no_interest` modifier isn't read, so skip-or-play adds interest the game won't pay. Also skip-or-play's interest (advise.rs, `interest(run.dollars + held, …)`) leaves out the money paid during the round, which the game's interest at the cash-out includes (state_events.lua reads `G.GAME.dollars` there).
-```
-
-Prompt:
-```
-1. Where we are now: run `git log --oneline -15 origin/main` and `gh pr list --state all --limit 8`, read docs/design.md (gap 36, the Simulated player stage row, the register row "A joker's money") and `sim::Outcome`, `RoundGoals::value`, `RoundResult::cash`, skip-or-play's `gain` and `interest` in advise.rs. If another chat is on a branch or running a heavy job (`git branch --show-current`, `pgrep -af 'cargo|balatro-advisor'`), stop and tell the owner.
-2. Diagnose first (CLAUDE.md "Refining the advice", in full): any saved Green Deck states (the history, the calibration log); otherwise build one in a test. Skip-or-play's money against the game's cash-out on saved round ends (RoundEval saves).
-3. Fix generally: discards left in `Outcome` and priced at `per_discard` in `RoundGoals::value`; `no_interest` read into `RunState` and interest paid through one function on the money the round ends with.
-4. Prove it with step 4 in full, the reviewer plus Haiku checks, update docs/design.md (the register, gap 36), commit with the `simulated player:` prefix and push to main.
-
-Done = the cash-out paid as the game pays it everywhere it's counted, proven.
-```
-
 ## One click on the live page: "this advice looks wrong" saves a fixture
 
 Where: the game (the live page)
@@ -351,6 +329,18 @@ Done = one click on the page saves the questionable state as a fixture with the 
 ## Found along the way
 
 _Parked follow-ups (the header's "Placing a card"): each waits here for the owner's word, or for an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## Green Deck's no-interest rule read in the Lua
+
+Where: the game (Balatro.exe's Lua)
+
+_Found 2026-12-05 by "Green Deck and the cash-out interest as the game pays them" (67ef701, cloud session, no Balatro.exe)._
+
+Worth: none on the saved games (no Green Deck run in the owner's or the bot's); it settles whether the code since that card reads the game's key.
+
+What's wrong: `RunState::no_interest` reads the save's `modifiers.no_interest` and pays no interest at any rate or cap, as the reviewer of 260f37c read state_events.lua `G.FUNCS.evaluate_round` (docs/design.md gap 36), not read again. Read back.lua `Back:apply_to_run` (the key Green Deck sets) and `evaluate_round` (the skip covers a raised `interest_amount`, To the Moon's); fix `save.rs` and gap 36's line if either differs.
+
+Test level: the read; `cargo test` if the key changes.
 
 ## Gap 27: a future partner bought once seen, in the long run of a joker on offer
 
@@ -1027,6 +1017,8 @@ Done = one of gap 7's Left bullets closed and proven, the rest left here.
 
 ## What's left of gap 17: the shop judge plays an option with the rest of its shop, and past the next ante's boss
 
+_Amended 2026-12-05 by "Green Deck and the cash-out interest as the game pays them" (67ef701, cloud session), (h) the money paid while a round is played earns no interest: `LongRun::cash_out` pays the interest on the money held before the round, its rent off; the game reads it after the round is played (state_events.lua `end_round` pays Gold cards held with `ease_dollars`, scoring money as it scores, then `G.FUNCS.evaluate_round` reads `G.GAME.dollars`; docs/design.md gap 17). `sim::RoundResult::money` holds that money with the jokers' round-end money (`engine::won_round_money`), paid after the interest as the hands and discards left are. Fix: split it, carry both parts through the round money measure (`plain_round_cash`, `plain_round_cash_dealt`, `deck_income`, `money_board_on`, `money_difference`, `round_money_now`, `money_between`, `BoardChange::money`, `Start::money`, the walk's `round`) and the judge's cash-out (`shop_playon` `cash`), and `cash_out` takes the interest on the money held plus the first part. Only after "The full-board double count in the money's walk (gap 17 (b))", which rebuilds `Start` and `walk_policies`. Worth, a sensitivity on the owner's play, not a bound: on 349 of the owner's rounds with both a hand-select save before the first hand and the round-end save (rounds whose hands differ from the ante's, Burglar's and The Needle's, left out), the round money netted before the cash-out (Gold cards held and the jokers' round-end pay included) was nonzero in 53, and taking it out of that one cash-out's interest changes 28 of them, $30 in all ($0.09 a round; 27 and $31 if one rental gone mid-round, 628NURF2 Ante 1, is its rent); a choice that earns more in a round, and money held on into later cash-outs, can move more. An option's own share: not measured._
+
 _Amended 2026-12-04: its (1), the judge playing an option with the rest of its shop (step 2 below), is its own card now, "The shop judge plays a pair of jokers, and an option with the rest of its shop", placed above "Shop combos" as its prerequisite; what's left here is the horizon (step 3) and the advice leftovers._
 
 _Amended 2026-12-03 by the fixes to 71f96d9 (To the Moon as a rate in the long run), (g): on a board that owns a To the Moon, the money past the planet-level cap counts its interest (`past_money`) while the levels and their room read the jokers' money without it (`top_level`, `base_walk`'s room, the event split's spare and `levels_cap`, the walk's planets), so money an option adds or takes there (a money joker, rent, a sale, a price) can count both as levels and past the cap (at $45 with a joker paying $12 an ante: half a level an ante and $12 past the cap); and the rate's money past the line buys levels only, never events (a joker's money every ante splits between them on a board with Red Card or Flash Card). Fix: one measure of money every ante on `Projected`, the jokers' money plus 3 × (your To the Moons + `rate`) × the interest at your money, read by all of them; `fill_split_with`'s `every` then keeps only the below-the-line part. Tests: a `Spending` curve built (`Spending::new(..).curve()`), selling your To the Moon at $45 valued through `sold_now`; the To Do List offer's `long_mult` through `analyze`. Worth: no saved state, the owner's or the bot's, owns a To the Moon (27 of 10,966 mention one); the owner bought none of the 4 shop visits offering one (13 saved states). The final review also found: `analyze`'s `extra_money` (a held money card's worth, read by `Spending`) is keyed by option label, so two of one joker on offer with a money card held add its worth twice (key it by option index, as `ShopOption::offer`; 0 of 2,025 saved shops have two of one joker on offer); `fill_split_with` walks `without` and `one_off` twice when only the rate differs (same call). The one measure retires `one_off`, the sign-split clamp and `planets`/`saved` together._
@@ -1556,6 +1548,8 @@ Done = a Gros Michel held, on offer or in the pool is valued with his break and 
 ```
 
 ## What's left of gap 36 (a): money past the cap for the pool, the race, the floor and one-off money
+
+_Amended 2026-12-05 by "Green Deck and the cash-out interest as the game pays them" (67ef701, cloud session), Green Deck's readers left as they were (no saved state is a Green Deck run: worth none on the saved games): (m) its no interest is read (`RunState::interest`) but the interest line is still the cap (`LongRun::line`), so the walk, the planets' and events' spare money and `Spending` hold back money that earns nothing there (gap 36: a known gap; the line would be $0 where nothing pays interest); (n) the page on such a run: the blind's "+ interest", Seed Money's and Money Tree's "interest cap" note, the interest tooltip, Best play's money (`ui.html` `money`, `PlayOption::round_money`) without the discards left; (o) the simulated player's discards the win doesn't need (the burn, a paying discard) don't net the $1 a discard left pays there: the same gap as Delayed Gratification's, measured 2026-11-29 and not built (gap 36's paragraph on round money, "a paying discard is cashed without netting what it costs it")._
 
 _Found 2026-11-21 by "Money past the cap in the long run (gap 36 (a))" (1b5b455). In a shop or an open pack where some option can reach past the planet-level cap (the interest line + $30), the long run is now built a second time and counts what a board's money past the cap every ante buys in rerolls and packs (`LongRun::past_cap`, `Spending::factor_with`), for the jokers on offer, your jokers' sales, round-changing vouchers and the keep-or-let-go. Still read on the first long run, so a money joker's income past the cap counts nothing there and a rental's rent costs nothing: (a) the pool and what draws from it (the dig list, the reroll, Buffoon packs, Judgement, Wraith, the tarot packs that hold them, The Fool and The Emperor) and what `Spending` itself is valued from; (b) the rescue list; (c) the joker a buy replaces, raced on the first long run. Counted differently: (d) a sellable option's floor (`floor_for`) counts its ante of rent and money as one-off money, not through `Spending`; (e) a deck change's money (Gold cards, `deck_round`'s income) isn't counted past the cap; (f) the rerolls' walk starts from the money past the cap alone (its interest isn't the cap's) and pays every round's whole cash-out on top (gap 17's two models), so a dollar past the cap is worth less there than on a walk paid only that dollar; (g) the keep-or-let-go weighs each joker on a board holding the others (selling Mail-In ×1.011 on F67C37FV's Ante 3 shop though the projection keeps it: "The projection's keep-or-let-go judged jointly and by its noise"); (h) where the second long run keeps or lets go your jokers differently, (a)'s draws are measured against the first long run's board, not only without the money past the cap; (i) one-off money past the cap (the ranking's `Spending::factor` on what an option leaves you, Best play's `dollar_gain`) buys packs from the money held alone, not from one budget with the board's money every ante, and an economy voucher's money every ante counts as money held (gap 16); (j) Best play in a blind reads a long run without money past the cap, so its round goals can weigh as let go a joker the shop keeps (waits on `Spending` valued outside a shop). Cost: (k) the second long run measures again the money boards the first measured (none depend on the curve; shared, most of the time would go); (l) where it's counted, the quick first ranking isn't made (its numbers must equal the finished ranking's). Changes valuation (the shop's long run; (i) and (j) Best play's in a blind too); level 1: the snapshot, the history check where (i) or (j) reach Best play, the timing on the rich shops._
 
