@@ -13,15 +13,35 @@ their own), an open pack (`open_pack`) and a blind select (`blind_select`). Each
 game is the moment's gamestate, changed only as far as needed for the bot to go on (a card bought
 moves to your consumables; the screen moves on after a pick or a select). So a game's refusal (full
 slots, a sale it won't make) isn't seen here, nor anything in a blind: those are the live run's.
-What the bot did is the list of calls it made to the game and what it counted as not followed."""
+What the bot did is the list of calls it made to the game and what it counted as not followed.
+
+`--reanalyse <label>`, the benchmark's rerun check (docs/queue.md's direction check, the bot bench
+paragraph in docs/design.md): the same replay, but on new advice. Each seed of the series (its last
+run, on any machine) has its kept moments analysed again in the order they came (`balatro-advisor
+analyze --file`, installed, at the run's simulations and advisor seed), and this checkout's botrun
+replayed on the new answer against the one the run had; a seed stops at its first moment where the
+bot would act differently. A seed with none plays the same run again but for its plays in a blind,
+which aren't kept: those are told by the History-check and Shop-check lines of the advice commits since, listed
+at the end. Heavy: a seed that doesn't change costs its kept moments' analyses again (at
+0e95d7f, 4 to 92 minutes a seed, 10.2 hours for all 25, about the batch's own time). So it reads
+the seeds in the order of what their moments took then, the shortest first, and starts no seed
+that would end past `--max-minutes` (50): about 7 whole seeds, the runs that ended early, whose
+shops are the first antes'. Advice about later antes reaches only the seeds read that got there.
+It also stops once `--enough` seeds changed (5, the rerun line, a heuristic). Run it alone, under
+nice.
+
+    tools/botcheck.py --reanalyse bench-gold-0e95d7f
+    tools/botcheck.py --reanalyse bench-gold-0e95d7f --seeds BAVANG01,BAVANG06"""
 import argparse
 import copy
 import importlib.util
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import types
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
@@ -86,11 +106,127 @@ def replay(mod, screen, gs, advice):
     return calls, mod.NOT_FOLLOWED[:]
 
 
+def series_runs(label):
+    """The series' last run of each seed, on any machine (bot/ and bot-<machine>/), with its kept
+    folder found on this machine: [(seed, run, folder or None)]."""
+    data = SHOPS.parent.parent
+    by_seed = {}
+    for f in [data / "bot/runs.jsonl", *sorted(data.glob("bot-*/runs.jsonl"))]:
+        if not f.is_file():
+            continue
+        for line in f.read_text(encoding="utf-8").splitlines():
+            r = json.loads(line) if line.strip() else {}
+            if r.get("label") == label and not r.get("void"):
+                # (a run another machine logged names its own path: its folder sits in that machine's bot-<machine>/shops/)
+                name = (r.get("states") or "").replace("\\", "/").rsplit("/", 1)[-1]
+                folder = f.parent / "shops" / name if name else None
+                if r["seed"] not in by_seed or r["time"] > by_seed[r["seed"]][0]["time"]:
+                    by_seed[r["seed"]] = (r, folder if folder and folder.is_dir() else None)
+    return [(seed, r, d) for seed, (r, d) in sorted(by_seed.items())]
+
+
+def kept_moments(d):
+    """A run folder's kept moments with their advice, in the order they came."""
+    return sorted((a for a in d.glob("*.advice.json") if a.name.rsplit("-", 1)[-1] in ("shop.advice.json", "pack.advice.json", "blind.advice.json")),
+                  key=lambda a: int(a.name.split("-")[2]))
+
+
+def took_s(moments):
+    """What the moments' analyses took when the run made them (their `elapsed_ms`)."""
+    s = 0.0
+    for a in moments:
+        try:
+            s += json.loads(a.read_text()).get("elapsed_ms", 0) / 1000
+        except ValueError:
+            pass
+    return s
+
+
+def reanalyse(label, seeds=None, enough=5, max_minutes=50):
+    """The benchmark's rerun check (the docstring): per seed, its first kept moment where new
+    advice moves the bot's choice, the seeds shortest first, until `enough` seeds changed or the
+    next seed would end past `max_minutes`."""
+    every = series_runs(label)
+    runs = [r for r in every if not seeds or r[0] in seeds]
+    if not runs:
+        sys.exit(f"no runs labelled {label!r}")
+    new = load(REPO / "tools/botrun.py", "botrun_new")
+    changed, failed, nice = 0, 0, ["nice", "-n", "19"] if shutil.which("nice") else []
+    absent = [(seed, run) for seed, run, d in runs if d is None]
+    for seed, run in absent:
+        print(f"{seed}: its kept moments aren't on this machine ({run.get('states')})")
+    todo = sorted(((took_s(kept_moments(d)), seed, run, d) for seed, run, d in runs if d is not None), key=lambda t: t[0])
+    t0, read, left = time.monotonic(), 0, []
+    for k, (cost, seed, run, d) in enumerate(todo):
+        if changed >= enough:
+            print(f"(stopped: {enough} seeds changed, enough for a new batch by the rerun line)")
+            left = [t[1] for t in todo[k:]]
+            break
+        if (time.monotonic() - t0 + cost) / 60 > max_minutes:
+            left = [t[1] for t in todo[k:]]
+            print(f"(stopped: the next seed, {seed}, took {cost / 60:.0f} min then, past --max-minutes {max_minutes:g})")
+            break
+        read += 1
+        moments = kept_moments(d)
+        first, fail = None, None
+        for i, adv in enumerate(moments, 1):
+            stem = adv.name.removesuffix(".advice.json")
+            gsf, jkr = d / f"{stem}.gamestate.json", d / f"{stem}.jkr"
+            if not gsf.exists() or not jkr.exists():
+                continue
+            out = subprocess.run([*nice, "balatro-advisor", "analyze", "--file", str(jkr), "--sims", str(run.get("sims") or 100),
+                                  "--seed", str(run.get("advisor_seed") or 42)], capture_output=True, text=True)
+            if out.returncode != 0:
+                # (not a change: the seed is left unread from here, and doesn't count towards --enough)
+                fail = (i, stem, out.stderr.strip()[-200:])
+                break
+            screen, gs = stem.rsplit("-", 1)[-1], json.loads(gsf.read_text())
+            a = replay(new, screen, gs, json.loads(adv.read_text()))
+            b = replay(new, screen, gs, json.loads(out.stdout))
+            if a != b:
+                first = (i, stem, a, b)
+                break
+        if first:
+            changed += 1
+            i, stem, a, b = first
+            print(f"{seed}: changed at moment {i} of {len(moments)}, {stem}\n  then {a[0]} {a[1]}\n  now  {b[0]} {b[1]}", flush=True)
+        elif fail:
+            failed += 1
+            print(f"{seed}: not read past moment {fail[0]} of {len(moments)}, {fail[1]}: the analysis failed now: {fail[2]}", flush=True)
+        elif not moments:
+            print(f"{seed}: no kept moments with their advice (an older run): not checked", flush=True)
+        else:
+            print(f"{seed}: the same at all {len(moments)} kept moments", flush=True)
+    base = (runs[0][1].get("commit") or "").rstrip("+")
+    print(f"\n{changed} of the {read} seeds read ({len(runs)} asked, {len(every)} in the series"
+          + (f", {failed} not read to the end: a failed analysis" if failed else "")
+          + (f"; not read: {', '.join(left)}" if left else "")
+          + (f"; not here: {', '.join(s for s, _ in absent)}" if absent else "")
+          + f") would play differently from their kept moments on ({label} → the installed advisor, this checkout's botrun)")
+    if base:
+        lines = subprocess.run(["git", "-C", str(REPO), "log", "--format=@@%h %s%n%b", f"{base}..HEAD"], capture_output=True, text=True).stdout
+        hist, head = [], None
+        for line in lines.splitlines():
+            if line.startswith("@@"):
+                head = line[2:].split(" ", 1)[0]
+            elif line.startswith(("History-check:", "Shop-check:")) and "skipped" not in line:
+                hist.append(f"  {head} {line}")
+        print(f"advice commits since {base} whose history or shop check ran (what moved is in their messages; plays in a blind and later antes' shops are told only there):"
+              + ("\n" + "\n".join(hist) if hist else " none"))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("dirs", nargs="*", help="kept-run folders (default: every one under bot/shops)")
     p.add_argument("--base", default="HEAD", help="the botrun to compare against (a git revision)")
+    p.add_argument("--reanalyse", metavar="LABEL", help="the benchmark's rerun check on the series LABEL (the docstring)")
+    p.add_argument("--seeds", default="", help="with --reanalyse: only these seeds (comma-separated)")
+    p.add_argument("--enough", type=int, default=5, help="with --reanalyse: stop once this many seeds changed")
+    p.add_argument("--max-minutes", type=float, default=50, help="with --reanalyse: start no seed that would end past this (by what its moments took then)")
     args = p.parse_args()
+    if args.reanalyse:
+        reanalyse(args.reanalyse, {s for s in args.seeds.split(",") if s}, args.enough, args.max_minutes)
+        return
     dirs = [pathlib.Path(d) for d in args.dirs] or sorted(d for d in SHOPS.iterdir() if d.is_dir())
     with tempfile.TemporaryDirectory() as tmp:
         old = load(base_botrun(args.base, pathlib.Path(tmp)), "botrun_base")

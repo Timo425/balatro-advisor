@@ -294,6 +294,33 @@ out the Play and Discard buttons (game.lua `Game:update_selecting_hand`), so eve
 failed (BAVANG25's uncapped arm, three runs in a row, at its first discard); a restart after a suspend found Steam still offline and stopped at its
 Cloud sync dialog (tools/botrun.py's docstring). A `select` sent while a pack a skip's tag opened
 is still open fails once and is retried (13 → 20 such errors, more in the longer runs; both arms alike).
+The benchmark (since 2026-12-05): these 25 seeds as fixed by `tools/botrun.py --bench` (Anaglyph
+Deck, Gold Stake, 100 simulations, advisor seed 42, no deadline, restart off, labelled
+`bench-gold-<commit>`, natively where set up), one row a batch in the owner's vault note
+`Arvutimängud/Balatro/advisor-bot-benchmark.md` (`tools/status.py --bench` prints the rows, the
+last at the top of its "The bot"). Its first new row, at 0e95d7f (2026-12-05, native on the main
+PC, WoW running beside it), against 0b4af1a's uncapped arm above (one run a seed): mean ante 4.60
+→ 4.72, no wins, 8 seeds further, 4 shorter, 13 the same (a sign test's p about 0.39: no change
+it can tell from noise); past Ante 5 4 → 8 runs, the first to Ante 8 (BAVANG15, lost at its boss
+at a 2-5% chance); median money at a shop's entry at Antes 2/3/4/5 $9.5/$12/$20/$21 →
+$8/$13.5/$17/$14, shops below $0 18 → 16; runs with something not followed 23 → 9, items 103 →
+25 (tarots that go on cards, gap 2, and Judgement with the joker slots full), so these runs
+measure more nearly the advice than the earlier ones, which measured the bot's gaps as well. Read outcome-blind
+across the 25 (the note keeps how): 7 ended below $0, each holding 1-3 rentals (gap 16); 7 died
+with 3 or more eternals (12 at 0b4af1a), the 3 that died with $50-78 unspent among them (BAVANG09,
+12, 13); of the 46 eternal takes, By Ante 8 rated 7 at ×1.68 to ×4.92 (Bootstraps the most),
+charging nothing for a slot held for good (gap 27; how much that moves them not measured); the
+eternal-heavy runs went further on average, so the runs don't show what the eternals cost.
+BAVANG14's analyses were the slowest: 5 of its Ante 4 shops took 163-196 s, 72-114 s of each in
+refining the joker candidates (its other shops 61-103 s, BAVANG13's slowest 42 s), and it spent
+30 minutes in its Ante 4 boss blind, unexplained (in-blind states aren't kept). Whether to run a
+new batch is decided at each direction check (the queue's header, (a)): first the advice commits
+since, by their check lines; then, where they don't settle it, `tools/botcheck.py --reanalyse
+bench-gold-<last commit>`, the last batch's kept moments analysed again, each seed stopping at
+its first changed choice. Re-analysing all 25 seeds costs what the batch's shop analyses took
+(10.2 hours at 0e95d7f, 4 to 92 minutes a seed), so it reads the shortest seeds first under a
+50-minute cap (about 7, the runs that ended early). Checked on BAVANG01, 06 and 10 at the batch's
+own commit: the same at all 17, 20 and 17 kept moments (the analyses repeat exactly).
 
 ## Patterns
 

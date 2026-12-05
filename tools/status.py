@@ -362,18 +362,86 @@ def hands_check(runs):
         print(f"{head}: no unexplained mismatch{rounding}")
 
 
-def bot(args):
-    print("\n## The bot (tools/botrun.py)")
-    # bot/ is this machine's own runs; bot-<machine>/ another machine's, one folder each
+def bot_runs():
+    """Every logged bot run, this machine's (bot/) and every other machine's (bot-<machine>/), each
+    marked with its machine; (runs, how many files)."""
     paths = [p for p in [DATA / "bot/runs.jsonl", *sorted(DATA.glob("bot-*/runs.jsonl"))] if p.is_file()]
-    if not paths:
-        print(f"not available here (no {DATA / 'bot/runs.jsonl'})")
-        return
     runs = []
     for p in paths:
         machine = "this machine" if p.parent.name == "bot" else p.parent.name.removeprefix("bot-")
         runs += [{**json.loads(l), "_machine": machine} for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
-    several = len(paths) > 1
+    return runs, len(paths)
+
+
+# The bot benchmark (docs/design.md, the bot bench paragraph): BAVANG01-25, Anaglyph Deck, Gold
+# Stake, no deadline, restart off, 100 simulations; `tools/botrun.py --bench` labels its series
+# `bench-gold-<commit>`. The two series before that command, by their labels, read the same way.
+BENCH_PREFIX = "bench-gold-"
+BENCH_EARLIER = ("6dd28fa owner-vs-bot", "reroll-caps-after")
+BENCH_SEEDS = [f"BAVANG{i:02d}" for i in range(1, 26)]
+
+
+def bench_rows(runs):
+    """One row per benchmark series, oldest first: one run per seed (its last, on whichever
+    machine), its seeds' wins, antes, the median money on entering a shop at Antes 2-5, the most
+    common `not_followed` and the hours the runs took."""
+    series = collections.defaultdict(dict)
+    for r in sorted((r for r in runs if not r.get("void")), key=lambda r: r["time"]):
+        label = r.get("label") or ""
+        if (label.startswith(BENCH_PREFIX) or label in BENCH_EARLIER) and r.get("seed") in BENCH_SEEDS:
+            series[label][r["seed"]] = r
+    rows = []
+    for label, by_seed in series.items():
+        rs = list(by_seed.values())
+        money = {a: sorted(m for r in rs for ante, m in r.get("shop_money") or [] if ante == a) for a in (2, 3, 4, 5)}
+        missed = collections.Counter(m.split(" (")[0] for r in rs for m in r.get("not_followed") or [])
+        commits = sorted({(r.get("commit") or "?") for r in rs}, key=lambda c: (c == "?", c))
+        rows.append({
+            "label": label, "date": day(max(r["time"] for r in rs)), "commit": ", ".join(commits),
+            "seeds": len(rs), "wins": sum(1 for r in rs if r.get("won")),
+            "mean_ante": sum(r["ante"] for r in rs) / len(rs), "antes": sorted(r["ante"] for r in rs),
+            "money": {a: (m[len(m) // 2] if len(m) % 2 else (m[len(m) // 2 - 1] + m[len(m) // 2]) / 2) if m else None
+                      for a, m in money.items()},
+            "not_followed": missed.most_common(1)[0] if missed else None,
+            "hours": sum(r.get("minutes") or 0 for r in rs) / 60,
+            "machines": sorted({r["_machine"] for r in rs}), "last": max(r["time"] for r in rs),
+        })
+    return sorted(rows, key=lambda row: row["last"])
+
+
+def bench_line(row):
+    money = "/".join("-" if v is None else f"${v:g}" for v in row["money"].values())
+    nf = f"{row['not_followed'][0]} x{row['not_followed'][1]}" if row["not_followed"] else "none"
+    return (f"{row['date']} | {row['commit']} | {row['wins']} of {row['seeds']} | {row['mean_ante']:.2f} | "
+            f"{' '.join(map(str, row['antes']))} | {money} | {nf} | {row['hours']:.1f}")
+
+
+def bench_table():
+    """The benchmark's rows as the vault note's table (`--bench`)."""
+    runs, _ = bot_runs()
+    print("| date | commit | wins | mean ante | antes | median money, Antes 2/3/4/5 | most not followed | hours |")
+    print("|---|---|---|---|---|---|---|---|")
+    for row in bench_rows(runs):
+        print("| " + bench_line(row) + " |")
+
+
+def bot(args):
+    print("\n## The bot (tools/botrun.py)")
+    runs, files = bot_runs()
+    if not files:
+        print(f"not available here (no {DATA / 'bot/runs.jsonl'})")
+        return
+    rows = bench_rows(runs)
+    if rows:
+        last = rows[-1]
+        base = last["commit"].split(",")[0].rstrip("+")
+        behind = git("rev-list", "--count", f"{base}..HEAD") if base != "?" else ""
+        behind = int(behind) if behind else None
+        print(f"benchmark (BAVANG01-25, Anaglyph, Gold; `tools/status.py --bench`, vault Arvutimängud/Balatro/advisor-bot-benchmark.md), "
+              f"the last row ({behind if behind is not None else '?'} commits behind HEAD){stale(days=age_days(last['last']), commits=behind, args=args)}: "
+              f"date | commit | wins | mean ante | antes | money A2-5 | most not followed | hours\n  " + bench_line(last)
+              + ("" if last["seeds"] == len(BENCH_SEEDS) else f"  (INCOMPLETE: {last['seeds']} of {len(BENCH_SEEDS)} seeds)"))
+    several = files > 1
     valid = [r for r in runs if not r.get("void")]
     print(f"{len(runs)} runs logged, {len(runs) - len(valid)} void (not evidence: tools/botrun.py's docstring)")
     if not valid:
@@ -459,7 +527,11 @@ def main():
     p.add_argument("--days", type=int, default=14, help="the window of recent commits counted by stage")
     p.add_argument("--stale-days", type=float, default=7, help="a measurement older than this is marked STALE")
     p.add_argument("--stale-commits", type=int, default=20, help="or one made this many commits before HEAD")
+    p.add_argument("--bench", action="store_true", help="print only the bot benchmark's rows, as the vault note's table")
     args = p.parse_args()
+    if args.bench:
+        bench_table()
+        return
     code(args)
     claims()
     cards()

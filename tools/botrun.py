@@ -169,6 +169,7 @@ higher line restarts winners. A small sample. Above it reach barely orders how f
 At Ante 1 the reach can't tell starts apart (no scoring joker yet), so the rule waits for Ante 2.
 """
 import argparse
+import errno
 import json
 import os
 import pathlib
@@ -208,8 +209,10 @@ def pick_game():
         elif a.startswith("--game="):
             asked = a.split("=", 1)[1]
     if not asked:
+        # the benchmark (`--bench`) plays natively wherever that's set up: no window, beside other games
+        native_ok = (NATIVE_DIR / "love/bin/love").exists()
         return ("windows" if WINDOWS else
-                "native" if not shutil.which("steam") and (NATIVE_DIR / "love/bin/love").exists() else "steam")
+                "native" if native_ok and ("--bench" in argv or not shutil.which("steam")) else "steam")
     if asked not in GAMES:
         sys.exit(f"--game {asked}: one of {', '.join(GAMES)}")
     if (asked == "windows") != WINDOWS:
@@ -335,16 +338,27 @@ def analyze(sims, quick=False, keep=None):
         print(f"  (pack state {v})")
     t = time.monotonic()
     limit = analysis_limit()
+    # (a session of its own, so its priority can be lowered alone: `lowest_priority`)
+    proc = subprocess.Popen(
+        ["balatro-advisor", "analyze", "--file", str(STATE), "--sims", str(sims), "--seed", str(ADVISOR_SEED)] + (["--quick"] if quick else [])
+        + (["--deadline", str(DEADLINE_S)] if DEADLINE_S else []),
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=not WINDOWS,
+    )
+    lowest_priority(proc.pid)
     try:
-        out = subprocess.run(
-            ["balatro-advisor", "analyze", "--file", str(STATE), "--sims", str(sims), "--seed", str(ADVISOR_SEED)] + (["--quick"] if quick else [])
-            + (["--deadline", str(DEADLINE_S)] if DEADLINE_S else []),
-            capture_output=True, text=True, timeout=limit,
-        )
+        stdout, stderr = proc.communicate(timeout=limit)
     except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
         ANALYSIS_S += time.monotonic() - t
         keep_state("error")
         raise AnalysisTimeout(f"analysis timed out after {limit:.0f} s") from None
+    except BaseException:
+        # (Ctrl-C: its own session doesn't get the terminal's signal, so it's stopped here)
+        proc.kill()
+        proc.wait()
+        raise
+    out = subprocess.CompletedProcess(proc.args, proc.returncode, stdout, stderr)
     ANALYSIS_S += time.monotonic() - t
     if out.returncode != 0:
         # (the state it failed on, for a fixture: kept whatever the screen)
@@ -1168,6 +1182,30 @@ def close_game():
     time.sleep(3)
 
 
+def lowest_priority(pid):
+    """Linux: the lowest CPU priority for an analysis or the game botrun started, each in a
+    session of its own, so the owner's own programs come first. A nice level alone doesn't do it:
+    Linux first shares the CPU between sessions (autogroups, /proc/sys/kernel/sched_autogroup_enabled)
+    and orders by nice only inside one, so the session's nice is set too; botrun's own session is
+    left alone (it's the shell's it was started from). Seen 2026-12-04 on the main PC: a bot series
+    started from a Claude shell (nice -8, so `nice -n 10` gave 2) took as much CPU as WoW beside
+    it. A slower analysis changes no answer without --deadline."""
+    if WINDOWS:
+        return
+    try:
+        os.setpriority(os.PRIO_PROCESS, pid, 19)
+    except OSError:
+        pass
+    for _ in range(10):  # the kernel takes one session's nice change in 0.1 s (EAGAIN)
+        try:
+            pathlib.Path(f"/proc/{pid}/autogroup").write_text("19")
+            return
+        except OSError as e:
+            if e.errno != errno.EAGAIN:
+                return
+            time.sleep(0.15)
+
+
 def launch_game():
     """Starts the game with the bot's mods. On Windows the game's own exe, which finds Steam
     through its steam_appid.txt (Lovely's version.dll beside it loads the --mod-dir), in a console
@@ -1187,8 +1225,9 @@ def launch_game():
             env["GALLIUM_DRIVER"] = "d3d12"  # WSL: the GPU through Direct3D 12, not llvmpipe on the CPU
         wait_port_free()
         with open(NATIVE_DIR / "game.log", "w") as log:
-            subprocess.Popen([str(NATIVE_DIR / "love/bin/love"), str(exe), "--mod-dir", BOT_MODS], cwd=str(exe.parent),
-                             env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            game = subprocess.Popen([str(NATIVE_DIR / "love/bin/love"), str(exe), "--mod-dir", BOT_MODS], cwd=str(exe.parent),
+                                    env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        lowest_priority(game.pid)
     else:
         # Lovely's console off under Proton: its window popped up at boot, and from 2026-11-02 10:55
         # Lovely hung writing to it (its log stopped at the 5th line, five launches) until disabled
@@ -1387,6 +1426,40 @@ def restart_game():
     sys.exit("the game didn't come back after a restart" + (f" (Steam held it on {told} for an hour)" if told else " within 3 minutes"))
 
 
+BENCH_SEEDS = [f"BAVANG{i:02d}" for i in range(1, 26)]
+
+
+def bench_settings(args, p):
+    """`--bench`'s fixed settings over whatever else was given; a run on a checkout with changes
+    isn't the commit's, so it refuses one."""
+    c = commit()
+    if not c or c.endswith("+"):
+        p.error("--bench runs on a commit: this checkout has changes to tracked files (commit or stash them)")
+    seeds = list(dict.fromkeys(s.strip() for s in args.seeds.split(",") if s.strip()))
+    if any(s not in BENCH_SEEDS for s in seeds):
+        p.error(f"--bench plays only {BENCH_SEEDS[0]}-{BENCH_SEEDS[-1][-2:]}")
+    args.seeds = ",".join(seeds or BENCH_SEEDS)
+    args.repeat, args.deck, args.stake, args.sims, args.strategy = 1, "ANAGLYPH", "GOLD", 100, "advisor"
+    args.advisor_seed, args.deadline, args.restart_below = 42, None, 0.0
+    args.label = f"bench-gold-{c}"
+
+
+def bench_done(label):
+    """The seeds this machine already logged under the benchmark's label."""
+    f = OUT / "runs.jsonl"
+    if not f.is_file():
+        return set()
+    done = set()
+    for line in f.read_text(encoding="utf-8").splitlines():
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue  # (blank, or cut off mid-write)
+        if r.get("label") == label and not r.get("void"):
+            done.add(r.get("seed"))
+    return done
+
+
 def commit():
     """The checkout's commit, to tie a run to the code (the installed advisor is whatever
     `cargo install` last built: keep them the same)."""
@@ -1469,7 +1542,7 @@ def one_run(args, n, seed=None):
         "strategy": args.strategy, "deck": args.deck, "stake": args.stake, "seed": seed,
         "won": won(gs), "ante": best_ante, "restarted": restarted,
         "ended": "won" if won(gs) else "game over" if gs["state"] == "GAME_OVER" else "errors" if not restarted else "restart",
-        "errors": sum(1 for l in log if l.startswith("error")), "shop_money": shop_money, "ante2_reach": ante2_reach, "skips": skips, "label": args.label, "advisor_seed": ADVISOR_SEED, "commit": commit(), "game": GAME,
+        "errors": sum(1 for l in log if l.startswith("error")), "shop_money": shop_money, "ante2_reach": ante2_reach, "skips": skips, "label": args.label, "advisor_seed": ADVISOR_SEED, "sims": args.sims, "commit": commit(), "game": GAME,
         "not_followed": NOT_FOLLOWED[:],
         **({"deadline_s": DEADLINE_S, "time_limited": TIME_LIMITED[:]} if DEADLINE_S else {}),
         "jokers": [j.get("label") for j in cards(gs, "jokers")],
@@ -1505,7 +1578,18 @@ def main():
                    help="where the game isn't restarted: stop between runs once its memory passes this, printing the seeds to resume with")
     p.add_argument("--restart-below", type=float, default=0.0,
                    help="after Ante 1, start over if the board reaches less than this share of the next plain boss (e.g. 0.5)")
+    p.add_argument("--bench", action="store_true",
+                   help="the bot benchmark (docs/design.md, the bot bench paragraph): BAVANG01-25 (or --seeds among them), "
+                        "Anaglyph Deck, Gold Stake, 100 simulations, advisor seed 42, no deadline, restart off, labelled "
+                        "bench-gold-<commit>, natively where set up; a seed already logged under that label is skipped, so "
+                        "the same command resumes a cut batch. Run it in a worktree of the commit with that worktree's own advisor first "
+                        "on PATH (the vault note's command): the shared checkout moves and gets reinstalled under a long batch. "
+                        "Its other settings can't be changed")
+    p.add_argument("--max-minutes", type=float, default=None,
+                   help="start no run past this many minutes (a part of a long series; --bench resumes it)")
     args = p.parse_args()
+    if args.bench:
+        bench_settings(args, p)
     global VERBOSE, ADVISOR_SEED, DEADLINE_S
     VERBOSE = args.verbose
     ADVISOR_SEED = args.advisor_seed
@@ -1525,7 +1609,16 @@ def main():
     try:
         seeds = [s.strip() for s in args.seeds.split(",") if s.strip()]
         todo = [s for s in seeds for _ in range(args.repeat)] or [None] * args.runs
+        if args.bench:
+            todo = [s for s in todo if s not in bench_done(args.label)]
+            print(f"benchmark {args.label}: {len(todo)} seeds to play" + (f" ({', '.join(todo)})" if todo else ""))
+        series_t0 = time.monotonic()
         for n, seed in enumerate(todo):
+            if args.max_minutes is not None and (time.monotonic() - series_t0) / 60 >= args.max_minutes:
+                left = ",".join(todo[n:]) if seeds else f"{len(todo) - n} more runs"
+                print(f"--max-minutes {args.max_minutes:g} passed: stopping, {left} left"
+                      + (" (the same --bench command resumes)" if args.bench else f" (resume with --seeds {left})"))
+                break
             rss = game_rss_mb()
             if rss and rss > FRESH_MB and not (args.restart_game == "each" and restart_game()) and rss > args.max_game_mb:
                 left = ",".join(todo[n:]) if seeds else f"{len(todo) - n} more runs"
