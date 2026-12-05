@@ -16,13 +16,7 @@ The order to run the "Balatro advisor decision gaps" chat's work in. This file (
 
 **Direction check (2026-11-11; D21 as amended, last 2026-12-05).** The owner doesn't order cards ("im also not too interested in micromanaging the tasks order myself"; "just order and dont randomly throw cards at the top") or rate them (`docs/owner-view.md`, 2026-12-05: "i'd like to be less involved in rating cards not more"): the check places them. A chat finishing a card adds its title as a line of its own to the list under `Finished since the last direction check` below. A chat picking work that finds five or more titles there does a direction check first, then takes its card. The check, under an hour, no code and no new cards but one for an open gap with none (below): (a) Where things stand: `tools/status.py`, `docs/owner-view.md`, the owner's played benchmark seeds not yet triaged against the bot's (the fixtures repo's `owner-play/`: their notes triaged and the two runs compared, as BAVANG15's), and the bot's runs on recent code (where they end, what advice the bot couldn't carry out); a measurement made on older code is named as that and not read as today's. With them, the bot benchmark (vault `Arvutimängud/Balatro/advisor-bot-benchmark.md`, its last row in `tools/status.py`): first the advice commits since its last batch (`git log --grep=Shop-check --grep=History-check <its commit>..`, their check lines and what the messages say moved): none that moved a pick, no rerun; otherwise `tools/botcheck.py --reanalyse bench-gold-<its commit>` on the main PC (alone; the shortest seeds first, stopped at 50 minutes, so about 7 of the 25, the runs that ended early). A new batch (`tools/botrun.py --bench`, about 11 hours, overnight, the vault note's command) when a fifth or more of the seeds read changed (5 of 25, a heuristic), or, by judgement, when the commits moved picks the read seeds can't reach (later antes' shops, plays in a blind) on spots the bot meets; otherwise the note gets a row "no rerun" with the seeds read, how many changed, and why. A bot change since the batch that changes what every run holds (`tools/botrun.py`, the bot's mods: 1c91aa0, the cash-out paid each round's money a round late) is one `--reanalyse` can't see (it replays the old saved moments): it calls a new batch by judgement, read as a new baseline, its change from the last mixing the bot's fix with the advice's. With them, the timing ceiling (`tools/timing-states.txt`): each group's newest total on the main PC (the timing lines of the advice commits since the last check, `git log -i --grep=timing`, those naming its hostname), or with none there, one `tools/timing.py --new <main's release build>` on the main PC (about 5 minutes); a check made elsewhere cites the newest with its commit and age. A total inside the ceiling counts at any load (load only slows a run); one over it read at a load over 2 is timed again when the PC is quiet. A group over its ceiling goes into the five lines as the owner's call: raise the ceiling again, or move a speedup card up ("What each part of the depth buys" names what to turn down). (b) The cards above "Found along the way" put in order: first what the goal needs most (where runs are lost: what the owner's seeds show the bot missing, and how often the benchmark's runs meet it; what makes every later card cheaper to do; last, the owner's gap ratings, an old rough input), a prerequisite before what needs it. The cards parked since the last check (`git log -p` of this file since its commit) are each read against the cards above: one whose `Worth:` beats a card above moves up, with that reason; a `Worth:` not measured is weighed by what (a) shows of its gap, then by the gap's rating. A gap `tools/status.py`'s gap list shows with `NO CARD`, or named only in passing in another card, read and still open, gets a card (what's wrong, what it changes, which test level), placed by this step like the rest. A parked card comes up only with its reason from (a) written in a line under its title, to the place that reason gives it, never to the top because it's new or was just found; a card whose reason is gone goes down to the parked ones. Each move is one exact-match cut and insert. (c) The list below emptied and its line dated, saying how many newly parked cards were read and which moved up, and the owner told in at most five lines, in game terms: what comes next and why, and what moved.
 
-Finished since the last direction check (2026-12-05, cloud session: two moves, "A joker's sale as a board step: Invisible Joker's copy in the row" up above gap 8 on the owner's "very high" for gap 33, and "The shop pool read with the profile's unlocks (gap 38)" down to the parked cards on their "low"; the owner-placed top three kept, their first now running (pilot BAVANG01-03 at 0e95d7f: Antes 2/3/4, no errors); main PC timing inside the ceiling (d0f7636, bb19696 before its review fixes, quiet, its host not named but the main PC's numbers: 29.0 s and 122.1 s of 40 and 165), the cloud's since +0-5%; no owner play since 2026-11-13. Before it, 2026-12-04 (cloud) and its five titles, from "The Temperance tip suggests a buy onto a full row" to "Gap 27: a joker's future partner the stand-ins can't be, measured"):
-
-A test that reads the game's text skips where the game isn't
-Where the bot's runs end on current code
-Green Deck and the cash-out interest as the game pays them (its Green Deck half; the interest on a round's money is parked, measured)
-The bot's Investment Tag pays a round late (every round's payout from the second; fixed in 1c91aa0)
-The full-board double count in the money's walk (gap 17 (b))
+Finished since the last direction check (2026-12-05, second that day, cloud session: 14 newly parked cards read, four moved up below "An eternal's slot": gap 24's Stone card (the owner's third report of it, in their BAVANG15 run), Best play counting a held tarot's use (gap 4: most of the advice the 0e95d7f batch couldn't carry out, and the owner's unused Magician), the deck-shaping tarots against the owner's picks (their Death, Strength and Ouija in BAVANG15), and the bot making room for Judgement (5 of 25 runs); the cards for gaps 1, 3, 9, 11, 14, 19, 22, 29 and 30, the Green Deck Lua read and The Mouth stay parked, no evidence since their carding; a new benchmark batch is running at 8faf446 (2 of 25 when read) after 1c91aa0's cash-out fix, which `--reanalyse` can't see; no main PC timing since the last check (cloud since +0-1%, 53ad918, 67ef701); the owner's play since: BAVANG15, triaged in 50214a7. Before it, the morning's check (cloud: "A joker's sale as a board step" up, "The shop pool read with the profile's unlocks" down) and its five titles, from "A test that reads the game's text skips where the game isn't" to "The full-board double count in the money's walk (gap 17 (b))"):
 
 ## Queue
 
@@ -264,6 +258,80 @@ Prompt:
 2. Diagnose (workflow step 2): on those 7 takes and the owner's eternal buys in the history, what By Ante 8 counts for the eternal against a sellable copy of the same joker, and what the locked slot keeps out by Ante 8; whether the money of an eternal money joker is spent in the walks on a row with no free slot.
 3. If a stage fix follows (an eternal's slot charged what a typical Ante 8 joker would add, or its money valued by what the locked row can still buy), the workflow in full; if it moves nothing judged, record the numbers in gap 27 and stop.
 ```
+
+## Gap 24: a Stone card shown as a Stone, its front read only where you saw it
+
+Where: any (the advice and the page, on saved states)
+
+_Moved up 2026-12-05 by the direction check: the owner reported it again in their BAVANG15 run, the third time ("its not the first or 2nd time i see this or report this"), and the comparison of their play with the advice's is the way they asked gaps to be found (docs/owner-view.md, 2026-12-05)._
+
+_Found 2026-12-05 by the owner's BAVANG15 run (Ante 4, The Pillar): the page named a "2♦ [stone]" (holo, Gold Seal) the owner never saw as a 2♦ ("at no point did i know its a 2 diamond so why does it tell me that? i thought that gap was already fixed?": face-down cards were, gap 25; Stone fronts weren't). docs/design.md gap 24 holds the fix: a front known only where the history saw the card before it turned Stone (`sort_id`), shown as "Stone (?)" otherwise, read nowhere it isn't known. Changes the page and the advice where a front is read (counts over the hand's and deck's suits and ranks, Best play's names and order) Why there was no card before: gap 24 was written up in full on 2026-10-11 (five commits that day: the `sort_id` rule, look-alike Stones, the order line naming a hidden front) and the owner rated it medium, but no version of the queue since 2026-10-23 held a card for it, and none of this PC's chats since 2026-12-02 offered one (older transcripts are gone). The owner: "its not the first or 2nd time i see this or report this"._
+
+Worth: Stones in the owner's saved states: not counted; seen three times (two runs 2026-10-11, this one); its one measured cost, I6XKKH65's Ante 4 Big Blind: Best play's order named a Q♠ the owner couldn't see, 99.8% → 84% on that hand.
+
+Prompt:
+```
+1. Read docs/design.md gap 24 and gap 25 (the face-down rule it follows), `save.rs`, how the page names cards (`ui.html`), and every count over the hand's or deck's suits and ranks.
+2. Measure first (CLAUDE.md step 2): the owner's states with a Stone in hand or deck, and where a front is read.
+3. Read `sort_id`, mark each Stone's front known or unknown, show it as gap 24 says, value an unknown front over what it could be where it matters; prove it per step 4, look at the page drawn (`tools/page_shot.py`), commit and push.
+
+Done = no text or value uses a Stone's front the player never saw.
+```
+
+## Best play counts what a held tarot's use leaves for the run: the simulated round values the deck it ends with (gap 4, gap 2's general fix)
+
+Where: any (the owner's saved in-blind states)
+
+_Moved up 2026-12-05 by the direction check: the advice the benchmark's 0e95d7f batch couldn't carry out is mostly tarots that go on cards (5 items in 2 runs its own, 5 more in 3 runs waiting on it through "What's left of gap 31"), and the owner's BAVANG15 run asked why a held Magician was never used; the bot buys no shop tarot that goes on cards until this is done._
+
+_Seen again 2026-12-05 by the owner's BAVANG15 run: a held The Magician was never named for use ("hm i wonder why magician is not used in look-ahead, is there a card for this?": this card), and at The Tooth a held The Lovers was named only in "Worth drawing" for cards not in hand, then for none once they were. From a pack the owner also asked about The Lovers used first and The Fool then copying it (two Wilds from one pack): a sequence of uses, past gap 2's one target per consumable. And the benchmark's 0e95d7f batch: in 2 of 25 runs a held Justice, The Hanged Man or The Tower, whose use the shop ranked first, was never named by Best play (5 `not_followed` items)._
+
+Worth: a held tarot that goes on cards is used by Best play only where the use raises this blind's chance, so the bot buys none in the shop: the card below, gap 31 (a) (the advisor's top pick refused in 10 of the bot's 161 Gold Stake runs, older code). How much a use that pays only in later blinds adds to a run: not measured.
+
+_Found 2026-11-21 by "A tarot whose target wins this blind is used" (parked) and its review: that card weighs this blind in the target race, but Best play still races a use by this round's value, so a use whose deck pays only later still isn't named, which is what gap 31 (a) waits on; no card for gap 4 was in the queue. docs/design.md gap 2: "The general fix comes with the next gap: the race's best sets go to Best play as separate uses, once a simulated round values the deck it leaves"; gap 4: "It should report the board, deck and consumables it ends with, valued by `LongRun`". Changes the advice (Best play's moves and how they're valued)._
+
+Background:
+```
+balatro-advisor (Rust, this folder). docs/design.md's question at the top (a choice is worth its chance to get through times the long-run value of what it leaves you), gaps 2 and 4; Best play's held-consumable moves (advise/play.rs, `TarotValue::use_effect`), the simulated round's report (`sim`, `seen`, `RoundGoals`), `LongRun::deck_rounds`, the target race (advise.rs `target_race_budget`); tools/botrun.py `why_not_tarot`.
+```
+
+Prompt:
+```
+1. Read gaps 2 and 4 and how Best play values a "use X first" move; say what the fix can be worth per CLAUDE.md step 2 (the owner's blinds holding one: gap 2's count of 2026-11-21; the bot's shop tarots: gap 31 (a)).
+2. Let a use's value in Best play count the deck it leaves for the run (the simulated round reporting the deck it ends with, valued by `LongRun`), so a held one is named when using it now beats holding it, and the race's best sets go to Best play as separate uses.
+3. Prove it per CLAUDE.md step 4, reviewer, record (gaps 2 and 4), commit and push.
+
+Done = Best play names a held tarot's use where the deck it leaves pays later and using it now loses nothing, or gap 4 says why not. Claim it by the queue header's rule; finishing, delete your claim file.
+```
+
+## Tarots and spectrals that shape the deck toward one hand: the owner's picks against the advice's
+
+Where: any (the owner's saved packs)
+
+_Moved up 2026-12-05 by the direction check: three of the owner's picks in their BAVANG15 win (Death, Strength, Ouija) read worse by the advice ("The advisor seems to undervalue death a lot"); a count first, so cheap to settle._
+
+_Found 2026-12-05 by the owner's BAVANG15 run, won on Full Houses (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, its states in their history `BAVANG15/`): they took Death at a5-r10, which the advice read third of the pack's picks (0.503 against The Wheel of Fortune's 0.536: "The advisor seems to undervalue death a lot"), Strength on both 5s for a third Full House rank, where the advice read Strength (on K♥ 6♠, its own targets) at 0.693 under The Hierophant, The Wheel of Fortune and skipping the pack (a6-r12: "i think thats a bit stronger than just noise play?"), and Ouija (all 9s) over Ankh and skipping the pack (a8-r14), which the advice read as worse; they won with 9 9 7 7 7. One run, read after the fact. What it asks: whether the tarot estimates (gap 7's "a tarot's estimate") see a deck built toward its main hand's ranks. The next ante read lower than taking nothing for the advice's Strength there (0.774 against 0.795: "next ante reach 108% → 104%") and for Death at a5-r10 (0.509 against 0.512), higher for Death at a5-r9 and a7-r13: check a deck change's next-ante read against its noise first. Ouija's rank averaged over the 13 is the game's (card.lua, `pseudorandom_element` over 13 ranks): the 9s were one draw._
+
+Worth: deck-shaping picks (Death, Strength, The Hanged Man, the suit tarots, Ouija, Sigil, Immolate, Cryptid, Familiar, Grim, Incantation; the owner also took The Hanged Man on the 3s and Immolate "as it improves full house" in this run) in the owner's saved packs, and how often they took another than the advice's: not counted.
+
+Prompt:
+```
+1. Count first (CLAUDE.md step 2): the owner's saved packs with such a pick, their choice against the advice's (the next saved state shows it).
+2. Where they differ often, find the stage (the tarot estimate, the long run's deck, the noise) on the BAVANG15 states and the like; capture them.
+3. Fix the stage generally, prove it per step 4 (the shop check on open packs), reviewer, record, commit and push; or record the count in the gap and stop.
+
+Done = the advice's deck-shaping picks match a good player's where the run's deck pays for them, or the count says it rarely matters.
+```
+
+## The bot makes room for Judgement and uses The Emperor
+
+Where: the game (bot runs)
+
+_Moved up 2026-12-05 by the direction check: Judgement onto a full row is the most common advice the benchmark's 0e95d7f batch couldn't carry out (5 of 25 runs), so the benchmark measures the bot there, not the advice._
+
+_Found 2026-12-05 by the benchmark's 0e95d7f batch (its runs' `not_followed`): Judgement onto a full row in 5 of 25 runs (11 items: 5 pack picks in 3 runs, a held Judgement 5 times in one, 1 buy; the advice: "needs a free joker slot, so sell one first", naming no joker), The Emperor in 3 runs (4 items: "makes tarots it would hold"); `tools/botrun.py` `why_not_tarot` refuses both (`MAKES_JOKER`, `MAKES_TAROTS`). The advice's half: say which joker a Judgement pick's value assumed sold (first check what it assumes: a sale or a free slot), on the page too. The bot's half: sell that one, then pick; The Emperor's tarots used or held as the advice says of each. Changes the bot and the advice's note; level 1 (`tools/botcheck.py` on the moments kept) and level 2 (a seed where Judgement comes with a full row)._
+
+Worth: Judgement in 5 of the batch's 25 runs, The Emperor in 3 (of the 9 runs with anything not followed); how far a pick moves a run: not measured.
 
 ## The live page's older texts in the player's words
 
@@ -1570,30 +1638,6 @@ Prompt:
 Done = in a blind, a held tarot whose target wins it is offered as a move and valued by the blind it wins. Claim it by the queue header's rule; finishing, delete your claim file.
 ```
 
-## Best play counts what a held tarot's use leaves for the run: the simulated round values the deck it ends with (gap 4, gap 2's general fix)
-
-Where: any (the owner's saved in-blind states)
-
-_Seen again 2026-12-05 by the owner's BAVANG15 run: a held The Magician was never named for use ("hm i wonder why magician is not used in look-ahead, is there a card for this?": this card), and at The Tooth a held The Lovers was named only in "Worth drawing" for cards not in hand, then for none once they were. From a pack the owner also asked about The Lovers used first and The Fool then copying it (two Wilds from one pack): a sequence of uses, past gap 2's one target per consumable. And the benchmark's 0e95d7f batch: in 2 of 25 runs a held Justice, The Hanged Man or The Tower, whose use the shop ranked first, was never named by Best play (5 `not_followed` items)._
-
-Worth: a held tarot that goes on cards is used by Best play only where the use raises this blind's chance, so the bot buys none in the shop: the card below, gap 31 (a) (the advisor's top pick refused in 10 of the bot's 161 Gold Stake runs, older code). How much a use that pays only in later blinds adds to a run: not measured.
-
-_Found 2026-11-21 by "A tarot whose target wins this blind is used" (parked) and its review: that card weighs this blind in the target race, but Best play still races a use by this round's value, so a use whose deck pays only later still isn't named, which is what gap 31 (a) waits on; no card for gap 4 was in the queue. docs/design.md gap 2: "The general fix comes with the next gap: the race's best sets go to Best play as separate uses, once a simulated round values the deck it leaves"; gap 4: "It should report the board, deck and consumables it ends with, valued by `LongRun`". Changes the advice (Best play's moves and how they're valued)._
-
-Background:
-```
-balatro-advisor (Rust, this folder). docs/design.md's question at the top (a choice is worth its chance to get through times the long-run value of what it leaves you), gaps 2 and 4; Best play's held-consumable moves (advise/play.rs, `TarotValue::use_effect`), the simulated round's report (`sim`, `seen`, `RoundGoals`), `LongRun::deck_rounds`, the target race (advise.rs `target_race_budget`); tools/botrun.py `why_not_tarot`.
-```
-
-Prompt:
-```
-1. Read gaps 2 and 4 and how Best play values a "use X first" move; say what the fix can be worth per CLAUDE.md step 2 (the owner's blinds holding one: gap 2's count of 2026-11-21; the bot's shop tarots: gap 31 (a)).
-2. Let a use's value in Best play count the deck it leaves for the run (the simulated round reporting the deck it ends with, valued by `LongRun`), so a held one is named when using it now beats holding it, and the race's best sets go to Best play as separate uses.
-3. Prove it per CLAUDE.md step 4, reviewer, record (gaps 2 and 4), commit and push.
-
-Done = Best play names a held tarot's use where the deck it leaves pays later and using it now loses nothing, or gap 4 says why not. Claim it by the queue header's rule; finishing, delete your claim file.
-```
-
 ## What's left of gap 31: the bot buys shop tarots that go on cards
 
 Where: the game (bot runs)
@@ -1838,48 +1882,6 @@ Prompt:
 2. Read the unlocks from the profile the save belongs to (missing profile: every joker unlocked, as now, and said in the caveats) and cull `shop_pool` by them as the game does, legendaries aside. Tests that build a pool with jokers locked in code. Step 4 of CLAUDE.md's workflow in its first tier (cargo test exit 0, clippy, the snapshot diff: on the owner's fully unlocked profile it should be unchanged; explain any difference). Update gap 38, commit with the `valuation:` prefix and push to main.
 
 Done = the shop pool matches the game's on any profile, proven, and gap 38 closed.
-```
-
-## Gap 24: a Stone card shown as a Stone, its front read only where you saw it
-
-Where: any (the advice and the page, on saved states)
-
-_Found 2026-12-05 by the owner's BAVANG15 run (Ante 4, The Pillar): the page named a "2♦ [stone]" (holo, Gold Seal) the owner never saw as a 2♦ ("at no point did i know its a 2 diamond so why does it tell me that? i thought that gap was already fixed?": face-down cards were, gap 25; Stone fronts weren't). docs/design.md gap 24 holds the fix: a front known only where the history saw the card before it turned Stone (`sort_id`), shown as "Stone (?)" otherwise, read nowhere it isn't known. Changes the page and the advice where a front is read (counts over the hand's and deck's suits and ranks, Best play's names and order) Why there was no card before: gap 24 was written up in full on 2026-10-11 (five commits that day: the `sort_id` rule, look-alike Stones, the order line naming a hidden front) and the owner rated it medium, but no version of the queue since 2026-10-23 held a card for it, and none of this PC's chats since 2026-12-02 offered one (older transcripts are gone). The owner: "its not the first or 2nd time i see this or report this"._
-
-Worth: Stones in the owner's saved states: not counted; seen three times (two runs 2026-10-11, this one); its one measured cost, I6XKKH65's Ante 4 Big Blind: Best play's order named a Q♠ the owner couldn't see, 99.8% → 84% on that hand.
-
-Prompt:
-```
-1. Read docs/design.md gap 24 and gap 25 (the face-down rule it follows), `save.rs`, how the page names cards (`ui.html`), and every count over the hand's or deck's suits and ranks.
-2. Measure first (CLAUDE.md step 2): the owner's states with a Stone in hand or deck, and where a front is read.
-3. Read `sort_id`, mark each Stone's front known or unknown, show it as gap 24 says, value an unknown front over what it could be where it matters; prove it per step 4, look at the page drawn (`tools/page_shot.py`), commit and push.
-
-Done = no text or value uses a Stone's front the player never saw.
-```
-
-## The bot makes room for Judgement and uses The Emperor
-
-Where: the game (bot runs)
-
-_Found 2026-12-05 by the benchmark's 0e95d7f batch (its runs' `not_followed`): Judgement onto a full row in 5 of 25 runs (11 items: 5 pack picks in 3 runs, a held Judgement 5 times in one, 1 buy; the advice: "needs a free joker slot, so sell one first", naming no joker), The Emperor in 3 runs (4 items: "makes tarots it would hold"); `tools/botrun.py` `why_not_tarot` refuses both (`MAKES_JOKER`, `MAKES_TAROTS`). The advice's half: say which joker a Judgement pick's value assumed sold (first check what it assumes: a sale or a free slot), on the page too. The bot's half: sell that one, then pick; The Emperor's tarots used or held as the advice says of each. Changes the bot and the advice's note; level 1 (`tools/botcheck.py` on the moments kept) and level 2 (a seed where Judgement comes with a full row)._
-
-Worth: Judgement in 5 of the batch's 25 runs, The Emperor in 3 (of the 9 runs with anything not followed); how far a pick moves a run: not measured.
-
-## Tarots and spectrals that shape the deck toward one hand: the owner's picks against the advice's
-
-Where: any (the owner's saved packs)
-
-_Found 2026-12-05 by the owner's BAVANG15 run, won on Full Houses (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, its states in their history `BAVANG15/`): they took Death at a5-r10, which the advice read third of the pack's picks (0.503 against The Wheel of Fortune's 0.536: "The advisor seems to undervalue death a lot"), Strength on both 5s for a third Full House rank, where the advice read Strength (on K♥ 6♠, its own targets) at 0.693 under The Hierophant, The Wheel of Fortune and skipping the pack (a6-r12: "i think thats a bit stronger than just noise play?"), and Ouija (all 9s) over Ankh and skipping the pack (a8-r14), which the advice read as worse; they won with 9 9 7 7 7. One run, read after the fact. What it asks: whether the tarot estimates (gap 7's "a tarot's estimate") see a deck built toward its main hand's ranks. The next ante read lower than taking nothing for the advice's Strength there (0.774 against 0.795: "next ante reach 108% → 104%") and for Death at a5-r10 (0.509 against 0.512), higher for Death at a5-r9 and a7-r13: check a deck change's next-ante read against its noise first. Ouija's rank averaged over the 13 is the game's (card.lua, `pseudorandom_element` over 13 ranks): the 9s were one draw._
-
-Worth: deck-shaping picks (Death, Strength, The Hanged Man, the suit tarots, Ouija, Sigil, Immolate, Cryptid, Familiar, Grim, Incantation; the owner also took The Hanged Man on the 3s and Immolate "as it improves full house" in this run) in the owner's saved packs, and how often they took another than the advice's: not counted.
-
-Prompt:
-```
-1. Count first (CLAUDE.md step 2): the owner's saved packs with such a pick, their choice against the advice's (the next saved state shows it).
-2. Where they differ often, find the stage (the tarot estimate, the long run's deck, the noise) on the BAVANG15 states and the like; capture them.
-3. Fix the stage generally, prove it per step 4 (the shop check on open packs), reviewer, record, commit and push; or record the count in the gap and stop.
-
-Done = the advice's deck-shaping picks match a good player's where the run's deck pays for them, or the count says it rarely matters.
 ```
 
 ## The simulated player at The Mouth: 25 points under Best play on one hand
