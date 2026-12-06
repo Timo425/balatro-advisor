@@ -18,6 +18,8 @@ The order to run the "Balatro advisor decision gaps" chat's work in. This file (
 
 Finished since the last direction check (2026-12-05, second that day, cloud session: 14 newly parked cards read, four moved up below "An eternal's slot": gap 24's Stone card (the owner's third report of it, in their BAVANG15 run), Best play counting a held tarot's use (gap 4: most of the advice the 0e95d7f batch couldn't carry out, and the owner's unused Magician), the deck-shaping tarots against the owner's picks (their Death, Strength and Ouija in BAVANG15), and the bot making room for Judgement (5 of 25 runs); the cards for gaps 1, 3, 9, 11, 14, 19, 22, 29 and 30, the Green Deck Lua read and The Mouth stay parked, no evidence since their carding; a new benchmark batch is running at 8faf446 (2 of 25 when read) after 1c91aa0's cash-out fix, which `--reanalyse` can't see; no main PC timing since the last check (cloud since +0-1%, 53ad918, 67ef701); the owner's play since: BAVANG15, triaged in 50214a7. Before it, the morning's check (cloud: "A joker's sale as a board step" up, "The shop pool read with the profile's unlocks" down) and its five titles, from "A test that reads the game's text skips where the game isn't" to "The full-board double count in the money's walk (gap 17 (b))"):
 
+Skip-or-play weighs a Double Tag's copies against the Doubles playing keeps (gap 21)
+
 ## Queue
 
 ## The bot's deadline as a fixed amount of work: runs at a limit that replay alike on any load
@@ -85,6 +87,8 @@ Done = the table exists, and what follows from it is carded. Claim it by the que
 Where: the game (bot runs)
 
 After: Tarots and spectrals with targets: the advisor names the cards (gap 31), the bot uses them
+
+_Amended 2026-12-06 by "Skip-or-play weighs a Double Tag's copies against the Doubles playing keeps (gap 21)": skip-or-play now counts the Double Tags held (a skip takes its tag 1 + d times; playing keeps them for a later skip), which every benchmark seed holds (Anaglyph Deck); on the owner's 51 measured blind selects 14 verdicts moved, and no judge reads skip verdicts, so these runs are the first measure of it. Watch the chains of packs a Charm or Meteor skip now brings (up to 7)._
 
 _Amended 2026-12-05: the benchmark's 0e95d7f batch (`bench-gold-0e95d7f`, BAVANG01-25, the bot as it is, 63 skips) is a "bot as it is" side for code before 2c2683b (gap 39 (a)), which changed skip-or-play since: on later code, rerun the seeds that skipped first._
 
@@ -183,34 +187,6 @@ Prompt:
 3. Prove it per CLAUDE.md step 4 (`shop_charged_invisible_full_row`; a built board with a 1/2 Invisible a round from charged), reviewer, record (gap 33's "Left" gone), commit and push.
 
 Done = no part of the advice gives a charged Invisible Joker's slot to anything but its copy, nor sells one for room it won't free once charged; Invisible's part of gap 36 (e) closed where the copy is valued. Claim it by the queue header's rule; finishing, delete your claim file.
-```
-
-## Skip-or-play weighs a Double Tag's copies against the Doubles playing keeps (gap 21)
-
-Where: any (the owner's saved blind selects)
-
-_Seen again 2026-12-05 by the owner's BAVANG15 run (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, its states in their history `BAVANG15/`): with two Double Tags held, a Handy Tag skip the page put at about $13 paid $39 (three copies), a Foil Tag came twice, and an Orbital Tag three times (+9 Full House levels, the hand they won on: "used it, my full houses are lvl 11 now"). The owner: "imo the skip advisor should bring up the skip tag doublings special to this deck because i keep forgetting them". The shop before that Handy skip (a3-r5, $34) ranked leaving first with none of the $39 in it ("What's left of gap 39", (i)). The case the owner asked to "dig deep on on its own" (a7-r13, before The Tooth, Bootstraps and Throwback on the board): a skip for a Charm Tag the Double Tags turn into two Mega Arcana packs, against keeping the Doubles for an Investment Tag ($25 each copy): "how well does the advisor currently consider this conundrum?". Step 1's Doubles kept by playing are this choice; capture that blind select The bot on the same seed (the 0e95d7f batch, which reached The Verdant Leaf at -$2 and lost): it spent its one Double on a Garbage Tag at Ante 2 (+$2, the copy "not modelled"), played the Ante 3 Small Blind the owner skipped for a Handy Tag tripled to $39 (play 0.086 against skip 0.078, the copy "not modelled"), and played the Ante 6 Small Blind the owner skipped for the Orbital Tag tripled to +9 Full House levels (not modelled). Of the choices where the two runs parted, these and the money they made are the largest (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, "Against the bot's run")._
-
-_Moved up 2026-12-05 on the owner's word ("reprioritize and improve them"): gap 21, rated high by the owner; every benchmark seed is Anaglyph Deck, and three of the skips that shaped the owner's BAVANG15 win were tripled or doubled by Double Tags (above)._
-
-_Seen again 2026-11-19 by "The bot against the owner on the owner's seeds" (Q815VJET, 9bf6ea6): at Ante 8's Small Blind, two Doubles held, the Uncommon Tag it skipped for came three times (three free Uncommons in the next shop, one of them eternal; it took two and sold both for $3 each); whether valuing the copies moves that skip: not measured._
-
-_Found 2026-11-17 by "Skip-or-play on a poor board: find what the money's walk decides, then count every blind (gap 39)" (a289c0d): skip-or-play's money's walk keeps money for a better find, a tag it doesn't value gets no verdict, and a next ante hopeless both ways leaves this ante to decide. Not done: Anaglyph's Double Tag copies the next tag taken (functions/UI_definitions.lua `add_tag` gives every tag held a 'tag_add'; tag.lua `Tag:apply_to_run`: each untriggered Double Tag adds one copy), so a skip with d Doubles held takes its tag 1+d times (two free Rare jokers, two Mega Celestial packs); skip-or-play values it once and says "would copy it: not modelled". Counting the copies on the skip side alone would lean every verdict toward skip: playing keeps the Doubles for a later tag, which nothing values yet (gap 21's general fix: a tag's effect as a `Gain`, held tags counted). Changes valuation (advise.rs skip-or-play); level 1 with the snapshot and the owner's blind selects, level 3 only if the copies' effect lies past the next ante._
-
-Worth: a Double Tag is held at 313 of the owner's 453 saved blind selects (all Anaglyph Deck), 148 of the 213 with a choice whose tag skip-or-play values (a Juggle Tag only on a Big Blind); the owner skipped 17 of those 148 (one, BAKEXS26 Ante 3 Small, Ethereal Tag with two Doubles held: three Spectral packs, read as one, and skip-or-play says skip as the owner did). How far a verdict moves there: not measured (a copy is about the tag's own lift again, against what the kept Doubles bring a later skip).
-
-Background:
-```
-balatro-advisor (Rust, this folder): docs/design.md gap 39 ("Left"), gap 21, the register's tag rows; advise.rs the skip-or-play block (the tag `match`, the Double Tag note), `RunState::tags`. Game: functions/UI_definitions.lua `add_tag`, tag.lua `Tag:apply_to_run` ('tag_add', 'immediate', 'new_blind_choice'), functions/button_callbacks.lua `G.FUNCS.skip_blind`.
-```
-
-Prompt:
-```
-1. Read gap 21 and gap 39's "Left", and the skip-or-play block. On the owner's blind selects with a Double Tag held and a valued tag (148 states: the history's BlindSelect saves whose `balatro-advisor state --file <save> --json` holds `tag_double` in `tags` and whose blind on offer has a `skip_tag` skip-or-play values), count where valuing the tag's copies (1+d times: a free joker each, a pack each, money each) would move the verdict, with the copies counted alone and with a value for the Doubles kept by playing.
-2. If verdicts move: read the Double Tags held by what they do (`data/game.json`'s tag config type 'tag_add', not the key), value the copies tag by tag, and the Doubles playing keeps as what they'd copy on a later skip (a tag's chance and value from the owner's history), not one without the other; else record the count in gap 21 and stop.
-3. Prove it per CLAUDE.md step 4 (`skip_verdict` fixtures); record in gaps 21 and 39.
-
-Done = a skip with Double Tags held is weighed against keeping them, or gap 21 says why it never moves a verdict.
 ```
 
 ## Next-ante survival sees a voucher's hand, discard or hand size (gap 12): Grabber and Nacho Tong
@@ -482,6 +458,26 @@ Done = one click on the page saves the questionable state as a fixture with the 
 ## Found along the way
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## Skip-or-play's kept Double Tags: the later tag valued at its ante, its chance from the advice's own verdicts (gap 21)
+
+Where: any (the owner's saved blind selects)
+
+_Found 2026-12-06 by "Skip-or-play weighs a Double Tag's copies against the Doubles playing keeps (gap 21)": playing keeps the Doubles for the next tag skipped for, valued on the board as it is as if taken now (a tag at Ante 8 lifts fewer antes than one now) and as often as the owner skips (15% a blind, `TAG_SKIPS`; their Ante 7-8 rate is 12 in 42), in the long run only. Fixture `skip_or_play_double_tags_kept_economy_plays` (A7LD1T91 Ante 7, Economy x6, +$240 at $112: the advice says skip; the owner kept the Doubles, skipped Ante 8's Big Blind for a Charm Tag x7 and won) is pending on gap 13, not on this: there the long run alone decides, and this card's first step lowers the kept copies further._
+
+Worth: the kept side is in every verdict where a Double is held with a valued tag on offer (148 of the owner's 213 blind selects with a choice whose tag is valued); with it, 14 of 51 sampled verdicts moved, 3 of them against the owner's plays (Economy x6 at Ante 7, Meteor x2 at Ante 2, Garbage x3 at Ante 3). How far this refinement moves them: not measured (it changes the kept factor's size, ×1.04-1.83 in the sample).
+
+What's wrong: gap 21's "Left". Value the kept copies through a `LongRun` from the ante the later skip comes in, and each later blind's chance of a skip from the advice's own skip-or-play there (or the owner's rate by ante); count them where the skip side counts its copies too (this ante's chance for the Big Blind's tag, which acts before the boss, and the next ante's chance and strength), not only in the long run; then rerun the 51 states (`patches/gap21-double-tag-sample-2026-12-05.txt`). Changes valuation (advise.rs skip-or-play's `kept`): CLAUDE.md step 4, `skip_verdict` fixtures; a judge of skip verdicts would settle it (gap 39).
+
+## The Double Tag facts a cloud session couldn't read in the Lua
+
+Where: the game (Balatro.exe's tag.lua)
+
+_Found 2026-12-06 by "Skip-or-play weighs a Double Tag's copies against the Doubles playing keeps (gap 21)", made in a cloud session without the game source: (1) a Double Tag doesn't copy a Double Tag (its description; tag.lua `Tag:apply_to_run` 'tag_add', the check on the tag taken); (2) several Rare or Uncommon Tags against a shop's two joker slots (`store_joker_create`, one tag per card made?); (3) each copy of a pack tag opens its own pack (consistent with the owner's saves: about 10 PlanetPack saves after a Meteor x5 skip). Economy's copies doubling on each other is settled by the owner's saves ($16 with one Double became $64)._
+
+Worth: (1) changes nothing today (a Double on offer counts no copies either way); (2) moves a Rare or Uncommon Tag's copies (the owner skipped for neither in 36 offers) only where the shop's slots run out; (3) is every pack tag's copies. Small; a Lua read, no code unless one is wrong.
+
+What's wrong: read tag.lua `Tag:apply_to_run` and `store_joker_create` for the three; fix `take` in advise.rs's skip-or-play where one differs, and say it in gap 21.
 
 ## Gap 30: the dollar's weight in Best play, measured
 
