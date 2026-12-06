@@ -5005,7 +5005,10 @@ fn order_search(b: &Board, deck: &[Card], run: &RunState, seed: u64, par: bool, 
     }
     // sorted with the ×Mult jokers after the rest (`engine::TIMES_MULT`: never worse there, so
     // equal orders, a joker that pays at neither moment scored, go to that), then by what they are
-    let times = |i: usize| crate::engine::TIMES_MULT.contains(&jokers[i].key.as_str()) || jokers[i].x_mult > 1.0;
+    // (a Polychrome edition's ×1.5 too: it multiplies at the joker's turn, after what the joker
+    // and the jokers acting on it add, state_events.lua `evaluate_play` as the engine's joker pass
+    // scores it, so after a +Mult is never worse there either)
+    let times = |i: usize| crate::engine::TIMES_MULT.contains(&jokers[i].key.as_str()) || jokers[i].x_mult > 1.0 || jokers[i].edition == Some(Edition::Polychrome);
     let keys: Vec<(bool, String)> = jokers.iter().enumerate().map(|(i, j)| (times(i), joker_order_key(j))).collect();
     let by_key = |v: &mut Vec<usize>| v.sort_by(|&x, &y| keys[x].cmp(&keys[y]).then(x.cmp(&y)));
     let (mut movable, mut free): (Vec<usize>, Vec<usize>) = slots.iter().partition(|&&i| place_matters(jokers, i));
@@ -5120,8 +5123,15 @@ fn order_search(b: &Board, deck: &[Card], run: &RunState, seed: u64, par: bool, 
         let mean = plays
             .iter()
             .map(|(p, h)| {
-                let at = |b: &Board, lucky: bool| if lucky { crate::engine::score(b, p, h, &mut crate::engine::Lucky, false).score } else { crate::engine::score(b, p, h, &mut crate::engine::Unlucky, false).score };
-                (at(&b, false) + at(&b, true) + at(&last, false) + at(&last, true)) / 4.0
+                // the floor, and the ceiling only where the pass asked for a roll: one that asked
+                // none ran the same to its end with every roll succeeding (`FloorAsked`)
+                let at = |b: &Board| {
+                    let mut asked = FloorAsked(false);
+                    let floor = crate::engine::score(b, p, h, &mut asked, false).score;
+                    (floor, if asked.0 { crate::engine::score(b, p, h, &mut crate::engine::Lucky, false).score } else { floor })
+                };
+                let ((first, first_up), (end, end_up)) = (at(&b), at(&last));
+                (first + first_up + end + end_up) / 4.0
             })
             .sum::<f64>()
             / plays.len().max(1) as f64;
@@ -5212,15 +5222,47 @@ fn order_search(b: &Board, deck: &[Card], run: &RunState, seed: u64, par: bool, 
     Some(Found { valued: valued_of(&best), advice, gain })
 }
 
+/// `engine::Unlucky`'s rolls, noting whether the scoring pass asked for any: until its first
+/// roll a pass runs the same whatever the rolls give, so one that asked none scores the same with
+/// every roll succeeding (`engine::Lucky`), and the order search scores it once. Every roll
+/// counts as asked, a `pick` too (the engine's own `Asked` doesn't count `Pick::Average`, which
+/// `Lucky` answers with `Pick::Best`); a new `Rolls` method is overridden here the same way.
+struct FloorAsked(bool);
+
+impl crate::engine::Rolls for FloorAsked {
+    fn chance(&mut self, p: f64) -> bool {
+        self.0 = true;
+        crate::engine::Unlucky.chance(p)
+    }
+    fn range(&mut self, min: i64, max: i64) -> i64 {
+        self.0 = true;
+        crate::engine::Unlucky.range(min, max)
+    }
+    fn unit(&mut self) -> f64 {
+        self.0 = true;
+        crate::engine::Unlucky.unit()
+    }
+    fn pick(&mut self, n: usize, k: usize) -> crate::engine::Pick {
+        self.0 = true;
+        crate::engine::Unlucky.pick(n, k)
+    }
+}
+
 /// `b`'s jokers as an analysis outside a blind values them (`order_search`'s `Found::valued`) on
 /// a fresh round of `deck` (face up, in a fixed order, as `fresh_deck_of`), on the analysis's
 /// deals (`Options::default`'s seed): for `whatif`
 pub(crate) fn arranged_as_valued(b: Board, run: &RunState, deck: &[Card]) -> Board {
+    let order = arranged_order_as_valued(&b, run, deck);
+    in_order(b, &order)
+}
+
+/// The order `arranged_as_valued` puts `b`'s jokers in (indices into `b.jokers`)
+pub(crate) fn arranged_order_as_valued(b: &Board, run: &RunState, deck: &[Card]) -> Vec<usize> {
     let mut deck: Vec<Card> = deck.iter().map(|c| Card { face_down: false, debuff: false, ..*c }).collect();
     deck.sort_by_key(Card::order_key);
-    match order_search(&b, &deck, run, Options::default().seed, true, false) {
-        Some(f) => in_order(b, &f.valued),
-        None => b,
+    match order_search(b, &deck, run, Options::default().seed, true, false) {
+        Some(f) => f.valued,
+        None => (0..b.jokers.len()).collect(),
     }
 }
 
@@ -9255,6 +9297,60 @@ mod tests {
         let at = |k: usize| order.iter().position(|&i| i == k).unwrap();
         assert!(at(1) < at(0), "Joker before Arrowhead: {order:?}");
         assert!(gain > ORDER_GAIN, "{gain}");
+    }
+
+    #[test]
+    fn a_polychrome_joker_goes_after_a_mult_the_deals_score_nothing_from() {
+        // a Polychrome edition's ×1.5 comes at the joker's turn: a chips-only Arrowhead with it is
+        // a ×Mult (its place matters), and on the deals' tie with a +Mult that adds nothing yet
+        // (Red Card at +0, no pack skipped) it goes after it, as a ×Mult of its own does (gap 26)
+        let data = GameData::bundled();
+        for listed in [[("j_arrowhead", Some(Edition::Polychrome)), ("j_red_card", None)], [("j_red_card", None), ("j_arrowhead", Some(Edition::Polychrome))]] {
+            let jokers: Vec<(&str, Option<Edition>, Option<i64>)> = listed.iter().map(|&(k, e)| (k, e, None)).collect();
+            let r = shop_run(&jokers, &[]);
+            let found = order_search(&Board::from_run(&r, data), &fresh_deck_of(&r), &r, 7, false, true).unwrap();
+            let red = listed.iter().position(|&(k, _)| k == "j_red_card").unwrap();
+            assert_eq!(found.valued[0], red, "{listed:?}: {:?}", found.valued);
+            assert!(found.gain.abs() < 1e-12, "a tie on the deals: {}", found.gain);
+        }
+    }
+
+    #[test]
+    fn a_scoring_pass_that_asks_no_roll_scores_the_same_at_the_ceiling() {
+        // `FloorAsked`: Joker on a pair asks no roll, so the ceiling (`Lucky`) is the floor and
+        // the order search scores it once; Misprint's +Mult and a Lucky card ask one
+        let data = GameData::bundled();
+        let score = |keys: &[&str], hand: &str, rolls: &mut dyn crate::engine::Rolls| {
+            let mut b = Board::empty();
+            b.jokers = keys.iter().map(|k| crate::engine::joker::Joker::from_key(k, data).unwrap()).collect();
+            crate::engine::score(&b, &Card::parse_list(hand).unwrap(), &[], rolls, false).score
+        };
+        let mut asked = FloorAsked(false);
+        let floor = score(&["j_joker"], "AS AH", &mut asked);
+        assert!(!asked.0);
+        assert_eq!(floor, score(&["j_joker"], "AS AH", &mut crate::engine::Lucky));
+        for (keys, hand) in [(&["j_misprint"][..], "AS AH"), (&["j_joker"][..], "AS:lucky AH")] {
+            let mut asked = FloorAsked(false);
+            score(keys, hand, &mut asked);
+            assert!(asked.0, "{keys:?} {hand}");
+        }
+    }
+
+    #[test]
+    fn the_chained_bosses_play_each_rounds_jokers_arranged_however_listed() {
+        // the shop judge's chained rounds (`whatif::chained`) arrange each round's row as the
+        // advice values a board outside a blind: Cavendish listed before Joker plays as Joker
+        // before Cavendish, the same odds round by round (gap 26)
+        let data = GameData::bundled();
+        let odds = |listed: [&str; 2]| {
+            let jokers: Vec<(&str, Option<Edition>, Option<i64>)> = listed.iter().map(|&k| (k, None, None)).collect();
+            let r = shop_run(&jokers, &[]);
+            let legs = vec![listed.iter().map(|&k| data.name(k).to_string()).collect::<Vec<_>>(); 8];
+            crate::whatif::chained(&r, data, &legs, 300, 11).unwrap().rounds
+        };
+        let (a, b) = (odds(["j_cavendish", "j_joker"]), odds(["j_joker", "j_cavendish"]));
+        assert!(a.iter().any(|(_, p)| *p > 0.02 && *p < 0.98), "a round the order can move: {a:?}");
+        assert_eq!(a, b);
     }
 
     #[test]

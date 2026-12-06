@@ -2,8 +2,8 @@
 //! that, turn this card into Glass), simulated against the blinds ahead next to the board
 //! as it is. It plans nothing itself; it's the engine behind "what if I…" questions. Outside a
 //! blind both boards have their jokers as you'd arrange them, as the advice values every board
-//! there (`advise::arranged_as_valued`, gap 26); in a blind, as they sit. `chained` plays each
-//! leg's jokers as listed (not yet arranged: the queue's "What's left of gap 26").
+//! there (`advise::arranged_as_valued`, gap 26); in a blind, as they sit; `chained` arranges each
+//! round's jokers the same way, once a round (`chained`).
 
 use serde::Serialize;
 
@@ -475,7 +475,9 @@ const CHAIN_END: u64 = 0x6368_6169_6e65_6e64;
 /// before named too keeps what the rounds did to it (gone if a round used it up), a new one comes
 /// fresh. Each round's hand size, hands and discards are yours with what the jokers it starts
 /// with give against yours (`Joker::round_mods`: Turtle Bean's as it shrank, a perished joker's
-/// none). The Pillar reads only the cards the save marks played this ante, not those the
+/// none). Each round's jokers are arranged as the advice values a board outside a blind, the
+/// order found once on the round's row before any round is played and kept on every run (gap 26).
+/// The Pillar reads only the cards the save marks played this ante, not those the
 /// simulated rounds before it played. Not modelled: what a round does to the deck (each round is
 /// dealt from your deck as it is: Hiker's Chips, Midas Mask's Gold cards and Vampire's stripped
 /// cards don't carry, Marble Joker's Stone cards do: `Board::added_cards`), what a shop does to a
@@ -498,6 +500,48 @@ pub fn chained(run: &RunState, data: &GameData, legs: &[Vec<String>], sims: usiz
     // your perishable jokers' rounds left, by place (`Joker::id`)
     let perish: Vec<(u32, i64)> = run.jokers.iter().enumerate().filter_map(|(i, sj)| sj.perishable.map(|t| (i as u32 + 1, t))).collect();
     let h_mod = data.center("j_turtle_bean").and_then(|c| c.config.get("extra")?.get("h_mod")?.as_f64()).unwrap_or(1.0);
+    // each round's jokers as you'd arrange them (as the advice values every board outside a
+    // blind: `advise::arranged_order_as_valued`, gap 26), found once a round on its row as the
+    // chain starts it before any round is played (yours as you hold them, a new one fresh) and
+    // kept on every simulated run: the n-th of a kind and edition at that kind's n-th place (one
+    // a run used up leaves the rest as placed; matched by kind and edition alone, not stickers or
+    // growth, which holds because this loop and the runs' build their rows the same way)
+    let placed: Vec<Vec<(String, Option<Edition>)>> = {
+        let mut js = start_board.jokers.clone();
+        let mut prev = &owned;
+        let mut out = Vec::with_capacity(rounds.len());
+        for (k, next) in parsed.iter().enumerate() {
+            js = swapped(std::mem::take(&mut js), prev, next, k == 0, data);
+            prev = next;
+            let mut b = start_board.clone();
+            b.jokers = js.clone();
+            let order = crate::advise::arranged_order_as_valued(&b, run, &full);
+            out.push(order.iter().map(|&i| (js[i].key.clone(), js[i].edition)).collect());
+            // the next round swaps from the row as arranged, as the runs below do (`swapped` keeps
+            // the first of a key, so the same copy is kept on both)
+            let old = std::mem::take(&mut js);
+            js = order.iter().map(|&i| old[i].clone()).collect();
+        }
+        out
+    };
+    let arrange = |js: &mut Vec<Joker>, k: usize| {
+        let mut taken = vec![false; placed[k].len()];
+        let at: Vec<usize> = js
+            .iter()
+            .map(|j| match (0..placed[k].len()).find(|&p| !taken[p] && placed[k][p].0 == j.key && placed[k][p].1 == j.edition) {
+                Some(p) => {
+                    taken[p] = true;
+                    p
+                }
+                None => usize::MAX,
+            })
+            .collect();
+        let mut ix: Vec<usize> = (0..js.len()).collect();
+        ix.sort_by_key(|&i| at[i]);
+        let old = std::mem::take(js);
+        let mut old: Vec<Option<Joker>> = old.into_iter().map(Some).collect();
+        *js = ix.into_iter().filter_map(|i| old[i].take()).collect();
+    };
     let runs: Vec<Vec<bool>> = sim::over_runs(sims, |i| {
         let mut board = start_board.clone();
         let mut perish = perish.clone();
@@ -505,6 +549,7 @@ pub fn chained(run: &RunState, data: &GameData, legs: &[Vec<String>], sims: usiz
         let mut won = Vec::with_capacity(rounds.len());
         for (k, round) in rounds.iter().enumerate() {
             board.jokers = swapped(std::mem::take(&mut board.jokers), prev, &parsed[k], k == 0, data);
+            arrange(&mut board.jokers, k);
             prev = &parsed[k];
             let m = mods(&board.jokers);
             let mut start = round.start.clone();

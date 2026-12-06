@@ -1279,15 +1279,25 @@ fn money_finds(path: &str, trials: usize, sims: usize) -> String {
     let g_hz: Vec<f64> = (0..pool.len()).map(|i| screened(i, hz, p_next, if pool[i].precise { 100 } else { n_hz })).collect();
     let f_key: Vec<f64> = again.iter().map(|x| (x.0 - fb).max(0.0)).collect();
     let f_hz: Vec<f64> = again.iter().map(|x| (x.1 - fnx).max(0.0)).collect();
-    let top = |g: &[f64], f: &[f64], k: usize| {
+    // each mean's standard error: a chance on n rounds has p(1-p)/n, the gains' chances and your
+    // board's taken as unpaired (the rounds share a seed: an upper bound only while the pool's
+    // boards covary with each other less than with yours); the 12 are picked by the screened gain
+    // itself, so its selection's bias and the clamp at 0 aren't in it (the run again tests those)
+    let var = |p: f64, n: usize| p * (1.0 - p) / n as f64;
+    let top = |g: &[f64], f: &[f64], k: usize, screen_p: &dyn Fn(usize) -> (f64, usize), again_p: &dyn Fn(usize) -> f64, base: (f64, usize), again_base: f64| {
         let mut ix: Vec<usize> = (0..g.len()).collect();
         ix.sort_by(|&x, &y| g[y].total_cmp(&g[x]));
         let ix: Vec<usize> = ix.into_iter().take(k).collect();
-        (ix.iter().map(|&i| g[i]).sum::<f64>() / k as f64, ix.iter().map(|&i| f[i]).sum::<f64>() / k as f64)
+        let k = k as f64;
+        let se_s = (ix.iter().map(|&i| { let (p, n) = screen_p(i); var(p, n) }).sum::<f64>() / (k * k) + var(base.0, base.1)).sqrt();
+        let se_f = (ix.iter().map(|&i| var(again_p(i), FRESH)).sum::<f64>() / (k * k) + var(again_base, FRESH)).sqrt();
+        (ix.iter().map(|&i| g[i]).sum::<f64>() / k, se_s, ix.iter().map(|&i| f[i]).sum::<f64>() / k, se_f)
     };
-    let ((s12, f12), (sn12, fn12)) = (top(&g_key, &f_key, 12), top(&g_hz, &f_hz, 12));
+    let sp = |i: usize, r: usize, n: usize| (pool[i].p_win.get(r).copied().unwrap_or(0.0), if pool[i].precise { if r == key { 300 } else { 100 } } else { n });
+    let (s12, ss12, f12, sf12) = top(&g_key, &f_key, 12, &|i| sp(i, key, n_key), &|i| again[i].0, (p_now, n_key), fb);
+    let (sn12, ssn12, fn12, sfn12) = top(&g_hz, &f_hz, 12, &|i| sp(i, hz, n_hz), &|i| again[i].1, (p_next, n_hz), fnx);
     out += &format!(
-        "  your board again: this boss {fb:.3}, next {fnx:.3} · the 12 best screened gains: this boss {s12:+.3} → {f12:+.3} again, next {sn12:+.3} → {fn12:+.3} again\n"
+        "  your board again: this boss {fb:.3}, next {fnx:.3} · the 12 best screened gains: this boss {s12:+.3} ± {ss12:.3} → {f12:+.3} ± {sf12:.3} again, next {sn12:+.3} ± {ssn12:.3} → {fn12:+.3} ± {sfn12:.3} again\n"
     );
     out += &judge(path, "leave", trials, sims).lines().skip(1).map(|l| format!("  played on {}\n", l.trim())).collect::<String>();
     out
