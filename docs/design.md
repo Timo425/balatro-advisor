@@ -2336,7 +2336,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    it counts nothing (or what endless play is worth, if that's ever the goal). A skip's Double
    Tag copies (gap 21, since 2026-12-05) multiply this on a money tag near the end: six Economy
    copies, +$240 at Ante 7 with $112 held, read skip where only the long run decides (fixture
-   `skip_or_play_double_tags_kept_economy_plays`, pending on this gap). Raised in play,
+   `skip_or_play_double_tags_kept_economy_plays`, pending on this gap: expected to come back
+   with its fix, not shown). Raised in play,
    2026-10-05 (Ante 7, Throwback, Handy Tag). Done since (2026-10-05): money tags (Handy,
    Garbage) are valued as money now; the skip line says "tag not valued" and a skip's joker
    growth in plain view, not only in its hover; the skip side meets this ante's boss and the
@@ -4042,7 +4043,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    (a); fewer would decide on less). The full pass not timed again (`BAV_FULL`; over an
    hour on this laptop, estimated).
 21. **Of the tags you hold only the Juggle and Double Tags are read (the Double since
-   2026-12-05), and a tag's effect on a later blind is valued only in one case.** Skip-or-play values a Juggle Tag (+3 hand size, tag.lua
+   2026-12-05), and a tag's effect on a later blind is valued only in two cases (the Juggle's
+   hand size, and the Doubles playing keeps).** Skip-or-play values a Juggle Tag (+3 hand size, tag.lua
    `round_start_bonus`: the next round played) on a Big blind skip (at the boss) and, since
    2026-12-02, on a Small blind skip (at the Big Blind, gap 39). Since
    2026-10-27 the Juggle Tags you hold give the next round played their hand size
@@ -4093,9 +4095,11 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    Investment Tag: skip, as they chose and judged after), `skip_or_play_double_tags_copy_garbage`
    (close → skip, their skip), `skip_or_play_double_tags_kept_economy_plays` (their play,
    pending on gap 13: both sides sure this ante and the next, the long run alone decides, and
-   six Economy copies multiply gap 13's late-run money six times) and
+   six Economy copies multiply gap 13's late-run money six times; expected to come back with
+   gap 13's fix, which also lowers the money in the kept side's mix, so not shown) and
    `skip_or_play_this_ante_lost_both_ways_plays` (three Doubles copy a Juggle Tag: +12 hand size
-   at the boss, 38% against nearly none playing; they played and lost there). Left: the kept
+   at the boss, 38% against nearly none playing; they played and lost there). Each copy of a pack tag opens its own pack (tag.lua
+   `Tag:apply_to_run`, read 2026-11-17 for a289c0d; the owner's saves show the packs). Left: the kept
    tag valued at the ante it would come (a `LongRun` from there) and its chance from the
    advice's own verdicts at the blinds ahead; a Double not copying a Double, and several Rare or
    Uncommon Tags against a shop's joker slots, not read in the Lua here. The general fix stays: a tag's effect
