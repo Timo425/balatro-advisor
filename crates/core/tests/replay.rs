@@ -112,7 +112,8 @@ fn replayed_states_give_the_expected_advice() {
                     "best_size" => Value::from(bp["cards"].as_array().map_or(0, Vec::len)),
                     "top_option" => a["options"][0]["label"].clone(),
                     // the blind on offer's skip-or-play verdict ("play", "skip", "close" or "not
-                    // modelled"; null when no blind shows one)
+                    // modelled"; null when no blind shows one), or a list of those any of which
+                    // holds (["close", "play"]: not skip)
                     "skip_verdict" => a["blinds"].as_array().and_then(|b| b.iter().find(|b| !b["skip"].is_null())).map_or(Value::Null, |b| b["skip"]["verdict"].clone()),
                     // the hand that carries most of your points ("Hands that score your points")
                     "top_hand" => a["hand_mix"][0]["hand"].clone(),
@@ -162,7 +163,11 @@ fn replayed_states_give_the_expected_advice() {
                     other => panic!("{name}: unknown expectation {other}"),
                 };
                 let want = if matches!(k.as_str(), "above" | "rank_above" | "best_not_cards" | "best_not_played" | "best_played" | "share_below" | "sells" | "sells_not") { &Value::Bool(true) } else { want };
-                if &got != want {
+                let holds = match (k.as_str(), want) {
+                    ("skip_verdict", Value::Array(any)) => any.contains(&got),
+                    _ => &got == want,
+                };
+                if !holds {
                     out.push(format!("{k} = {got}, expected {want}"));
                 }
             }

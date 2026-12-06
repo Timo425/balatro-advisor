@@ -251,7 +251,7 @@ function skipNotes(s) {
   const notes = [];
   if (!s.valued) notes.push(`<span style="color:var(--warn)">tag not valued: skip counts only its cost</span>`);
   if (s.grows) notes.push(esc(s.grows));
-  if (s.copies > 1 && s.valued) notes.push(`<span title="${esc(`Playing keeps your ${s.copies - 1} Double Tag${s.copies > 2 ? "s" : ""} for the next tag you skip for. That's counted in playing's By Ante 8 as ×${s.kept.toFixed(2)}: how often you skipped in your saved runs, the tag valued as if taken now. An estimate; the details are in this line's hover.`)}">play's ×${s.play_long.toFixed(2)} includes ×${s.kept.toFixed(2)} for keeping your Double Tag${s.copies > 2 ? "s" : ""}</span>`);
+  if (s.copies > 1 && s.valued && Math.abs(s.kept - 1) >= 0.005) notes.push(`<span title="${esc(`Playing keeps your ${s.copies - 1} Double Tag${s.copies > 2 ? "s" : ""} for the next tag you skip for. That's counted in playing's By Ante 8 as ×${s.kept.toFixed(2)}: how often you skipped in your saved runs, the tag valued as if taken now, from your money after this round. An estimate; the details are in this line's hover.`)}">play's ×${s.play_long.toFixed(2)} includes ×${s.kept.toFixed(2)} for keeping your Double Tag${s.copies > 2 ? "s" : ""}</span>`);
   return notes.length ? "<br>" + notes.join(" · ") : "";
 }
 
