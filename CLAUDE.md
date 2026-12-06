@@ -82,7 +82,8 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   that line (`Outside review: yes, <why>` or `no`) and, on yes, a prompt for the owner to paste in a
   code block: starting with `Run a fan-out review of balatro-advisor <first>~1..<last>` (each repo's
   range as `<first>~1..<last>`, the fixtures repo's included: git's `A..B` leaves out A), followed
-  by the two or three claims or spots most worth checking.
+  by the two or three claims or spots most worth a second look. A difference the work couldn't
+  explain isn't one of them: step 4 doesn't let it ship.
 - **Shelve on a missing prerequisite.** When a task turns out to need something not there yet (a
   judge that can't see the change, an engine step not modelled), don't iterate on a proof that
   can't see it: tell the owner in one line, queue the prerequisite ahead of the rest, commit only
@@ -91,7 +92,8 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   the PC alongside). Go on in the same chat while what is left changes the same code and needs the
   same checks: one round of checks instead of two, the code still fresh. Split off what is left
   when it moves to another area or needs its own checks, or when the card's main effect is proven
-  and only edge cases, ties or reads wrong in the safe direction remain, each worth doing only by
+  and only edge cases, ties or reads wrong in the safe direction remain (never a difference step 4
+  left unexplained), each worth doing only by
   what step 2 says it can move: commit what's proven, and what's left goes to the gap's parked card
   (the queue's "Placing a card") with what was learned (D21).
 
