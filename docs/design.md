@@ -2337,8 +2337,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    Tag copies (gap 21, since 2026-12-05) multiply this on a money tag near the end: six Economy
    copies, +$240 at Ante 7 with $112 held, read skip where only the long run decides (fixture
    `skip_or_play_double_tags_kept_economy_plays`, pending on this gap: expected to come back
-   with its fix, not shown; a fix that counts nothing past the win leaves both sides near 1,
-   which reads close, not play: close agrees with the owner's play too). Raised in play,
+   with its fix, not shown; a fix that counts nothing past the win may leave both sides near 1,
+   which reads close, not play (inferred from the skip side's strength there, ×1.001, not run):
+   close agrees with the owner's play too, so the fixture waits for either, and a close there
+   from another change, gap 21's kept side say, doesn't close this gap). Raised in play,
    2026-10-05 (Ante 7, Throwback, Handy Tag). Done since (2026-10-05): money tags (Handy,
    Garbage) are valued as money now; the skip line says "tag not valued" and a skip's joker
    growth in plain view, not only in its hover; the skip side meets this ante's boss and the
@@ -4086,8 +4088,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    the measure's square root, where a money tag's copies on the skip side count in the strength
    at the next ante's boss too (and in this ante's chance for the Big Blind's tag, which acts
    before the boss: the outside review, 2026-12-06). How much that leaves out isn't measured; on
-   the fixtures the skip side's money moves the strength far less than its long run (+$80:
-   ×1.035 against ×1.41; +$240: ×1.001-1.008 against ×1.14-1.19). A kept money tag's money is
+   the fixtures the skip side's money moves the strength from about nothing late (+$240 at Ante 7:
+   ×1.001 against ×1.19 in the long run) to a third of the long run's move early (Handy ×4, +$92
+   at Ante 4: ×1.41 against ×2.91; Garbage ×3 at Ante 3: ×1.11 against ×1.33), net of the shop the
+   skip loses. A kept money tag's money is
    read from the money after this round with nothing spent in the shops between (high where a
    shop comes before that blind, and past the planet-level cap where money is worth more). The page shows the copies on the skip line
    ("Skip → Handy Tag ×3 with your 2 Double Tags: +$39 now", a money or hand-size tag's line

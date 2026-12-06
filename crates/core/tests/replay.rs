@@ -180,6 +180,13 @@ fn replayed_states_give_the_expected_advice() {
         if !v["pending_expect"].is_null() {
             assert!(v["pending_expect"].as_object().is_some_and(|o| !o.is_empty()), "{name}: pending_expect must be a non-empty object");
         }
+        // a list of verdicts holds when any does: an empty one never would, and a verdict the
+        // advice never gives would never match
+        for exp in [&v["expect"], &v["pending_expect"]] {
+            if let Some(any) = exp["skip_verdict"].as_array() {
+                assert!(!any.is_empty() && any.iter().all(|x| matches!(x.as_str(), Some("play" | "skip" | "close" | "not modelled"))), "{name}: skip_verdict lists play, skip, close or not modelled, at least one");
+            }
+        }
         let note = v["note"].as_str().unwrap_or("");
         failures.extend(missed(&v["expect"]).into_iter().map(|m| format!("{name}: {m} ({note})")));
         if v["pending_expect"].is_object() && missed(&v["pending_expect"]).is_empty() {
