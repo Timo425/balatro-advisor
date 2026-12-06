@@ -124,7 +124,8 @@ decides or values things follows these steps, in order:
 5. **Review.** Spawn the `advisor-reviewer` agent on the change, with the commit message as you'd
    write it now, as claims to check (it hasn't seen how you got there); after its fixes, the
    message as it then stands.
-   Check its claims in the code, apply what holds up, then run it once more on the fixes. The
+   Check its claims in the code, apply what holds up, then run a fresh one on the fixes
+   (a new agent, not a message to the first: that one has seen your answers). The
    first review (and its checkers) reads the diff and the message before step 4's after sides,
    told the checks are still to come (nothing heavy of its own); the second also judges their
    results, given as the raw outputs' paths (each check's output folder or log, `tools/timing.py`'s

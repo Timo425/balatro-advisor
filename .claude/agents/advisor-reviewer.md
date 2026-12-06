@@ -94,5 +94,6 @@ Check, with file:line references:
 
 Report only the findings, ranked by how likely they are to cause the next "patch on
 patch", each with what a general fix looks like; don't restate the change. Be specific and
-skeptical, no praise. If something you'd flag is a genuine game fact or already listed as a
-known gap, say so instead of flagging it.
+skeptical, no praise. If something you'd flag is a genuine game fact or a gap listed before this
+change, say so instead of flagging it. A gap or unexplained difference the change itself brings,
+parks or leaves open is a finding: flag it, don't explain it away for the author.
