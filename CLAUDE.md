@@ -84,6 +84,10 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   range as `<first>~1..<last>`, the fixtures repo's included: git's `A..B` leaves out A), followed
   by the two or three claims or spots most worth a second look. A difference the work couldn't
   explain isn't one of them: step 4 doesn't let it ship.
+  Outside a task's review, a commit (a follow-up the owner asked for, a fix a review called for, a
+  standalone question's answer) that writes a diagnosis, a measurement or a verdict into the docs
+  or the queue first gets one bounded checker: given the commit's text and the code and data
+  paths, it re-derives each number and claim; what doesn't hold is fixed before committing.
 - **Shelve on a missing prerequisite.** When a task turns out to need something not there yet (a
   judge that can't see the change, an engine step not modelled), don't iterate on a proof that
   can't see it: tell the owner in one line, queue the prerequisite ahead of the rest, commit only
