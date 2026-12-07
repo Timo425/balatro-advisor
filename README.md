@@ -3,6 +3,8 @@
 A local advisor for **Balatro**. It reads your run from the game's own files and
 shows, in a small window that updates as you play:
 
+- the **best play** for the hand you hold: which cards to play or discard, each move simulated
+  through the rest of the round, with your chance to win the blind;
 - your **chance to beat** each blind of the ante, simulated with your deck, hand
   levels and jokers, plus the boss's effect and each blind's reward and skip tag;
 - how much of your score **each joker** carries, what selling it would cost, and the
@@ -25,6 +27,11 @@ round simulations with a simple play/discard policy (a heuristic, not perfect pl
 Long-range numbers (the style outlook, money value) are estimates, and are labelled as such.
 
 ![The advisor window in a shop at Ante 4: the blinds ahead, the jokers' shares, the shop's options ranked against the boss, and the jokers worth digging for](docs/images/advisor-shop.png)
+
+In a blind, the best play for the hand you hold (here against The Eye, where no hand type can be
+played twice):
+
+![Best play: play a Pair of Kings, 95% to win the blind](docs/images/advisor-best-play.png)
 
 Built against Balatro 1.0.1o, on Linux (Steam + Proton) and Windows. A one-person project, still
 changing often.
