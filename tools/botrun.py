@@ -912,7 +912,9 @@ def open_pack(sims, log):
         if gs["state"] != "SMODS_BOOSTER_OPENED":
             return
         a = analyze(sims, keep="pack")
-        log.append(f"pack screen ${gs['money']} · " + " | ".join(f"{o['kind']} {o['label']} r{o.get('rank') or 0:.3g}" for o in a.get("options", [])))
+        # (the shop's own options follow the pack's picks, flagged as the shop's line flags them)
+        log.append(f"pack screen ${gs['money']} · " + " | ".join(f"{o['kind']} {o['label']} r{o.get('rank') or 0:.3g}"
+                                                                 f"{' (unaffordable)' if o.get('unaffordable') else ''}" for o in a.get("options", [])))
         if VERBOSE:
             print(f"  pack screen {a.get('screen')} · " + " | ".join(f"{o['kind']} {o['label']} {o.get('key')}" for o in a.get("options", [])))
         took, why_not = None, None
