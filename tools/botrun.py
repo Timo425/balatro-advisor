@@ -84,7 +84,12 @@ verdict on the advice. As of 2026-10-24 the bot:
   deadline aren't compared with runs without one; a blind select's answer so far, its skip-or-play
   not valued when the limit comes first: the bot plays), listed in the run's
   `time_limited`; the steps that can't stop yet (the joker pool's screen before a shop's first
-  ranking, a held tarot's value in a blind) run on, the process limit then S + 120 s, at least 300 s. Skip-or-play
+  ranking, a held tarot's value in a blind) run on, the process limit then S + 120 s, at least 300 s. With
+  `--budget small|large|N` in its place, the same stops at a count of simulated decisions (`analyze
+  --budget`, the advisor's `progress::BUDGETS`): a run at a budget plays the same on its seed on any
+  machine and load, so runs at one budget pair before and after a change; logged as `budget`, its
+  count `budget_decisions` and `time_limited`, and not compared with runs at another count or
+  none. Its process limit is 1200 s (`BUDGET_TIMEOUT_S`): the one thing the load still decides. Skip-or-play
   doesn't read the tags held (gap 21). Vouchers move the money a run holds: compare runs on
   either side of 2026-11-02 knowing it, and of 2026-12-05: before, from the second round each
   shop had the round before's payout in place of its own (`cash_out`; a median $4 short at
@@ -312,19 +317,37 @@ ANALYSIS_TIMEOUT_S = 300
 # --deadline`), its process limit a margin above it for the steps that can't stop yet
 DEADLINE_S = None
 DEADLINE_MARGIN_S = 120
-# the analyses answered at the deadline this run (screen: the advisor's note)
+# `--budget`: each analysis answers at this work budget (`balatro-advisor analyze --budget`: a
+# name or a number of simulated decisions), the same on any load. Its process limit is
+# `BUDGET_TIMEOUT_S`: the one thing left that the load decides (a run cut by it there and not on a
+# quieter PC doesn't replay), so it's generous: the steps a budget can't stop (an Arcana pack, a
+# shop's pool screen) took up to about a minute at `small` on a loaded PC (2026-12-07)
+BUDGET = None
+BUDGET_TIMEOUT_S = 1200
+# the named budgets' counts (`progress::BUDGETS`), logged with a run so a series names its count;
+# checked against the advisor's own where an answer at the budget says it (`time_limit.budget`)
+BUDGET_COUNTS = {"small": 57_000, "large": 570_000}
+# the analyses answered at the deadline or budget this run (screen: the advisor's note)
 TIME_LIMITED = []
 
 
 def analysis_limit():
     """How long an analysis may run before it counts as failed: `ANALYSIS_TIMEOUT_S`, or with a
-    deadline that plus `DEADLINE_MARGIN_S` where that's longer."""
+    deadline that plus `DEADLINE_MARGIN_S` where that's longer, or with a budget
+    `BUDGET_TIMEOUT_S`."""
+    if BUDGET:
+        return BUDGET_TIMEOUT_S
     return max(ANALYSIS_TIMEOUT_S, DEADLINE_S + DEADLINE_MARGIN_S) if DEADLINE_S else ANALYSIS_TIMEOUT_S
 
 
 class AnalysisTimeout(RuntimeError):
     """An analysis ran past `ANALYSIS_TIMEOUT_S`: a failed analysis (a blind select plays on),
     and inside a blind the run ends, logged, rather than retrying the same slow analysis."""
+
+
+def budget_count():
+    """`--budget`'s count of simulated decisions (a name resolved by `BUDGET_COUNTS`)."""
+    return BUDGET_COUNTS.get(BUDGET) or (int(BUDGET) if BUDGET else None)
 
 
 def analyze(sims, quick=False, keep=None):
@@ -343,7 +366,8 @@ def analyze(sims, quick=False, keep=None):
     # (a session of its own, so its priority can be lowered alone: `lowest_priority`)
     proc = subprocess.Popen(
         ["balatro-advisor", "analyze", "--file", str(STATE), "--sims", str(sims), "--seed", str(ADVISOR_SEED)] + (["--quick"] if quick else [])
-        + (["--deadline", str(DEADLINE_S)] if DEADLINE_S else []),
+        + (["--deadline", str(DEADLINE_S)] if DEADLINE_S else [])
+        + (["--budget", str(BUDGET)] if BUDGET else []),
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=not WINDOWS,
     )
     lowest_priority(proc.pid)
@@ -369,8 +393,10 @@ def analyze(sims, quick=False, keep=None):
     if kept:
         kept.with_suffix(".advice.json").write_text(out.stdout)
     a = json.loads(out.stdout)
-    # answered at the deadline (the advisor's `time_limit`): the best it had then, counted
+    # answered at the deadline or budget (the advisor's `time_limit`): the best it had then, counted
     tl = a.get("time_limit")
+    if tl and BUDGET and tl.get("budget") not in (None, budget_count()):
+        sys.exit(f"--budget {BUDGET}: the advisor's count is {tl.get('budget')}, botrun's BUDGET_COUNTS {budget_count()} (update it)")
     if tl:
         TIME_LIMITED.append(f"{a.get('screen', '?')}: {tl.get('note', '')}")
         if VERBOSE:
@@ -1502,7 +1528,8 @@ def bench_settings(args, p):
     args.seeds = ",".join(seeds or BENCH_SEEDS)
     args.repeat, args.deck, args.stake, args.sims, args.strategy = 1, "ANAGLYPH", "GOLD", 100, "advisor"
     args.advisor_seed, args.deadline, args.restart_below = 42, None, 0.0
-    args.label = f"bench-gold-{c}"
+    # (a budget is the one setting it takes: its series apart, by label)
+    args.label = f"bench-gold-{c}" + (f"-{args.budget}" if args.budget else "")
 
 
 def bench_done(label):
@@ -1606,6 +1633,7 @@ def one_run(args, n, seed=None):
         "errors": sum(1 for l in log if l.startswith("error")), "shop_money": shop_money, "ante2_reach": ante2_reach, "skips": skips, "label": args.label, "advisor_seed": ADVISOR_SEED, "sims": args.sims, "commit": commit(), "game": GAME,
         "not_followed": NOT_FOLLOWED[:],
         **({"deadline_s": DEADLINE_S, "time_limited": TIME_LIMITED[:]} if DEADLINE_S else {}),
+        **({"budget": BUDGET, "budget_decisions": budget_count(), "time_limited": TIME_LIMITED[:]} if BUDGET else {}),
         "jokers": [j.get("label") for j in cards(gs, "jokers")],
         "game_rss_mb": game_rss_mb(), "minutes": round((time.monotonic() - t0) / 60, 1), "analysis_minutes": round(ANALYSIS_S / 60, 1), "log": log, "states": str(KEEP_DIR), "time": int(time.time()),
     }
@@ -1631,6 +1659,10 @@ def main():
     p.add_argument("--deadline", type=float, default=None,
                    help="each analysis answers within about this many seconds with what it has then (balatro-advisor analyze --deadline); "
                         "the run's `time_limited` lists those that did; the process limit is this plus 120 s, at least 300 s")
+    p.add_argument("--budget", default=None,
+                   help="in place of --deadline, each analysis answers at this work budget (balatro-advisor analyze --budget: small, "
+                        "large or a number of simulated decisions), the same on any machine and load; logged as `budget`; "
+                        "with --bench, the series' label ends in -<budget>")
     p.add_argument("--strategy", default="advisor")
     p.add_argument("-v", "--verbose", action="store_true", help="print every hand")
     p.add_argument("--restart-game", choices=["each", "never"], default="each",
@@ -1642,19 +1674,24 @@ def main():
     p.add_argument("--bench", action="store_true",
                    help="the bot benchmark (docs/design.md, the bot bench paragraph): BAVANG01-25 (or --seeds among them), "
                         "Anaglyph Deck, Gold Stake, 100 simulations, advisor seed 42, no deadline, restart off, labelled "
-                        "bench-gold-<commit>, natively where set up; a seed already logged under that label is skipped, so "
+                        "bench-gold-<commit> (with --budget, -<budget> after it), natively where set up; a seed already logged under that label is skipped, so "
                         "the same command resumes a cut batch. Run it in a worktree of the commit with that worktree's own advisor first "
                         "on PATH (the vault note's command): the shared checkout moves and gets reinstalled under a long batch. "
-                        "Its other settings can't be changed")
+                        "Its other settings but --budget can't be changed")
     p.add_argument("--max-minutes", type=float, default=None,
                    help="start no run past this many minutes (a part of a long series; --bench resumes it)")
     args = p.parse_args()
     if args.bench:
         bench_settings(args, p)
-    global VERBOSE, ADVISOR_SEED, DEADLINE_S
+    global VERBOSE, ADVISOR_SEED, DEADLINE_S, BUDGET
     VERBOSE = args.verbose
     ADVISOR_SEED = args.advisor_seed
     DEADLINE_S = args.deadline if args.deadline and args.deadline > 0 else None
+    if args.budget and DEADLINE_S:
+        p.error("--budget and --deadline: one or the other")
+    if args.budget and not (args.budget in ("small", "large") or args.budget.isdigit()):
+        p.error("--budget takes small, large or a number of simulated decisions")
+    BUDGET = args.budget
     OUT.mkdir(parents=True, exist_ok=True)
     started_from = None  # Windows, native: the profile settings.jkr had before botrun started the game
     if NATIVE:

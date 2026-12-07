@@ -125,6 +125,17 @@ def series_runs(label):
     return [(seed, r, d) for seed, (r, d) in sorted(by_seed.items())]
 
 
+def run_limit(run):
+    """The limit the run's analyses ran at, for `analyze`: its work budget (`budget`, a name or a
+    count; the same answers on any load) or its deadline (`deadline_s`; a time, so a re-analysis
+    can stop elsewhere than the run did), or none."""
+    if run.get("budget"):
+        return ["--budget", str(run["budget"])]
+    if run.get("deadline_s"):
+        return ["--deadline", str(run["deadline_s"])]
+    return []
+
+
 def kept_moments(d):
     """A run folder's kept moments with their advice, in the order they came."""
     return sorted((a for a in d.glob("*.advice.json") if a.name.rsplit("-", 1)[-1] in ("shop.advice.json", "pack.advice.json", "blind.advice.json")),
@@ -175,7 +186,7 @@ def reanalyse(label, seeds=None, enough=5, max_minutes=50):
             if not gsf.exists() or not jkr.exists():
                 continue
             out = subprocess.run([*nice, "balatro-advisor", "analyze", "--file", str(jkr), "--sims", str(run.get("sims") or 100),
-                                  "--seed", str(run.get("advisor_seed") or 42)], capture_output=True, text=True)
+                                  "--seed", str(run.get("advisor_seed") or 42), *run_limit(run)], capture_output=True, text=True)
             if out.returncode != 0:
                 # (not a change: the seed is left unread from here, and doesn't count towards --enough)
                 fail = (i, stem, out.stderr.strip()[-200:])

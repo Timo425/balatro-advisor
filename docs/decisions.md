@@ -947,6 +947,33 @@ limit from being met where it matters.
 
 The page's 30 s default approved by the owner 2026-11-23 ("ok go with 30s"); the widened pattern needs no approval (CLAUDE.md "What needs a decision").
 
+**Amended 2026-12-07: a limit counted in work.** In place of a deadline an analysis can be given
+a work budget (`progress::Progress::with_budget`: `analyze --budget`, botrun's `--budget`): the
+same stops, at a count of simulated decisions in place of a time. An answer at a budget is the
+same on any machine, core count and load, so the pattern's sentence holds for it again, and the
+bot's runs at a budget replay on their seed and pair before and after a change, which runs at a
+deadline can't (the queue's "The bot's deadline as a fixed amount of work", on the owner's word
+2026-11-24 and 2026-12-03). The live page keeps seconds: there someone waits, and a count would
+make them wait longer exactly when the PC is busy. The count is decisions, not the card's
+simulated rounds: the stops that matter most (a shop's first ranking, a blind select's answer so
+far, held and then answered with) come in steps that sample no race's rounds, while every
+simulation makes decisions; a race's round counts one more, so a race whose rounds make none still
+stops. It can't be one shared tally, which threads add to in the order the load gives them: each
+thread reads the count where its piece of work was handed out plus its own work as if the pieces
+handed out with it were as far along (each piece of one fan-out gets an equal share of what's
+left: a costly option's race is cut sooner than a cheap one's, where a deadline cuts all at once),
+the pieces' work added where they were handed out once they're joined; pieces split by the cores
+read only where they were handed out, so nothing read depends on the cores (`progress::Clock`,
+`Fork`); and a cache's fill, which whichever piece meets it first does, isn't counted
+(`progress::uncounted`). A race stops only between its batches, the last one cut to the budget
+left by what a round cost it so far, so every option stands on the same rounds. `small` and `large`
+(`progress::BUDGETS`) are counts sized once from what about 3 s and the page's 30 s held on the
+main PC, pooled over a sample of the bot's and the owner's states: a state's own rate varies about
+15-fold, so a budget is a time only on average. Revisit if a budget's time strays far from what it
+was sized to (work that makes no decision, a cache's fill, the order search, the scoring of plays,
+doesn't move the count), or if a budget plays worse over the benchmark's seeds than no limit by
+more than their noise.
+
 ## D23. The work queue in this repo, its claims in the fixtures repo (accepted 2026-12-04)
 
 **What.** The work queue is `docs/queue.md`, read as on origin/main and changed by small commits of

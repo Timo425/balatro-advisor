@@ -11,8 +11,26 @@
 //! and `advise::analyze` answers with that), saying so (`note`); the stages that can't stop yet
 //! run on and say how far past it they ran. With no deadline nothing changes. The deadline can be lifted while the
 //! analysis runs (`lift_deadline`: the live page's "let it finish").
+//!
+//! In place of a deadline, a work budget (`with_budget`): the same stops, at a count of simulated
+//! decisions (`decision`) in place of a time, so an analysis at a budget answers the same on any
+//! machine and load (the bot's runs, D22; the live page keeps seconds). The count can't be one
+//! shared tally: threads add to it in whatever order the load gives them. Each thread reads its
+//! own (`Clock`): the count where its piece of work was handed out, plus its own work since, as if
+//! every piece handed out with it were as far along (`Fork`: `scale`); once they're joined, their
+//! work is added up where they were handed out. The pieces a thread count splits by the cores
+//! (each thread a run of the simulations, `sim::over_runs`, a race's rounds split between the
+//! cores) read only where they were handed out (`exact`: false), so the count read never depends
+//! on the machine's cores. A cache's fill, which whichever piece meets it first does, isn't
+//! counted (`uncounted`). Each piece of one fan-out so gets an equal share of what's left: a
+//! costly piece's race is cut sooner than a cheap one's (a deadline cuts all at once), and a piece
+//! with nothing to do (an item a `par_map` returns `None` for) takes its share too, the budget it
+//! leaves unspent once joined rather than given to the rest. A race
+//! stops only between its batches, its last one sized to the budget left, each of its rounds
+//! counting one besides its decisions (`compare::race_with`). Once one checkpoint unwinds with
+//! `TimeUp` every other does (`timed_up`): the answer is the held one.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -35,13 +53,35 @@ struct Inner {
     notes: Mutex<Vec<String>>,
     /// How many notes there were when the fallback was held (`hold_fallback`)
     notes_at_hold: AtomicUsize,
+    /// The work budget, in simulated decisions (`NONE`: none)
+    budget: AtomicU64,
+    /// The simulated decisions the analysis counted, once it's left (`enter`)
+    work: AtomicU64,
+    /// A checkpoint unwound with `TimeUp`: the answer is the one held, so every other checkpoint
+    /// does too (at a budget, a piece of work handed out beside it reads a count of its own)
+    timed_up: AtomicBool,
 }
 
 const NONE: u64 = u64::MAX;
 
+/// The bot's two named work budgets (`analyze --budget small|large`, botrun's `--budget`), in
+/// simulated decisions: counts sized once from what about 3 s (`small`) and the live page's 30 s
+/// (`large`) held on the quiet main PC, fixed since (their names say nothing about time: the
+/// work is the same on any machine, only the time it takes moves). Sized 2026-12-07 on 56 states
+/// with no limit at 100 simulations on the main PC (24 shops, 10 packs and 10 blind selects of
+/// the bot's bench-gold-8faf446 batch, 12 of the owner's hands, quick; no other heavy job): 19,000
+/// decisions a second over their time in all (a state's own rate 4,400-70,000: a decision's cost
+/// varies), so 3 s and 30 s hold about 57,000 and 570,000 pooled, not state by state
+pub const BUDGETS: [(&str, u64); 2] = [("small", 57_000), ("large", 570_000)];
+
+/// A named work budget's count (`BUDGETS`)
+pub fn named_budget(name: &str) -> Option<u64> {
+    BUDGETS.iter().find(|b| b.0 == name).map(|b| b.1)
+}
+
 impl Default for Inner {
     fn default() -> Inner {
-        Inner { stop: AtomicBool::new(false), steps: AtomicUsize::new(0), start: Instant::now(), deadline_ms: AtomicU64::new(NONE), fallback: AtomicBool::new(false), notes: Mutex::new(vec![]), notes_at_hold: AtomicUsize::new(0) }
+        Inner { stop: AtomicBool::new(false), steps: AtomicUsize::new(0), start: Instant::now(), deadline_ms: AtomicU64::new(NONE), fallback: AtomicBool::new(false), notes: Mutex::new(vec![]), notes_at_hold: AtomicUsize::new(0), budget: AtomicU64::new(NONE), work: AtomicU64::new(0), timed_up: AtomicBool::new(false) }
     }
 }
 
@@ -70,15 +110,46 @@ impl Progress {
         p
     }
 
+    /// A progress whose analysis answers at `budget` simulated decisions (`None`: no budget) with
+    /// what it has, as `with_deadline` does at a time (see the module's doc)
+    pub fn with_budget(budget: Option<u64>) -> Progress {
+        let p = Progress::default();
+        if let Some(b) = budget {
+            p.0.budget.store(b.min(NONE - 1), Ordering::Relaxed);
+        }
+        p
+    }
+
+    /// The work budget, in simulated decisions (`None`: none, or lifted)
+    pub fn budget(&self) -> Option<u64> {
+        let b = self.0.budget.load(Ordering::Relaxed);
+        (b != NONE).then_some(b)
+    }
+
+    /// Whether a deadline or a work budget is set
+    pub fn has_limit(&self) -> bool {
+        self.deadline().is_some() || self.budget().is_some()
+    }
+
+    /// The simulated decisions the analysis counted (`decision`), once it has left
+    /// (`advise::analyze`): those on its own thread and in the pieces of work joined there; an
+    /// answer held at a limit counts up to where it stopped (the pieces cut then aren't joined)
+    pub fn work(&self) -> u64 {
+        self.0.work.load(Ordering::Relaxed)
+    }
+
     /// The deadline, from the start (`None`: none, or lifted)
     pub fn deadline(&self) -> Option<Duration> {
         let ms = self.0.deadline_ms.load(Ordering::Relaxed);
         (ms != NONE).then(|| Duration::from_millis(ms))
     }
 
-    /// No deadline from now on: the analysis runs to its end (stages already stopped stay so)
+    /// No deadline (nor budget) from now on: the analysis runs to its end (stages already
+    /// stopped stay so)
     pub fn lift_deadline(&self) {
         self.0.deadline_ms.store(NONE, Ordering::Relaxed);
+        self.0.budget.store(NONE, Ordering::Relaxed);
+        self.0.timed_up.store(false, Ordering::Relaxed);
     }
 
     /// Time since the start
@@ -89,6 +160,11 @@ impl Progress {
     /// Whether a deadline is set and past
     pub fn past_deadline(&self) -> bool {
         self.deadline().is_some_and(|d| self.elapsed() >= d)
+    }
+
+    /// Whether the deadline is past or, on this thread's count (`Clock`), the budget spent
+    fn past_limit(&self) -> bool {
+        self.past_deadline() || self.budget().is_some_and(|b| CLOCK.with(Cell::get).now() >= b)
     }
 
     /// The analysis now holds a fallback answer: past the deadline it unwinds with `TimeUp` at
@@ -145,6 +221,28 @@ pub fn is_time_up(payload: &(dyn std::any::Any + Send)) -> bool {
 
 thread_local! {
     static CURRENT: RefCell<Option<Progress>> = const { RefCell::new(None) };
+    static CLOCK: Cell<Clock> = const { Cell::new(Clock::START) };
+}
+
+/// The work an analysis has done as this thread reads it, in simulated decisions (the module's
+/// doc): `base` where this thread's piece was handed out, plus `own` (its own decisions since,
+/// and those of the pieces it handed out once joined) times `scale` (as if the pieces handed out
+/// with it, and with each of its forebears, were as far along)
+#[derive(Clone, Copy)]
+struct Clock {
+    base: u64,
+    scale: u64,
+    own: u64,
+    /// false where the pieces were split by the cores: reads only `base`
+    exact: bool,
+}
+
+impl Clock {
+    const START: Clock = Clock { base: 0, scale: 1, own: 0, exact: true };
+
+    fn now(&self) -> u64 {
+        if self.exact { self.base.saturating_add(self.scale.saturating_mul(self.own)) } else { self.base }
+    }
 }
 
 /// The progress of the analysis this thread works for, if any
@@ -153,16 +251,94 @@ pub(crate) fn current() -> Option<Progress> {
 }
 
 /// This thread works for the analysis `p` until the guard drops (then for whatever it did
-/// before)
+/// before). Entering an analysis other than the one this thread works for starts its count
+/// (`Clock`) at 0, and leaving it records the count (`Progress::work`)
 pub(crate) fn enter(p: Option<Progress>) -> impl Drop {
-    struct Guard(Option<Progress>);
+    struct Guard(Option<Progress>, Option<(Progress, Clock)>);
     impl Drop for Guard {
         fn drop(&mut self) {
+            if let Some((p, before)) = self.1.take() {
+                p.0.work.store(CLOCK.with(Cell::get).now(), Ordering::Relaxed);
+                CLOCK.with(|c| c.set(before));
+            }
             let prev = self.0.take();
             CURRENT.with(|c| *c.borrow_mut() = prev);
         }
     }
-    Guard(CURRENT.with(|c| std::mem::replace(&mut *c.borrow_mut(), p)))
+    let fresh = p.as_ref().filter(|p| !current().is_some_and(|c| Arc::ptr_eq(&c.0, &p.0))).map(|p| (p.clone(), CLOCK.with(|c| c.replace(Clock::START))));
+    Guard(CURRENT.with(|c| std::mem::replace(&mut *c.borrow_mut(), p)), fresh)
+}
+
+/// Work handed out from this thread to `items` pieces (`fork`), each run by a thread that
+/// `enter`s it: what it reads of the work done is counted from here (`Clock`); `join` adds what
+/// they did to this thread's count once they're done
+pub(crate) struct Fork {
+    p: Option<Progress>,
+    base: u64,
+    scale: u64,
+    exact: bool,
+    done: AtomicU64,
+}
+
+/// `items` pieces of work handed out from this thread; `exact`: false where the pieces are split
+/// by the cores (`Clock::exact`)
+pub(crate) fn fork(items: usize, exact: bool) -> Fork {
+    let c = CLOCK.with(Cell::get);
+    Fork { p: current(), base: c.now(), scale: c.scale.saturating_mul(items.max(1) as u64), exact: c.exact && exact, done: AtomicU64::new(0) }
+}
+
+/// The work done until the guard drops isn't counted: a cache's fill (`LongRun`'s, `Ahead`'s,
+/// `Ctx`'s, the draws a round's moves share, `sim::leaf_choice`'s), which whichever piece of work
+/// gets there first does, or more than one when they meet it at once: counted, the count would
+/// depend on the threads. It reads the count as a piece split by the cores at 0 (no stop at a
+/// budget, nor a race cut there; a deadline stops it as anywhere), and its work, the pieces it
+/// hands out included, is dropped. A cache whose fill makes no simulated decision (a draw's
+/// odds) needs none
+pub(crate) fn uncounted() -> impl Drop {
+    struct Guard(Clock);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            CLOCK.with(|c| c.set(self.0));
+        }
+    }
+    Guard(CLOCK.with(|c| c.replace(Clock { base: 0, scale: 1, own: 0, exact: false })))
+}
+
+/// `f` run here as a piece split by the cores would be (`Clock::exact` false): where work is split
+/// by the cores and one core is all there is, or too little work to split, it reads the count
+/// as it would split, so what it reads never depends on the cores
+pub(crate) fn as_split<R>(f: impl FnOnce() -> R) -> R {
+    let k = fork(1, false);
+    let r = {
+        let _p = k.enter();
+        f()
+    };
+    k.join();
+    r
+}
+
+impl Fork {
+    /// This thread runs one piece until the guard drops: it works for the analysis that handed
+    /// it out, its count read from where it was
+    pub(crate) fn enter(&self) -> impl Drop + '_ {
+        struct Guard<'f>(&'f Fork, Option<Progress>, Clock);
+        impl Drop for Guard<'_> {
+            fn drop(&mut self) {
+                let own = CLOCK.with(|c| c.replace(self.2)).own;
+                self.0.done.fetch_add(own, Ordering::Relaxed);
+                let prev = self.1.take();
+                CURRENT.with(|c| *c.borrow_mut() = prev);
+            }
+        }
+        let before = CLOCK.with(|c| c.replace(Clock { base: self.base, scale: self.scale, own: 0, exact: self.exact }));
+        Guard(self, CURRENT.with(|c| std::mem::replace(&mut *c.borrow_mut(), self.p.clone())), before)
+    }
+
+    /// Every piece done: their work counted on this thread
+    pub(crate) fn join(self) {
+        let done = self.done.into_inner();
+        CLOCK.with(|c| c.set(Clock { own: c.get().own.saturating_add(done), ..c.get() }));
+    }
 }
 
 /// One step of the analysis done
@@ -174,10 +350,24 @@ pub(crate) fn step() {
     });
 }
 
+/// One simulated decision: counted (`Clock`), then a `checkpoint`
+pub(crate) fn decision() {
+    CLOCK.with(|c| c.set(Clock { own: c.get().own.saturating_add(1), ..c.get() }));
+    checkpoint();
+}
+
 /// Unwind with `Stopped` if this thread's analysis was asked to stop, with `TimeUp` if it's past
-/// its deadline holding a fallback answer (no panic message: neither is a crash)
+/// its deadline or budget holding a fallback answer (no panic message: neither is a crash)
 pub(crate) fn checkpoint() {
-    let (stop, time_up) = CURRENT.with(|c| c.borrow().as_ref().map_or((false, false), |p| (p.stop_asked(), p.0.fallback.load(Ordering::Relaxed) && p.past_deadline())));
+    let (stop, time_up) = CURRENT.with(|c| {
+        c.borrow().as_ref().map_or((false, false), |p| {
+            let up = p.0.timed_up.load(Ordering::Relaxed) || (p.0.fallback.load(Ordering::Relaxed) && p.past_limit());
+            if up {
+                p.0.timed_up.store(true, Ordering::Relaxed);
+            }
+            (p.stop_asked(), up)
+        })
+    });
     if stop {
         std::panic::resume_unwind(Box::new(Stopped));
     }
@@ -186,15 +376,47 @@ pub(crate) fn checkpoint() {
     }
 }
 
+/// Whether this thread's analysis has a deadline or a work budget
+pub(crate) fn has_limit() -> bool {
+    CURRENT.with(|c| c.borrow().as_ref().is_some_and(Progress::has_limit))
+}
+
 /// Whether this thread's analysis has a deadline (a race then samples in pieces it can stop
 /// between: `compare`)
 pub(crate) fn has_deadline() -> bool {
     CURRENT.with(|c| c.borrow().as_ref().is_some_and(|p| p.deadline().is_some()))
 }
 
-/// Whether this thread's analysis is past its deadline: a stage that can stop does
+/// Whether this thread's analysis is past its deadline or, on this thread's count, its budget: a
+/// stage that can stop does
 pub(crate) fn time_up() -> bool {
-    CURRENT.with(|c| c.borrow().as_ref().is_some_and(Progress::past_deadline))
+    CURRENT.with(|c| c.borrow().as_ref().is_some_and(Progress::past_limit))
+}
+
+/// With a work budget: what's left of it on this thread's count, and that count's `scale` (one
+/// more decision here counts as `scale`; 0 in a piece split by the cores, whose count doesn't
+/// move); `None` without one
+pub(crate) fn budget_left() -> Option<(u64, u64)> {
+    let b = CURRENT.with(|c| c.borrow().as_ref().and_then(Progress::budget))?;
+    let c = CLOCK.with(Cell::get);
+    Some((b.saturating_sub(c.now()), if c.exact { c.scale } else { 0 }))
+}
+
+/// `n` units of work counted here as decisions are (a race's rounds: `compare::race_with`)
+pub(crate) fn add_work(n: u64) {
+    CLOCK.with(|c| c.set(Clock { own: c.get().own.saturating_add(n), ..c.get() }));
+}
+
+/// This thread's own decisions so far (`Clock::own`): the work a stage did, read before and
+/// after it
+pub(crate) fn own_work() -> u64 {
+    CLOCK.with(Cell::get).own
+}
+
+/// What this thread's analysis' limit is called in what it says it stopped at: "the time limit",
+/// or "the work budget" (`with_budget`)
+pub(crate) fn limit_words() -> &'static str {
+    if CURRENT.with(|c| c.borrow().as_ref().is_some_and(|p| p.budget().is_some())) { "the work budget" } else { "the time limit" }
 }
 
 /// Say what stopped at the deadline and what it kept (for the analysis' `time_limit`)
@@ -226,20 +448,31 @@ pub(crate) fn joined_all<'s, R>(handles: impl IntoIterator<Item = std::thread::S
 /// analysis: a stop reaches them (`checkpoint`), and a worker's panic passes on as it was
 /// (`joined_all`).
 pub(crate) fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    par_map_as(items, true, f)
+}
+
+/// `par_map` over pieces split by the cores (a race's rounds, `compare`): their work is counted,
+/// but they read only the count where they were handed out (`Clock::exact`)
+pub(crate) fn par_map_split<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    par_map_as(items, false, f)
+}
+
+fn par_map_as<T: Sync, R: Send>(items: &[T], exact: bool, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(items.len().max(1));
     let next = std::sync::atomic::AtomicUsize::new(0);
-    // the workers work for this thread's analysis (`progress`): a stop reaches them
-    let p = current();
+    // the workers work for this thread's analysis (`progress`): a stop reaches them; each item
+    // is a piece of its own (`Fork`), whichever worker takes it
+    let fork = fork(items.len(), exact);
     let mut done: Vec<(usize, R)> = std::thread::scope(|s| {
         let handles: Vec<_> = (0..threads)
             .map(|_| {
-                let (p, f, next) = (p.clone(), &f, &next);
+                let (fork, f, next) = (&fork, &f, &next);
                 s.spawn(move || {
-                    let _p = enter(p);
                     let mut out = vec![];
                     loop {
                         let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         let Some(x) = items.get(i) else { break };
+                        let _p = fork.enter();
                         checkpoint();
                         out.push((i, f(x)));
                     }
@@ -249,6 +482,7 @@ pub(crate) fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync)
             .collect();
         joined_all(handles).into_iter().flatten().collect()
     });
+    fork.join();
     done.sort_unstable_by_key(|x| x.0);
     done.into_iter().map(|x| x.1).collect()
 }
@@ -259,7 +493,7 @@ pub(crate) fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync)
 pub(crate) fn par_map_until<T: Sync, R: Send>(items: &[T], min: usize, stop: impl Fn() -> bool + Sync, f: impl Fn(&T) -> R + Sync) -> Vec<Option<R>> {
     let idx: Vec<usize> = (0..items.len()).collect();
     let halted = AtomicBool::new(false);
-    par_map(&idx, |&i| {
+    par_map_split(&idx, |&i| {
         if i >= min && (halted.load(Ordering::Relaxed) || stop()) {
             halted.store(true, Ordering::Relaxed);
             return None;
@@ -324,6 +558,47 @@ mod tests {
         // no deadline set at all: never past it
         let q = Progress::with_deadline(None);
         assert!(q.deadline().is_none() && !q.past_deadline());
+    }
+
+    #[test]
+    fn a_budget_is_read_on_each_threads_count_and_the_pieces_work_adds_up_once_joined() {
+        // 10 decisions here, then 4 pieces of 30 each: a piece reads where it was handed out
+        // plus its own work as if the other three were as far along (10 + 4 × 30 = 130, past a
+        // budget of 100 by its own count, the same whichever thread runs it and when); pieces
+        // split by the cores read only where they were handed out (10). Joined, all 130 count
+        let p = Progress::with_budget(Some(100));
+        let _g = enter(Some(p.clone()));
+        for _ in 0..10 {
+            decision();
+        }
+        assert!(!time_up() && budget_left() == Some((90, 1)));
+        let seen = par_map(&[0, 1, 2, 3], |_| {
+            let before = time_up();
+            for _ in 0..30 {
+                decision();
+            }
+            (before, time_up(), budget_left())
+        });
+        assert!(seen.iter().all(|s| *s == (false, true, Some((0, 4)))), "{seen:?}");
+        assert!(time_up() && own_work() == 130);
+        let split = par_map_split(&[0, 1], |_| {
+            for _ in 0..100 {
+                decision();
+            }
+            budget_left()
+        });
+        assert!(split.iter().all(|s| *s == Some((0, 0))), "{split:?}");
+        assert_eq!(own_work(), 330);
+        // leaving the analysis records its count, and a fresh one starts at 0
+        drop(_g);
+        assert_eq!(p.work(), 330);
+        let q = Progress::with_budget(Some(100));
+        let _h = enter(Some(q.clone()));
+        assert_eq!((own_work(), budget_left()), (0, Some((100, 1))));
+        // the same analysis entered again (a stage's own `enter`) keeps its count
+        decision();
+        let _i = enter(Some(q.clone()));
+        assert_eq!(own_work(), 1);
     }
 
     #[test]

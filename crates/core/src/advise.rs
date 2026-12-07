@@ -468,6 +468,10 @@ pub struct Analysis {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pending: Vec<String>,
     pub elapsed_ms: u128,
+    /// The simulated decisions it counted (`progress::Progress::work`): the unit of a work
+    /// budget (`progress::Progress::with_budget`). None when it had no `Options::progress`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub work: Option<u64>,
     /// Each step's time (ms, in order; the steps `BAV_TIMING` prints): what the live page logs
     pub steps_ms: Vec<(String, u128)>,
     /// The analysis met its deadline (`Options::progress`, `progress::Progress::with_deadline`):
@@ -476,12 +480,16 @@ pub struct Analysis {
     pub time_limit: Option<TimeLimit>,
 }
 
-/// An analysis' answer by its deadline (`Analysis::time_limit`): the best it had when time was
-/// up, never a finding that the rest is worse
+/// An analysis' answer by its deadline or work budget (`Analysis::time_limit`): the best it had
+/// when time was up, never a finding that the rest is worse
 #[derive(Debug, Clone, Serialize)]
 pub struct TimeLimit {
-    /// The deadline, seconds after the analysis started
+    /// The deadline, seconds after the analysis started (0 with a work budget)
     pub secs: f64,
+    /// The work budget, in simulated decisions (`progress::Progress::with_budget`), in place of
+    /// a deadline
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub budget: Option<u64>,
     /// How long it took in all
     pub took_secs: f64,
     /// A shop's or an open pack's first ranking answered in place of the full analysis: the
@@ -504,7 +512,9 @@ pub struct TimeLimit {
 impl TimeLimit {
     /// What `p`'s deadline did to `a` (`held`: `a` is an answer held earlier, answered in its
     /// place: a first ranking, a blind select's answer so far), None when it wasn't reached
+    /// With a work budget, `deadline` is ignored: it says nothing of time
     fn of(p: &crate::progress::Progress, deadline: std::time::Duration, a: &Analysis, held: bool) -> Option<TimeLimit> {
+        let budget = p.budget();
         let blind_select = a.screen == format!("{:?}", crate::save::Screen::BlindSelect);
         let first_ranking = held && !blind_select;
         let took = p.elapsed();
@@ -522,12 +532,17 @@ impl TimeLimit {
                 }
             }
         }
-        let stopped: Vec<String> = stopped.into_iter().zip(counts).map(|(n, c)| if c > 1 { format!("{n} ×{c}") } else { n }).collect();
+        let mut stopped: Vec<String> = stopped.into_iter().zip(counts).map(|(n, c)| if c > 1 { format!("{n} ×{c}") } else { n }).collect();
+        // (with a budget, in a fixed order: the threads note in the order the load gives them)
+        if budget.is_some() {
+            stopped.sort();
+        }
         let limit = deadline.as_millis();
         let mut end = 0u128;
         let mut ran_past = vec![];
-        // (a held answer's steps are those before it: what ran after it was thrown away)
-        for (what, ms) in &a.steps_ms {
+        // (a held answer's steps are those before it: what ran after it was thrown away; a
+        // budget isn't a time to run past)
+        for (what, ms) in a.steps_ms.iter().filter(|_| budget.is_none()) {
             let start = end;
             end += ms;
             if end > limit && *ms > 0 {
@@ -541,26 +556,35 @@ impl TimeLimit {
         if past < 1000 {
             ran_past.clear();
         }
-        if !held && stopped.is_empty() && (took <= deadline + std::time::Duration::from_secs(1) || p.deadline().is_none()) {
+        // (a budget run past is said too: its count is the same everywhere, `Analysis::work`)
+        let in_limit = match budget {
+            Some(b) => a.work.unwrap_or(0) <= b,
+            None => took <= deadline + std::time::Duration::from_secs(1) || p.deadline().is_none(),
+        };
+        if !held && stopped.is_empty() && in_limit {
             return None;
         }
-        let secs = deadline.as_secs_f64();
+        let secs = if budget.is_some() { 0.0 } else { deadline.as_secs_f64() };
+        let at = match budget {
+            Some(b) => format!("the work budget of {b} simulated decisions"),
+            None => format!("the {secs:.0} s time limit"),
+        };
         let mut note = if held && blind_select {
             format!(
-                "Answered at the {secs:.0} s time limit with the blind select as far as it got: what it shows is final{}{}",
+                "Answered at {at} with the blind select as far as it got: what it shows is final{}{}",
                 if stopped.is_empty() { "" } else { " but for the choices cut at the limit before it" },
                 if a.pending.is_empty() { String::new() } else { format!("; not valued: {}", a.pending.join(", ")) }
             )
         } else if first_ranking {
             format!(
-                "Answered at the {secs:.0} s time limit with the first ranking: its options {}{}; leaving isn't weighed against what wasn't valued",
+                "Answered at {at} with the first ranking: its options {}{}; leaving isn't weighed against what wasn't valued",
                 if stopped.is_empty() { "are final" } else { "are final but for the choices cut at the limit before it" },
                 if a.pending.is_empty() { String::new() } else { format!("; not valued: {}", a.pending.join(", ")) }
             )
         } else if !stopped.is_empty() {
-            format!("Answered at the {secs:.0} s time limit: the best so far where it was still deciding, not decided")
+            format!("Answered at {at}: the best so far where it was still deciding, not decided")
         } else {
-            format!("Past the {secs:.0} s time limit: nothing could stop there")
+            format!("Past {at}{}: nothing could stop there", a.work.filter(|_| budget.is_some()).map_or(String::new(), |w| format!(" ({w} counted)")))
         };
         if !ran_past.is_empty() && !held {
             // (a step past it is one that can't stop yet, or a race's first rounds: every option
@@ -568,7 +592,7 @@ impl TimeLimit {
             let big: Vec<String> = ran_past.iter().filter(|r| r.1 >= 1000).map(|r| format!("{} {:.0} s", r.0, r.1 as f64 / 1000.0)).collect();
             note += &format!("; it ran {:.0} s past the limit{}", past as f64 / 1000.0, if big.is_empty() { String::new() } else { format!(" ({})", big.join(", ")) });
         }
-        Some(TimeLimit { secs, took_secs: took.as_secs_f64(), first_ranking, held, stopped, ran_past, note })
+        Some(TimeLimit { secs, budget, took_secs: took.as_secs_f64(), first_ranking, held, stopped, ran_past, note })
     }
 }
 
@@ -1385,6 +1409,7 @@ impl Ctx<'_> {
         let key = format!("{b:?}");
         let found = self.orders.lock().unwrap().get(&key).cloned();
         let found = found.unwrap_or_else(|| {
+            let _u = crate::progress::uncounted();
             let f = order_search(b, &self.fresh_deck, self.run, self.opts.seed, false, false);
             self.orders.lock().unwrap().insert(key, f.clone());
             f
@@ -1417,6 +1442,7 @@ impl Ctx<'_> {
     /// the first spec with a pool asked
     fn next_bosses(&self, spec: &Spec) -> &[(f64, f64)] {
         self.next_bosses.get_or_init(|| {
+            let _u = crate::progress::uncounted();
             let Some(pool) = spec.start.pool.as_deref() else { return vec![] };
             let n = (spec_rounds(spec, self.opts.sims) / NEXT_BOSS_SHARE).max(20);
             par_map(pool, |(key, target)| {
@@ -1457,8 +1483,17 @@ impl Ctx<'_> {
             })
         };
         // (kept for the boss first asked; another worked out afresh)
-        let (key, v) = self.reroll_into.get_or_init(|| (spec.blind_key.clone(), work()));
-        if *key == spec.blind_key { v.clone() } else { work() }
+        // (uncounted either way: which boss was asked first depends on the threads)
+        let (key, v) = self.reroll_into.get_or_init(|| {
+            let _u = crate::progress::uncounted();
+            (spec.blind_key.clone(), work())
+        });
+        if *key == spec.blind_key {
+            v.clone()
+        } else {
+            let _u = crate::progress::uncounted();
+            work()
+        }
     }
 
     /// Your board's scores in round `i` (`Scores::of`), with a boss reroll in hand for its boss
@@ -1626,9 +1661,17 @@ pub fn analyze(run: &RunState, data: &GameData, gold: Option<&GoldReport>, opts:
     // for and held (a blind select's answer so far too, `FirstSink`), and once it is, past the
     // deadline the analysis unwinds (`progress::TimeUp`) and answers with it; the races stop at
     // the deadline wherever they are (`compare`), the steps that can't stop run on. Each says so
-    // (`Analysis::time_limit`)
-    let p = opts.progress.clone().or_else(crate::progress::current);
-    let Some((p, deadline)) = p.and_then(|p| p.deadline().map(|d| (p, d))) else { return analyze_ordered(run, data, gold, opts) };
+    // (`Analysis::time_limit`). With a work budget, the same at a count of simulated decisions
+    // (`progress::Progress::with_budget`), counted from here (`progress::enter`): `Analysis::work`
+    let Some(p) = opts.progress.clone().or_else(crate::progress::current) else { return analyze_ordered(run, data, gold, opts) };
+    let entered = crate::progress::enter(Some(p.clone()));
+    if !p.has_limit() {
+        let mut a = analyze_ordered(run, data, gold, &Options { progress: Some(p.clone()), ..opts.clone() });
+        drop(entered);
+        a.work = Some(p.work());
+        return a;
+    }
+    let deadline = p.deadline().unwrap_or_default();
     let held: std::sync::Arc<std::sync::Mutex<Option<Analysis>>> = Default::default();
     let first = {
         let (held, p, theirs) = (held.clone(), p.clone(), opts.first.clone());
@@ -1641,14 +1684,17 @@ pub fn analyze(run: &RunState, data: &GameData, gold: Option<&GoldReport>, opts:
         }))
     };
     let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| analyze_ordered(run, data, gold, &Options { progress: Some(p.clone()), first: Some(first), ..opts.clone() })));
+    drop(entered);
     match out {
         Ok(mut a) => {
+            a.work = Some(p.work());
             a.time_limit = TimeLimit::of(&p, deadline, &a, false);
             a
         }
         Err(e) if crate::progress::is_time_up(&*e) => {
             let mut a = held.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take().expect("time is up only once an answer is held");
             a.elapsed_ms = p.elapsed().as_millis();
+            a.work = Some(p.work());
             for h in a.heuristics.iter_mut() {
                 if *h == FIRST_RANKING_NOTE {
                     *h = FIRST_RANKING_AT_LIMIT_NOTE;
@@ -1936,7 +1982,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
     // among them: the blind is played then); again before the outlook, as the full answer but
     // for it (`assemble`, below). Each part it holds has the numbers the full analysis gives it.
     // Without a deadline none is made
-    let blind_select_sink = opts.first.as_ref().filter(|_| run.screen == crate::save::Screen::BlindSelect && crate::progress::has_deadline());
+    let blind_select_sink = opts.first.as_ref().filter(|_| run.screen == crate::save::Screen::BlindSelect && crate::progress::has_limit());
     if let Some(sink) = blind_select_sink {
         // (what the steps below make: the verdicts by the predicates they're valued on, the
         // board's own parts by what it holds; the joker order is given here already when your
@@ -1996,6 +2042,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             order_tips: vec![],
             pending,
             elapsed_ms: t0.elapsed().as_millis(),
+            work: None,
             steps_ms: steps.borrow().clone(),
             time_limit: None,
         });
@@ -3223,6 +3270,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 order_tips: vec![],
                 pending: later,
                 elapsed_ms: t0.elapsed().as_millis(),
+                work: None,
                 steps_ms: steps.borrow().clone(),
                 time_limit: None,
             });
@@ -3998,6 +4046,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             order_tips: order_tips(run, data, &tarots),
             pending,
             elapsed_ms: t0.elapsed().as_millis(),
+            work: None,
             steps_ms,
             time_limit: None,
         }
@@ -6537,6 +6586,7 @@ fn tarot_values(
         }
         let (k, base) = if sp.horizon { (2, horizon.as_ref().unwrap_or(sp)) } else if sp.in_progress() { (1, spec) } else { (0, &fresh) };
         let (dp, dm) = *offsets[k].get_or_init(|| {
+            let _u = crate::progress::uncounted();
             let (pf, sf) = ctx.odds_one(&unchanged, base, full.sims);
             let (ps, ss) = ctx.odds_one(&unchanged, base, sims);
             (pf - ps, sf.mean - ss.mean)

@@ -74,6 +74,12 @@ enum Cmd {
         /// `time_limit`; steps that can't stop yet run on past it and say so
         #[arg(long)]
         deadline: Option<f64>,
+        /// In place of a deadline, a work budget: answer at this many simulated decisions (a
+        /// number, or `small`/`large`: `progress::named_budget`) with what the analysis has then,
+        /// as at a deadline but the same on any machine and load (for the bot); the output's
+        /// `work` says how many it counted
+        #[arg(long, conflicts_with = "deadline")]
+        budget: Option<String>,
     },
     /// Simulate a plan against the blinds ahead, next to the board as it is. For "what if I…"
     /// questions (meant for agents too): e.g. --sell mystic_summit,misprint
@@ -309,7 +315,7 @@ fn main() -> Result<()> {
                 println!("\nSaved {}. After playing it: balatro-advisor golden set {name} <score the game showed>", p.display());
             }
         }
-        Cmd::Analyze { sims, seed, file, quick, deadline } => {
+        Cmd::Analyze { sims, seed, file, quick, deadline, budget } => {
             let (run, g) = match file {
                 Some(f) => (save::load(f, data)?, None),
                 None => {
@@ -318,7 +324,13 @@ fn main() -> Result<()> {
                     (save::load(&save::run_path(&dir, p), data)?, gold::load(&dir, p, data).ok())
                 }
             };
-            let progress = deadline.filter(|d| *d > 0.0).map(|d| balatro_advisor::progress::Progress::with_deadline(Some(std::time::Duration::from_secs_f64(d))));
+            use balatro_advisor::progress::{named_budget, Progress};
+            let budget = budget.as_deref().map(|b| named_budget(b).or_else(|| b.parse().ok()).context("--budget takes a number of simulated decisions, small or large")).transpose()?;
+            // (always a progress: the output's `work` counts the analysis' simulated decisions)
+            let progress = Some(match (deadline.filter(|d| *d > 0.0), budget) {
+                (Some(d), _) => Progress::with_deadline(Some(std::time::Duration::from_secs_f64(d))),
+                (None, b) => Progress::with_budget(b),
+            });
             let opts = balatro_advisor::advise::Options { sims: *sims, seed: *seed, quick: *quick, progress, ..Default::default() };
             let a = balatro_advisor::advise::analyze(&run, data, g.as_ref(), &opts);
             println!("{}", serde_json::to_string_pretty(&a)?);

@@ -224,10 +224,21 @@ fn holds_terms() {
 /// An analysis as the snapshot holds it: the timing fields dropped, pretty JSON (written by
 /// `snapshot` and, with `BAV_SNAPSHOT_DIR` set, by the replay test, so the two compare)
 fn snapshot_text(mut a: Value) -> String {
-    for k in ["elapsed_ms", "steps_ms", "save_age_secs", "live"] {
+    for k in ["elapsed_ms", "work", "steps_ms", "save_age_secs", "live"] {
         a.as_object_mut().unwrap().remove(k);
     }
     serde_json::to_string_pretty(&a).unwrap()
+}
+
+/// `snapshot_text`, the simulated decisions counted (`work`) kept: at a work budget they're the
+/// same on any machine and load, and part of what a snapshot at one shows
+fn snapshot_text_with_work(a: Value) -> String {
+    let work = a.get("work").cloned();
+    let mut v: Value = serde_json::from_str(&snapshot_text(a)).unwrap();
+    if let Some(w) = work {
+        v.as_object_mut().unwrap().insert("work".into(), w);
+    }
+    serde_json::to_string_pretty(&v).unwrap()
 }
 
 /// For refactoring: writes the full analysis of every fixture (timing fields dropped) to
@@ -235,7 +246,7 @@ fn snapshot_text(mut a: Value) -> String {
 /// `diff -r`. Run: `BAV_SNAPSHOT_DIR=/tmp/before cargo test --release --test replay -- --ignored snapshot`
 /// (`BAV_ONLY=a,b` for the fixtures whose name contains any of these, `BAV_HOLDS` for those
 /// holding what a change can reach, `common/filter.rs`; `BAV_SEED` for another seed than 42:
-/// what noise alone changes; `BAV_SNAPSHOT_FIRST`, `BAV_SNAPSHOT_DEADLINE` below). Killed midway,
+/// what noise alone changes; `BAV_SNAPSHOT_FIRST`, `BAV_SNAPSHOT_DEADLINE`, `BAV_SNAPSHOT_BUDGET` below). Killed midway,
 /// the same command run again carries on where it stopped (`stamp::Partial`)
 #[test]
 #[ignore]
@@ -261,10 +272,16 @@ fn snapshot() {
         // so the snapshot shows that one not reached changes nothing (D22: the races sample in
         // pieces they could stop between, a first ranking is held)
         let deadline: Option<f64> = std::env::var("BAV_SNAPSHOT_DEADLINE").ok().and_then(|s| s.trim().parse().ok());
-        let opts = advise::Options { progress: deadline.map(|d| balatro_advisor::progress::Progress::with_deadline(Some(std::time::Duration::from_secs_f64(d)))), ..opts };
+        // `BAV_SNAPSHOT_BUDGET=<n>`: the same with a work budget (`progress::Progress::with_budget`)
+        let budget: Option<u64> = std::env::var("BAV_SNAPSHOT_BUDGET").ok().and_then(|s| s.trim().parse().ok());
+        let progress = match (deadline, budget) {
+            (Some(d), _) => Some(balatro_advisor::progress::Progress::with_deadline(Some(std::time::Duration::from_secs_f64(d)))),
+            (None, b) => b.map(|b| balatro_advisor::progress::Progress::with_budget(Some(b))),
+        };
+        let opts = advise::Options { progress, ..opts };
         let a = serde_json::to_value(advise::analyze(&run, GameData::bundled(), None, &opts)).unwrap();
         stamped.item(name, started.elapsed());
-        std::fs::write(out.join(f.file_name().unwrap()), snapshot_text(a)).unwrap();
+        std::fs::write(out.join(f.file_name().unwrap()), if budget.is_some() { snapshot_text_with_work(a) } else { snapshot_text(a) }).unwrap();
         part.put(name, &[]);
     }
     part.finish();
@@ -376,7 +393,7 @@ fn a_deadline_past_answers_with_what_it_has_said_so() {
             assert_eq!(before.pending, vec!["the outlook".to_string()], "{name}");
             let fields = |a: &advise::Analysis| {
                 let mut v = serde_json::to_value(a).unwrap();
-                for k in ["outlook", "pending", "elapsed_ms", "steps_ms", "time_limit"] {
+                for k in ["outlook", "pending", "elapsed_ms", "work", "steps_ms", "time_limit"] {
                     v.as_object_mut().unwrap().remove(k);
                 }
                 v

@@ -1571,6 +1571,7 @@ pub fn deal_hidden(b: &Board, start: &RoundStart, rng: &Rng) -> Option<RoundStar
     let (cards, deck) = match cached {
         Some(x) => x,
         None => {
+            let _u = crate::progress::uncounted();
             let (hand, deck) = h.deal(&start.hand, &start.deck, &live, &mut Rng::new(seed));
             let cards: Vec<Card> = h.pos.iter().map(|&p| hand[p]).collect();
             if let Ok(mut m) = h.drawn.lock() {
@@ -1763,8 +1764,8 @@ fn decide(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i64, ne
 /// `decide`, with the whole hand's search when it was already made (`HandParts` of `hand`)
 #[allow(clippy::too_many_arguments)]
 fn decide_with(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i64, need: f64, size: usize, parts: Option<&HandParts>) -> Action {
-    // every simulated decision: where an analysis asked to stop does (`progress`)
-    crate::progress::checkpoint();
+    // every simulated decision: counted, and where an analysis asked to stop does (`progress`)
+    crate::progress::decision();
     let keep = pays_at_end(b, hand);
     if !keep.is_empty() && hands > 1 {
         let free: Vec<usize> = (0..hand.len()).filter(|i| !keep.contains(i)).collect();
@@ -4680,6 +4681,8 @@ pub fn leaf_choice(b: &Board, hand: &[Card], deck: &[Card], size: usize, hands: 
     if let Some(c) = CACHE.with(|c| c.borrow().get(&key).copied()) {
         return c;
     }
+    // (a fill of a cache kept per thread: uncounted, `progress::uncounted`)
+    let _u = crate::progress::uncounted();
     let mut rng = Rng::new(0x1eaf);
     let mut deals = vec![hand.to_vec()];
     for _ in 0..LEAF_DEALS {
@@ -5276,19 +5279,22 @@ pub fn grown_over(b: &Board, starts: &[RoundStart], checkpoints: &[usize], chain
     };
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(chains).max(1);
     let per = chains.div_ceil(threads);
-    let p = crate::progress::current();
+    // (split by the cores: the threads read the analysis' count where they were handed out,
+    // `progress::Fork`)
+    let fork = crate::progress::fork(threads, false);
     let runs: Vec<Vec<Vec<Option<[f64; 3]>>>> = std::thread::scope(|sc| {
         let hs: Vec<_> = (0..threads)
             .map(|t| {
-                let (p, chain) = (p.clone(), &chain);
+                let (fork, chain) = (&fork, &chain);
                 sc.spawn(move || {
-                    let _p = crate::progress::enter(p);
+                    let _p = fork.enter();
                     (t * per..((t + 1) * per).min(chains)).map(chain).collect::<Vec<_>>()
                 })
             })
             .collect();
         crate::progress::joined_all(hs).into_iter().flatten().collect()
     });
+    fork.join();
     let none = |n: Option<[f64; 3]>| n.unwrap_or([0.0, 1.0, 0.0]);
     let n = runs.len().max(1) as f64;
     (0..b.jokers.len())
@@ -5400,22 +5406,25 @@ pub fn chained_runs_played(b: &Board, rounds: &[RoundStart], from: usize, played
 pub(crate) fn over_runs<T: Send>(sims: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(sims / 8).max(1);
     if threads <= 1 {
-        return (0..sims).map(&f).collect();
+        return crate::progress::as_split(|| (0..sims).map(&f).collect());
     }
     let chunk = sims.div_ceil(threads);
-    let p = crate::progress::current();
-    std::thread::scope(|sc| {
+    // (split by the cores: `progress::Fork`)
+    let fork = crate::progress::fork(threads, false);
+    let out = std::thread::scope(|sc| {
         let hs: Vec<_> = (0..threads)
             .map(|t| {
-                let (p, f) = (p.clone(), &f);
+                let (fork, f) = (&fork, &f);
                 sc.spawn(move || {
-                    let _p = crate::progress::enter(p);
+                    let _p = fork.enter();
                     (t * chunk..((t + 1) * chunk).min(sims)).map(f).collect::<Vec<_>>()
                 })
             })
             .collect();
         crate::progress::joined_all(hs).into_iter().flatten().collect()
-    })
+    });
+    fork.join();
+    out
 }
 
 /// Mean and quantiles of a sample.
@@ -5506,23 +5515,26 @@ pub fn round_odds(b: &Board, start: &RoundStart, sims: usize, seed: u64) -> (f64
     };
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(sims / 8).max(1);
     let results: Vec<RoundResult> = if threads <= 1 {
-        (0..sims).map(run_one).collect()
+        crate::progress::as_split(|| (0..sims).map(run_one).collect())
     } else {
         let chunk = sims.div_ceil(threads);
-        // the threads work for this thread's analysis (`progress`): a stop reaches them
-        let p = crate::progress::current();
-        std::thread::scope(|sc| {
+        // the threads work for this thread's analysis (`progress`): a stop reaches them (split
+        // by the cores: `progress::Fork`)
+        let fork = crate::progress::fork(threads, false);
+        let out = std::thread::scope(|sc| {
             let hs: Vec<_> = (0..threads)
                 .map(|t| {
-                    let p = p.clone();
+                    let fork = &fork;
                     sc.spawn(move || {
-                        let _p = crate::progress::enter(p);
+                        let _p = fork.enter();
                         (t * chunk..((t + 1) * chunk).min(sims)).map(run_one).collect::<Vec<_>>()
                     })
                 })
                 .collect();
             crate::progress::joined_all(hs).into_iter().flatten().collect()
-        })
+        });
+        fork.join();
+        out
     };
     // Win chance on score alone: Mr. Bones' one-off save is reported separately (p_saved),
     // so it doesn't make a weak board look strong.

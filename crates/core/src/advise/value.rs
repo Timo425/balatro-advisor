@@ -1110,6 +1110,7 @@ impl<'a> LongRun<'a> {
         if let Some(m) = self.money.lock().unwrap().get(&key) {
             return m.clone();
         }
+        let _u = crate::progress::uncounted();
         let mut b = bb.clone();
         let mut gone: Vec<&Joker> = vec![];
         b.jokers = bb
@@ -1240,7 +1241,10 @@ impl<'a> LongRun<'a> {
     /// while the others wait: nothing `money_board` calls may call it (the wait would be on
     /// itself).
     pub fn round_money_now(&self) -> f64 {
-        *self.round_money.get_or_init(|| won_mean(&self.money_board(&|_| true, None, (0, 0, 0), true)) + self.ctx.base.jokers.iter().map(Joker::sell_value_a_round).sum::<f64>())
+        *self.round_money.get_or_init(|| {
+            let _u = crate::progress::uncounted();
+            won_mean(&self.money_board(&|_| true, None, (0, 0, 0), true)) + self.ctx.base.jokers.iter().map(Joker::sell_value_a_round).sum::<f64>()
+        })
     }
 
     /// What board `to` makes a round more than board `from`, each your board as it is with your
@@ -1355,6 +1359,7 @@ impl<'a> LongRun<'a> {
     /// nothing `money_board` calls may call it.
     fn round_base(&self) -> ([f64; 3], f64) {
         *self.round_base.get_or_init(|| {
+            let _u = crate::progress::uncounted();
             let jokers = &self.money_rounds.0.jokers;
             let unpaid = |i: usize| !crate::engine::PAYS_MONEY.contains(&jokers[i].key.as_str());
             let blinds = &self.run.blinds;
@@ -1904,6 +1909,7 @@ impl<'a> LongRun<'a> {
         if let Some(&c) = cache.get(&key) {
             return c;
         }
+        let _u = crate::progress::uncounted();
         let p = self.project(&|_| true, self.run.dollars);
         let c = pick((self.fill_split_with(p.clone(), pushed, option.clone(), 0.0, Some(false)).0, self.fill_split_with(p, pushed, option, 0.0, Some(true)).0));
         cache.insert(key, c);
@@ -2015,6 +2021,7 @@ impl<'a> LongRun<'a> {
         if let Some(d) = cache.get(key) {
             return Some(d.clone());
         }
+        let _u = crate::progress::uncounted();
         let (ctx, run) = (self.ctx, self.run);
         let salt = self.data.center(key).map_or(0, |c| c.order as u64) << 16;
         let rounds = (3.0 * self.antes_left).floor() as usize;
@@ -2310,7 +2317,10 @@ impl<'a> LongRun<'a> {
 
     /// One planet of hand `h` used (its level, and Constellation), by Ante 8
     pub fn planet(&self, h: HandType) -> f64 {
-        self.planets.get_or_init(|| par_map(&HandType::ALL, |&h| self.value(&Gain { planets: vec![(h, 1.0)], ..Default::default() })))[h as usize]
+        self.planets.get_or_init(|| {
+            let _u = crate::progress::uncounted();
+            par_map(&HandType::ALL, |&h| self.value(&Gain { planets: vec![(h, 1.0)], ..Default::default() }))
+        })[h as usize]
     }
 
     /// A changed deck projected to Ante 8 (the board with a typical chips find if it lacks
@@ -2379,6 +2389,7 @@ impl<'a> LongRun<'a> {
         }
         let cached = self.deck_base_n.lock().unwrap().get(&rounds).cloned();
         cached.unwrap_or_else(|| {
+            let _u = crate::progress::uncounted();
             let st = self.deck_stats_n(&self.ctx.fresh_deck, self.run.dollars, 0.0, 0.0, rounds);
             self.deck_base_n.lock().unwrap().insert(rounds, st.clone());
             st
@@ -2562,7 +2573,10 @@ impl<'a> LongRun<'a> {
 
     /// Your deck as it is, projected the same way: the baseline deck changes are compared to
     pub fn deck_base(&self) -> &crate::sim::Stats {
-        self.deck_base.get_or_init(|| self.deck_stats(&self.ctx.fresh_deck, self.run.dollars, 0.0, 0.0))
+        self.deck_base.get_or_init(|| {
+            let _u = crate::progress::uncounted();
+            self.deck_stats(&self.ctx.fresh_deck, self.run.dollars, 0.0, 0.0)
+        })
     }
 
     /// A projected score as a ratio of the baseline (`sell` sold, its sale counted, a typical
@@ -2628,6 +2642,7 @@ impl Spending {
         if let Some(v) = self.rerolls.lock().unwrap().get(&key) {
             return *v;
         }
+        let _u = crate::progress::uncounted();
         // (each round's cash-out and your rent, as every walk; but from the money past the line
         // + $30 alone, so its interest is that money's, not the cap's you'd earn on all you hold:
         // gap 36 (a). The long run this factor scales counts the money too, as levels: gap 17's
@@ -2935,7 +2950,10 @@ impl<'a> Ahead<'a> {
     }
 
     fn plain(&self) -> &[f64] {
-        self.plain.get_or_init(|| self.runs_at(&self.ctx.base, &[], None, &vec![1.0; self.ctx.ahead.len()]))
+        self.plain.get_or_init(|| {
+            let _u = crate::progress::uncounted();
+            self.runs_at(&self.ctx.base, &[], None, &vec![1.0; self.ctx.ahead.len()])
+        })
     }
 
     /// The shops' find: what the shops before each blind add to the boss's chance with the money
@@ -2955,6 +2973,7 @@ impl<'a> Ahead<'a> {
     /// every blind's find is raised by one more multiplier so it does
     fn find(&self) -> &Find {
         self.find.get_or_init(|| {
+            let _u = crate::progress::uncounted();
             let (n, base) = (self.n(), &self.ctx.base);
             let Find { mut at, runs: chain, stages, .. } = self.shops_find().clone();
             let (floor, runs, floor_curve) = size_find(AHEAD_FLOOR, 2.0 * se(AHEAD_FLOOR, n), n, None, chain, &|x| self.runs_at(base, &[], None, &at.iter().map(|m| m * x).collect::<Vec<f64>>()));
@@ -2967,6 +2986,7 @@ impl<'a> Ahead<'a> {
     /// carrying them and the stages' runs and curves
     fn shops_find(&self) -> &Find {
         self.shops.get_or_init(|| {
+            let _u = crate::progress::uncounted();
             let (n, k) = (self.n(), self.ctx.ahead.len());
             let base = &self.ctx.base;
             let mut at = vec![1.0; k];
@@ -3105,6 +3125,7 @@ impl<'a> Ahead<'a> {
     /// the time, as the simulated player's runs part both ways)
     pub fn dollar(&self) -> f64 {
         *self.dollar.get_or_init(|| {
+            let _u = crate::progress::uncounted();
             if self.lifts_10.iter().zip(&self.lifts).all(|(t, l)| t <= l) {
                 return 0.0;
             }

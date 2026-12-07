@@ -23,7 +23,7 @@
 //! undecided at the cap, ordered by their estimate below the leader (`Race::timed_out` says so:
 //! the leader so far, not decided).
 
-use super::par_map;
+use crate::progress::par_map_split;
 
 /// The most rounds an option gets by default, and how close (as a share of the leader's value) counts
 /// as equally good.
@@ -56,7 +56,8 @@ impl<T> Race<T> {
         if let Some(n) = self.timed_out {
             let still = self.still.iter().filter(|u| **u).count();
             crate::progress::note(format!(
-                "{what}: stopped at the time limit after {n} rounds, the leader so far{} (not decided)",
+                "{what}: stopped at {} after {n} rounds, the leader so far{} (not decided)",
+                crate::progress::limit_words(),
                 if still > 0 { format!(", {still} other{} still in", if still == 1 { "" } else { "s" }) } else { String::new() }
             ));
         }
@@ -320,13 +321,26 @@ fn race_with<T: Send + Sync>(
     let mut leader = 0usize;
     // a deadline (`progress`): the race ends once it's past, with the rounds every option has
     let timed = crate::progress::has_deadline();
+    // a work budget (`progress`): the same between batches, on the count of simulated decisions
+    // this thread reads, the batch cut to what's left of it (read by the decisions an option's
+    // round took so far): every option on the same rounds, the same cut on any machine and load
+    let budgeted = !timed && crate::progress::has_limit();
+    let (mut race_work, mut option_rounds) = (0u64, 0u64);
     let mut timed_out = None;
     while done < max && !alive.is_empty() {
-        if done > 0 && timed && crate::progress::time_up() {
+        if done > 0 && (timed || budgeted) && crate::progress::time_up() {
             timed_out = Some(done);
             break;
         }
         let mut to = (done + batch).min(max);
+        // (a race in a piece split by the cores reads a count its work doesn't move: no cut but
+        // at the batch's start, `time_up`)
+        if let Some((left, scale)) = crate::progress::budget_left().filter(|&(_, scale)| budgeted && done > 0 && option_rounds > 0 && scale > 0) {
+            let per_round = race_work as f64 / option_rounds as f64 * alive.len() as f64;
+            let fit = ((left / scale) as f64 / per_round.max(1.0)).floor() as usize;
+            to = to.min(done + fit.max(1));
+        }
+        let work_before = crate::progress::own_work();
         // a first batch sampled by range is always done whole: cut part way, its options would
         // stand on different rounds (each samples its own range), and with none before it there
         // is nothing whole to fall back on; sampled by round, the pieces are taken in rows, so a
@@ -367,13 +381,19 @@ fn race_with<T: Send + Sync>(
             let size = (to - done).div_ceil(pieces).max(1);
             let tasks: Vec<(usize, std::ops::Range<usize>)> = (0..alive.len()).flat_map(|k| (done..to).step_by(size).map(move |a| (k, a..(a + size).min(to)))).collect();
             let mut out: Vec<Vec<T>> = alive.iter().map(|_| vec![]).collect();
-            for ((k, _), v) in tasks.iter().zip(par_map(&tasks, |(k, r)| sample(alive[*k], r.clone()))) {
+            for ((k, _), v) in tasks.iter().zip(par_map_split(&tasks, |(k, r)| sample(alive[*k], r.clone()))) {
                 out[*k].extend(v);
             }
             out
         } else {
-            par_map(&alive, |&c| sample(c, done..to))
+            par_map_split(&alive, |&c| sample(c, done..to))
         };
+        // (each option's round counts one besides the decisions it made: a race whose rounds make
+        // none, Best play's last hand, still moves the count and stops at a budget)
+        let sampled = (alive.len() * (to - done)) as u64;
+        crate::progress::add_work(sampled);
+        race_work += crate::progress::own_work() - work_before;
+        option_rounds += sampled;
         for (&c, v) in alive.iter().zip(new) {
             samples[c].extend(v);
         }
@@ -658,6 +678,42 @@ mod tests {
         let by_range = race(3, 16, MAX, |_| 3, |o: usize, r: std::ops::Range<usize>| r.map(|i| round(o, i)).collect(), |x| *x, |x| *x, |x, y| y.cmp(&x), false);
         assert_eq!(by_range.timed_out, Some(16));
         assert!(by_range.samples.iter().all(|v| v.len() == 16));
+    }
+
+    #[test]
+    fn a_race_at_a_work_budget_ends_on_its_count_alike_however_its_rounds_are_split() {
+        use crate::progress::{enter, Progress};
+        // three options a hair apart (never told apart before the cap), each round 10 simulated
+        // decisions and the round itself, 11: at a budget of 1000 the first batch (16 rounds × 3
+        // options, 528) runs whole, the second is cut to the 14 rounds that fit (990), one more
+        // round as none fits but some is left (1023), and the race ends there at 31 rounds, on
+        // the same rounds as with no budget. By round (split by the cores) and by range alike
+        let round = |o: usize, i: usize| {
+            for _ in 0..10 {
+                crate::progress::decision();
+            }
+            1.0 - 0.0001 * o as f64 + if (i + o).is_multiple_of(3) { 0.01 } else { 0.0 }
+        };
+        let free = race_by_round(3, 16, MAX, |_| 3, round, |x| *x, |x| *x, |x, y| y.cmp(&x), false);
+        let by_round = {
+            let _g = enter(Some(Progress::with_budget(Some(1000))));
+            race_by_round(3, 16, MAX, |_| 3, round, |x| *x, |x| *x, |x, y| y.cmp(&x), false)
+        };
+        let by_range = {
+            let _g = enter(Some(Progress::with_budget(Some(1000))));
+            race(3, 16, MAX, |_| 3, |o: usize, r: std::ops::Range<usize>| r.map(|i| round(o, i)).collect(), |x| *x, |x| *x, |x, y| y.cmp(&x), false)
+        };
+        for b in [&by_round, &by_range] {
+            assert_eq!(b.timed_out, Some(31), "{:?}", b.samples.iter().map(Vec::len).collect::<Vec<_>>());
+            assert!(b.samples.iter().zip(&free.samples).all(|(v, f)| v.len() == 31 && v[..] == f[..31]));
+            assert_eq!(b.leader, 0);
+            assert_eq!(b.still.iter().filter(|u| **u).count(), 2);
+        }
+        // a budget not reached changes nothing
+        let _g = enter(Some(Progress::with_budget(Some(u64::MAX / 2))));
+        let far = race_by_round(3, 16, MAX, |_| 3, round, |x| *x, |x| *x, |x, y| y.cmp(&x), false);
+        assert!(far.timed_out.is_none());
+        assert_eq!((free.samples, free.leader, free.undecided), (far.samples, far.leader, far.undecided));
     }
 
     #[test]

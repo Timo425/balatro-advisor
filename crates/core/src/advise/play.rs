@@ -306,7 +306,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
         race.note_time_up("Best play");
         let time_limit = race.timed_out.map(|n| {
             let still = race.still.iter().filter(|u| **u).count();
-            format!("stopped at the time limit after {n} rounds: the best so far, not decided{}", if still > 0 { format!(" ({still} other move{} still in, not told apart from it yet)", if still == 1 { "" } else { "s" }) } else { String::new() })
+            format!("stopped at {} after {n} rounds: the best so far, not decided{}", crate::progress::limit_words(), if still > 0 { format!(" ({still} other move{} still in, not told apart from it yet)", if still == 1 { "" } else { "s" }) } else { String::new() })
         });
         // how each move left the race, for the reference (`Options::reference`)
         let fate: Vec<String> = (0..cands.len())
@@ -314,7 +314,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
                 _ if c == race.leader => "the race's leader".to_string(),
                 Some((n, "equal")) if !race.tied[c] => format!("equal after {n} rounds to a move later found worse"),
                 Some((n, why)) => format!("{why} after {n} rounds"),
-                None if race.timed_out.is_some() => "still in at the time limit".to_string(),
+                None if race.timed_out.is_some() => format!("still in at {}", crate::progress::limit_words()),
                 None => "undecided at the cap".to_string(),
             })
             .collect();
