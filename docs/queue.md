@@ -28,6 +28,8 @@ The bot's deadline as a fixed amount of work: runs at a limit that replay alike 
 
 Where: any (the time saved read old against new on one machine)
 
+_Amended 2026-12-07: a bot-only row. In the 8faf446 batch's 355 blind selects without a limit, the shop's options and saves took 54 of about 167 minutes (of the batch's 15.1 hours), and the bot acts there only on skip-or-play and the boss reroll. Part of that work feeds skip-or-play (the tarots' long values made there go into `Spending`, which its two sides read); how much it needs of the rest isn't read. The page shows those options at a blind select, so this saves only the bot's time, at most about 0.9 hours a batch._
+
 _Amended 2026-12-07, the owner asking whether the slow bot runs are noise: BAVANG14 at `small` (bench-gold-9578dc9-small) took 37.8 minutes to Ante 5, 26.6 of them in its kept shops and packs: its Ante 4-5 shops took 83-231 s and counted 134,000-716,000 decisions against the budget's 57,000, nearly all before the shop's first ranking exists ("refine top" 44-54 s, "screen pool" 15-22 s), so a budget has nothing to answer with there and can't cut them. Replayed on the quiet PC, the slowest took 219 s against 231 s in the batch, with the same count: work, not load. The same board as the 2026-12-05 amendment below (Raised Fist, Walkie Talkie)._
 
 _Amended 2026-12-07: the work budget it waited on is in (9578dc9, `--budget`); the benchmark at `small` plays worse than no limit (the vault note's 9578dc9 row): 11 of 25 seeds part inside the first blind's hands (Best play's best so far), the rest at a pack or a skip-or-play verdict the cut leaves out, so a cut is read by what it leaves undecided, not only by its time._
