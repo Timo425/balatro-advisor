@@ -153,6 +153,9 @@ said. `tools/status.py` reads the ratings below; CLAUDE.md says when to read thi
   one of them. maybe the advisor should be more aware of win conditions? [...] or if not win
   conditions, strong jumps in ante 8 boss chances"; and "does the advisor show in some way how
   strong my joker board is for ante 8 boss?".
+- **2026-12-07** Asked whether, where both sides of skip-or-play show about 0% for the ante (the
+  bot skipped 9 times there in 7 of the 8faf446 batch's 25 runs), the advice should play and keep
+  the shop: "Yes, play there".
 
 ## Each gap's impact
 
