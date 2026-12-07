@@ -31,7 +31,7 @@ Long-range numbers (the style outlook, money value) are estimates, and are label
 In a blind, the best play for the hand you hold (here against The Arm, which lowers the level of
 the hand you play):
 
-![Best play: a Full House, Queens over Sevens, 100% to win the blind](docs/images/advisor-best-play.png)
+![Best play: a Full House, Queens over Sevens, 100% to win the blind](docs/images/best-play-full-house.png)
 
 Built against Balatro 1.0.1o, on Linux (Steam + Proton) and Windows. A one-person project, still
 changing often.
