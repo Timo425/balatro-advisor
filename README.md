@@ -24,6 +24,36 @@ covering the scoring effects of all 150 jokers. Win chances come from Monte Carl
 round simulations with a simple play/discard policy (a heuristic, not perfect play).
 Long-range numbers (the style outlook, money value) are estimates, and are labelled as such.
 
+## Benchmark: the advice playing on its own
+
+To see what the advice is worth without a human in the loop, a bot (`tools/botrun.py`) plays the
+same 25 seeds (`BAVANG01`-`BAVANG25`) on **Anaglyph Deck at Gold Stake**, the game's hardest
+stake, from the first blind to the end of the run. At every shop, pack, blind select and hand it
+does what the advisor ranks first where it can (advice it can't carry out yet is logged as not
+followed: some in 13 of the last batch's 25 runs), with no human overrides, no restarts and no
+time limit (100 simulations a decision). Each batch plays one commit, so the rows below are the
+same seeds measured as the advisor and the bot changed:
+
+| date | commit | runs won | mean ante reached | runs past Ante 5 | median minutes of analysis a run |
+|---|---|---|---|---|---|
+| 2026-10-29 | 6dd28fa | 0 of 25 | 3.52 | 0 | 4 |
+| 2026-11-02 | 0b4af1a | 0 of 25 | 4.60 | 4 | 16 |
+| 2026-12-05 | 0e95d7f | 0 of 25 | 4.72 | 8 | 25 |
+| 2026-12-07 | 8faf446 | **1 of 25** | 4.96 | 11 | 23 |
+
+A won run counts as ante 9. One batch is 25 draws: a difference of a few runs can be luck (the
+0b4af1a to 0e95d7f change, 8 seeds further and 4 ending earlier, is within it). Rows before
+8faf446 had a bot bug that paid each round's money a round late, so 8faf446 starts a new
+baseline. For scale, the author's own Gold Stake runs on Anaglyph Deck with the advisor of the
+time (other seeds, weak starts restarted): 7 won of 52 (13%).
+
+**Speed**, on an AMD Ryzen 5 5600 (6 cores, 12 threads): while you play, the advice for a hand in
+a blind comes in about 6 s and a shop's full analysis in about 26 s (the page's 300 simulations,
+the average over a fixed set of saved states, idle PC, 3386c1f on 2026-12-04); the page shows its
+best answer so far while it works. The bot's time is the table's last column, longer for runs
+that go deep (the won run: 150 minutes); those rows were measured with other programs running
+beside the bot (0b4af1a's partly on a laptop), so read them as rough.
+
 ## Install and run
 
 Needs Rust ([rustup](https://rustup.rs)).

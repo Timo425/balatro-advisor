@@ -297,7 +297,8 @@ is still open fails once and is retried (13 → 20 such errors, more in the long
 The benchmark (since 2026-12-05): these 25 seeds as fixed by `tools/botrun.py --bench` (Anaglyph
 Deck, Gold Stake, 100 simulations, advisor seed 42, no deadline, restart off, labelled
 `bench-gold-<commit>`, natively where set up), one row a batch in the owner's vault note
-`Arvutimängud/Balatro/advisor-bot-benchmark.md` (`tools/status.py --bench` prints the rows, the
+`Arvutimängud/Balatro/advisor-bot-benchmark.md` and in `README.md`'s "Benchmark" table, both added
+when a batch is done (`tools/status.py --bench` prints the rows, the
 last at the top of its "The bot"). Its first new row, at 0e95d7f (2026-12-05, native on the main
 PC, WoW running beside it), against 0b4af1a's uncapped arm above (one run a seed): mean ante 4.60
 → 4.72, no wins, 8 seeds further, 4 shorter, 13 the same (a sign test's p about 0.39: no change
@@ -321,6 +322,17 @@ its first changed choice. Re-analysing all 25 seeds costs what the batch's shop 
 (10.2 hours at 0e95d7f, 4 to 92 minutes a seed), so it reads the shortest seeds first under a
 50-minute cap (about 7, the runs that ended early). Checked on BAVANG01, 06 and 10 at the batch's
 own commit: the same at all 17, 20 and 17 kept moments (the analyses repeat exactly).
+The 8faf446 batch (2026-12-07), the first with each round's money on time (botrun 1c91aa0), so a
+new baseline: the first win (BAVANG09), mean ante 4.96, past Ante 5 11 runs. Read outcome-blind
+(the note keeps it): two runs died at the Ante 1 boss with no joker after Investment Tag skips
+at 0.73 and 0.77, the record's lowest Ante 1 skip chances; whether those odds are right the
+bot's skips can't tell (counted once a seed, 3 informative Ante 1 skips: 2.3 predicted through,
+1 through), and nothing says they read high; a blind's
+chance shown at 10-90% reads low, the bot's bosses at their blind select (69: 62% shown, 71%
+through) and the owner's calibration log (44: 65% shown, 80% won), 2.8 standard errors
+together, at 90%+ as shown (283 bot bosses in all: 84% shown, 86% through), under 10% too few
+to tell; not
+yet explained (the queue's "Blind odds at risk read low: shown 10-90%, 63% shown and 74% won").
 
 ## Patterns
 
