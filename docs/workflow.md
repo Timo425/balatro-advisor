@@ -31,7 +31,9 @@ decides or values things follows these steps, in order:
    chance or a run's money can move there, a small lean that repeats every shop counted over the
    run (measured, or "not measured" and why). When that is small and the owner hasn't rated the
    gap high or above, record it in the gap, tell the owner in one line and take the next card:
-   an edge case fixed is paid for by every analysis it slows and every card that waits (D21). A
+   an edge case fixed is paid for by every analysis it slows and every card that waits (D21).
+   Fixing forward what a review found in committed work is weighed the same way, its worth and
+   its checks' cost against reverting, before building it. A
    rating the owner gave unsure ("not sure i understood", `docs/owner-view.md`) doesn't close a
    gap: ask them first in one question in game terms, what they'd see and what it changes.
 3. **Fix the stage, generally.** Ask what the case is an example of and where the game (or the
@@ -79,7 +81,9 @@ decides or values things follows these steps, in order:
      own, `Shop-check: 144 shops, 3 moved (0 worse)` or `Shop-check: skipped (why)`;
      `tools/status.py` lists the stage commits since the last one that name none.
    - **Measure once.** Before sides run on the base while you work; after sides run once, on the
-     code you mean to commit, after the first review's fixes (step 5). After every later fix, cargo
+     code you mean to commit, after the first review's fixes (step 5). A change tried on top of
+     it, not yet kept, is first probed on the fixtures it's meant for; once kept it's a later fix
+     (below). After every later fix, cargo
      test (its snapshot diffed against the last one's) and clippy; a check, the shop judge included,
      reruns only on the states the fix reaches, told by its code and that diff, and a run it can't
      reach stands, its commit named in the check line. A path the change alters that no check ran on
