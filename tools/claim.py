@@ -132,7 +132,10 @@ def show(rows, titles=None):
 
 def push(msg, retries):
     """Commit the claims folder and push; on a rejection, rebase and retry (only for your own file)."""
-    git("add", "-A", "--", "claims")
+    # (releasing the last claim leaves no folder and nothing under it in the index, which `add`'s
+    # pathspec would refuse; `release`'s `git rm` staged it already)
+    if (CLONE / "claims").is_dir():
+        git("add", "-A", "--", "claims")
     git("commit", "-q", "-m", msg)
     for attempt in range(retries + 1):
         if git("push", "-q", "origin", "HEAD:main", check=False).returncode == 0:
