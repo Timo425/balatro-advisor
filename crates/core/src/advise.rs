@@ -8942,11 +8942,12 @@ mod tests {
         // Two slots, both full: Joker (its board ×1.2 over the board without it) and Greedy Joker
         // (×1.3). A pool joker simulated in place of Joker (`evaluate_candidate`: its long run
         // ×1.5 over your board is net of Joker, which adds 1 − 1/1.2 of your board) is given that
-        // share back: put in Joker's place, the walk takes Joker off again and reads ×1.5 less
-        // what it charges for Joker past its share ((1 − m)²/m, m = 1/1.2: the queue's gap 17
-        // card's (f)); put in a free slot (a start that sold Joker), the find's own gain over
-        // your board, ×1.5 with Joker's share. Fails if a full row's find is net of the joker it
-        // replaces twice (×1.3), or given back in the walk's other unit (×1.7 in a free slot)
+        // share back: put in Joker's place, the walk takes Joker off again, charging that same
+        // share, and reads ×1.5; put in a free slot (a start that sold Joker), the find's own
+        // gain over your board, ×1.5 with Joker's share. Fails if a full row's find is net of the
+        // joker it replaces twice (×1.33), if taking Joker off charges more than its share (x − 1,
+        // the queue's gap 17 card's (f): ×1.47), or if it's given back in that unit (×1.7 in a
+        // free slot)
         let mut r = shop_run(&[("j_joker", None, None), ("j_greedy_joker", None, None)], &[]);
         r.joker_slots = 2;
         let find = Candidate {
@@ -8964,8 +8965,8 @@ mod tests {
         with_long_run(&r, |lr| {
             let v = |replaced: &[f64]| money_value_with(lr, &pool, &Kept::Weighted(&long), 1.0, 30.0, Shops::after(1), BoardChange::default().start(&yours, 1.0, 0.0, None, replaced));
             let m = 1.0 / 1.2;
-            assert!((v(&replaced) - (1.5 - (1.0 - m) * (1.0 - m) / m)).abs() < 1e-9, "{}", v(&replaced));
-            assert!((v(&[]) - 1.3).abs() < 1e-9, "{}", v(&[]));
+            assert!((v(&replaced) - 1.5).abs() < 1e-9, "{}", v(&replaced));
+            assert!((v(&[]) - (1.5 - (1.0 - m))).abs() < 1e-9, "{}", v(&[]));
             let sold = Start { slots: 1, owned: &yours[1..], ..BoardChange::default().start(&yours, 1.0, 0.0, None, &replaced) };
             let free = money_value_with(lr, &pool, &Kept::Weighted(&long), 1.0, 30.0, Shops::after(1), sold);
             assert!((free - (1.5 + (1.0 - m))).abs() < 1e-9, "{free}");

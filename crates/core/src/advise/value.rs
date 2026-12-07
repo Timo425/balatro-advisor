@@ -3794,8 +3794,8 @@ pub(super) enum Kept<'a> {
     /// gains multiplied stack small finds on a hopeless board into a sure pass
     Chances(Scores),
     /// Other values (By Ante 8, reach, next-ante strength, a money tarot's win chance): the best,
-    /// each later buy ×0.6 (a heuristic); a joker of yours a find takes the place of, its whole
-    /// gain lost
+    /// each later buy ×0.6 (a heuristic); a joker of yours a find takes the place of, the share
+    /// of the board's value it adds lost (`owned_share`), the unit a find's gain is in
     Weighted(&'a (dyn Fn(&Candidate) -> f64 + Sync)),
 }
 
@@ -3821,7 +3821,7 @@ impl Kept<'_> {
     pub(super) fn owned(&self, x: f64) -> KeptJoker {
         match self {
             Kept::Chances(_) => (0.0, x, true),
-            Kept::Weighted(_) => (x - 1.0, 1.0, true),
+            Kept::Weighted(_) => (owned_share(x), 1.0, true),
         }
     }
 
@@ -3832,8 +3832,8 @@ impl Kept<'_> {
     /// reads is net of that joker, and the walk takes one of yours away again where it puts it
     /// (`together`); given back as the share of your board's scores that joker adds
     /// (`owned_share`), in both kinds, so a find reads its own gain whether the walk takes that
-    /// joker off again (then less what `owned` charges for it) or starts without it (an option
-    /// that sold it or bought in its place, a free slot)
+    /// joker off again (then less what `owned` charges for it, the same share) or starts without
+    /// it (an option that sold it or bought in its place, a free slot)
     pub(super) fn given_back(&self, (gain, x): (f64, f64), ratio: Option<f64>) -> (f64, f64) {
         let Some(r) = ratio.filter(|r| r.is_finite() && *r > 0.0) else { return (gain, x) };
         let share = owned_share(r);
@@ -4065,7 +4065,8 @@ pub(super) const RARITY_ODDS: [f64; 4] = [0.0, 0.7, 0.25, 0.05];
 /// of its price (`BUY_BARS`; its full price, a joker of yours sold for it not netted off, which
 /// holds a swap to more than its outlay): in a free slot, else in place of
 /// the one whose loss costs least, a joker of yours the start lets go (`Start::owned`: sold for
-/// it) or one found before (at least one slot); never one from a shop already left. The bar
+/// it) or one found before (at least one slot: sold too, card.lua `Card:sell_card`, its sale
+/// back in the money); never one from a shop already left. The bar
 /// and the rerolls a shop are the policy: the bar first, then the most rerolls a shop after a
 /// blind under it, then the most in the shop you're in under both (each up to `WALK_REROLLS`,
 /// while the money pays: the shop you're in has its own cap, so a walk that stays in it is never
@@ -4226,10 +4227,21 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
     let share: f64 = from.owned.iter().map(|o| owned_share(kept_as.owned(o.ratio).1)).sum();
     let base = kept_as.together(&owned, from.ratio, share, &mut order, false);
     // What a joker a shop shows adds per dollar of its price, on average over what the shops
-    // show (each rarity at the odds `draw` rolls it, its jokers alike; each joker on its own
-    // beside the board the walk starts from): the unit of the bar a buy must clear (`BUY_BARS`)
+    // show (each rarity at the odds `draw` rolls it, its jokers alike; each joker on its own on
+    // the board the walk starts from, where the walk's first buy would put it: a free slot, else
+    // in place of the joker of yours whose loss costs least, as the buy loop's `places`, that
+    // joker's loss counted only where it costs: one that lowers the board, Drunkard beside
+    // Mystic Summit, isn't a gain of every joker on offer): the unit of the bar a buy must clear
+    // (`BUY_BARS`)
     let per_dollar = {
         let (mut added, mut price) = (0.0, 0.0);
+        let swap = if owned.len() >= open_slots { (0..owned.len()).min_by(|&a, &b| kept_as.loss(&owned[a]).total_cmp(&kept_as.loss(&owned[b]))) } else { None };
+        // (what the walk's start adds with that joker off, where that's more than with it)
+        let floor = swap.map_or(base, |i| {
+            trial.clear();
+            trial.extend(owned.iter().enumerate().filter(|(k, _)| *k != i).map(|(_, k)| *k));
+            kept_as.together(&trial, from.ratio, share, &mut order, false).max(base)
+        });
         for (list, odds) in by_rarity.iter().zip(RARITY_ODDS) {
             if list.is_empty() {
                 continue;
@@ -4237,9 +4249,9 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
             let n = list.len() as f64;
             for &(gain, x, cost, _) in list {
                 trial.clear();
-                trial.extend_from_slice(&owned);
+                trial.extend(owned.iter().enumerate().filter(|(k, _)| Some(*k) != swap).map(|(_, k)| *k));
                 trial.push((gain, x, false));
-                added += odds * (kept_as.together(&trial, from.ratio, share, &mut order, false) - base).max(0.0) / n;
+                added += odds * (kept_as.together(&trial, from.ratio, share, &mut order, false) - floor).max(0.0) / n;
                 price += odds * cost / n;
             }
         }
@@ -4379,6 +4391,8 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
                                     rate -= o.interest;
                                     sells -= o.sells;
                                 } else if let Some(c) = pool.get(gone) {
+                                    // (one the walk found: it sells too)
+                                    m += sell_cost(c.cost as f64);
                                     sells -= sell_cost(c.cost as f64);
                                 }
                             }
@@ -4481,7 +4495,7 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
 
 /// What a joker bought for `cost` sells for (card.lua `Card:set_cost`: half its price, at least $1)
 fn sell_cost(cost: f64) -> f64 {
-    (cost / 2.0).floor().max(1.0)
+    sell_value(cost as i64, false) as f64
 }
 
 #[cfg(test)]
