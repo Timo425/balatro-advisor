@@ -156,6 +156,10 @@ said. `tools/status.py` reads the ratings below; CLAUDE.md says when to read thi
 - **2026-12-07** Asked whether, where both sides of skip-or-play show about 0% for the ante (the
   bot skipped 9 times there in 7 of the 8faf446 batch's 25 runs), the advice should play and keep
   the shop: "Yes, play there".
+- **2026-12-07** On a chat reading their 2026-11-20 "there are not overnight runs" as a rule not
+  to run at night: "why is there a 'not running at night' rule? i can suspend the pc, wake it up
+  in the morning and the run continues. the only reason to split a task i can think of right now
+  would be to not do too much in one sweep".
 
 ## Each gap's impact
 
