@@ -160,6 +160,12 @@ said. `tools/status.py` reads the ratings below; CLAUDE.md says when to read thi
   to run at night: "why is there a 'not running at night' rule? i can suspend the pc, wake it up
   in the morning and the run continues. the only reason to split a task i can think of right now
   would be to not do too much in one sweep".
+- **2026-12-07** On speeding up the advisor by giving each kind of work its own depth (after the
+  `small` benchmark): "maybe if we have a decent idea how far we generally want to go on a
+  specific work, we can go harder in some cases and softer in some, or is that too difficult and
+  messy to figure out?"; and its priority: "I do think it's too risky to make this default for the
+  advisor however, at least in current stage - for now I want to go all out on making the advisor
+  give as good advice as it can, especially as it doesn't seem to play as well as me yet".
 
 ## Each gap's impact
 
