@@ -3388,7 +3388,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    leaving where money buys most (BLZMQ7NJ a3-r7 at $15: 0.443 → 0.495, the pack's 0.481 →
    0.478); whether that widens the walk's high lean on money at the next boss (`money_finds`:
    +0.028 on the 25 shops, the register's 2026-11-30 row; +0.044 on 12 full rows, 2026-12-05)
-   is not measured, and it waits on that; on the 144 judge shops it moved 8 picks (−0.054, better only P4NKP4S7 a3-r7's +0.048) where
+   is not measured (`money_finds` can't settle it: the lift shows on one of its 25 shops, within
+   the judge's noise there, and on 12 full rows a lean under about 0.06 can't be seen); on the 144 judge shops it moved 8 picks (−0.054, better only P4NKP4S7 a3-r7's +0.048) where
    this version moves 5, all among those 144 (+0.055: better P4NKP4S7 a2-r4's +0.161, a pick
    the bars tried again didn't move), their one WORSE pick the same (below). On the 61 fixtures 55 moved, no top pick (next-boss survival +0.007 for leaving on
    average, +0.006 the rest); `drunkard_obelisk_sell_screen`'s playing side rose (this-ante survival 0.856 → 0.892,
