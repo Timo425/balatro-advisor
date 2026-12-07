@@ -55,8 +55,10 @@ Lovely, with a local game setup that isn't packaged here
 A won run counts as Ante 9. With 25 runs, a difference of a few runs can be luck. For comparison,
 the author wins about 1 in 7 Gold Stake runs on this deck with the advisor's help.
 
-**Speed** on an AMD Ryzen 5 5600 (6 cores): advice for a hand takes about 6 s and a full shop
-analysis about 26 s, and the advisor window shows its best answer so far while it works.
+**Speed** on an AMD Ryzen 5 5600 (6 cores), from the author's last run: a first answer for a hand
+comes in about 5 s, and the full analysis, which is more reliable and often worth the wait, in
+about 30 s; a shop takes about 35 s. The advisor window shows its best answer so far while it
+works.
 
 ## Install and run
 
