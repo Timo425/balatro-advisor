@@ -28,10 +28,10 @@ Long-range numbers (the style outlook, money value) are estimates, and are label
 
 ![The advisor window in a shop at Ante 4: the blinds ahead, the jokers' shares, the shop's options ranked against the boss, and the jokers worth digging for](docs/images/advisor-shop.png)
 
-In a blind, the best play for the hand you hold (here against The Eye, where no hand type can be
-played twice):
+In a blind, the best play for the hand you hold (here against The Arm, which lowers the level of
+the hand you play):
 
-![Best play: play a Pair of Kings, 95% to win the blind](docs/images/advisor-best-play.png)
+![Best play: a Full House, Queens over Sevens, 100% to win the blind](docs/images/advisor-best-play.png)
 
 Built against Balatro 1.0.1o, on Linux (Steam + Proton) and Windows. A one-person project, still
 changing often.
@@ -52,9 +52,8 @@ Lovely, with a local game setup that isn't packaged here
 | 2026-12-05 | 0e95d7f | 0 of 25 | 4.72 | 8 | 25 |
 | 2026-12-07 | 8faf446 | **1 of 25** | 4.96 | 11 | 23 |
 
-A won run counts as Ante 9. With 25 runs, a difference of a few runs can be luck. Rows before
-8faf446 ran with a bot bug that paid each round's money a round late. For comparison, the author
-wins about 1 in 7 Gold Stake runs on this deck with the advisor's help.
+A won run counts as Ante 9. With 25 runs, a difference of a few runs can be luck. For comparison,
+the author wins about 1 in 7 Gold Stake runs on this deck with the advisor's help.
 
 **Speed** on an AMD Ryzen 5 5600 (6 cores): advice for a hand takes about 6 s and a full shop
 analysis about 26 s, and the advisor window shows its best answer so far while it works.
