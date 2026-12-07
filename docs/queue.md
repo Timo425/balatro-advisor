@@ -24,41 +24,6 @@ The bot's deadline as a fixed amount of work: runs at a limit that replay alike 
 
 ## Queue
 
-## What each part of the depth buys: time against picks moved
-
-Where: any (the time saved read old against new on one machine)
-
-_Amended 2026-12-07 on the owner's question whether depth could go harder where a choice matters and softer where more work moves nothing, and whether that needs far more than 25 seeds: that is step 3's question, and the table answers it on saved moments (each part turned down alone, every moved pick judged, over the history's and the shops' thousands of states), not on whole runs, whose 25 seeds show only effects as large as `small`'s (past Ante 5, 11 runs against 1). The work before a screen's first answer (the pool's screen, refine top, By Ante 8) runs whole under any budget: a row there is about making it cheaper or able to stop, not capping it. The owner's priority for now: "go all out on making the advisor give as good advice as it can" (`docs/owner-view.md`): a cut the table argues for goes to the page's default only where it moves no pick judged worse; one that does is the bot's setting or an option._
-
-_Amended 2026-12-07: a bot-only row. In the 8faf446 batch's 355 blind selects without a limit, the shop's options and saves took 54 of about 167 minutes (of the batch's 15.1 hours), and the bot acts there only on skip-or-play and the boss reroll. Part of that work feeds skip-or-play (the tarots' long values made there go into `Spending`, which its two sides read); how much it needs of the rest isn't read. The page shows those options at a blind select, so this saves only the bot's time, at most about 0.9 hours a batch._
-
-_Amended 2026-12-07, the owner asking whether the slow bot runs are noise: BAVANG14 at `small` (bench-gold-9578dc9-small) took 37.8 minutes to Ante 5, 26.6 of them in its kept shops and packs: its Ante 4-5 shops took 83-231 s and counted 134,000-716,000 decisions against the budget's 57,000, nearly all before the shop's first ranking exists ("refine top" 44-54 s, "screen pool" 15-22 s), so a budget has nothing to answer with there and can't cut them. Replayed on the quiet PC, the slowest took 219 s against 231 s in the batch, with the same count: work, not load. The same board as the 2026-12-05 amendment below (Raised Fist, Walkie Talkie)._
-
-_Amended 2026-12-07: the work budget it waited on is in (9578dc9, `--budget`); the benchmark at `small` plays worse than no limit (the vault note's 9578dc9 row): 11 of 25 seeds part inside the first blind's hands (Best play's best so far), the rest at a pack or a skip-or-play verdict the cut leaves out, so a cut is read by what it leaves undecided, not only by its time._
-
-_Amended 2026-12-05 by the benchmark's 0e95d7f batch (docs/design.md, the bot bench paragraph): 5 of BAVANG14's Ante 4 shops took 163-196 s (its other shops 61-103 s, BAVANG13's slowest 42 s), 72-114 s of each in "refine top" (`steps_ms` in its kept `.advice.json`, `bot/shops/BAVANG14-7/`), on Raised Fist, Walkie Talkie, Seltzer, Flower Pot and Popcorn; and 30 minutes inside its Ante 4 boss blind (The Tooth), unexplained (in-blind states aren't kept). A board where the refining races run to their caps is a row to start from._
-
-_Moved up 2026-12-03 on the owner's word, behind the benchmark and the work budget: a cut this table argues for is then judged by the benchmark too (the same wins and antes over its 25 seeds, in fewer hours), not only by the picks it moves._
-
-_Found 2026-11-10 by a review of the repo (D21) and the owner's question: "idk what to do if it turned out its hard to keep the advisor relatively fast (like not 8 mins slow) but only then it might be 'at my level or better'". An analysis' cost multiplies: options × simulated rounds × the simulated player's decisions in each × the plays searched at each (× the draws of a face-down card, × the look-ahead's futures), so depth added anywhere inside is paid by everything outside it. The budgets are constants in rounds and counts (the register), the same whether a round is 99.8% won or 40%. Both users need the speed: the page (the owner acts every 4 to 5 s in a shop) and the bot, whose runs are 91-97% analysis (7.3 of 7.8 minutes at the median over 190 logged runs, about half an hour for one that reaches Ante 6 or 7), already at 100 rounds a board (`tools/botrun.py --sims`; the page's default is 300, and 300 → 100 saved 13%, docs/design.md "Done 2026-10-12"); the owner wants a win to take less than a day. Between the builds of 2026-10-22 and 2026-11-07 the same ten states got 24-32% slower (D21), and which part of the depth pays for itself isn't known. A measurement, no change to the advice: level 1._
-
-Worth: every analysis' time, the page's and the bot's; what the depth is worth in picks is what this card measures.
-
-Background:
-```
-balatro-advisor (Rust, this folder). docs/design.md's register lists every budget (rounds per board, draws, shortlists, the race's caps); `tools/timing.py` times a build on the timing set; `tests/history_picks.rs` and `history_judge` say which Best play picks a change moves and how the oracle judges them; the shop judge (`tests/shop_playon.rs`) does the same for a shop's top option.
-```
-
-Prompt:
-```
-1. Read D21, docs/design.md's register, noise stage and "Done 2026-10-12" (what was already measured and dropped), `advise::Options`, `tests/history_picks.rs`, `history_judge`, `tools/timing.py`.
-2. A table, one row for each budget or part of the depth that can be turned down alone (start with what the timings point at: the look-ahead's futures, the draws of a face-down card, the pool's refine count, the race's round cap, By Ante 8's budgets; rounds per board is known): the time saved on the timing set (and its `--slow` state), the Best play picks it moves on the history check's states and how the judge rates them, the top shop options it moves on the saved shops. Turned down by a setting the test programs read, not by a new code path. Each row's runs under an hour.
-3. From the table, name what costs much and moves nothing judged worse (to turn down), what moves picks for the better (to keep), and where depth could follow what is at stake in the decision instead of a constant: a race stopped once every move still in is within a margin of the round's value (the gap 20 card's question, asked of every race; Best play's answered 2026-11-14, docs/design.md gap 1: its rounds past 512 are 9.9% of its rounds on the owner's states, a stop for moves shown no more than 1% ahead of the leader saved 6% and the picks it moved leaned worse, rejected; the slowest state's cost is the halving before 512 rounds; the built face-down hand not measured), the rounds spent where the chance is in the middle. Cut nothing in this card.
-4. Record the table in docs/design.md with its commit and date (the register's "could be measured by" where a row answers it); `tools/status.py` prints the bot's minutes a run beside its antes; `/fan-out-review` on the report, commit and push; what the table argues for goes into the queue by the header's "Placing a card".
-
-Done = the table exists, and what follows from it is carded. Claim it by the queue header's rule; finishing, delete your claim file.
-```
-
 ## The bot follows skip-or-play: measured
 
 Where: the game (bot runs)
@@ -280,6 +245,43 @@ Prompt:
 3. Fix the stage generally, prove it per step 4 (the shop check on open packs), reviewer, record, commit and push; or record the count in the gap and stop.
 
 Done = the advice's deck-shaping picks match a good player's where the run's deck pays for them, or the count says it rarely matters.
+```
+
+## What each part of the depth buys: time against picks moved
+
+Where: any (the time saved read old against new on one machine)
+
+_Moved down 2026-12-07 on the owner's word, below the advice cards that change what the search evaluates (a held tarot's use, gap 24's Stone card, the deck-shaping tarots): "for now I want to go all out on making the advisor give as good advice as it can" (`docs/owner-view.md`); tuning the depth before those land would tune around today's blind spots. A direction check brings it back up when the timing ceiling or the cards' check hours start to bite (the advice cards of the week before took 6-20 hours of checks each, one 33)._
+
+_Amended 2026-12-07 on the owner's question whether depth could go harder where a choice matters and softer where more work moves nothing, and whether that needs far more than 25 seeds: that is step 3's question, and the table answers it on saved moments (each part turned down alone, every moved pick judged, over the history's and the shops' thousands of states), not on whole runs, whose 25 seeds show only effects as large as `small`'s (past Ante 5, 11 runs against 1). The work before a screen's first answer (the pool's screen, refine top, By Ante 8) runs whole under any budget: a row there is about making it cheaper or able to stop, not capping it. The owner's priority for now: "go all out on making the advisor give as good advice as it can" (`docs/owner-view.md`): a cut the table argues for goes to the page's default only where it moves no pick judged worse; one that does is the bot's setting or an option._
+
+_Amended 2026-12-07: a bot-only row. In the 8faf446 batch's 355 blind selects without a limit, the shop's options and saves took 54 of about 167 minutes (of the batch's 15.1 hours), and the bot acts there only on skip-or-play and the boss reroll. Part of that work feeds skip-or-play (the tarots' long values made there go into `Spending`, which its two sides read); how much it needs of the rest isn't read. The page shows those options at a blind select, so this saves only the bot's time, at most about 0.9 hours a batch._
+
+_Amended 2026-12-07, the owner asking whether the slow bot runs are noise: BAVANG14 at `small` (bench-gold-9578dc9-small) took 37.8 minutes to Ante 5, 26.6 of them in its kept shops and packs: its Ante 4-5 shops took 83-231 s and counted 134,000-716,000 decisions against the budget's 57,000, nearly all before the shop's first ranking exists ("refine top" 44-54 s, "screen pool" 15-22 s), so a budget has nothing to answer with there and can't cut them. Replayed on the quiet PC, the slowest took 219 s against 231 s in the batch, with the same count: work, not load. The same board as the 2026-12-05 amendment below (Raised Fist, Walkie Talkie)._
+
+_Amended 2026-12-07: the work budget it waited on is in (9578dc9, `--budget`); the benchmark at `small` plays worse than no limit (the vault note's 9578dc9 row): 11 of 25 seeds part inside the first blind's hands (Best play's best so far), the rest at a pack or a skip-or-play verdict the cut leaves out, so a cut is read by what it leaves undecided, not only by its time._
+
+_Amended 2026-12-05 by the benchmark's 0e95d7f batch (docs/design.md, the bot bench paragraph): 5 of BAVANG14's Ante 4 shops took 163-196 s (its other shops 61-103 s, BAVANG13's slowest 42 s), 72-114 s of each in "refine top" (`steps_ms` in its kept `.advice.json`, `bot/shops/BAVANG14-7/`), on Raised Fist, Walkie Talkie, Seltzer, Flower Pot and Popcorn; and 30 minutes inside its Ante 4 boss blind (The Tooth), unexplained (in-blind states aren't kept). A board where the refining races run to their caps is a row to start from._
+
+_Moved up 2026-12-03 on the owner's word, behind the benchmark and the work budget: a cut this table argues for is then judged by the benchmark too (the same wins and antes over its 25 seeds, in fewer hours), not only by the picks it moves._
+
+_Found 2026-11-10 by a review of the repo (D21) and the owner's question: "idk what to do if it turned out its hard to keep the advisor relatively fast (like not 8 mins slow) but only then it might be 'at my level or better'". An analysis' cost multiplies: options × simulated rounds × the simulated player's decisions in each × the plays searched at each (× the draws of a face-down card, × the look-ahead's futures), so depth added anywhere inside is paid by everything outside it. The budgets are constants in rounds and counts (the register), the same whether a round is 99.8% won or 40%. Both users need the speed: the page (the owner acts every 4 to 5 s in a shop) and the bot, whose runs are 91-97% analysis (7.3 of 7.8 minutes at the median over 190 logged runs, about half an hour for one that reaches Ante 6 or 7), already at 100 rounds a board (`tools/botrun.py --sims`; the page's default is 300, and 300 → 100 saved 13%, docs/design.md "Done 2026-10-12"); the owner wants a win to take less than a day. Between the builds of 2026-10-22 and 2026-11-07 the same ten states got 24-32% slower (D21), and which part of the depth pays for itself isn't known. A measurement, no change to the advice: level 1._
+
+Worth: every analysis' time, the page's and the bot's; what the depth is worth in picks is what this card measures.
+
+Background:
+```
+balatro-advisor (Rust, this folder). docs/design.md's register lists every budget (rounds per board, draws, shortlists, the race's caps); `tools/timing.py` times a build on the timing set; `tests/history_picks.rs` and `history_judge` say which Best play picks a change moves and how the oracle judges them; the shop judge (`tests/shop_playon.rs`) does the same for a shop's top option.
+```
+
+Prompt:
+```
+1. Read D21, docs/design.md's register, noise stage and "Done 2026-10-12" (what was already measured and dropped), `advise::Options`, `tests/history_picks.rs`, `history_judge`, `tools/timing.py`.
+2. A table, one row for each budget or part of the depth that can be turned down alone (start with what the timings point at: the look-ahead's futures, the draws of a face-down card, the pool's refine count, the race's round cap, By Ante 8's budgets; rounds per board is known): the time saved on the timing set (and its `--slow` state), the Best play picks it moves on the history check's states and how the judge rates them, the top shop options it moves on the saved shops. Turned down by a setting the test programs read, not by a new code path. Each row's runs under an hour.
+3. From the table, name what costs much and moves nothing judged worse (to turn down), what moves picks for the better (to keep), and where depth could follow what is at stake in the decision instead of a constant: a race stopped once every move still in is within a margin of the round's value (the gap 20 card's question, asked of every race; Best play's answered 2026-11-14, docs/design.md gap 1: its rounds past 512 are 9.9% of its rounds on the owner's states, a stop for moves shown no more than 1% ahead of the leader saved 6% and the picks it moved leaned worse, rejected; the slowest state's cost is the halving before 512 rounds; the built face-down hand not measured), the rounds spent where the chance is in the middle. Cut nothing in this card.
+4. Record the table in docs/design.md with its commit and date (the register's "could be measured by" where a row answers it); `tools/status.py` prints the bot's minutes a run beside its antes; `/fan-out-review` on the report, commit and push; what the table argues for goes into the queue by the header's "Placing a card".
+
+Done = the table exists, and what follows from it is carded. Claim it by the queue header's rule; finishing, delete your claim file.
 ```
 
 ## The bot makes room for Judgement and uses The Emperor
