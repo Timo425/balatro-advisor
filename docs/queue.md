@@ -20,45 +20,15 @@ What's left of gap 26: the jokers' order search's open measurements
 Finished since the last direction check (2026-12-05, second that day, cloud session: 14 newly parked cards read, four moved up below "An eternal's slot": gap 24's Stone card (the owner's third report of it, in their BAVANG15 run), Best play counting a held tarot's use (gap 4: most of the advice the 0e95d7f batch couldn't carry out, and the owner's unused Magician), the deck-shaping tarots against the owner's picks (their Death, Strength and Ouija in BAVANG15), and the bot making room for Judgement (5 of 25 runs); the cards for gaps 1, 3, 9, 11, 14, 19, 22, 29 and 30, the Green Deck Lua read and The Mouth stay parked, no evidence since their carding; a new benchmark batch is running at 8faf446 (2 of 25 when read) after 1c91aa0's cash-out fix, which `--reanalyse` can't see; no main PC timing since the last check (cloud since +0-1%, 53ad918, 67ef701); the owner's play since: BAVANG15, triaged in 50214a7. Before it, the morning's check (cloud: "A joker's sale as a board step" up, "The shop pool read with the profile's unlocks" down) and its five titles, from "A test that reads the game's text skips where the game isn't" to "The full-board double count in the money's walk (gap 17 (b))"):
 
 Skip-or-play weighs a Double Tag's copies against the Doubles playing keeps (gap 21)
+The bot's deadline as a fixed amount of work: runs at a limit that replay alike on any load
 
 ## Queue
-
-## The bot's deadline as a fixed amount of work: runs at a limit that replay alike on any load
-
-Where: the game (bot runs)
-
-After: Where the bot's runs end on current code
-
-_Moved up 2026-12-03 on the owner's word, widened: "establish like a 3s mode before going too heavy into benchmarking", "cap it by fixed rollouts or iterations calibrated to ~3 seconds rather than wall-clock time [...] to compare effectively against all kinds of devices", and "was it found that the 30s mode is basically more or less as good as the unlimited one?". Measured once and withdrawn: dd89b45 (2026-11-23) judged the 7 picks a 30 s limit moved on 134 blind hands as ties with no limit, but 127309c found the history judge had compared each pick with itself (its yardstick is the code's own pick with no limit, so picks at a limit go in `BAV_PICKS_BEFORE`); in blinds the cut's cost is still not measured, in shops never ("A shop's first ranking at a deadline against its full ranking, judged", parked), over whole runs never._
-
-_The reference is the run with no limit: the advice as the design decides it (races run until the best is clear or to their caps), the strength the goal is about. A budget is a speed setting, judged by how close it plays to that; making the no-limit run faster (performance cards) is the other way to the owner's "reasonable time". Seconds stay where someone waits (the live page, the owner's 30 s); the bot counts work, so a budget means the same on every machine and load, and its time follows the machine. The two budgets below are counts of simulated rounds (the unit the races already count: the same answer on any CPU, which a count of CPU cycles wouldn't give), sized once to what about 3 s and 30 s hold on the quiet main PC and fixed after that; their names say nothing about time._
-
-_Found 2026-11-24 on the owner's question ("making the time limits scale with the cpu power [...] a little quick performance test [...] an option to re-bench if lets say i close wow"). For the live page a limit is your wait in seconds, so scaling it to the PC's speed would make you wait longer exactly when the PC is busy; there it should stay seconds. For the bot it's the other way round: a deadline in seconds makes the same seed play differently with the load (D22), so runs at a limit can't be paired before and after a change. A limit counted in work (simulated rounds, sized once from `balatro-advisor bench` on the quiet PC: what 30 s holds there) answers alike on every load and machine, and needs no re-bench: the work is the same, only the time it takes moves. Changes the bot and `progress` (a work budget beside the deadline), not the picks without a limit._
-
-Worth: every bot run at a deadline (D22: "runs with a deadline aren't compared with runs without one") becomes reproducible on its seed, so paired runs (CLAUDE.md test level 3) can use the deadline the bot needs on slow states. Bot runs at a deadline so far: 1 at 10 s (2026-11-23), 2 at 30 s (2026-11-26, 2026-12-03). Where a budget can cost: the owner's waits on the page (timings.jsonl, their seeds, 2026-10-09..11-13, older code, load unknown) were short in blinds (median 4.9 s, 2% over 60 s, 2088 passes) and long in shops and packs (shops median 22 s, 14% over 60 s, 152; Buffoon and Tarot packs 15-20% over 60 s, 20-26 each), so a budget cuts mostly shops and packs, where a cut answer's cost was never measured. The page doesn't cap its answer: it shows the best so far by its limit and goes on to the full one ("Best so far · still checking"); the bot can't wait, so its cap is its answer.
-
-Background:
-```
-balatro-advisor (Rust, this folder). `progress::Progress::with_deadline` stops the races and holds a fallback answer by wall-clock time (`time_up`); botrun's `--deadline S` passes it to `analyze --deadline`. `balatro-advisor bench` times a fixed piece of work (crates/core/src/bench.rs). The queue's "Timings on a loaded PC read against a speed measured beside them" logs the bench beside heavy timings.
-```
-
-Prompt:
-```
-1. Read `progress` (where the deadline is checked), `compare::race_with`'s pieces, bench.rs, botrun's `--deadline`.
-2. Add a work budget (simulated rounds counted where the races and the held answers check the deadline), `analyze --budget N` and botrun's `--budget`, sized from the bench to what the deadline holds on the quiet PC; the page keeps seconds.
-3. Prove: the snapshot unchanged without one; one state analysed twice at the same budget, once loaded and once quiet, answers the same; one bot run on a seed twice at the budget plays the same run (level 2).
-4. Two named budgets, counts of simulated rounds sized once from the bench on the quiet main PC: `small` (what about 3 s holds there) and `large` (what the page's 30 s holds), `--budget small|large|N` in botrun.
-5. Is a budget as good as no limit, over whole runs (level 3): the benchmark's seeds (BAVANG01-25, Anaglyph, Gold) at `small`, and at `large` if `small` falls short, against the benchmark's unlimited row on the same code. Wins, mean ante, money by ante, and the hours each took; where seeds part, their first different choice. Rows in the benchmark note, marked by budget.
-6. If a budget plays as well within the noise of 25 seeds, the benchmark's reruns use it (faster, the same on every machine, so the laptops can share a batch): say so in the note and in card-1's command. If not, reruns stay unlimited and the note says what the budget cost.
-
-Done = a bot run at a budget replays the same on any load, and the benchmark note says whether `small` or `large` plays as well as no limit. Claim it by the queue header's rule; finishing, delete your claim file.
-```
 
 ## What each part of the depth buys: time against picks moved
 
 Where: any (the time saved read old against new on one machine)
 
-After: The bot's deadline as a fixed amount of work: runs at a limit that replay alike on any load
+_Amended 2026-12-07: the work budget it waited on is in (9578dc9, `--budget`); the benchmark at `small` plays worse than no limit, its seeds parting first where a pack or a skip-or-play verdict is cut out (the vault note's 9578dc9 row), so a cut is read by what it leaves unvalued, not only by its time._
 
 _Amended 2026-12-05 by the benchmark's 0e95d7f batch (docs/design.md, the bot bench paragraph): 5 of BAVANG14's Ante 4 shops took 163-196 s (its other shops 61-103 s, BAVANG13's slowest 42 s), 72-114 s of each in "refine top" (`steps_ms` in its kept `.advice.json`, `bot/shops/BAVANG14-7/`), on Raised Fist, Walkie Talkie, Seltzer, Flower Pot and Popcorn; and 30 minutes inside its Ante 4 boss blind (The Tooth), unexplained (in-blind states aren't kept). A board where the refining races run to their caps is a row to start from._
 
@@ -465,6 +435,23 @@ Done = one click on the page saves the questionable state as a fixture with the 
 ## Found along the way
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## The benchmark at `large`: does the page's 30 s play as well as no limit
+
+Where: the game (bot runs; the batch's length is the owner's call: "there are not overnight runs, the pc is too noisy")
+
+_Found 2026-12-07 by "The bot's deadline as a fixed amount of work" (9578dc9): a work budget makes a bot run the same on any load and machine, but `small` (57,000 simulated decisions, about 3 s a shop) plays worse than no limit over the benchmark's seeds (mean ante 4.24 against 4.96, past Ante 5 1 run against 11; the vault note's 9578dc9 row): at each seed's first different choice the run without a limit opened a pack (19 of 25) or skipped a blind (6), which a shop's first ranking and a blind select at `small` leave out. `large` (570,000, sized to the page's 30 s) wasn't run._
+
+Worth: if `large` plays as well as no limit within the noise of 25 seeds, the benchmark's reruns use it: the same on every machine, so the laptops can share a batch, and paired runs before and after a change at a limit become possible (D22 as amended). Hours saved: not measured (`small` took 3.4 h against 15.1; `large` holds about 10 times `small`'s work, so likely most of a night). If it doesn't, nothing changes: reruns stay without a limit.
+
+Prompt:
+```
+1. First the cheap read: on the 8faf446 batch's kept moments (`~/.local/share/balatro-advisor/bot/shops/BAVANG*`, the shops, packs and blind selects of its 25 seeds) or the 56 states in docs/design.md's register row "The bot's work budgets", `analyze --budget large` against no limit: how many shops still answer with their first ranking (`time_limit.held`), how many blind selects reach skip-or-play, and how many top picks differ. If `large` still cuts packs or skip-or-play on a good share of them, say so in the vault note and stop: the batch would only measure that.
+2. Otherwise the batch: the vault note's command with `--game native --bench --budget large`, in parts (`--max-minutes 50` stops between seeds; the same command resumes) on the owner's word for when the PC can run it. Against the newest unlimited row on the closest code: wins, mean ante, money by ante, each seed's first different choice.
+3. The row in the vault note (`tools/status.py --bench` prints it, marked "at large"), the register row's result, and whether reruns use it (the note's command, docs/design.md's benchmark paragraph).
+
+Done = the note says whether `large` plays as well as no limit, or why the batch wasn't worth running.
+```
 
 ## Blind odds at risk read low: shown 10-90%, 63% shown and 74% won
 
