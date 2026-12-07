@@ -30,9 +30,9 @@ To see what the advice is worth without a human in the loop, a bot (`tools/botru
 same 25 seeds (`BAVANG01`-`BAVANG25`) on **Anaglyph Deck at Gold Stake**, the game's hardest
 stake, from the first blind to the end of the run. At every shop, pack, blind select and hand it
 does what the advisor ranks first where it can (advice it can't carry out yet is logged as not
-followed: some in 13 of the last batch's 25 runs), with no human overrides, no restarts and no
-time limit (100 simulations a decision). Each batch plays one commit, so the rows below are the
-same seeds measured as the advisor and the bot changed:
+followed, which happened in 13 of 25 runs in the latest batch), with no human overrides, no
+restarts and no time limit (100 simulations a decision). Each batch plays one commit, so the rows
+below are the same seeds measured as the advisor and the bot changed:
 
 | date | commit | runs won | mean ante reached | runs past Ante 5 | median minutes of analysis a run |
 |---|---|---|---|---|---|
@@ -47,12 +47,12 @@ A won run counts as ante 9. One batch is 25 draws: a difference of a few runs ca
 baseline. For scale, the author's own Gold Stake runs on Anaglyph Deck with the advisor of the
 time (other seeds, weak starts restarted): 7 won of 52 (13%).
 
-**Speed**, on an AMD Ryzen 5 5600 (6 cores, 12 threads): while you play, the advice for a hand in
-a blind comes in about 6 s and a shop's full analysis in about 26 s (the page's 300 simulations,
-the average over a fixed set of saved states, idle PC, 3386c1f on 2026-12-04); the page shows its
-best answer so far while it works. The bot's time is the table's last column, longer for runs
-that go deep (the won run: 150 minutes); those rows were measured with other programs running
-beside the bot (0b4af1a's partly on a laptop), so read them as rough.
+**Speed**, on an AMD Ryzen 5 5600 (6 cores, 12 threads): in live play, the advice for a hand takes
+about 6 s and a full shop analysis about 26 s (300 simulations, averaged over a fixed set of saved
+states on an idle PC, 3386c1f on 2026-12-04); the advisor window shows its best answer so far while
+it works. Bot run times are in the table's last column, longer for runs that go deep (the won run
+took 150 minutes), and were measured alongside other programs (0b4af1a's partly on a laptop), so
+read them as rough.
 
 ## Install and run
 
