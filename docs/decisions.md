@@ -697,6 +697,8 @@ PC (an advisor running alongside would spoil the timings anyway), nor runs anyth
 for. Revisit if a long run gets in the owner's way. Approved by the owner 2026-11-20 ("yes", to
 dropping the ask).
 
+**Amended 2026-12-07.** "Nor runs anything overnight there" above no longer holds: the main PC can run a long job through the night, or across a suspend (botrun's waits are on the monotonic clock, which stops while suspended; native mode needs no Steam on waking). The owner: "why is there a 'not running at night' rule? i can suspend the pc, wake it up in the morning and the run continues. the only reason to split a task i can think of right now would be to not do too much in one sweep". A long run gets the one-line notice, day or night. Revisit if a run left on overnight gets in the owner's way.
+
 ## D20. A card is tested by what it changes, at the level its question needs; bot runs only where earlier levels can't show the effect (accepted, amended 2026-11-10)
 
 **What.** Three levels of test, each for its own question (CLAUDE.md, "Test a card by what it
