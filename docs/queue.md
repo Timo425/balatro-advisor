@@ -28,7 +28,7 @@ The bot's deadline as a fixed amount of work: runs at a limit that replay alike 
 
 Where: any (the time saved read old against new on one machine)
 
-_Amended 2026-12-07: the work budget it waited on is in (9578dc9, `--budget`); the benchmark at `small` plays worse than no limit, its seeds parting first where a pack or a skip-or-play verdict is cut out (the vault note's 9578dc9 row), so a cut is read by what it leaves unvalued, not only by its time._
+_Amended 2026-12-07: the work budget it waited on is in (9578dc9, `--budget`); the benchmark at `small` plays worse than no limit (the vault note's 9578dc9 row): 11 of 25 seeds part inside the first blind's hands (Best play's best so far), the rest at a pack or a skip-or-play verdict the cut leaves out, so a cut is read by what it leaves undecided, not only by its time._
 
 _Amended 2026-12-05 by the benchmark's 0e95d7f batch (docs/design.md, the bot bench paragraph): 5 of BAVANG14's Ante 4 shops took 163-196 s (its other shops 61-103 s, BAVANG13's slowest 42 s), 72-114 s of each in "refine top" (`steps_ms` in its kept `.advice.json`, `bot/shops/BAVANG14-7/`), on Raised Fist, Walkie Talkie, Seltzer, Flower Pot and Popcorn; and 30 minutes inside its Ante 4 boss blind (The Tooth), unexplained (in-blind states aren't kept). A board where the refining races run to their caps is a row to start from._
 
@@ -436,19 +436,19 @@ Done = one click on the page saves the questionable state as a fixture with the 
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
 
-## The benchmark at `large`: does the page's 30 s play as well as no limit
+## The bot at `large`: does a 30 s-sized budget everywhere play as well as no limit
 
-Where: the game (bot runs; the batch's length is the owner's call: "there are not overnight runs, the pc is too noisy")
+Where: the game (bot runs; step 1 needs no game)
 
-_Found 2026-12-07 by "The bot's deadline as a fixed amount of work" (9578dc9): a work budget makes a bot run the same on any load and machine, but `small` (57,000 simulated decisions, about 3 s a shop) plays worse than no limit over the benchmark's seeds (mean ante 4.24 against 4.96, past Ante 5 1 run against 11; the vault note's 9578dc9 row): at each seed's first different choice the run without a limit opened a pack (19 of 25) or skipped a blind (6), which a shop's first ranking and a blind select at `small` leave out. `large` (570,000, sized to the page's 30 s) wasn't run._
+_The rest of "The bot's deadline as a fixed amount of work" (finished 2026-12-07, 9578dc9; moved up 2026-12-03 on the owner's word, whose question this is: "was it found that the 30s mode is basically more or less as good as the unlimited one?"). That card's Done asked whether `small` or `large` plays as well as no limit: `small` doesn't (mean ante 4.24 against 4.96, past Ante 5 1 run against 11; the vault note's 9578dc9 row, docs/design.md's register row "The bot's work budgets"). 11 of 25 seeds parted inside the first blind's hands (Best play answering "not decided" with its best so far), 10 at a pack, 4 at a skip: no blind select at `small` reached skip-or-play, and a shop's first ranking leaves packs and rerolls unvalued. `large` wasn't run: a batch of roughly 11 hours (not measured: the kept unlimited states since 2026-12-05 spent 5.5 of their 19.7 hours past 30 s each), which the main PC doesn't run at night ("there are not overnight runs, the pc is too noisy"), and the card's day had run out. `large` isn't the page's 30 s mode: the page cuts only a blind's quick pass at 30 s and lets a shop's or pack's full pass run on (the register row "The live page's time limit"), so this measures the bot's setting, and the owner's question about the page is the blind hands' part of step 1._
 
-Worth: if `large` plays as well as no limit within the noise of 25 seeds, the benchmark's reruns use it: the same on every machine, so the laptops can share a batch, and paired runs before and after a change at a limit become possible (D22 as amended). Hours saved: not measured (`small` took 3.4 h against 15.1; `large` holds about 10 times `small`'s work, so likely most of a night). If it doesn't, nothing changes: reruns stay without a limit.
+Worth: a batch at `large` would take about a quarter less than one without a limit (the 5.5 of 19.7 hours above; in-blind hands not counted, not measured). Runs without a limit are already the same on any load and machine (D22), so that isn't a gain; paired runs at a limit already work at any budget (9578dc9). How often `large` cuts at all: not measured (step 1).
 
 Prompt:
 ```
-1. First the cheap read: on the 8faf446 batch's kept moments (`~/.local/share/balatro-advisor/bot/shops/BAVANG*`, the shops, packs and blind selects of its 25 seeds) or the 56 states in docs/design.md's register row "The bot's work budgets", `analyze --budget large` against no limit: how many shops still answer with their first ranking (`time_limit.held`), how many blind selects reach skip-or-play, and how many top picks differ. If `large` still cuts packs or skip-or-play on a good share of them, say so in the vault note and stop: the batch would only measure that.
-2. Otherwise the batch: the vault note's command with `--game native --bench --budget large`, in parts (`--max-minutes 50` stops between seeds; the same command resumes) on the owner's word for when the PC can run it. Against the newest unlimited row on the closest code: wins, mean ante, money by ante, each seed's first different choice.
-3. The row in the vault note (`tools/status.py --bench` prints it, marked "at large"), the register row's result, and whether reruns use it (the note's command, docs/design.md's benchmark paragraph).
+1. The cheap read, no game: the 56 states in docs/design.md's register row "The bot's work budgets" (24 shops, 10 packs, 10 blind selects, 12 hands as the bot's quick pass) and the 8faf446 batch's kept first-blind moments where they replay, each at `analyze --budget large` and with no limit (--sims 100 --seed 42): how many shops still answer with their first ranking (`time_limit.held`), blind selects without a skip-or-play verdict, hands where Best play answers "not decided", and on each how often the top pick or the play differs. If `large` still cuts a good share of any kind, the vault note says so and the batch isn't run.
+2. Otherwise, on the owner's word for when the PC runs it: the vault note's command with `--game native --bench --budget large`, in daytime parts (`--max-minutes 50`; the same command resumes), against an unlimited row on the same code where there is one (otherwise name the commits between and what they can move).
+3. The row in the vault note (`tools/status.py --bench`, "at large"), the register row's result, and whether reruns use it.
 
 Done = the note says whether `large` plays as well as no limit, or why the batch wasn't worth running.
 ```
