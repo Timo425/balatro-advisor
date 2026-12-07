@@ -24,12 +24,19 @@ covering the scoring effects of all 150 jokers. Win chances come from Monte Carl
 round simulations with a simple play/discard policy (a heuristic, not perfect play).
 Long-range numbers (the style outlook, money value) are estimates, and are labelled as such.
 
+![The advisor window in a shop at Ante 4: the blinds ahead, the jokers' shares, the shop's options ranked against the boss, and the jokers worth digging for](docs/images/advisor-shop.png)
+
+Built against Balatro 1.0.1o, on Linux (Steam + Proton) and Windows. A one-person project, still
+changing often.
+
 ## Benchmark: the advice playing on its own
 
 A bot (`tools/botrun.py`) plays 25 fixed seeds on **Anaglyph Deck at Gold Stake**, the game's
 hardest stake, taking the advisor's top choice at every shop, pack, blind and hand. There are no
 human overrides, no restarts and no time limit. Each batch runs on one version of the advisor, so
-the table shows progress on the same seeds:
+the table shows progress on the same seeds. The bot drives the game through the BalatroBot mod on
+Lovely, with a local game setup that isn't packaged here
+([docs/development.md](docs/development.md#the-bot)).
 
 | date | commit | runs won | mean ante reached | runs past Ante 5 | median minutes per run |
 |---|---|---|---|---|---|
@@ -93,38 +100,16 @@ balatro-advisor bench              # engine timings
 Card notation: `KS`, `10H`, plus `:modifiers`: `bonus mult wild glass steel stone gold
 lucky`, `foil holo poly`, `red blue goldseal purple`, `debuff`, `+N` (perma chips).
 
-**Golden tests:** while `ui` runs, every hand you play is scored on the engine and logged
-beside the score the game gave (`hands.jsonl`). `balatro-advisor hands` lists the mismatches
-(`--history` pairs the saved history instead), and `hands --capture N --name NAME` saves one to
-`tests/golden/`, which `cargo test` keeps checking. By hand: `score --hand 1,2,5 --golden name`
-before playing, `golden set name <score the game showed>` after.
-
-**Overrides:** `balatro-advisor overrides` reads the choices you made in a saved run (the
-newest by default; `--run SEED`, `--runs N`), joker order included, and sets each beside the advice on the state you
-made it from. Plays and discards are judged against Best play's pick (by the advice's own
-measure), and shop, pack and skip-or-play choices by agreement only. It lists the overrides
-worth capturing as replay fixtures, each with a ready command. `--count` only reads the choices.
-Slow: `--only blind|shop`, `--limit N`.
-
-**Parity tier:** the engine's steps checked against the game's own Lua, run headless from your
-install with [LuaJIT](https://luajit.org/) and a stand-in for LÖVE (`tools/parity/`), on your saved
-history: `BAV_PARITY_DIR=/tmp/before nice -n 19 cargo test --release --test parity -- --ignored
-parity --nocapture` (about 5 minutes; the game's code is read from `Balatro.exe` in place, never
-copied). Use the game's own LuaJIT, 2.0.5: `git clone --branch v2.0 --single-branch
-https://github.com/LuaJIT/LuaJIT.git lj && cd lj && git checkout 0bf80b0 && make`, then
-`BAV_LUAJIT=/absolute/path/to/lj/src/luajit`. The packaged 2.1 (`sudo apt install luajit`;
-`winget install DEVCOM.LuaJIT`) runs too, with a warning: it orders a `pairs()` list anew at each
-launch, so a pick the game makes from one (To Do List's hand) isn't the game's. Windows also needs
-an `unzip.exe` on PATH (e.g. Git for Windows' `usr\bin`).
-
-`data/game.json` (joker/blind/tag numbers) is generated from a local install:
-`unzip -p .../Balatro.exe game.lua > /tmp/game.lua && cargo run -- extract-data /tmp/game.lua`.
+Building, the tests, the parity check against the game's own code and the bot are in
+[docs/development.md](docs/development.md); how the advice decides is in
+[docs/design.md](docs/design.md).
 
 ## Notes
 
-- Written almost entirely with an AI coding assistant (Claude Code), reviewed and
-  play-tested by a human.
-- Real save/profile files are never committed; tests use synthetic ones.
+- Written almost entirely with AI coding agents (Claude Code), reviewed and play-tested by a
+  human; their working rules are `CLAUDE.md` and their work queue `docs/queue.md`.
+- Real save and profile files are never committed: the replay tests' real runs live in a
+  private repo.
 - Not affiliated with LocalThunk or Playstack. Balatro is © LocalThunk. This repo
   ships no game code or assets; `data/game.json` holds only names and numbers.
 - MIT licensed, see [LICENSE](LICENSE).

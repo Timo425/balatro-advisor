@@ -1,0 +1,64 @@
+# Development
+
+How the advisor is built, tested and checked against the game. The design itself (how the advice
+decides, its known gaps) is [design.md](design.md); the decisions behind it are
+[decisions.md](decisions.md).
+
+## Layout
+
+- `crates/core`: the engine (a port of the game's scoring and round rules), the simulated player
+  and the advice; its tests are in `crates/core/tests`.
+- `crates/cli`: the `balatro-advisor` command and the advisor window (`ui`).
+- `mod/advisor-live`: the optional Lovely mod that writes the run's state twice a second.
+- `data/game.json`: the joker, blind and tag numbers, generated from your own install (below).
+- `tools/`: the bot (`botrun.py`), the parity tier's Lua side (`parity/`), screenshots of the
+  window (`page_shot.py`) and the measuring scripts.
+
+## Tests
+
+`cargo test` runs the engine's tests (not `--release`: the test profile is optimised and keeps
+overflow checks). The replay tests (a saved moment, the advice it should give) run on real runs,
+which this repo never holds: they live in a private fixtures repo checked out at
+`tests/fixtures/private`. Without it the replay tests have nothing to run and pass empty.
+
+**Golden tests:** while `ui` runs, every hand you play is scored on the engine and logged
+beside the score the game gave (`hands.jsonl`). `balatro-advisor hands` lists the mismatches
+(`--history` pairs the saved history instead), and `hands --capture N --name NAME` saves one to
+`tests/golden/`, which `cargo test` keeps checking. By hand: `score --hand 1,2,5 --golden name`
+before playing, `golden set name <score the game showed>` after.
+
+**Overrides:** `balatro-advisor overrides` reads the choices you made in a saved run (the
+newest by default; `--run SEED`, `--runs N`), joker order included, and sets each beside the
+advice on the state you made it from. Plays and discards are judged against Best play's pick (by
+the advice's own measure), and shop, pack and skip-or-play choices by agreement only. It lists the
+overrides worth capturing as replay fixtures, each with a ready command. `--count` only reads the
+choices. Slow: `--only blind|shop`, `--limit N`.
+
+**Parity tier:** the engine's steps checked against the game's own Lua, run headless from your
+install with [LuaJIT](https://luajit.org/) and a stand-in for LÖVE (`tools/parity/`), on your saved
+history: `BAV_PARITY_DIR=/tmp/before nice -n 19 cargo test --release --test parity -- --ignored
+parity --nocapture` (about 5 minutes; the game's code is read from `Balatro.exe` in place, never
+copied). Use the game's own LuaJIT, 2.0.5: `git clone --branch v2.0 --single-branch
+https://github.com/LuaJIT/LuaJIT.git lj && cd lj && git checkout 0bf80b0 && make`, then
+`BAV_LUAJIT=/absolute/path/to/lj/src/luajit`. The packaged 2.1 (`sudo apt install luajit`;
+`winget install DEVCOM.LuaJIT`) runs too, with a warning: it orders a `pairs()` list anew at each
+launch, so a pick the game makes from one (To Do List's hand) isn't the game's. Windows also needs
+an `unzip.exe` on PATH (e.g. Git for Windows' `usr\bin`).
+
+## Game data
+
+`data/game.json` (joker/blind/tag numbers) is generated from a local install:
+`unzip -p .../Balatro.exe game.lua > /tmp/game.lua && cargo run -- extract-data /tmp/game.lua`.
+
+## The bot
+
+`tools/botrun.py` plays whole runs with the advisor making every choice; the README's benchmark
+comes from it. It drives the game through the BalatroBot mod on Lovely, and needs a game set up
+for it (natively under LÖVE, through Steam, or on Windows: its docstring has the details). That
+setup isn't packaged in this repo.
+
+## Working rules
+
+Most of the code is written by AI coding agents. Their rules are `CLAUDE.md` (`GEMINI.md`
+includes it; `AGENTS.md` points to it) and [workflow.md](workflow.md); the work queue is
+[queue.md](queue.md).
