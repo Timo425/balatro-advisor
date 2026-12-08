@@ -378,8 +378,9 @@ def bot_runs():
 
 # The bot benchmark (docs/design.md, the bot bench paragraph): BAVANG01-25, Anaglyph Deck, Gold
 # Stake, no deadline, restart off, 100 simulations; `tools/botrun.py --bench` labels its series
-# `bench-gold-<commit>`, and `--bench --budget <name>` `bench-gold-<commit>-<name>` (its row's commit
-# column says the budget; "The bot"'s last row is the last without one, the benchmark as defined).
+# `bench-gold-<commit>`, `--bench --budget <name>` `bench-gold-<commit>-<name>` (its row's commit
+# column says the budget) and `--bench --never-skip` `bench-gold-<commit>-noskip` (a baseline: "no
+# skips"); "The bot"'s last row is the last with neither, the benchmark as defined.
 # The two series before that command, by their labels, read the same way.
 BENCH_PREFIX = "bench-gold-"
 BENCH_EARLIER = ("6dd28fa owner-vs-bot", "reroll-caps-after")
@@ -404,6 +405,7 @@ def bench_rows(runs):
         rows.append({
             "label": label, "date": day(max(r["time"] for r in rs)), "commit": ", ".join(commits),
             "budget": ", ".join(sorted({str(r["budget"]) for r in rs if r.get("budget")})),
+            "never_skip": any(r.get("never_skip") for r in rs),
             "seeds": len(rs), "wins": sum(1 for r in rs if r.get("won")),
             "mean_ante": sum(r["ante"] for r in rs) / len(rs), "antes": sorted(r["ante"] for r in rs),
             "money": {a: (m[len(m) // 2] if len(m) % 2 else (m[len(m) // 2 - 1] + m[len(m) // 2]) / 2) if m else None
@@ -418,7 +420,7 @@ def bench_rows(runs):
 def bench_line(row):
     money = "/".join("-" if v is None else f"${v:g}" for v in row["money"].values())
     nf = f"{row['not_followed'][0]} x{row['not_followed'][1]}" if row["not_followed"] else "none"
-    commit = row["commit"] + (f" at {row['budget']}" if row["budget"] else "")
+    commit = row["commit"] + (f" at {row['budget']}" if row["budget"] else "") + (" no skips" if row["never_skip"] else "")
     return (f"{row['date']} | {commit} | {row['wins']} of {row['seeds']} | {row['mean_ante']:.2f} | "
             f"{' '.join(map(str, row['antes']))} | {money} | {nf} | {row['hours']:.1f}")
 
@@ -438,7 +440,7 @@ def bot(args):
     if not files:
         print(f"not available here (no {DATA / 'bot/runs.jsonl'})")
         return
-    rows = [row for row in bench_rows(runs) if not row["budget"]]
+    rows = [row for row in bench_rows(runs) if not row["budget"] and not row["never_skip"]]
     if rows:
         last = rows[-1]
         base = last["commit"].split(",")[0].rstrip("+")
