@@ -46,7 +46,8 @@ verdict on the advice. As of 2026-10-24 the bot:
   per hand, docs/design.md gap 37); since 2026-10-31 (3127f3e), skip-or-play at each Small and
   Big blind (`blind_select`: one more full analysis a blind, ~8 s at 100 simulations; "close"
   plays; the run logs every verdict with both sides' values and its `skips`). Before, it played
-  every blind unasked. Since 2026-11-02: vouchers the advisor values (not one whose note says
+  every blind unasked; `--never-skip` still does, as a measurement's baseline (`never_skip` in
+  runs.jsonl). Since 2026-11-02: vouchers the advisor values (not one whose note says
   "not valued"); shop tarots and spectrals that go on no card you pick (`TARGET_FREE`, from the
   game's data) and that the advisor values, bought and used at once, or, those that act on the
   cards in hand (`NEEDS_HAND`: Familiar, Grim, Incantation, Immolate, Sigil, Ouija), at the next blind's
@@ -989,8 +990,10 @@ def blind_select(args, log, skips, a=None):
     `verdict` skip, play, close within 3%, or "not modelled" for a tag it doesn't value), else
     selects it; "close" and "not modelled" play. A skip whose tag is valued as a pick the bot
     can't make (`TAGS_NOT_FOLLOWED`) plays instead, counted in `not_followed`, as does a blind
-    whose analysis failed. `a` is an analysis of this
-    screen already made (the Ante 2 check's)."""
+    whose analysis failed. With `--never-skip` (a measurement's baseline: what skipping
+    gains, on the same commit) it plays every blind, the verdict still logged and a skip it
+    passes up marked "never-skip". `a` is an analysis of this screen already made (the Ante 2
+    check's)."""
     if a is None:
         try:
             a = analyze(args.sims, keep="blind")
@@ -1024,6 +1027,10 @@ def blind_select(args, log, skips, a=None):
                f"×{s['play_next']:.2f} long {s['play_long']:.3f}={pv:.3f} skip {s['skip_survive']:.2f}×{s['skip_next']:.2f}"
                f" long {s['skip_long']:.3f}{st}={sv:.3f}{err} · {s['tag']}")
     if s["verdict"] != "skip":
+        rpc("select")
+        return
+    if getattr(args, "never_skip", False):  # (tools/botcheck.py's replay passes only sims)
+        log.append(f"blind: never-skip, played {b.get('slot')} (skip for {tag.get('name')})")
         rpc("select")
         return
     why = TAGS_NOT_FOLLOWED.get(tag.get("key")) or (None if s.get("valued", True) else "its effect isn't valued")
@@ -1529,7 +1536,7 @@ def bench_settings(args, p):
     args.repeat, args.deck, args.stake, args.sims, args.strategy = 1, "ANAGLYPH", "GOLD", 100, "advisor"
     args.advisor_seed, args.deadline, args.restart_below = 42, None, 0.0
     # (a budget is the one setting it takes: its series apart, by label)
-    args.label = f"bench-gold-{c}" + (f"-{args.budget}" if args.budget else "")
+    args.label = f"bench-gold-{c}" + (f"-{args.budget}" if args.budget else "") + ("-noskip" if args.never_skip else "")
 
 
 def bench_done(label):
@@ -1630,7 +1637,7 @@ def one_run(args, n, seed=None):
         "strategy": args.strategy, "deck": args.deck, "stake": args.stake, "seed": seed,
         "won": won(gs), "ante": best_ante, "restarted": restarted,
         "ended": "won" if won(gs) else "game over" if gs["state"] == "GAME_OVER" else "errors" if not restarted else "restart",
-        "errors": sum(1 for l in log if l.startswith("error")), "shop_money": shop_money, "ante2_reach": ante2_reach, "skips": skips, "label": args.label, "advisor_seed": ADVISOR_SEED, "sims": args.sims, "commit": commit(), "game": GAME,
+        "errors": sum(1 for l in log if l.startswith("error")), "shop_money": shop_money, "ante2_reach": ante2_reach, "skips": skips, "never_skip": args.never_skip, "label": args.label, "advisor_seed": ADVISOR_SEED, "sims": args.sims, "commit": commit(), "game": GAME,
         "not_followed": NOT_FOLLOWED[:],
         **({"deadline_s": DEADLINE_S, "time_limited": TIME_LIMITED[:]} if DEADLINE_S else {}),
         **({"budget": BUDGET, "budget_decisions": budget_count(), "time_limited": TIME_LIMITED[:]} if BUDGET else {}),
@@ -1663,6 +1670,10 @@ def main():
                    help="in place of --deadline, each analysis answers at this work budget (balatro-advisor analyze --budget: small, "
                         "large or a number of simulated decisions), the same on any machine and load; logged as `budget`; "
                         "with --bench, the series' label ends in -<budget>")
+    p.add_argument("--never-skip", action="store_true",
+                   help="a measurement's baseline: play every blind, skip-or-play's verdict still logged (a skip passed up as "
+                        "\"never-skip\"); with --bench, the series' label ends in -noskip. Paired with the same commit's runs "
+                        "it measures what the skips gain")
     p.add_argument("--strategy", default="advisor")
     p.add_argument("-v", "--verbose", action="store_true", help="print every hand")
     p.add_argument("--restart-game", choices=["each", "never"], default="each",
@@ -1677,7 +1688,7 @@ def main():
                         "bench-gold-<commit> (with --budget, -<budget> after it), natively where set up; a seed already logged under that label is skipped, so "
                         "the same command resumes a cut batch. Run it in a worktree of the commit with that worktree's own advisor first "
                         "on PATH (the vault note's command): the shared checkout moves and gets reinstalled under a long batch. "
-                        "Its other settings but --budget can't be changed")
+                        "Its other settings but --budget and --never-skip can't be changed")
     p.add_argument("--max-minutes", type=float, default=None,
                    help="start no run past this many minutes (a part of a long series; --bench resumes it)")
     args = p.parse_args()
