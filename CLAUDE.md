@@ -188,7 +188,8 @@ run data a cloud card waits on) runs it itself before the owner starts one.
 - **Long checks run detached** (`setsid nohup <check> > <log> 2>&1 &`), split as anywhere by "Split
   runs over ~50 minutes", a part sized at 1.5-3x the main PC's time (the first cloud snapshot took 1.5x, one run) (its `tools/checks.py --times`
   log is copied to the data folder as `main-pc-checks.tsv`: `--log` reads it). Poll the log every few
-  minutes within the turn and don't end the turn while a check runs: the VM stops a few minutes
+  minutes within the turn and don't end the turn while a check or the independent review's
+  subagent runs: the VM stops a few minutes
   after a turn ends (2026-12-01: a run went on 4 minutes past the turn's end, then nothing until
   the next message), so a question to the owner mid-check stops the checks, and says so. The VM can
   also be replaced mid-turn (2026-12-01: 64 and 35 minutes after boot), every process killed, the
