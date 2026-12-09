@@ -51,6 +51,7 @@ Lovely, with a local game setup that isn't packaged here
 | 2026-11-02 | 0b4af1a | 0 of 25 | 4.60 | 4 | 16 |
 | 2026-12-05 | 0e95d7f | 0 of 25 | 4.72 | 8 | 25 |
 | 2026-12-07 | 8faf446 | **1 of 25** | 4.96 | 11 | 23 |
+| 2026-12-09 | 56b00e3 | **2 of 25** | 5.08 | 9 | 26 |
 
 A won run counts as Ante 9. With 25 runs, a difference of a few runs can be luck. For comparison,
 the author wins about 1 in 7 Gold Stake runs on this deck with the advisor's help.
