@@ -75,15 +75,16 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   (`~/.local/share/balatro-advisor/history/`) when the result is about play. The lead also applies
   `.claude/agents/advisor-reviewer.md`'s checks 7 and 10-13 to whatever of the task's work no
   `advisor-reviewer` saw (a judge, a tool, a verdict in the docs). Act on what holds up. The lead
-  also says whether the work qualifies for an outside review (Antigravity; which ones get sent, and
-  when, is the owner's call alone), by what the work did, not by how sure anyone is: yes when it changed how the advice
+  also says whether the work qualifies for an outside review (an independent one, the skill's
+  "Where the Review Runs": Antigravity or a fresh Claude chat; which ones get sent, where and when,
+  is the owner's call alone), by what the work did, not by how sure anyone is: yes when it changed how the advice
   decides or values things, a judge or a check, or wrote into the docs a verdict later cards
   follow (a gap closed, parked or reopened, a revert, a rule changed). The final report ends with
-  that line (`Outside review: yes, <why>` or `no`) and, on yes, a prompt for the owner to paste in a
-  code block: starting with `Run a fan-out review of balatro-advisor <first>~1..<last>` (each repo's
-  range as `<first>~1..<last>`, the fixtures repo's included: git's `A..B` leaves out A), followed
-  by the two or three claims or spots most worth a second look. A difference the work couldn't
-  explain isn't one of them: step 4 doesn't let it ship.
+  that line (`Outside review: yes, <why>` or `no`) and, on yes, the skill's handoff prompt in a code
+  block (each repo's range as `<first>~1..<last>`, the fixtures repo's included: git's `A..B`
+  leaves out A; the intent as the paths above; two or three of your own doubts). A difference the
+  work couldn't explain isn't one of them: step 4 doesn't let it ship. The report the owner brings
+  back gets the skill's answer table.
   Outside a task's review, a commit (a follow-up the owner asked for, a fix a review called for, a
   standalone question's answer) that writes a diagnosis, a measurement or a verdict into the docs
   or the queue first gets one bounded checker: given the commit's text and the code and data
