@@ -176,7 +176,8 @@ the skills this file names (`/fan-out-review`) in `~/.claude/skills`, which a cl
 otherwise lacks; a skill not in the session's list after that is run by reading its `SKILL.md`
 there. The data
 is the main PC's as of its last `tools/push-data.sh` (every 10 minutes there, by a systemd user
-timer).
+timer); a chat there that changes what a cloud session reads from it (a skill this file names,
+run data a cloud card waits on) runs it itself before the owner starts one.
 - **Only cards whose `Where:` line is `any`** (a card without one: decide from its text; the queue's
   header says when to add the line; bot runs and the parity tier need the game, which stays off
   GitHub; `tools/botcheck.py` needs neither); timing runs old against new, as everywhere. A game
