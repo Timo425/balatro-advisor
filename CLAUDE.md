@@ -68,9 +68,9 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   the owner only for their judgement, with its own recommendation. A measurement is cited with its
   commit and age.
 - **Review the crucial steps, not only code.** Once per task, before the final report, start the
-  `/fan-out-review` skill's independent review ("Where the Review Runs": its script, a headless
-  session of its own, `--dir ~/.local/share/balatro-advisor`, `--allow 'Bash(balatro-advisor *)'`,
-  in the background while you finish) on the report, the queue cards written from it and any
+  `/fan-out-review` skill's independent review ("Where the Review Runs": a fresh Opus subagent that
+  runs the fan-out itself, in the background while you finish, its report written to
+  `~/.local/share/balatro-advisor/reviews/`) on the report, the queue cards written from it and any
   verdict committed to docs, together, at least the Opus lead (step 5's skip for docs doesn't
   apply). Its handoff prompt's intent: the queue card, `docs/owner-view.md`, `docs/design.md` (as
   "Refining the advice" says to read it), and the owner's history
