@@ -125,7 +125,8 @@ decides or values things follows these steps, in order:
      the fixtures whose Best play moved in the snapshot diff.
    - Without the fixtures and the history (a cloud session outside the data environment), prove values with tests that build the
      state in code and say in the PR which checks weren't run; they run here before merging.
-5. **Review.** Spawn the `advisor-reviewer` agent on the change, with the commit message as you'd
+5. **Review.** Spawn the `advisor-reviewer` agent (in Antigravity: a subagent told to read
+   `.claude/agents/advisor-reviewer.md` and act as it) on the change, with the commit message as you'd
    write it now, as claims to check (it hasn't seen how you got there); after its fixes, the
    message as it then stands.
    Check its claims in the code, apply what holds up, then run a fresh one on the fixes
