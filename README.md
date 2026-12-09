@@ -53,7 +53,7 @@ Lovely, with a local game setup that isn't packaged here
 | 2026-12-07 | 8faf446 | **1 of 25** | 4.96 | 11 | 23 |
 | 2026-12-09 | 56b00e3 | **2 of 25** | 5.08 | 9 | 26 |
 
-A won run counts as Ante 9. With 25 runs, a difference of a few runs can be luck. For comparison,
+A won run counts as Ante 9. The 56b00e3 batch's minutes aren't comparable: it ran beside another game, the CPU's boost off for its last half. With 25 runs, a difference of a few runs can be luck. For comparison,
 the author wins about 1 in 7 Gold Stake runs on this deck with the advisor's help.
 
 **Speed** on an AMD Ryzen 5 5600 (6 cores), from the author's last run: a first answer for a hand
