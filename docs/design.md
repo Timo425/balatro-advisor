@@ -336,42 +336,46 @@ to tell; not
 yet explained (the queue's "Blind odds at risk read low: shown 10-90%, 63% shown and 74% won").
 The 56b00e3 batch (2026-12-09; native beside WoW, the CPU's boost off for its last half, so its
 hours don't compare): 2 wins (BAVANG09, 23), mean ante 5.08, past Ante 5 9 runs; 62 skips (by tag:
-Meteor 11, Investment 8, Buffoon 8, Skip 5, Economy 5, Charm 5, Rare, Uncommon, Garbage and
+Meteor 11, Investment 8, Buffoon 8, Speed 5, Economy 5, Charm 5, Rare, Uncommon, Garbage and
 Ethereal 4 each, Handy 3, Juggle 1; by ante 7, 13, 12, 11, 10, 4, 2, 3), no errors, every skip for
 a pack's tag followed by its pick (28 of 28); every seed holds Anaglyph's Double Tags, so a tag's
-copies are in its skips (BAVANG20's Investment paid $75 with two, BAVANG24's Economy $48 with one).
-Skipping measured against it the same day: `--bench --never-skip` (bench-gold-56b00e3-noskip;
-botrun 56b00e3), the same commit playing every blind, on the 24 seeds that skipped (BAVANG07
-didn't: its one run counts on both sides, so over the 25): 1 win, mean ante 4.76 (4.75 on the 24),
-past Ante 5 7 runs; seed by seed skipping went further on 10, shorter on 7, the same on 8 (7 of the
-24 and BAVANG07) (a sign test's p about 0.63): over whole runs no
-difference 25 seeds can tell. By the first skip's tag (where the pair parts): Investment or
-Economy first 2 further, 5 shorter, 1 the same (BAVANG09, 11, 14, 15, 16, 18, 20, 24); every other
-tag 8, 2 and 6 (Meteor 3, 0, 2; Ethereal 2, 0, 0). Read as a filter, not a verdict (the owner,
-2026-12-08: a pair's outcome doesn't say a skip was right), on the verdicts both series logged:
-one per run and ante (the first logged that ante, the side then taken), a screen both runs shared
-before they part counted once (the bot folder's `calib2.py`; verdicts within a run aren't
+copies are in its skips (BAVANG20's Investment Tag was worth $75 with two, though the run died
+before the payout; BAVANG24's Economy paid $48 with one). Skipping measured against it the same
+day: `--bench --never-skip` (bench-gold-56b00e3-noskip; botrun 56b00e3), the same commit playing
+every blind, on the 24 seeds that skipped (BAVANG07 didn't: its one run counts on both sides, so
+over the 25): 1 win, mean ante 4.76 (4.75 on the 24), past Ante 5 7 runs; seed by seed skipping
+went further on 10, shorter on 7, the same on 8 (7 of the 24 and BAVANG07) (a sign test's p about
+0.63): over whole runs no difference 25 seeds can tell. By the first skip's tag (where a pair
+parts): the tags that pay money (Investment, Economy, Speed, Handy, Garbage) 4 further, 5
+shorter, 1 the same, the rest 6, 2 and 6, too few pairs to tell apart (2 of the 5 shorter are
+BAVANG14 and 15, the 8faf446 screens replayed). Read as a filter,
+not a verdict (the owner, 2026-12-08: a pair's outcome doesn't say a skip was right), on the
+verdicts both series logged: one per run and ante, its last (the Big Blind's where both were
+logged: the side the run then took), a play-every-blind run's verdicts before its pair parts
+dropped as the as-is run's own (the bot folder's `calib3.py`; verdicts within a run aren't
 independent). (1) Money tags that give up this ante's chance: BAVANG14 and 15 met the 8faf446
 batch's screens again (the same seeds' runs replay them: 0.87 against 0.73 and 0.91 against 0.77,
-skipped, both dead at that ante's boss, The Club and The Psychic, with no joker; on BAVANG14 the
-bot had also passed up Ceremonial Dagger from a Buffoon Pack); the new ones giving up 5 points or
-more, 3 (BAVANG16 the Ante 1 Big, 20 the Ante 3 Big, dead at The House, 24 an Ante 2 Small), 2
-through at 2.3 expected: nothing a count can tell yet. What a skip's money moves in the verdict is
-three of its four factors (the next ante's chance, the strength there, the long run): on BAVANG14
-this ante ×0.83, the next ×1.22, the long run and strength ×1.21; the queue's "What's left of gap
-39" (k). (2) A chance shown under 10% this ante, 31 verdicts, 0.5 expected, 4 through; of the 14
-that reached their boss, the boss's own chance at its select was 2.4 against 4 through (the lean
-already known), so the gap is the shops before the boss, which the money's walk credits little on
-a weak board (BAVANG21 Ante 4, 0.08 at the Small, 0.76 at The Wall; BAVANG16 Ante 6, 0.01, 0.39);
-this ante's and the next's together under 10%, 70, 0.8 expected, 15 through, 14 of them from a
-chance this ante of 10% or more: the next ante's walk. Why (a find credited only where it alone wins
-3 rounds of 100 this ante and of 33 the next, advise.rs `measured_p`) is a reading of the code,
-not measured: "What's left of gap 39" (j). Skips at the floor (both sides 3% or less this ante,
-where the tag's money decides): 4 in 3 runs, 1 through (BAVANG10's Meteor skip at Ante 6). (3)
-Skips where the tag's pick or Meteor's planets lift this ante (the skip side at or above play's),
-at 95% and over: 10, all through. At 10-95% this ante, every verdict: 97, 68.1 expected, 82
-through, a lean like the boss's at its own select (above), on another measure (the chance through
-the ante at the Small or Big select, its shops in the walk).
+skipped for Investment, both dead at that ante's boss, The Club and The Psychic, with no joker; on
+BAVANG14 the bot had also passed up Ceremonial Dagger from a Buffoon Pack); the new ones giving up
+5 points or more, 3 (BAVANG16 the Ante 1 Big, 20 the Ante 3 Big, dead at The House, 24 an Ante 2
+Small), 2 through at 2.3 expected: nothing a count can tell yet. On all four kept screens this
+ante's chance times the next ante's alone favours the skip (BAVANG14 0.73 × 0.86 against 0.875 ×
+0.705, BAVANG24 0.64 against 0.48): the money's lift of the next ante's chance decides, the long
+run and the strength there adding to it; the queue's "What's left of gap 39" (k) says what to
+check. (2) This ante's chance read at the ante's last blind select reads about as shown, under
+10% too (32, 0.4 expected, 2 through), and at 10-95% leans low as the boss's at its own select
+does (78, 51.6 expected, 63 through, another measure: the chance through the ante with its shops
+in the money's walk). Read at the Small, a chance under 10% got through more often, lifted inside
+the ante by what the Small's verdict doesn't hold yet: a skip's packs (BAVANG21 Ante 4, Meteor's
+planets, The Wall 0.02 → 0.48 before any shop, 0.76 after the Big's shop; BAVANG16 Ante 6, no buy
+at −$9, Charm's packs 0.12 → 0.39). The next ante's chance under 10% reads low: 73, 1.1 expected,
+14 through, 12 of them from a chance this ante of 10% or more; why isn't measured (the queue's
+"What's left of gap 39" (j)). Skips at the floor (both sides 3% or less this ante, where the tag's
+money decides): 3, none through. (3) Skips where the tag's pick or Meteor's planets lift this ante
+(the skip side at or above play's), at 95% and over: 8, all through. A first reading of these
+verdicts blamed the floor on the walk's 3-win gate (advise.rs `measured_p`) and counted screens by
+their outcome; an outside review found both wrong (2026-12-09, 94fcae4~1..d452b0e): under 3 wins a
+find counts by its mean score (`Scores::ratio_for`), and the counts above are outcome-blind.
 
 ## Patterns
 
@@ -5778,9 +5782,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    through the ante 0.90 / 0.95 against 0.66 / 0.70 at the base, play still ahead, 0.055 against
    0.049, on the next ante; on an earlier build the same multiplier read skip, where the owner
    played), the play side's Big Blind from your board as it is (above) (parked: "What's left of
-   gap 39"); and whether skipping wins or costs runs isn't
-   shown (the play-every-blind series on the same seeds, 2bd251f, older code, died earlier:
-   BAVANG01 at Ante 2 in 2 of 3 runs). The bot follows these verdicts (`tools/botrun.py`), so
+   gap 39"); and whether skipping wins or costs runs: measured
+   2026-12-09 at 56b00e3 against the same commit playing every blind, no difference 25 seeds can
+   tell (the benchmark paragraph). The bot follows these verdicts (`tools/botrun.py`), so
    its runs show them, as the live page does.
 40. **Money held is worth less to the advice than to the owner (closed 2026-11-22 for joker buys
    below the interest line: it isn't).** Found 2026-10-30 (the bot bench paragraph; queue card

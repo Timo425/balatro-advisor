@@ -166,6 +166,15 @@ said. `tools/status.py` reads the ratings below; CLAUDE.md says when to read thi
   messy to figure out?"; and its priority: "I do think it's too risky to make this default for the
   advisor however, at least in current stage - for now I want to go all out on making the advisor
   give as good advice as it can, especially as it doesn't seem to play as well as me yet".
+- **2026-12-08** On reading the skip measurement (bot runs skipping as advised against the same
+  seeds playing every blind): "Drop the "per time" / restart framing and keep the verdict strictly
+  per-run. Even if I restart ugly seeds
+  when playing myself, the benchmark measures per-run decision quality on purpose, so Ante 1
+  losses should count as full losses"; and "Be careful not to read individual pair outcomes as
+  proof of whether a skip was right [...] Treat the pairs as a diagnostic filter rather than a
+  noisy win-rate verdict: group divergences by tag and ante, and inspect the actual blind-select
+  states to see whether the valuation or survival odds [...] are genuinely miscalibrated, so we
+  come away with actionable failure patterns and fixture candidates."
 
 ## Each gap's impact
 

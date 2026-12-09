@@ -460,7 +460,7 @@ def bot(args):
     # a commit marked "+" ran on a checkout with changes, not the commit itself)
     groups = collections.defaultdict(list)
     for r in valid:
-        groups[(r["_machine"], r.get("commit") or "?", r.get("label") or "")].append(r)
+        groups[(r["_machine"], r.get("commit") or "?", (r.get("label") or "") + (" no skips" if r.get("never_skip") else ""))].append(r)
     for (machine, c, label), rs in sorted(groups.items(), key=lambda kv: max(r["time"] for r in kv[1])):
         base = c.rstrip("+")
         behind = git("rev-list", "--count", f"{base}..HEAD") if base != "?" else ""
