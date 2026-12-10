@@ -48,7 +48,7 @@ Prompt:
 
 2. Follow CLAUDE.md's "Refining the advice" workflow in full. Diagnose first: in the owner's history, find boards with Blueprint or Brainstorm (and boards where `best_order`'s gain is near zero but a hand's own best order differs) and measure, with whatif and scratch sims, what an order chosen per context would add over the board's one order: per hand played, per discard, at the blind's start, at the round's end. Check the engine models a copy in each context it would be chosen for; what isn't is reported `not modelled`. Then fix generally: the order is part of the move (D10's moves tried) for each context the advice decides at (Best play's plays and discards; the blind's start and the round's end as their own step), its cost within budget (the permutations: `best_order`'s own limits, `order_free`), not a rule per joker.
 
-3. Prove it with step 4 in full (cargo test exit 0, clippy, the snapshot diff explained, the history check judged, `search_against_reference` if Best play's search changes, the parity tier if the engine's contexts change), run the advisor-reviewer (plus Haiku checks: it touches many places), update gap 37 and "Where things stand", commit with the `moves tried:` prefix (or `engine:` for a context modelled alone first) and push to main.
+3. Prove it with step 4 in full (cargo test exit 0, clippy, the snapshot diff explained, the history check judged, `search_against_reference` if Best play's search changes, the parity tier if the engine's contexts change), run the advisor-reviewer, update gap 37 and "Where things stand", commit with the `moves tried:` prefix (or `engine:` for a context modelled alone first) and push to main.
 
 Done = the jokers' order chosen per moment where it changes the outcome, measured on the owner's boards and proven, or the measurement recorded in gap 37 if it doesn't pay.
 ```
@@ -282,7 +282,7 @@ Prompt:
 
 2. Follow CLAUDE.md's "Refining the advice" workflow in full. Diagnose first: find saved shop states in `~/.local/share/balatro-advisor/history/` with Ceremonial Dagger (or Hiker, Glass Joker, Supernova, Madness...) on offer or owned, and measure how far their value-at-current-size is from what a projected run gives them. If it barely moves picks, record the numbers in gap 8 and stop. If it does, fix it generally, as the gap says: growth measured from projected rounds (the board at a round's end against its start), with a joker's loss as an event the projection prices (Dagger and Madness eating a neighbour) and round money with and without the joker (Delayed Gratification, Trading Card, Faceless), not a per-joker formula. The game source is ground truth (card.lua calculate_joker, read in place).
 
-3. Prove it in full: cargo test exit 0, clippy, the snapshot diff explained, the history check judged; the player benchmark before/after only if the simulated player or game changes. Then the advisor-reviewer plus Haiku checks if it touches many places. Update gap 8, the register and "Where things stand", commit with the `valuation:` prefix and push to main.
+3. Prove it in full: cargo test exit 0, clippy, the snapshot diff explained, the history check judged; the player benchmark before/after only if the simulated player or game changes. Then the advisor-reviewer. Update gap 8, the register and "Where things stand", commit with the `valuation:` prefix and push to main.
 
 Done = these growers projected (and `unprojected_growth`'s list shrunk), or the numbers recorded in gap 8 showing it isn't worth it.
 ```
@@ -790,7 +790,7 @@ Prompt:
 
 2. Follow CLAUDE.md's "Refining the advice" workflow in full. Diagnose first on the owner's saved shop states (`~/.local/share/balatro-advisor/history/`) with a fading or growing joker: how far the shown blind odds and the shop's survival are from the same blinds chained as Ahead plays them, and whether any shop pick moves. If they barely move, record the numbers in gap 28 and stop. If they do, make the shown odds, the shop survival and the outlook go through the same chained blinds Best play uses (one measure, rule 1), keeping the CPU in budget (measure the quick and full pass on a few states before and after).
 
-3. Prove it in full (cargo test exit 0, clippy, snapshot diff explained, history check judged, `search_against_reference` on fixtures whose Best play moved), the advisor-reviewer plus Haiku checks if it touches many places, update gap 28 and "Where things stand", commit with the `valuation:` prefix and push to main.
+3. Prove it in full (cargo test exit 0, clippy, snapshot diff explained, history check judged, `search_against_reference` on fixtures whose Best play moved), the advisor-reviewer, update gap 28 and "Where things stand", commit with the `valuation:` prefix and push to main.
 
 Done = the shop's survival, the next ante's boss and the shown odds read on each option's board's chained blinds, judged by the chained shop judge (better, or recorded as judged no better with numbers).
 ```

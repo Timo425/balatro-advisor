@@ -245,7 +245,7 @@ the best `BIG_HAND_PLAYS` by score now, or a discard outside the structure's), o
 
 Approved by the owner 2026-10-08.
 
-## D11. Review: the Opus reviewer, plus narrow Haiku checks on changes that touch many places (accepted, amended 2026-12-02, 2026-12-04)
+## D11. Review: the Opus reviewer, plus narrow Haiku checks on changes that touch many places (accepted, amended 2026-12-02, 2026-12-04, 2026-12-10)
 
 **Decision.** Step 5 of the workflow keeps one `advisor-reviewer` on the model the session
 runs (Opus), open-ended over the whole change, and once more on the fixes. A change to how
@@ -317,6 +317,21 @@ and a reopened gap (f954d2e: a docs-only close-out whose sample left out the sho
 about, which the final review's lead now checks by check 7). Four reviews are a small sample. Revisit if the
 outside reviews keep finding these kinds after this, or if the checks find nothing over several reviews.
 Approved by the owner 2026-12-04.
+
+**Amended 2026-12-10: the reviewer starts its own checkers.** The decision above has the author
+write the checks and verify what they find. Now the `advisor-reviewer` decides whether a change
+touches enough places, writes the checks, starts them and verifies their findings before its
+report; the author starts only the reviewer (and its checks only when it couldn't start them).
+The checkers are their own agent, `advisor-checker`: Haiku and effort high in its file, and no
+Agent tool, so a checker starts nothing. Why: the author writing the checks aims them at what it
+already thought was risky, the reason the task-end review moved to an independent orchestrator
+(`/fan-out-review`, section 0); not measured at this step. Subagents can start their own in
+Claude Code (since 2.1.172; this pair smoke-tested 2026-12-10, the checker on Haiku with no
+Agent tool) and in Antigravity (tested 2026-12-10). The orchestration stays on the same model,
+now the reviewer's; it adds a few minutes before the checkers start. The reviewer names who
+found each finding and lists the checker findings it dropped, so the revisit test above can
+still be read. Revisit if reviewers skip checkers on changes that touch many places, or drop
+findings the author's own check then confirms. Approved by the owner 2026-12-10.
 
 ## D12. Proof in two tiers; picks a change moves on the owner's history, judged by the oracle (accepted, amended 2026-10-23, 2026-11-03, 2026-11-14, 2026-11-29, 2026-12-02)
 

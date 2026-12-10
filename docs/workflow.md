@@ -135,11 +135,10 @@ decides or values things follows these steps, in order:
    told the checks are still to come (nothing heavy of its own); the second also judges their
    results, given as the raw outputs' paths (each check's output folder or log, `tools/timing.py`'s
    and `tools/checks.py`'s printout), not a summary of them. `cargo install` once, at the end. Skip only
-   for changes that don't touch how advice is decided or valued. A change touching many places also
-   gets 4–8 Haiku checkers with the first review (same agent, `model: haiku`, effort high), each with
-   ONE bounded check and the files it may read (game fidelity, readers reached, determinism, edge
-   cases, tests that fail without the change, docs and labels); findings need file:line, a failing
-   scenario, severity, confidence and evidence, and each is verified before acting (D11).
+   for changes that don't touch how advice is decided or valued. You start only the reviewer: it
+   decides whether the change touches enough places for narrow Haiku checkers, writes their checks,
+   starts them and verifies what they find; you start its checks only when it couldn't and lists
+   them as not run (D11).
 6. **Record.** The commit message starts with the stage (`valuation: …`, `simulated player: …`,
    `moves tried: …`, `noise: …`; `refactor`/`docs` otherwise). Update `docs/design.md` when a stage,
    rule, register entry or known gap changed, and its "Where things stand" lines when the work moves
