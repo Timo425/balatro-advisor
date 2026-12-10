@@ -319,18 +319,22 @@ outside reviews keep finding these kinds after this, or if the checks find nothi
 Approved by the owner 2026-12-04.
 
 **Amended 2026-12-10: the reviewer starts its own checkers.** The decision above has the author
-write the checks and verify what they find. Now the `advisor-reviewer` decides whether a change
-touches enough places, writes the checks, starts them and verifies their findings before its
-report; the author starts only the reviewer (and its checks only when it couldn't start them).
-The checkers are their own agent, `advisor-checker`: Haiku and effort high in its file, and no
-Agent tool, so a checker starts nothing. Why: the author writing the checks aims them at what it
+write the checks and verify what they find, and its "the same agent with `model: haiku`" is
+replaced. Now the first `advisor-reviewer` decides whether a change touches enough places, writes
+the checks, starts them and verifies their findings before its report; the review after the
+checks starts checkers only for the message's counts and verdicts against the outputs. The
+author starts only the reviewer, and its checks (as `advisor-checker`, verifying them) only when
+it couldn't start them and lists them. The checkers are their own agent, `advisor-checker`: Haiku
+and effort high in its file, no heavy jobs, and in Claude Code no Agent tool, so a checker starts
+nothing (in Antigravity its file says so). Why: the author writing the checks aims them at what it
 already thought was risky, the reason the task-end review moved to an independent orchestrator
 (`/fan-out-review`, section 0); not measured at this step. Subagents can start their own in
 Claude Code (since 2.1.172; this pair smoke-tested 2026-12-10, the checker on Haiku with no
 Agent tool) and in Antigravity (tested 2026-12-10). The orchestration stays on the same model,
-now the reviewer's; it adds a few minutes before the checkers start. The reviewer names who
-found each finding and lists the checker findings it dropped, so the revisit test above can
-still be read. Revisit if reviewers skip checkers on changes that touch many places, or drop
+now the reviewer's; it delays the checkers by the time the reviewer takes to read the diff (not
+measured). The reviewer names who found each finding (both, when its own, written before it
+read the checkers', matches) and lists the checker findings it dropped, which the author checks
+with the rest, so the revisit test above can still be read. Revisit if reviewers skip checkers on changes that touch many places, or drop
 findings the author's own check then confirms. Approved by the owner 2026-12-10.
 
 ## D12. Proof in two tiers; picks a change moves on the owner's history, judged by the oracle (accepted, amended 2026-10-23, 2026-11-03, 2026-11-14, 2026-11-29, 2026-12-02)

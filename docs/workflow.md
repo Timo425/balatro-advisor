@@ -129,16 +129,17 @@ decides or values things follows these steps, in order:
    `.claude/agents/advisor-reviewer.md` and act as it) on the change, with the commit message as you'd
    write it now, as claims to check (it hasn't seen how you got there); after its fixes, the
    message as it then stands.
-   Check its claims in the code, apply what holds up, then run a fresh one on the fixes
+   Check its claims in the code, the checker findings it dropped included, apply what holds up, then run a fresh one on the fixes
    (a new agent, not a message to the first: that one has seen your answers). The
    first review (and its checkers) reads the diff and the message before step 4's after sides,
    told the checks are still to come (nothing heavy of its own); the second also judges their
    results, given as the raw outputs' paths (each check's output folder or log, `tools/timing.py`'s
    and `tools/checks.py`'s printout), not a summary of them. `cargo install` once, at the end. Skip only
-   for changes that don't touch how advice is decided or valued. You start only the reviewer: it
-   decides whether the change touches enough places for narrow Haiku checkers, writes their checks,
-   starts them and verifies what they find; you start its checks only when it couldn't and lists
-   them as not run (D11).
+   for changes that don't touch how advice is decided or valued. You start only the reviewer: in
+   the first review it decides whether the change touches enough places for narrow Haiku checkers,
+   writes their checks, starts them and verifies what they find (the second starts them only for the
+   message's counts and verdicts against the outputs); you start its checks, as `advisor-checker`
+   (in Antigravity, as the reviewer's file says), and verify them only when it couldn't and lists them as not run (D11).
 6. **Record.** The commit message starts with the stage (`valuation: …`, `simulated player: …`,
    `moves tried: …`, `noise: …`; `refactor`/`docs` otherwise). Update `docs/design.md` when a stage,
    rule, register entry or known gap changed, and its "Where things stand" lines when the work moves

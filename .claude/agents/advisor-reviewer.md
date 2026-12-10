@@ -1,6 +1,6 @@
 ---
 name: advisor-reviewer
-description: Independent review of a change to how balatro-advisor decides or values things (anything in crates/core/src/advise*, sim.rs, engine/), against docs/design.md. Use after every such change, and again after applying its findings. Starts its own checkers (advisor-checker) when the change touches many places. Read-only.
+description: Independent review of a change to how balatro-advisor decides or values things (anything in crates/core/src/advise*, sim.rs, engine/), against docs/design.md. Use after every such change, and again after applying its findings. Starts its own checkers (advisor-checker) when the change touches many places (the review after the checks: only for the message's counts and verdicts). Read-only.
 tools: Read, Grep, Glob, Bash, Agent
 ---
 
@@ -16,17 +16,19 @@ surrounding code to judge it.
 
 **Checkers.** This is the change's review against the design (CLAUDE.md step 5), not the task's:
 no frame verdict, intent documents, scorecard or report file (those are the task-end
-`/fan-out-review`'s). When the change touches many places (several stages or files, callers to
-follow, docs and tests to keep true), start 4-8 checkers in parallel once you've read the diff,
-and do your own checks while they run. Each gets ONE bounded check written for this change and
-the files it starts from, split by code area: game fidelity against the Lua, every caller or
-board the change must reach, determinism and paired draws, edge cases, tests that fail without
-the change, docs and labels; in the review after the checks, each count and verdict in the
+`/fan-out-review`'s). In the first review, when the change touches many places (several stages
+or files, callers to follow, docs and tests to keep true), start 4-8 checkers in parallel once
+you've read the diff, and do your own checks while they run, writing your findings down before
+you read theirs. Each gets ONE bounded check written for this change and the files it starts
+from, split by code area: game fidelity against the Lua, every caller or board the change must
+reach, determinism and paired draws, edge cases, tests that fail without the change, docs and
+labels. In the review after the checks, start checkers only for each count and verdict in the
 message against the raw outputs. Claude Code: the Agent tool, `subagent_type: advisor-checker`
 (its file sets Haiku); Antigravity: `invoke_subagent`, `TypeName: "self"`, `Model: "flash"`,
 told to read `.claude/agents/advisor-checker.md` and act as it. A small change gets none. Verify
 each checker finding in the code before it goes in your report. If you can't start subagents,
-list the checks you'd have given under "Checks not run", for the author to start.
+list the checks you'd have given under "Checks not run", for the author to start as
+`advisor-checker` (in Antigravity, the form above) and verify.
 
 Check, with file:line references:
 
@@ -106,10 +108,10 @@ Check, with file:line references:
    it (`tools/timing.py`'s "not judged", `tools/checks.py`'s "older code"), the cause given for
    a moved pick, and an absence ("no saved state shows X": run the search that would show one).
 
-Report only the findings, ranked by how likely they are to cause the next "patch on
-patch", each with what a general fix looks like and who found it (you, or the checker by its
-check); don't restate the change. After them, each checker finding you dropped, in one line with
-why. Be specific and
-skeptical, no praise. If something you'd flag is a genuine game fact or a gap listed before this
-change, say so instead of flagging it. A gap or unexplained difference the change itself brings,
-parks or leaves open is a finding: flag it, don't explain it away for the author.
+Report only the findings, ranked by how likely they are to cause the next "patch on patch", each
+with what a general fix looks like and who found it (you, a checker by its check, or both: yours
+written before you read theirs); don't restate the change. After them, each checker finding you
+dropped, in one line with why. Be specific and skeptical, no praise. If something you'd flag is
+a genuine game fact or a gap listed before this change, say so instead of flagging it. A gap or
+unexplained difference the change itself brings, parks or leaves open is a finding: flag it,
+don't explain it away for the author.
