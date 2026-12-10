@@ -85,8 +85,8 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   lead's answer and, when the skill's cross-model reviewer ran (its section 0, a Gemini lead the
   Opus lead never sees), from both reports: work that qualifies and that it already reviewed is
   `yes` only where the two disagree on the frame or either left a finding Indeterminate, naming
-  which, else `no, qualifies but the cross-model reviewer ran`; when it was skipped, its skipped
-  line comes first. The final report ends with that line (`Outside review: yes, <why>` or `no`)
+  which, else `no, qualifies but the cross-model reviewer ran`; when it was skipped or is still
+  running, that line comes first. The final report ends with that line (`Outside review: yes, <why>` or `no`)
   and, on yes, the skill's handoff prompt in a code block (each repo's range as `<first>~1..<last>`,
   the fixtures repo's included: git's `A..B` leaves out A; two or three of your own doubts). A difference the work couldn't explain isn't one
   of them: step 4 doesn't let it ship.
