@@ -38,28 +38,16 @@ changing often.
 
 ## Benchmark: the advice playing on its own
 
-A bot (`tools/botrun.py`) plays 25 fixed seeds on **Anaglyph Deck at Gold Stake**, the game's
-hardest stake, taking the advisor's top choice at every shop, pack, blind and hand. There are no
-human overrides, no restarts and no time limit. Each batch runs on one version of the advisor, so
-the table shows progress on the same seeds. The bot drives the game through the BalatroBot mod on
-Lovely, with a local game setup that isn't packaged here
-([docs/development.md](docs/development.md#the-bot)).
+A bot (`tools/botrun.py`, see [docs/development.md](docs/development.md#the-bot)) plays 25 fixed
+seeds on **Anaglyph Deck at Gold Stake**—the game's hardest stake—taking the advisor's top choice
+at every shop, pack, blind and hand, with no human overrides or restarts.
 
-| date | commit | runs won | mean ante reached | runs past Ante 5 | median minutes per run |
-|---|---|---|---|---|---|
-| 2026-10-29 | 6dd28fa | 0 of 25 | 3.52 | 0 | 4 |
-| 2026-11-02 | 0b4af1a | 0 of 25 | 4.60 | 4 | 16 |
-| 2026-12-05 | 0e95d7f | 0 of 25 | 4.72 | 8 | 25 |
-| 2026-12-07 | 8faf446 | **1 of 25** | 4.96 | 11 | 23 |
-| 2026-12-09 | 56b00e3 | **2 of 25** | 5.08 | 9 | 26 |
+As of December 2026, the bot wins **2 of 25** runs and reaches past Ante 5 in **9 of 25** (up from
+0 wins and 0 past Ante 5 in October 2026). With 25 seeds a few runs either way can be luck; for
+context, the author wins about 1 in 7 Gold Stake runs on this deck with the advisor's help.
 
-A won run counts as Ante 9. The 56b00e3 batch's minutes aren't comparable: it ran beside another game, the CPU's boost off for its last half. With 25 runs, a difference of a few runs can be luck. For comparison,
-the author wins about 1 in 7 Gold Stake runs on this deck with the advisor's help.
-
-**Speed** on an AMD Ryzen 5 5600 (6 cores), from the author's last run: a first answer for a hand
-comes in about 5 s, and the full analysis, which is more reliable and often worth the wait, in
-about 30 s; a shop takes about 35 s. The advisor window shows its best answer so far while it
-works.
+**Speed** on a 6-core AMD Ryzen 5 5600: a first answer for a hand appears in ~5 s (full analysis
+in ~30 s), and a shop takes ~35 s. The advisor window updates live with its best answer so far.
 
 ## Install and run
 

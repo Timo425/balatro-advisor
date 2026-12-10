@@ -61,6 +61,9 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   headless Chrome, a shop's first ranking and the full analysis), and a reader that hasn't seen
   the change (an agent given only the screenshot) says what each text tells it; what it gets
   wrong is rewritten, still as a label.
+- **`README.md` is a front page, not a lab notebook.** Keep only headline results and live-play
+  experience there; per-batch logs, commit-by-commit tables and measurement confounders belong in
+  `docs/` or the vault note.
 - **No coupling** to `balatro-agent` or other local repos: copy and adapt with attribution.
 - **Know where things stand before judging.** A chat that brainstorms, judges a gap or picks work
   first runs `tools/status.py`, reads `docs/owner-view.md` (the owner's words only) and says what's
