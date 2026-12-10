@@ -81,13 +81,14 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   review by another model family (Antigravity; which ones get sent, and when, is the owner's call
   alone), by what the work did, not by how sure anyone is: yes when it changed how the advice
   decides or values things, a judge or a check, or wrote into the docs a verdict later cards
-  follow (a gap closed, parked or reopened, a revert, a rule changed). When the skill's
-  cross-model reviewer ran beside it (its section 0), the line is `yes` only where the two disagree
-  on the frame or either left a finding Indeterminate, naming which, else `no, the cross-model
-  reviewer ran`; when it was skipped, its skipped line comes first. The final report ends with
-  that line (`Outside review: yes, <why>` or `no`) and, on yes, the skill's handoff prompt in a code
-  block (each repo's range as `<first>~1..<last>`, the fixtures repo's included: git's `A..B`
-  leaves out A; two or three of your own doubts). A difference the work couldn't explain isn't one
+  follow (a gap closed, parked or reopened, a revert, a rule changed). You write the line from the
+  lead's answer and, when the skill's cross-model reviewer ran (its section 0, a Gemini lead the
+  Opus lead never sees), from both reports: work that qualifies and that it already reviewed is
+  `yes` only where the two disagree on the frame or either left a finding Indeterminate, naming
+  which, else `no, qualifies but the cross-model reviewer ran`; when it was skipped, its skipped
+  line comes first. The final report ends with that line (`Outside review: yes, <why>` or `no`)
+  and, on yes, the skill's handoff prompt in a code block (each repo's range as `<first>~1..<last>`,
+  the fixtures repo's included: git's `A..B` leaves out A; two or three of your own doubts). A difference the work couldn't explain isn't one
   of them: step 4 doesn't let it ship.
   Outside a task's review, a commit (a follow-up the owner asked for, a fix a review called for, a
   standalone question's answer) that writes a diagnosis, a measurement or a verdict into the docs
