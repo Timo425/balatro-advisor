@@ -209,6 +209,13 @@ run data a cloud card waits on) runs it itself before the owner starts one.
   checkout), and on an older base the checks' test files copied in (`history_picks.rs`,
   `shop_picks.rs`, `common/`). The final report says how long the checks took and what stopped
   one, so this section can be corrected.
+- **Review reports go to the fixtures repo**, not `~/.local/share/balatro-advisor/reviews/`
+  (it stays on the VM): `tests/fixtures/private/reviews/<YYYY-MM-DD-HHMM>-<the card's claim
+  slug>.md`, the path given to the independent review as its report path, pushed in the same
+  sitting as the commits it reviews; the commits' `Review:` line names that path.
+- **The final report says which reviews ran without checkers**: one line each for step 5's
+  `advisor-reviewer` and the independent review, `checkers ran` or `no checkers (<why>, e.g. no
+  tool to start subagents)`, since a session's subagents may be unable to start their own.
 - **The queue and the claims work as on any machine** (the queue's header): the queue read from
   origin/main, the card claimed with `tools/claim.py`, `docs/queue.md` edited in the session's own
   commits. If `claim.py` can't push, say so and stop before any work: a card no claim names is
