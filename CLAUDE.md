@@ -225,6 +225,15 @@ run data a cloud card waits on) runs it itself before the owner starts one.
 - **The final report says which reviews ran without checkers**: one line each for step 5's
   `advisor-reviewer` and the independent review, `checkers ran (started by the author)` or `no
   checkers (<why>)`.
+- **The cross-model reviewer runs after the session, in a local chat.** A cloud session can't
+  start it (no T3 Code), so when the work qualifies for an outside review, its final report's
+  handoff block starts with the line `Run the cross-model reviewer (fan-out-review section 0:
+  Gemini Neon, one lead, no checkers) on this pushed cloud task:`, for the owner to paste into a
+  local Claude chat in T3 Code (without that line it is the full fan-out for Antigravity, the
+  owner's call). The local chat runs it by the skill. It checks each finding in the code and
+  writes what holds as one fix-forward card on top of the queue, by this file's rules (the
+  queue's header, the checker on a diagnosis). Its final report gives that card's title and
+  what didn't hold, so the owner needn't read the findings to know what happens next.
 - **The queue and the claims work as on any machine** (the queue's header): the queue read from
   origin/main, the card claimed with `tools/claim.py`, `docs/queue.md` edited in the session's own
   commits. If `claim.py` can't push, say so and stop before any work: a card no claim names is
