@@ -2963,7 +2963,8 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             let walked = par_map(&(0..options.len()).collect::<Vec<_>>(), |&k| {
                 let o = &options[k];
                 let stay = Stay::of(o);
-                // its own chance there: simulated (a joker bought, a sale), else read off its scores
+                // its own chance there: simulated (a joker bought, a sale, a pair, a voucher that
+                // changes the round), else read off its scores
                 // against yours on your board's (`Scores`)
                 let strength = o.next_strength.unwrap_or(1.0);
                 let own = o.next_p.unwrap_or_else(|| scores.chance(strength));
