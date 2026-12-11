@@ -213,9 +213,18 @@ run data a cloud card waits on) runs it itself before the owner starts one.
   (it stays on the VM): `tests/fixtures/private/reviews/<YYYY-MM-DD-HHMM>-<the card's claim
   slug>.md`, the path given to the independent review as its report path, pushed in the same
   sitting as the commits it reviews; the commits' `Review:` line names that path.
+- **The author starts the reviewers' checkers**: a cloud session's subagents can't start
+  subagents (no Agent tool in any subagent type, tested 2026-12-11 on Claude Code 2.1.345), so
+  step 5's `advisor-reviewer` and the independent review can't fan out themselves. Each is told
+  so in its prompt: it lists its checks as written briefs ("Checks not run") and ends there. The
+  author starts them unchanged, all in one message (`advisor-checker`, or Haiku `general-purpose`
+  for the independent review's), and gives their raw reports back to the same reviewer
+  (`SendMessage` to its id), which verifies them and writes its report. If that can't reach the
+  reviewer, the author verifies them and the report says so. The author still writes no brief and
+  drops no finding.
 - **The final report says which reviews ran without checkers**: one line each for step 5's
-  `advisor-reviewer` and the independent review, `checkers ran` or `no checkers (<why>, e.g. no
-  tool to start subagents)`, since a session's subagents may be unable to start their own.
+  `advisor-reviewer` and the independent review, `checkers ran (started by the author)` or `no
+  checkers (<why>)`.
 - **The queue and the claims work as on any machine** (the queue's header): the queue read from
   origin/main, the card claimed with `tools/claim.py`, `docs/queue.md` edited in the session's own
   commits. If `claim.py` can't push, say so and stop before any work: a card no claim names is
