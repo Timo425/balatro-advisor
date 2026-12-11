@@ -19,9 +19,11 @@
 //! `sell:<key>[:<place>]` (its place in your row where you hold it twice), `reroll`, `leave`,
 //! `pack:<jokers>:<price>[:<picks>]` (Buffoon), `celestial:<planets>:<price>[:<picks>]`,
 //! `arcana:` / `spectral:<cards>:<price>[:<picks>]`,
-//! `planet:<hand>:<price>`, `tarot:<key>:<price>`, `voucher:<key>:<price>` (Seed Money, Money
-//! Tree). What the judge can't play is written `-` with the reason (a Standard pack, a card or
-//! joker picked from an open pack, a voucher but those two).
+//! `planet:<hand>:<price>`, `tarot:<key>:<price>`, `voucher:<key>:<price>` (one that changes only
+//! the interest cap or a round's hand size, hands or discards, `judged_voucher`: Seed Money, Money
+//! Tree, Grabber, Nacho Tong, Wasteful, Recyclomancy, Paint Brush, Palette). What the judge can't
+//! play is written `-` with the reason (a Standard pack, a card or joker picked from an open pack,
+//! any other voucher).
 
 #![allow(dead_code)]
 
@@ -88,6 +90,20 @@ fn joker_step(k: &str, cost: Option<i64>, run: &save::RunState) -> String {
     format!("joker:{k}{}", ed.unwrap_or(""))
 }
 
+/// What voucher `key` changes that the shop judge plays, by the advice's own list of voucher
+/// effects (`plan::apply_voucher`, card.lua `Card:apply_to_run`): the interest cap it leaves
+/// and what it adds to a round's hand size, hands and discards; none when it changes anything
+/// else (the shop's rates or slots, rerolls, joker or consumable slots) or isn't modelled
+pub fn judged_voucher(run: &save::RunState, key: &str, data: &GameData) -> Option<(i64, i64, i64, i64)> {
+    let mut a = run.clone();
+    if !balatro_advisor::plan::apply_voucher(&mut a, key, data) {
+        return None;
+    }
+    let got = (a.interest_cap, a.hand_size - run.hand_size, a.round_hands - run.round_hands, a.round_discards - run.round_discards);
+    (a.interest_cap, a.hand_size, a.round_hands, a.round_discards) = (run.interest_cap, run.hand_size, run.round_hands, run.round_discards);
+    (serde_json::to_value(&a).ok()? == serde_json::to_value(run).ok()?).then_some(got)
+}
+
 /// The option the shop judge plays for `o`, or why it can't
 pub fn judge_option(o: &advise::ShopOption, run: &save::RunState, data: &GameData) -> Result<String, String> {
     let key = o.key.as_deref();
@@ -112,7 +128,7 @@ pub fn judge_option(o: &advise::ShopOption, run: &save::RunState, data: &GameDat
             Ok(format!("planet:{hand}:{}", o.cost))
         }
         ("tarot", Some(k)) => Ok(format!("tarot:{k}:{}", o.cost)),
-        ("voucher", Some(k @ ("v_seed_money" | "v_money_tree"))) => Ok(format!("voucher:{k}:{}", o.cost)),
+        ("voucher", Some(k)) if judged_voucher(run, k, data).is_some() => Ok(format!("voucher:{k}:{}", o.cost)),
         ("voucher", Some(k)) => Err(format!("{k}: a voucher the judge doesn't play")),
         ("pack", Some(k)) => {
             let (n, picks) = pack_size(data, k).ok_or_else(|| format!("{k}: no pack size"))?;
@@ -208,4 +224,33 @@ fn shop_picks() {
     std::fs::write(out.join("times.tsv"), times).unwrap();
     part.finish();
     println!("{n} states ({:.0?})", t0.elapsed());
+}
+
+/// The judge plays a voucher as the advice lists its effect (`plan::apply_voucher`): the cap
+/// Seed Money leaves, the hand, discard or hand size a round voucher adds, and none of the
+/// vouchers that change anything else
+#[test]
+fn the_judge_plays_a_voucher_as_the_advice_lists_it() {
+    let data = GameData::bundled();
+    let run: save::RunState = serde_json::from_str(r#"{
+        "seed": "T", "won": false, "game_version": "", "screen": "shop", "stake": 1, "deck": "Red Deck",
+        "ante": 2, "win_ante": 8, "blind_scaling": 1, "ante_scaling": 1.0, "round": 4, "dollars": 30.0,
+        "interest_amount": 1, "interest_cap": 25, "money_per_hand": 1.0, "base_reroll_cost": 5, "skips": 0, "hands_played": 0,
+        "tarots_used": 0, "starting_deck_size": 52, "most_played_hand": "", "hands_left": 4, "discards_left": 3,
+        "round_hands": 4, "round_discards": 3, "hand_size": 8, "joker_slots": 5, "consumable_slots": 2, "probability_normal": 1.0,
+        "jokers": [], "consumables": [], "hand": [], "draw_pile": [], "discard_pile": [], "hand_levels": {}, "blinds": [],
+        "current_blind": null, "shop": null, "open_pack": [], "vouchers": [], "tags": [],
+        "round_targets": {"ancient_suit": null, "castle_suit": null, "idol": null, "mail_rank": null},
+        "used_jokers": [], "pool_flags": [], "banned_keys": [],
+        "shop_rates": {"joker": 20.0, "tarot": 4.0, "planet": 4.0, "spectral": 0.0, "playing_card": 0.0, "slots": 2},
+        "snapshot": {"path": "x", "live": false, "age_secs": null, "caveats": []}
+    }"#)
+    .unwrap();
+    // (the interest cap left, hand size, hands, discards added)
+    for (key, want) in [("v_seed_money", (50, 0, 0, 0)), ("v_money_tree", (100, 0, 0, 0)), ("v_grabber", (25, 0, 1, 0)), ("v_nacho_tong", (25, 0, 1, 0)), ("v_wasteful", (25, 0, 0, 1)), ("v_recyclomancy", (25, 0, 0, 1)), ("v_paint_brush", (25, 1, 0, 0)), ("v_palette", (25, 1, 0, 0))] {
+        assert_eq!(judged_voucher(&run, key, data), Some(want), "{key}");
+    }
+    for key in ["v_overstock_norm", "v_crystal_ball", "v_antimatter", "v_reroll_surplus", "v_tarot_merchant", "v_hieroglyph", "v_directors_cut"] {
+        assert_eq!(judged_voucher(&run, key, data), None, "{key}");
+    }
 }

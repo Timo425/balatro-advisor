@@ -130,9 +130,10 @@ pub fn apply_voucher(r: &mut RunState, key: &str, data: &GameData) -> bool {
         "v_money_tree" => { r.interest_cap = r.interest_cap.max(100); true }
         "v_overstock_norm" | "v_overstock_plus" => { r.shop_rates.slots += 1; true }
         "v_reroll_surplus" | "v_reroll_glut" => { r.base_reroll_cost -= 2; true }
-        "v_grabber" | "v_nacho_tong" => { r.round_hands += 1; true }
-        "v_wasteful" | "v_recyclomancy" => { r.round_discards += 1; true }
-        "v_paint_brush" | "v_palette" => { r.hand_size += 1; true }
+        // (their `config.extra`: 1 each in the game's data)
+        "v_grabber" | "v_nacho_tong" => { r.round_hands += extra.max(1.0) as i64; true }
+        "v_wasteful" | "v_recyclomancy" => { r.round_discards += extra.max(1.0) as i64; true }
+        "v_paint_brush" | "v_palette" => { r.hand_size += extra.max(1.0) as i64; true }
         "v_crystal_ball" => { r.consumable_slots += 1; true }
         "v_antimatter" => { r.joker_slots += 1; true }
         _ => false,

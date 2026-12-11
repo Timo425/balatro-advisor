@@ -5657,7 +5657,16 @@ fn shop_options(
             };
             let (p, now_rounds) = if sim { let (p, st) = ctx.odds_one(&ctx.base, &sp, ctx.opts.sims); (p, st.rounds) } else { (now, None) };
             let before = if sim_before { ctx.before.iter().map(|(b, _)| ctx.odds_one(&ctx.base, &with_voucher(b), ctx.opts.sims)).map(|(p, st)| (p, st.rounds)).collect() } else { vec![] };
-            out.push(ShopOption { then: None, board: BoardChange::voucher(run, &after, Some(lr)), hold: None, offer: None, tied: false, rounds: OptionRounds { now: now_rounds, before, before_yours: !sim_before, ..Default::default() }, noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: v.name.clone(), kind: "voucher".into(), cost: v.cost, p_win: p, note, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: 0.0, long_mult: None, key: Some(v.key.clone()), desc: None });
+            // (the next ante's boss played with it too, where it changes that round: on the
+            // rounds and seed your board's is (`Ctx::odds`, `spec_rounds`), as a joker bought is,
+            // so its own chance there, its scores against yours (the strength) and its rounds for
+            // the noise; else yours, as before)
+            let hz = ctx.specs.iter().position(|x| x.horizon).filter(|&h| changes(&ctx.specs[h]));
+            let next = hz.map(|h| (h, sim::round_odds(&ctx.base, &with_voucher(&ctx.specs[h]).start, spec_rounds(&ctx.specs[h], ctx.opts.sims), ctx.opts.seed)));
+            let next_strength = next.as_ref().and_then(|(h, (_, st))| base_odds.get(*h).map(|o| st.mean / o.1.mean.max(1e-9)));
+            let next_p = next.as_ref().map(|(_, (p, _))| *p);
+            let next_rounds = next.and_then(|(_, (_, st))| st.rounds);
+            out.push(ShopOption { then: None, board: BoardChange::voucher(run, &after, Some(lr)), hold: None, offer: None, tied: false, rounds: OptionRounds { now: now_rounds, next: next_rounds, before, before_yours: !sim_before, ..Default::default() }, noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p, next_strength, flex: None, reach: None, label: v.name.clone(), kind: "voucher".into(), cost: v.cost, p_win: p, note, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: 0.0, long_mult: None, key: Some(v.key.clone()), desc: None });
         }
     }
     // Tarots: applied to the deck the way a player sensibly would, then the round re-simulated.
@@ -12734,6 +12743,24 @@ mod tests {
         let a = analyze(&r, data, None, &quick());
         let o = a.options.iter().find(|o| o.key.as_deref() == Some(key)).unwrap();
         (o.long_mult, o.note.clone())
+    }
+
+    /// A voucher that changes a round plays the next ante's boss with its change (gap 12): its
+    /// own chance there and its rounds, on as many as your board's; one that changes no round
+    /// (Overstock) reads your board's chance there, as before
+    #[test]
+    fn a_round_voucher_plays_the_next_antes_boss_with_it() {
+        let data = GameData::bundled();
+        let mut r = shop_run(&[("j_joker", None, None), ("j_joker", None, None)], &[]);
+        let card = |key: &str| crate::save::ItemCard { key: key.into(), name: data.name(key).to_string(), set: "Voucher".into(), cost: 10, edition: None, card: None, rental: false, eternal: false, perishable: None, ability: serde_json::Value::Null };
+        r.shop.as_mut().unwrap().vouchers = vec![card("v_grabber"), card("v_overstock_norm")];
+        let a = analyze(&r, data, None, &quick());
+        let of = |key: &str| a.options.iter().find(|o| o.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("{key} on offer"));
+        let (grabber, overstock) = (of("v_grabber"), of("v_overstock_norm"));
+        assert!(grabber.next_p.is_some(), "Grabber's own chance at the next ante's boss");
+        let rounds = grabber.rounds.next.as_ref().map_or(0, |r| r.len());
+        assert_eq!(rounds, spec_rounds(&Spec { label: String::new(), blind_key: String::new(), blind_name: String::new(), start: Default::default(), horizon: true }, quick().sims), "on the next ante's rounds");
+        assert!(overstock.next_p.is_none() && overstock.rounds.next.is_none(), "Overstock changes no round");
     }
 
     /// A round voucher (`plan::apply_voucher`: hand size, hands or discards every round) by Ante

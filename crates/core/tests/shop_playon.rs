@@ -35,7 +35,8 @@
 //! `G.GAME.interest_amount`, which the save's `interest_amount` holds), not in the round's money.
 //! Not counted:
 //! editions, packs, planets and tarots in later shops, vouchers but Seed Money's and Money
-//! Tree's cap, skips, stickers on the jokers the judge draws (the shops ahead's, a reroll's or a Buffoon pack's: none is a rental, though from stake 8 3 in 10 are, common_events.lua `create_card`), a boss's rule in a round's money (each round paid at this ante's
+//! Tree's cap and the round's hand, discard or hand size (Grabber, Nacho Tong, Wasteful,
+//! Recyclomancy, Paint Brush, Palette: in every round the branch plays from the shop it's bought in), skips, stickers on the jokers the judge draws (the shops ahead's, a reroll's or a Buffoon pack's: none is a rental, though from stake 8 3 in 10 are, common_events.lua `create_card`), a boss's rule in a round's money (each round paid at this ante's
 //! plain blinds' rate), anything after the next ante's boss (the money left there is printed).
 //!
 //! A tarot or spectral (bought, picked from a pack, made by The Emperor or copied by The Fool) is
@@ -66,7 +67,8 @@
 //! (a Buffoon pack), `celestial:<planets>:<price>[:<picks>]` (a Celestial pack, the best one picked, a Mega
 //! pack's two: the hands they level counted for the rest of the branch), `planet:<hand>:<price>`, `tarot:<key>[:<price>]`
 //! (a tarot or spectral from the shop, used at once), `arcana:<tarots>:<price>[:<picks>]`,
-//! `spectral:<cards>:<price>[:<picks>]`, `voucher:<key>:<price>` (Seed Money, Money Tree),
+//! `spectral:<cards>:<price>[:<picks>]`, `voucher:<key>:<price>` (Seed Money, Money Tree, Grabber,
+//! Nacho Tong, Wasteful, Recyclomancy, Paint Brush, Palette),
 //! `sell:<key>[:<place in your row, from 1>]` (an eternal can't be sold), any of these joined by
 //! `+` (`sell:j_joker+joker:j_hanging_chad+joker:j_photograph`: each step paid from what the
 //! steps before left, none below $0 (Credit Card's −$20), a joker the shop's card of that key
@@ -150,21 +152,25 @@ fn ed_name(e: Edition) -> &'static str {
 }
 
 /// A branch's board besides its jokers: the hands a planet levelled up (once each time named),
-/// the deck a tarot changed (none: yours as it is), the hand size a spectral took away
+/// the deck a tarot changed (none: yours as it is), the hand size a spectral took away or a
+/// voucher added, the hands and discards a round a voucher added
 #[derive(Clone, Default)]
 struct Rest {
     lv: Vec<String>,
     deck: Option<Vec<Card>>,
     size: i64,
+    hands: i64,
+    discards: i64,
 }
 
 /// (this ante's boss, the next ante's plain boss, a round's money before rent) memoised by (the
-/// jokers, the hands levelled up, the deck changed, the hand size)
-type Memo = Mutex<HashMap<(Vec<String>, Vec<String>, u64, i64), (f64, f64, f64)>>;
+/// jokers, the hands levelled up, the deck changed, the round: hand size, hands, discards)
+type Memo = Mutex<HashMap<(Vec<String>, Vec<String>, u64, (i64, i64, i64)), (f64, f64, f64)>>;
 
 /// (this ante's boss, the next ante's) on the rounds played one after another, memoised by (the
-/// jokers at each round, the hands levelled up, the deck changed, the hand size)
-type ChainMemo = Mutex<HashMap<(Vec<Vec<String>>, Vec<String>, u64, i64), (f64, f64)>>;
+/// jokers at each round, the hands levelled up, the deck changed, the round: hand size, hands,
+/// discards)
+type ChainMemo = Mutex<HashMap<(Vec<Vec<String>>, Vec<String>, u64, (i64, i64, i64)), (f64, f64)>>;
 
 /// Whether a branch's bosses are read from the board it holds at each boss alone (`BAV_PLAYON_ALONE`
 /// set: the judge before 2026-12-03, every blind ahead from your board as it is, docs/design.md
@@ -218,8 +224,8 @@ impl Judge<'_> {
     }
 
     /// What a memo keys a branch's board besides its jokers: the hands levelled up, the deck
-    /// changed (a hash; 0 for yours), the hand size
-    fn rest_key(r: &Rest) -> (Vec<String>, u64, i64) {
+    /// changed (a hash; 0 for yours), the round (hand size, hands, discards)
+    fn rest_key(r: &Rest) -> (Vec<String>, u64, (i64, i64, i64)) {
         let mut levels = r.lv.clone();
         levels.sort();
         let deck = r.deck.as_ref().map_or(0, |d| {
@@ -227,7 +233,7 @@ impl Judge<'_> {
             format!("{d:?}").hash(&mut h);
             h.finish() | 1
         });
-        (levels, deck, r.size)
+        (levels, deck, (r.size, r.hands, r.discards))
     }
 
     fn on(&self, memo: &Memo, js: &[Held], r: &Rest, sims: usize, seed: u64) -> (f64, f64, f64) {
@@ -271,7 +277,7 @@ impl Judge<'_> {
     }
 
     /// The run a branch's board is played on: the hands levelled up, the deck changed, in its
-    /// fixed order, the hand size
+    /// fixed order, the hand size, the hands and discards a round
     fn run_for(&self, r: &Rest) -> save::RunState {
         let mut run = self.run.clone();
         for h in &r.lv {
@@ -289,6 +295,8 @@ impl Judge<'_> {
         run.hand.clear();
         run.discard_pile.clear();
         run.hand_size = (run.hand_size + r.size).max(1);
+        run.round_hands = (run.round_hands + r.hands).max(1);
+        run.round_discards = (run.round_discards + r.discards).max(0);
         run
     }
 
@@ -826,13 +834,16 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
             pay(b, opt, shop_cost(k, given))?;
             j.use_card(b, k, &mut Stream::new(step_seed(0x7a0, t, i)), 0)?;
         } else if let Some((k, cost)) = opt.strip_prefix("voucher:").and_then(|r| r.split_once(':')) {
-            // (card.lua `Card:apply_to_run`: Seed Money's and Money Tree's interest cap)
+            // what it changes, by the advice's own list (`plan::apply_voucher`, card.lua
+            // `Card:apply_to_run`): the interest cap (Seed Money, Money Tree), a round's hand size,
+            // hands and discards (Paint Brush, Grabber, Wasteful and their upgrades), in every round
+            // the branch plays from here; one that changes anything else isn't played
+            let Some((cap, size, hands, discards)) = shop_picks::judged_voucher(j.run, k, j.data) else { return Err(format!("{k}: a voucher the judge doesn't play")) };
             pay(b, opt, shop_cost(k, Some(cost)))?;
-            b.cap = match k {
-                "v_seed_money" => b.cap.max(50),
-                "v_money_tree" => b.cap.max(100),
-                _ => return Err(format!("{k}: a voucher the judge doesn't play")),
-            };
+            b.cap = b.cap.max(cap);
+            b.rest.size += size;
+            b.rest.hands += hands;
+            b.rest.discards += discards;
         } else if let Some((set, r)) = opt.strip_prefix("arcana:").map(|r| ("Tarot", r)).or_else(|| opt.strip_prefix("spectral:").map(|r| ("Spectral", r))) {
             let parts: Vec<&str> = r.split(':').collect();
             let n = parts.first().and_then(|x| x.parse().ok()).unwrap_or(3usize);
