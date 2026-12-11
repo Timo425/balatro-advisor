@@ -348,6 +348,29 @@ fn find_price(pool: &[String], data: &GameData) -> f64 {
     if weight > 0.0 { sum / weight } else { 0.0 }
 }
 
+/// The k-th weakest joker of a strong Ante 8 board (k = 1, 2, … 5 and past), as a multiple of a
+/// typical find in its slot: what a slot held for good gives up (`LongRun::slot_held`).
+/// Measured 2026-12-11 on the owner's late shops (the last Ante 8 shop of each run that reached
+/// one, Ante 7 where none: 13 runs), each sellable joker's worth by the shop's own sale option
+/// (1 / its By Ante 8: the run with it against the run with it let go its better way), sorted
+/// weakest first on the boards of 5-6 slots: medians 1.09, 1.49, 1.85, 2.18, 2.76 (9, 8, 6, 5 and
+/// 2 boards); on the five with at most one eternal 1.0, 1.31, 1.79, 2.18. The first is taken as
+/// a typical find's, the advice's own comparison; the second from the boards with at most one
+/// eternal (on the others the eternals sit in the weak slots and only the stronger sellable
+/// jokers are measured, which lifts the full set's 1.49); the last rests on 2 boards (docs/design.md
+/// gap 27). A heuristic, a fixed table: the owner's boards against the projection's, 13 runs.
+pub(super) const ANTE8_SLOTS: [f64; 5] = [1.0, 1.3, 1.8, 2.2, 2.7];
+/// Antes left (`antes_left`) from which a slot held for good gives up all of `ANTE8_SLOTS`'
+/// worth: a joker bought at Ante 3 or before; later, the share of the run's finds still ahead
+/// (`antes_left / ETERNAL_FULL_ANTES`) of what it gives up over a typical find. A heuristic.
+pub(super) const ETERNAL_FULL_ANTES: f64 = 5.5;
+
+/// A joker that holds a slot of your row for good: eternal (card.lua: it can't be sold or
+/// destroyed), not a Negative (which brings its own slot, card.lua `Card:add_to_deck`)
+pub(super) fn holds_slot_for_good(j: &Joker) -> bool {
+    j.eternal && j.edition != Some(crate::model::Edition::Negative)
+}
+
 /// Antes left to play to the run's end (the one you're in counted half)
 pub(super) fn antes_left(run: &RunState) -> f64 {
     ((run.win_ante - run.ante) as f64 + 0.5).max(0.5)
@@ -2583,6 +2606,31 @@ impl<'a> LongRun<'a> {
     /// find in its place: `sell_base`)
     pub fn ratio(&self, v: f64, sell: Option<usize>) -> f64 {
         v / sell.and_then(|i| self.sell_base.get(i).copied().flatten()).unwrap_or(self.l0)
+    }
+
+    /// The share of its By Ante 8 a joker bought keeps for holding its slot for good: an eternal
+    /// one (card.lua: it can't be sold) that takes a slot (not a Negative, which brings its own),
+    /// `r` its By Ante 8 (a typical find in its slot = 1), `more` the eternal jokers bought with
+    /// it before it (a pair's first). It's the k-th slot held for good, k counting your eternal
+    /// jokers that take a slot and last to Ante 8, past the slots of a 5-slot row (a Negative's
+    /// own slot not among them); by Ante 8 a strong board holds `ANTE8_SLOTS[k]` there, a joker
+    /// you could sell is held while it's the better and then replaced, so against a sellable twin
+    /// worth max(r, 1) (a typical find taking a weaker one's slot; the long run's own floor,
+    /// `floor_for`, nets that find's price) it keeps r / max(r, W): W that slot's worth,
+    /// as far as the antes left still find it (`ETERNAL_FULL_ANTES`). 1 for any other joker, and
+    /// for your first eternal (a typical find's slot). A heuristic (docs/design.md gap 27).
+    pub fn slot_held(&self, j: &Joker, r: f64, more: usize) -> f64 {
+        if !holds_slot_for_good(j) {
+            return 1.0;
+        }
+        let held = (0..self.run.jokers.len().min(self.ctx.base.jokers.len())).filter(|&i| self.run.jokers[i].eternal && self.ctx.base.jokers[i].edition != Some(crate::model::Edition::Negative) && self.lasts(i)).count();
+        // (the row's slots past 5, a Negative's own not among them: card.lua `Card:add_to_deck`,
+        // the save's `card_limit` counts it)
+        let negatives = (0..self.ctx.base.jokers.len()).filter(|&i| self.negative(i)).count() as i64;
+        let past = (self.ctx.base.joker_slots - negatives - 5).max(0) as usize;
+        let k = (held + more + 1).saturating_sub(past).clamp(1, ANTE8_SLOTS.len());
+        let w = 1.0 + (ANTE8_SLOTS[k - 1] - 1.0) * (self.antes_left / ETERNAL_FULL_ANTES).min(1.0);
+        r.max(1.0) / r.max(w)
     }
 }
 
