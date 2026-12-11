@@ -610,9 +610,12 @@ the same retriggered ×Mult.
   board the choice leaves with your jokers to swap (skip-or-play's skip side from the board the
   skip leaves, `Spending` from the row each option leaves, the money tarots' win chance by the
   shop ranking's own walk); a full row reads a slot it doesn't have only where none of your
-  jokers can be swapped there. 4 of 221 reached shops' top picks moved, all in the tie band
-  (judged within two standard errors, summing −0.012), and 5 of 57 skip verdicts and 10 of 29
-  with a tag's joker, toward what the owner chose (no judge of those); shops −3%. Left:
+  jokers can be swapped there. 4 of 221 reached shops' top picks moved, each judged within two
+  standard errors of the base's (summing −0.012; whether inside the tie band not recorded), 5 of 57 skip verdicts (3 toward what
+  the owner chose, 2 away: ARQU9E56, BAVANG15) and 10 of 29 with a tag's joker, all toward
+  playing (the owner played 40 of the 45 blind selects with any tag rerun on the final code, so their
+  agreement says little; no
+  judge of either); shops −3%. Left:
   `LongRun::past_cap`'s curve, skip-or-play's money past the cap on your row (the queue's
   "What's left of gap 17", (l)-(w)).
 - **Done 2026-12-10:** next-ante survival plays a voucher's hand, discard or hand size (gap 12:
@@ -3653,9 +3656,12 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    The Hermit 0.046 → 0.150 on `shop_trouble_reroll_past_a_found_joker`'s weak board), now the
    shop ranking's walk: 0.060 there, but on other weak boards higher than the base's
    (`hopeless_glass_junk_play` 0.111 → 0.209, `big_blind_crafty_close_race` 0.181 → 0.271:
-   the base's walk had none of your jokers to swap, the ranking's swaps them), the same reading
-   the Hermit gets as a shop option; a Buffoon pick's rent outliving its sale; Hex's kept joker
-   and Ankh's copy read at your whole row's strength in `Spending` (now 1, as before); and the
+   the ranking's walk reads a find under three wins by its mean score, `Scores::ratio_for`,
+   where the base's `measured_p` read it as none; not swaps: `hopeless_glass_junk_play` has two
+   free slots, so its walk swaps none of yours before two finds), the same reading the Hermit
+   gets as a shop option; a Buffoon pick's rent outliving its sale; Hex's kept joker and Ankh's
+   kept one read at your whole row's strength in `Spending` (now Hex's at 1, as before; Ankh's
+   at 1 over its copy, below 1: the queue's (x)); and the
    tag's joker on the skip side's next-ante strength walk taking a slot and charging rent with
    no strength (now off that walk, its strength not counted there). LK1JWUX3 a4-r8's close →
    play, traced: on the base the next ante's walk read the same (0.891) from a chance of 0.063
@@ -3675,11 +3681,12 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    shop ranking's `on_board`), so the two sides read one slope on one board. On 29 more of the
    owner's blind selects with a Rare, Uncommon or Buffoon Tag on offer and a free slot (one a
    run), the path the tag's joker takes: 10 verdicts moved, all toward playing (8 close → play
-   on Ante 1-2 Small Blinds, mostly with no jokers: the skip's chance through this ante's boss
+   at Ante 1, 7 Small Blinds and PSU5PB8E's Big, mostly with no jokers: the skip's chance through this ante's boss
    read without the old walk's double count, the finds' gains read on your board added to the
    tag's raised chance, ARDZK4QE's 0.949 → 0.847 against playing's 0.878, the skip having one
    shop fewer before the boss; the same 10 with the tag's joker off the next-ante strength walk,
-   where it took a slot and charged rent with no strength), and the owner played in all 10; on 53
+   where it took a slot and charged rent with no strength), and the owner played in all 10 (and 40
+   of the 45 blind selects with any tag: agreement, not evidence); on 53
    open Buffoon and Arcana packs (the final code against the base) no top three moved. The next-ante chances shown on 60 of the owner's blind selects before Ante 8 rose (mean
    0.67 → 0.70; the owner got through 0.80 of them; Brier score 0.162 → 0.150; on the code
    before the third review's fixes, which moved no blind-select verdict of the 45 with a tag
