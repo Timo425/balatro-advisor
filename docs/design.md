@@ -609,8 +609,9 @@ the same retriggered ×Mult.
 - **Done 2026-12-10:** next-ante survival plays a voucher's hand, discard or hand size (gap 12:
   Grabber, Wasteful, Paint Brush and their upgrades at the next ante's boss, as a joker bought
   is); on 66 of the owner's shops and packs with one on offer, 8 top picks moved to it, judged
-  (12 trials a policy, half the judge's default) 2 better, 0 worse, 5 within (one of them a
-  state where every branch read 0: the judge saw nothing there), 1 not judged. The shop judge
+  (12 trials a policy, half the judge's default) 2 better, 0 worse, 4 within (one of them a
+  state where every branch read 0: the judge saw nothing there), 1 not judged, and 1 (an open
+  pack's) played as the screen doesn't offer it (the queue's "An open pack's screen"). The shop judge
   plays these vouchers too. Paint Brush still never leads (gap 12).
 - **Done 2026-12-05:** a full row's money finds take a joker of yours off once (gap 17 (b)):
   each find given back the joker its own simulation replaced; on 12 full-row shops no lean of
@@ -2406,8 +2407,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    owner's 66 shops and open packs with one on offer (ante < 8; 2026-12-10, cloud), first
    before → after: Grabber 3 → 9 of 14, Nacho Tong 0 → 1 of 2, Recyclomancy 0 → 1 of 8,
    Wasteful 0 of 16, Paint Brush 0 of 25 (top 3: 0 → 3), Palette 0 of 1. Paint Brush, which the
-   owner buys 11 of 13 times, still never leads: what a hand size more is worth there isn't
-   diagnosed (the queue's "What's left of gap 12"). Antimatter (a joker slot) isn't valued by Ante 8: a
+   owner bought in all 10 run-antes they could afford it in, still never leads: in those 10
+   buying shops it ranks 3rd to 9th, its next-ante strength 0.97-1.13 against Grabber's about 1.2,
+   so a hand size more reads as nearly nothing, not yet diagnosed (the queue's "What's left of gap 12"). Antimatter (a joker slot) isn't valued by Ante 8: a
    slot is worth the joker you'd fill it with, which needs the shops ahead (the projection's
    stand-ins fill the slots you have). The general fix: held at round end as an output of the
    simulated round, projected rounds played to the target of the blind they stand for, and the
