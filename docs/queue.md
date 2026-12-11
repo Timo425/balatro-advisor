@@ -22,6 +22,7 @@ Finished since the last direction check (2026-12-05, second that day, cloud sess
 Skip-or-play weighs a Double Tag's copies against the Doubles playing keeps (gap 21)
 The bot's deadline as a fixed amount of work: runs at a limit that replay alike on any load
 The bot follows skip-or-play: measured
+Next-ante survival sees a voucher's hand, discard or hand size (gap 12): Grabber and Nacho Tong
 
 ## Queue
 
@@ -105,33 +106,6 @@ Prompt:
 3. Prove it per CLAUDE.md step 4 (`shop_charged_invisible_full_row`; a built board with a 1/2 Invisible a round from charged), reviewer, record (gap 33's "Left" gone), commit and push.
 
 Done = no part of the advice gives a charged Invisible Joker's slot to anything but its copy, nor sells one for room it won't free once charged; Invisible's part of gap 36 (e) closed where the copy is valued. Claim it by the queue header's rule; finishing, delete your claim file.
-```
-
-## Next-ante survival sees a voucher's hand, discard or hand size (gap 12): Grabber and Nacho Tong
-
-Where: any (the owner's saved shops)
-
-_Found 2026-12-05 by the owner's BAVANG15 run (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, its states in their history `BAVANG15/`): "remember grabber and nacho tong from earlier? [...] they seem undervalued by advisor". The advice's own numbers point at docs/design.md gap 12 ("Next-ante survival doesn't see a voucher"). At a3-r5 ($34) Grabber's next ante read 0.692 against leaving's 0.790: the $10 shows there and the hand doesn't. This ante it moves the rank almost nothing (survival through the ante 1.0 against 0.9997), By Ante 8 it reads ×1.24, and it ranked 0.757 under leaving's 0.790 (to pass leaving its next ante would need about 0.722). At a4-r7 ($64) Nacho Tong's next ante read 0.118 against leaving's 0.133 (Crazy Joker 0.150), and it ranked under Crazy Joker (0.111 against 0.120, shown tied). Changes valuation (the next ante's rounds in `rank_options`); level 1, the shop check on shops with such a voucher on offer._
-
-_Moved up 2026-12-05 on the owner's word ("grabber and nacho tong seem like major things, so im surprised it was parked") with the count below: the owner buys these vouchers almost every time; the advice ranks them under leaving most of the time._
-
-_Amended 2026-12-05 by "The full-board double count in the money's walk (gap 17 (b))" (53ad918): one more state where Grabber reads low: M9T2ND47 a6-r13's top pick moved Grabber → Saturn, Grabber out of the top 3 (a full row's finds given back the joker each one's simulation replaced, so what the money left buys reads higher on full rows; not judged: the shop judge doesn't play vouchers). The owner bought Grabber first there, so the move is away from the owner's pick._
-
-Worth: offered in 45 of the owner's run-antes (27 of their 52 runs); they bought 32: Grabber 11 of 13, Paint Brush 11 of 13, Nacho Tong 3 of 3, Recyclomancy 2 of 2, Palette 1 of 1, Wasteful 4 of 13. In the benchmark's 0e95d7f shops (shop visits where the bot could pay) the advice put them above leaving 13 times of 39: Grabber 10 of 23, Wasteful 3 of 8, Nacho Tong 0 of 4 (2 within 3%), Paint Brush 0 of 4. Not judged: how much of that gap is this card's next ante and how much the rest of the voucher's value.
-
-Background:
-```
-balatro-advisor (Rust, this folder): docs/design.md gap 12 ("Next-ante survival doesn't see a voucher"), the register's voucher row and its "next ante's bosses read off scores" row; advise.rs `rank_options`, `next_boss_pool`, `spec_rounds`, `voucher_gain`, `Ctx::before_odds`; plan.rs `apply_voucher`. The owner's states: `~/.local/share/balatro-advisor/history/BAVANG15/1796483969318-a3-r5-Shop.jkr` (Grabber, $34) and `1796485903724-a4-r7-Shop.jkr` (Nacho Tong, $64).
-```
-
-Prompt:
-```
-1. Read gap 12 and how this ante's rounds play a voucher (`Ctx::before_odds`), then how the next ante's rounds are built.
-2. Capture the two BAVANG15 shops as fixtures (an `above` only where the diagnosis says the voucher should lead; else the note says what it reads).
-3. Play the next ante's rounds with the voucher's change, as this ante's are; a planet's or tarot's next ante stays as it is (say so in gap 12).
-4. Prove it per CLAUDE.md step 4 (the shop check on the owner's shops with these vouchers on offer), reviewer, record, commit and push.
-
-Done = a voucher that changes the round counts at the next ante's boss as it does this ante.
 ```
 
 ## An eternal's slot valued as what the run gives up for good
@@ -415,6 +389,16 @@ Done = the table exists, and what follows from it is carded. Claim it by the que
 ## Found along the way
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## What's left of gap 12: Paint Brush's hand size still never leads, the vouchers' next ante judged at more trials
+
+Where: any (the owner's saved shops)
+
+_Found 2026-12-10 by "Next-ante survival sees a voucher's hand, discard or hand size (gap 12): Grabber and Nacho Tong" (done): the next ante's boss is now played with a round voucher's change, and Grabber leads 9 of the 14 owner shops and packs that offer it (3 before), but Paint Brush leads none of its 25 (top 3: 0 → 3), Wasteful none of its 16. A hand size more at the next ante's boss and By Ante 8 reads too small to beat leaving or the packs there; why (the simulated player's use of an extra card, the projection's rounds played with no target, gap 12's "a discard more is worth what the simulated player makes of it when it's always behind") isn't diagnosed. The change's 8 moved picks were judged at 12 trials a policy (a cloud session's budget): BAVANG15 a3-r5's Arcana Pack → Grabber (+0.092 ± 0.073) and its open pack (+0.070 ± 0.052) may clear two errors at the default 24; BLZMQ7NJ a5-r11's move to Recyclomancy wasn't judged (the old pick, a Jumbo Standard Pack, the judge doesn't play). Shop items lead an open pack's screen as bought once it closes, and the ranking doesn't say which pick to take first (BAVANG15 a3-r5's Arcana Pack: Grabber above "pick The Magician"): not in docs/design.md._
+
+Worth: Paint Brush offered in 25 of the owner's 66 shop visits and packs holding a round voucher (2026-12-10 list); the owner buys it 11 of 13 times and the advice puts it first in none. How far the pick moves there: not measured (the judge plays Paint Brush since 2026-12-10).
+
+What's wrong: Paint Brush (and Palette) reads below leaving on nearly every shop the owner bought it in. Changes valuation (what a hand size more is worth in the simulated rounds and the projection); level 1, the shop check on the Paint Brush shops with the judge (`voucher:v_paint_brush:<price>`), and the three moves above rejudged at 24 trials on a machine that has the time.
 
 ## The bot leaves out the work it never acts on: the outlook, a blind select with nothing to decide, an open pack's background
 
@@ -715,7 +699,7 @@ Worth: every blind select skip-or-play shows (451 of the owner's saved blind sel
 What's left:
 - (a) Done 2026-12-04 (docs/design.md gap 39, "Done 2026-12-04 (gap 39 (a))"): skip-or-play on `shop_measure` and the shop's ties. An Investment Tag's $25 is in the skip side's money for the next ante's shops too (`Shops::boss_bonus`). What's left of it:
   - (a1) The error is short of what a seed moves the lead by, on the Big Blind's selects (no blind between) as much as on the Small's, so the Big Blind's chained runs the Small's noise leaves out (`value::Ahead`'s runs) aren't the cause alone. The error covers about two thirds of what a seed moves the lead by (the lead's difference between seeds 42 and 7 over its error: median 0.99 on the owner's 45 sampled Small selects, 1.13 on their 30 Big, 0.67 if it were right), so a verdict near the line moves between close and play by a seed (17 of the 75, play against skip on none). Find what leaves it short before building: the Big Blind's chained runs would need each run's outcome out of `Ahead::before_boss`, paired across the two sides; the tail is the long run, a tag's own estimate and the next ante's boss near a sure pass (2BTAA2XK a3-r5, CFWUUN7H a4-r9), which the shop's error leaves out too (docs/design.md gap 7). Worth: the verdicts near the line only; no play against skip seen.
-  - (a2) A tag's pack or joker isn't counted at the next ante's boss (it counts this ante and in the long run), where the same card on offer in the shop is (`next_strength`): a bend of docs/design.md's top ("The same measure ranks shop options, skip-or-play and the best play") for now. One function for a card's next-ante strength, used by both, would move them together. Read there as the shop reads the same card on offer, it turned the owner's sampled pack and joker tags to skip where they played (verdicts against them 24 -> 30 of 75, 24 -> 36 with its chance there too; the fixtures repo's `patches/gap39a-tag-strength-2026-12-04.patch`), on a pack reading the shop judge found high. Which reading is right needs a judge of skip verdicts (none yet). Worth: not measured.
+  - (a2) A tag's pack or joker isn't counted at the next ante's boss (it counts this ante and in the long run), where the same card on offer in the shop is (`next_strength`): a bend of docs/design.md's top ("The same measure ranks shop options, skip-or-play and the best play") for now. One function for a card's next-ante strength, used by both, would move them together. Since 2026-12-10 (gap 12) the shop works out an option's own next-ante chance and strength in three places, a joker bought's (`shop_options`, from `evaluate_candidate`'s reach), a sale's and a round voucher's (`shop_options`' voucher loop): the one function would take all three. Read there as the shop reads the same card on offer, it turned the owner's sampled pack and joker tags to skip where they played (verdicts against them 24 -> 30 of 75, 24 -> 36 with its chance there too; the fixtures repo's `patches/gap39a-tag-strength-2026-12-04.patch`), on a pack reading the shop judge found high. Which reading is right needs a judge of skip verdicts (none yet). Worth: not measured.
   - (a3) The boss reroll (`BossReroll`, gap 13 (a)) still multiplies the long run whole and closes within 3% and its reroll's luck: through `shop_measure` with strength = finds($ − 10) / finds($), its `apart` the reroll's rounds' part of a `Noise`. Worth: the owner's saved states with a boss reroll on offer, not counted.
   - (a4) The play side's board at the next ante is your board as it is: a played round's Blue Seal planets count in its long run only, where Meteor's count in the skip side's chance and strength there too. Goes with (e). Worth: boards with Blue Seal cards beside a Meteor Tag on offer; not counted.
   - (a5) An Investment Tag you hold pays its $25 in no walk (`Shops::ahead` and the shop's `shops` leave `boss_bonus` at 0; only the tag on offer sets it): the shop ranking's money for the next ante misses a certain $25 after a skip for it, both sides of skip-or-play alike. Set it from the held tags where the boss is ahead. Worth: the shops and blind selects after an Investment skip, before its boss; not counted.
