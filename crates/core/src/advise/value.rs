@@ -2601,8 +2601,22 @@ pub(super) struct Spending {
     curve: MoneyCurve,
     shops: usize,
     /// The rerolls' walk, by the money held past the cap and the money more every ante past it
-    /// (in $5 and $1 steps)
-    rerolls: Mutex<std::collections::HashMap<(i64, i64), f64>>,
+    /// (in $5 and $1 steps), and the joker row it starts from (`factor_on`: the row's change and
+    /// the joker it puts on's By Ante 8, by its bits)
+    rerolls: Mutex<std::collections::HashMap<(i64, i64, super::BoardChangeKey, u64), f64>>,
+    /// Your jokers a find may take the place of on the rerolls' walk, each its place in your row
+    /// and itself, its scores the By Ante 8 of your board with it over your board with a typical
+    /// find in its place (`with_yours`), and each pool joker's joker of yours its By Ante 8 was
+    /// read against (`Start::replaced`); none on a long run's own (`LongRun::past_cap`)
+    yours: Vec<(usize, Owned)>,
+    replaced: Vec<f64>,
+}
+
+/// Each pool joker's By Ante 8 over your board (`Spending`'s walk): on a full row read against
+/// your board with the joker its simulation replaced sold for a typical find (`LongRun::ratio`),
+/// so over your board it is that times the replaced joker's share kept off (÷ its `Owned::ratio`)
+pub(super) fn over_yours(pool: &[Candidate], yours: &[(usize, Owned)]) -> Vec<f64> {
+    pool.iter().map(|c| c.long_mult.unwrap_or(1.0) / c.sell_index.and_then(|i| yours.iter().find(|e| e.0 == i)).map_or(1.0, |e| e.1.ratio)).collect()
 }
 
 /// What `Spending` values money past the cap from: the joker pool with each joker's By Ante 8
@@ -2626,7 +2640,19 @@ impl Spending {
 
     /// From what another long run of the same state built it from (`curve`)
     pub fn of(antes_left: f64, curve: MoneyCurve) -> Spending {
-        Spending { curve, shops: (3.0 * antes_left).round() as usize, rerolls: Mutex::new(Default::default()) }
+        Spending { curve, shops: (3.0 * antes_left).round() as usize, rerolls: Mutex::new(Default::default()), yours: vec![], replaced: vec![] }
+    }
+
+    /// With your jokers a find may take the place of on the rerolls' walk (`yours`: each its place
+    /// in your row and itself, its `Owned::ratio` your board's By Ante 8 with it over with a
+    /// typical find in its place, the unit the pool's By Ante 8 is in, `LongRun::ratio`), so a
+    /// full board's rerolls swap as the shop ranking's walks do, and each pool joker read in place
+    /// of one of yours (`Candidate::sell_index`: its By Ante 8 against that board) given that
+    /// one's share back (`Start::replaced`)
+    pub fn with_yours(mut self, yours: Vec<(usize, Owned)>) -> Spending {
+        self.replaced = if yours.is_empty() { vec![] } else { super::replaced_ratios(&self.curve.pool, &yours) };
+        self.yours = yours;
+        self
     }
 
     /// What it's built from, for another long run of the same state (`LongRun::past_cap`)
@@ -2636,9 +2662,9 @@ impl Spending {
 
     /// The rerolls' walk from `excess` past the cap, with `flow` more money every ante past it
     /// than your board's (a third before each shop: rent in reverse; the walk pays your board's
-    /// own at each cash-out). Remembered by the two amounts alone: one long run's (`lr`) only
-    fn rerolls(&self, lr: &LongRun, excess: f64, flow: f64) -> f64 {
-        let key = ((excess / 5.0).round() as i64, flow.round() as i64);
+    /// own at each cash-out). Remembered by the two amounts and the row: one long run's (`lr`) only
+    fn rerolls(&self, lr: &LongRun, excess: f64, flow: f64, row: &super::BoardChange, added: Option<f64>) -> f64 {
+        let key = ((excess / 5.0).round() as i64, flow.round() as i64, row.key(), if row.added.is_some() { added.map_or(u64::MAX, f64::to_bits) } else { 0 });
         if let Some(v) = self.rerolls.lock().unwrap().get(&key) {
             return *v;
         }
@@ -2647,8 +2673,31 @@ impl Spending {
         // + $30 alone, so its interest is that money's, not the cap's you'd earn on all you hold:
         // gap 36 (a). The long run this factor scales counts the money too, as levels: gap 17's
         // two models of what money buys)
+        // From the joker row `row` leaves with its jokers a find may take the place of (yours but
+        // those it takes off, the one it puts on at `added` By Ante 8), as the shop ranking's
+        // walks start from the board an option leaves (`BoardChange::start`)
         let rent = super::board_rent(lr.run) - key.1 as f64 / 3.0;
-        let v = money_value_with(lr, &self.curve.pool, &Kept::Weighted(&|c: &Candidate| c.long_mult.unwrap_or(1.0)), 1.0, key.0 as f64 * 5.0, Shops::after(self.shops), Start::board(rent));
+        // (the joker it puts on in your jokers' unit: the board it leaves over the one with a
+        // typical find in place of those it takes off, its By Ante 8 ×theirs, `BoardChange::owned`;
+        // in a free slot its By Ante 8 over your board, a find in no one's place: heuristic; one
+        // not valued by its By Ante 8, `None`, a tarot's joker or Hex's and Ankh's kept one, at
+        // 1 over the board without those it takes off, as before. With none of yours on a full
+        // row, where the long run lets one go and so doesn't see it full, none on any row: the
+        // walk reads one slot free on each (`open_slots`' at least one), as on yours, not the
+        // joker an option puts on's alone)
+        let full = lr.run.joker_slots - lr.run.jokers.len() as i64 <= 0;
+        let mine = if self.yours.is_empty() && full {
+            vec![]
+        } else {
+            let gone: f64 = self.yours.iter().filter(|e| row.removed.contains(&e.0)).map(|e| e.1.ratio).product();
+            row.owned(&self.yours, added.unwrap_or(1.0 / gone))
+        };
+        // (each pool joker over your board, with the joker of yours it was read in place of given
+        // back: so a find swapped for that joker nets its By Ante 8 over your board, `over_yours`)
+        let over = if self.yours.is_empty() { vec![] } else { over_yours(&self.curve.pool, &self.yours) };
+        let by_key: std::collections::HashMap<(&str, Option<crate::model::Edition>), f64> = self.curve.pool.iter().zip(&over).map(|(c, v)| ((c.key.as_str(), c.edition), *v)).collect();
+        let long = |c: &Candidate| by_key.get(&(c.key.as_str(), c.edition)).copied().unwrap_or_else(|| c.long_mult.unwrap_or(1.0));
+        let v = money_value_with(lr, &self.curve.pool, &Kept::Weighted(&long), 1.0, key.0 as f64 * 5.0, Shops::after(self.shops), row.start(&mine, 1.0, rent, None, &self.replaced));
         self.rerolls.lock().unwrap().insert(key, v);
         v
     }
@@ -2666,6 +2715,14 @@ impl Spending {
         self.factor_with(lr, m, 0.0, 0.0)
     }
 
+    /// `factor` from the joker row a shop option leaves (`row`: the jokers it takes off and the
+    /// one it puts on, at `added` By Ante 8, and the slots it frees or takes; its rent, money and
+    /// interest your board's, as the long run it scales counts its own), so the rerolls a sale's
+    /// money buys don't sell the joker it sold again, and a joker bought may be swapped for a find
+    pub fn factor_on(&self, lr: &LongRun, m: f64, row: &super::BoardChange, added: Option<f64>) -> f64 {
+        self.factor_rows(lr, m, 0.0, 0.0, row, added)
+    }
+
     /// `factor` on a board whose jokers pay `flow` every ante past the cap (their money less
     /// rent: `LongRun::past_of`) where your board's pay `yours`: packs are bought from the money
     /// held past the cap and the board's flow over the shops ahead, its whole flow, so a few
@@ -2675,17 +2732,35 @@ impl Spending {
     /// than the money held (paid back from the rounds' money first). The difference in $1 steps
     /// an ante, in both.
     pub fn factor_with(&self, lr: &LongRun, m: f64, flow: f64, yours: f64) -> f64 {
+        self.factor_rows(lr, m, flow, yours, &super::BoardChange::default(), None)
+    }
+
+    /// What a shop option's money `m` past the cap buys, as the factor on its long run the
+    /// ranking applies (`base`: `factor` of your money on your row): on the joker row it leaves
+    /// (`factor_on`), against what no money past the cap buys on that row, so what the row itself
+    /// does to the shops ahead, which its long run counts (a sale's free slot filled), isn't
+    /// counted again; on your row `factor(m) / base`, as before
+    pub fn option_factor(&self, lr: &LongRun, m: f64, row: &super::BoardChange, added: Option<f64>, base: f64) -> f64 {
+        let cap = Self::starts_at(lr);
+        // (no money past the cap: the same walk on its row, the ratio 1)
+        if m <= cap {
+            return self.factor(lr, cap) / base.max(1e-9);
+        }
+        self.factor_on(lr, m, row, added) / self.factor_on(lr, cap, row, added).max(1e-9) * self.factor(lr, cap) / base.max(1e-9)
+    }
+
+    fn factor_rows(&self, lr: &LongRun, m: f64, flow: f64, yours: f64, row: &super::BoardChange, added: Option<f64>) -> f64 {
         let excess = (m - Self::starts_at(lr)).max(0.0);
         let more = (flow - yours).round();
         let total = excess + (yours + more) * self.shops as f64 / 3.0;
-        let mut best = self.rerolls(lr, excess, more);
+        let mut best = self.rerolls(lr, excess, more, row, added);
         let mut packs = 0.0;
         for p in 1..=(2 * self.shops) {
             if PACK_PRICE * p as f64 > total {
                 break;
             }
             packs += self.curve.pack_gain * 0.8f64.powi(p as i32 - 1);
-            best = best.max((1.0 + packs) * self.rerolls(lr, excess - PACK_PRICE * p as f64, more));
+            best = best.max((1.0 + packs) * self.rerolls(lr, excess - PACK_PRICE * p as f64, more, row, added));
         }
         best
     }
@@ -3918,7 +3993,7 @@ fn owned_share(x: f64) -> f64 {
 /// sale +1), the jokers on it a find may take the place of (`owned`, the joker it buys among
 /// them), so a full board swaps as a player sells one of their jokers for a better one, the rent a
 /// round that board pays (`rent`: your rentals, a rental bought, less a rental sold; every
-/// caller passes its board's, `Start::BOARD` is the tests' board with none) and what a round
+/// caller passes its board's through `BoardChange::start`, `Start::BOARD` is the tests' board with none) and what a round
 /// pays on it more than on yours (`money`: a money joker sold stops paying, one bought pays;
 /// `LongRun::round_money_now`'s measure) and how it changes the interest a round pays per $5
 /// held (`interest`: To the Moon sold −1, bought +1; `LongRun::cash_out`)
@@ -4005,14 +4080,11 @@ pub struct HeldMoney {
     pub worth: f64,
 }
 
+#[cfg(test)]
 impl Start<'static> {
-    /// Your board as it is, none of its jokers swapped, no rent (the tests' board)
+    /// Your board as it is, none of its jokers swapped, no rent (the tests' board: every caller
+    /// starts from the board its choice leaves, `BoardChange::start`)
     pub(super) const BOARD: Start<'static> = Start { ratio: 1.0, slots: 0, owned: &[], rent: 0.0, money: 0.0, interest: 0.0, card: None, replaced: &[] };
-
-    /// Your board as it is, paying `rent` a round
-    pub(super) fn board(rent: f64) -> Start<'static> {
-        Start { rent, ..Start::BOARD }
-    }
 }
 
 /// The shops a walk goes through (`money_value_with`): whether you're in one now (`here`), how many

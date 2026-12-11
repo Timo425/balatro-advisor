@@ -2338,6 +2338,28 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         }
     };
     let long_note = long_note_on(&lr);
+    // Your jokers a find may take the place of on every walk of what money buys (`Start::owned`;
+    // the queue's "One estimate of what money buys"): not an Eternal one, which can't be sold,
+    // nor one whose sale frees no slot (card.lua `Card:can_sell_card`, `Board::sale_frees_slot`),
+    // each its place in your row and itself: its scores against your board without it in
+    // `round` as `x` reads its chance there and its mean over yours (the contribution pass, read
+    // as a sale's are; `Owned::ratio` is 1 over it), its sale's money, its rent a round and its
+    // money a round on `lr`'s rounds (both stop with the sale)
+    let swappable: Vec<usize> = (0..run.jokers.len()).filter(|&i| !run.jokers[i].eternal && ctx.base.sale_frees_slot(i)).collect();
+    let owned_in = |lr: &value::LongRun, round: usize, x: &dyn Fn(f64, f64) -> f64| -> Vec<(usize, Owned)> {
+        let mean = base_odds.get(round).map_or(0.0, |o| o.1.mean).max(1e-9);
+        swappable
+            .iter()
+            .filter_map(|&i| contrib[i].1.get(round).map(|(p, st)| (i, Owned { ratio: 1.0 / x(*p, st.mean / mean).max(1e-3), sells: run.jokers[i].sell_value as f64, rent: rent_of(run.jokers[i].rental), money: lr.owned_round_money(i), interest: interest_of(&ctx.base, i) })))
+            .collect()
+    };
+    // (in a walk that reads chances in `round`, `Kept::Chances` on your board's scores there read
+    // on `n` rounds: each one's multiplier its chance without it gives there, as the shop
+    // ranking's survival reads them)
+    let owned_chances = |lr: &value::LongRun, round: usize, n: usize| -> Vec<(usize, Owned)> {
+        let scores = Scores::of(&ctx, round, &base_odds);
+        owned_in(lr, round, &|p, m| scores.ratio_for(p, n, Some(m)))
+    };
     let shop_odds = shop_odds_of(run, per_rarity);
     // The options, each valued up to what money past the planet-level cap buys (`Spending`, which
     // reads every value here) and the ranking: worked out twice where a first ranking is asked
@@ -2352,8 +2374,22 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         // Money cards are planned from your board's next-ante reach (`base_odds`): one you hold,
         // and one on offer bought to hold (`shop_hold_plans`), so it's planned alike once held
         let hz_reach = ctx.specs.iter().position(|x| x.horizon).and_then(|h| base_odds.get(h).zip(ctx.specs.get(h))).map_or(0.0, |(o, sp)| o.1.mean / sp.start.target.max(1.0));
-        let shop_holds = shop_hold_plans(lr, run, data, pool_entries, hz_reach);
-        let (mut options, mut tarots) = shop_options(&ctx, lr, run, data, pool_entries, &base_odds, key_round, per_rarity, joker_share, &shop, &offers, &pairs, &shop_holds, first);
+        // (your jokers to swap on the walks from your board that read a value of your board's,
+        // in those walks' units: `Yours`)
+        let yours = {
+            let hz = ctx.specs.iter().position(|x| x.horizon);
+            // (at the next ante's boss its reach there over your board's: each one's scores there
+            // against your board without it, as next-ante strength reads them)
+            let reach = hz.map_or(vec![], |h| owned_in(lr, h, &|_, m| m));
+            // (in the shop ranking's round its chance there, read as the shop ranking's survival
+            // reads it: `Kept::Chances` on your board's scores there, each one's multiplier its
+            // chance without it gives there, `owned_chances`)
+            let chance = if first { vec![] } else { owned_chances(lr, key_round, ctx.opts.sims) };
+            let kept = (!first).then(|| Kept::Chances(Scores::of(&ctx, key_round, &base_odds)));
+            Yours { reach: (BoardChange::default().owned(&reach, 1.0), replaced_ratios(pool_entries, &reach)), chance: (BoardChange::default().owned(&chance, 1.0), replaced_ratios(pool_entries, &chance)), kept }
+        };
+        let shop_holds = shop_hold_plans(lr, run, data, pool_entries, hz_reach, &yours);
+        let (mut options, mut tarots) = shop_options(&ctx, lr, run, data, pool_entries, &base_odds, key_round, per_rarity, joker_share, &shop, &offers, &pairs, &shop_holds, first, &yours);
         // A money card you hold that pays more held to a shop ahead (`hold_plan`; of two, the one
         // worth more held, the other held as well isn't: not modelled): used there in every
         // option's walks but the one using it now, whose long run is then against holding it.
@@ -2362,7 +2398,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         let held_money: Option<(String, HeldMoney)> = run
             .consumables
             .iter()
-            .filter_map(|c| hold_plan(lr, pool_entries, hz_reach, Pays::of(data, run, &c.key)?, run.dollars).map(|h| (c.key.clone(), h)))
+            .filter_map(|c| hold_plan(lr, pool_entries, hz_reach, Pays::of(data, run, &c.key)?, run.dollars, &yours).map(|h| (c.key.clone(), h)))
             .max_by(|a, b| (a.1.worth - a.1.pays.paid(run.dollars, 0.0)).total_cmp(&(b.1.worth - b.1.pays.paid(run.dollars, 0.0))).then(b.0.cmp(&a.0)));
         let uses_held = |o: &ShopOption| held_money.as_ref().is_some_and(|(k, _)| o.kind == "tarot" && o.cost == 0 && o.key.as_deref() == Some(k.as_str()) && o.label.ends_with("(you have it)"));
         // the money card an option's walks hold and use ahead: its own, bought to hold, or yours
@@ -2818,19 +2854,8 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         // you, not again as its own chance, also where a money card pays nothing (bought with
         // your last dollars, used at once: `money_card`)
         let money_only = |o: &ShopOption| o.kind == "tarot" && (o.money_gain > 0.0 || o.hold.is_some() || money_card(o));
-        // your jokers a find may take the place of (not an Eternal one, which can't be sold, nor one
-        // whose sale frees no slot: card.lua `Card:can_sell_card`, `Board::sale_frees_slot`),
-        // each with its scores against your board without it in a round (the contribution pass,
-        // read as a sale's are), its sale's money, its rent a round and its money a round (both stop
-        // with the sale)
-        let swappable: Vec<usize> = (0..run.jokers.len()).filter(|&i| !run.jokers[i].eternal && ctx.base.sale_frees_slot(i)).collect();
-        let owned_in = |round: usize, x: &dyn Fn(f64, f64) -> f64| -> Vec<(usize, Owned)> {
-            let mean = base_odds.get(round).map_or(0.0, |o| o.1.mean).max(1e-9);
-            swappable
-                .iter()
-                .filter_map(|&i| contrib[i].1.get(round).map(|(p, st)| (i, Owned { ratio: 1.0 / x(*p, st.mean / mean).max(1e-3), sells: run.jokers[i].sell_value as f64, rent: rent_of(run.jokers[i].rental), money: lr.owned_round_money(i), interest: interest_of(&ctx.base, i) })))
-                .collect()
-        };
+        // (your jokers a find may take the place of, on `lr`: `owned_in` above)
+        let owned_in = |round: usize, x: &dyn Fn(f64, f64) -> f64| owned_in(lr, round, x);
         let (_, shops_left) = shops_ahead(run, false);
         // How far each option's survival moves with the simulated chance it starts from, this ante
         // and the next (`slope_at`), and the share of its lost rounds a save rescues there
@@ -3313,7 +3338,16 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
     // Money past the planet-level cap is worth the rerolls and packs it buys (`Spending`):
     // each option's money left (plus what an economy voucher earns by then) against keeping
     // your money.
-    let spending = value::Spending::new(&lr, &pool_entries, &tarots, &tarot_long);
+    // (from your board with your jokers to swap, each in By Ante 8's unit: your board's with it
+    // over with it sold for a typical find in its place, `LongRun::sell_base`, measured where the
+    // long run sees your row full, the board a pool joker's By Ante 8 there is read against; its
+    // sale, rent and money in that measure already, so none again on the walk. On a row it
+    // doesn't see full, none: a find takes a free slot or one found before, as before)
+    let long_yours: Vec<(usize, Owned)> = swappable
+        .iter()
+        .filter_map(|&i| lr.sell_base.get(i).copied().flatten().filter(|v| *v > 0.0).map(|v| (i, Owned { ratio: (lr.l0 / v).max(1e-3), sells: 0.0, rent: 0.0, money: 0.0, interest: 0.0 })))
+        .collect();
+    let spending = value::Spending::new(&lr, &pool_entries, &tarots, &tarot_long).with_yours(long_yours);
     // What the money a board's jokers pay every ante past the cap buys is that too, and
     // `Spending` is valued from the pool and the tarots after the long run they're valued in:
     // where some board's money past the cap differs from yours (`past_counted`), the long run is
@@ -3391,7 +3425,14 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         }
         for o in options.iter_mut() {
             let m = o.money_after + extra_money.get(&o.label).copied().unwrap_or(0.0);
-            let f = spending.factor(lr, m) / base;
+            // (from the joker row it leaves, its rent, money and interest your board's: its long
+            // run counts its own; the joker it puts on at its own By Ante 8: `option_factor`)
+            let b = &o.board;
+            let row = BoardChange { removed: b.removed.clone(), added: b.added.map(|a| AddedJoker { rent: 0.0, money: 0.0, interest: 0.0, ..a }), slots: b.slots, ..BoardChange::default() };
+            // (a joker bought or a Buffoon pack's pick at the option's By Ante 8; a tarot's joker,
+            // Judgement's or Ankh's copy, at none: the tarot's long run isn't the joker's)
+            let added = matches!(o.kind.as_str(), "joker" | "pack").then(|| o.long_mult.unwrap_or(1.0));
+            let f = spending.option_factor(lr, m, &row, added, base);
             if (f - 1.0).abs() > 1e-6 {
                 o.long_mult = Some(o.long_mult.unwrap_or(1.0) * f);
             }
@@ -3413,12 +3454,12 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         let kept = Kept::Chances(ctx.scores_with(key_round, &base_odds, reroll_usable(run, None, true)));
         let (_, k) = shops_ahead(run, false);
         // (playing: the blind's money is in `gain`, so the shop after it adds none; skipping: no
-        // shop after it, and it pays nothing)
-        let survive_with = |money: f64, shops: Shops, p0: f64| money_value_with(lr, &pool_entries, &kept, p0, money, shops, Start::board(board_rent)).max(p0).min(1.0);
+        // shop after it, and it pays nothing; each side from the board it leaves, `from`: below)
+        let survive_with = |money: f64, shops: Shops, p0: f64, from: Start| money_value_with(lr, &pool_entries, &kept, p0, money, shops, from).max(p0).min(1.0);
         // (and each walk's gain, for what the side's value owes to the shops' luck: `compare::Noise`)
-        let survive_walks = |money: f64, shops: Shops, p0: f64| {
+        let survive_walks = |money: f64, shops: Shops, p0: f64, from: Start| {
             let mut gains = vec![];
-            let at = money_value_walks(lr, &pool_entries, &kept, p0, money, shops, Start::board(board_rent), Some(&mut gains));
+            let at = money_value_walks(lr, &pool_entries, &kept, p0, money, shops, from, Some(&mut gains));
             // (read no lower than where it starts, as `survive_with`: there its luck moves nothing)
             if at < p0 {
                 gains.clear();
@@ -3427,6 +3468,12 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         };
         let after_play = |after: usize| Shops { prepaid: 1, ..Shops::after(after) };
         let after_skip = |after: usize| Shops { dropped: 1, ..Shops::after(after) };
+        // Each side's walks start from the board it leaves with its jokers a find may take the
+        // place of, as a shop option's do (`BoardChange::start`): playing, your board with yours
+        // (`owned_chances`); skipping, the board the skip leaves (`tag_joker`, below)
+        let owned = owned_chances(lr, key_round, opts.sims);
+        let (mine, replaced) = (BoardChange::default().owned(&owned, 1.0), replaced_ratios(&pool_entries, &owned));
+        let play_from = BoardChange::default().start(&mine, 1.0, board_rent, None, &replaced);
         // money spent once, and held (rerolls and packs), as for every option
         let gain_long = |g: &Gain| lr.value(g) * spending.factor(lr, run.dollars + g.money) / spending.factor(lr, run.dollars).max(1e-9);
         let money_long = |delta: f64| gain_long(&Gain::money(delta));
@@ -3455,7 +3502,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         // (the play side's walk to the boss: each shop's chance, and each walk's gain)
         let mut play_walks = vec![];
         let play_shops = if between.is_some() {
-            value::money_value_by_shop(lr, &pool_entries, &kept, p_boss, run.dollars + gain, after_play(k), Start::board(board_rent), Some(&mut play_walks))
+            value::money_value_by_shop(lr, &pool_entries, &kept, p_boss, run.dollars + gain, after_play(k), play_from, Some(&mut play_walks))
         } else {
             vec![]
         };
@@ -3467,7 +3514,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 p.max(p_boss).min(1.0)
             }
             None => {
-                let (p, gains) = survive_walks(run.dollars + gain, after_play(k), p_boss);
+                let (p, gains) = survive_walks(run.dollars + gain, after_play(k), p_boss, play_from);
                 play_walks = gains;
                 p
             }
@@ -3755,7 +3802,38 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         } else {
             what
         };
-        let (skip_boss, skip_walks) = survive_walks(run.dollars + held + money, after_skip(k.saturating_sub(1)), boss_p);
+        // The skip side's walks start from the board it leaves (`BoardChange`): the joker a Rare
+        // or Uncommon Tag gives in the next shop, or a Buffoon Tag's pack's pick, in a free slot
+        // (on a full board none: what it adds is in the tag's chance alone), selling for half a
+        // pool joker of its rarity's price on average and a rental as often as the stake makes
+        // them (`BoardChange::buffoon_pick`; a copy's joker past the first isn't one more on the
+        // walk's board: a heuristic), one a find may later take the place of; its scores against
+        // your board the multiplier the tag's chance at this ante's boss gives on your board's
+        // scores there (`Scores::ratio_for`, 1 where it doesn't raise it), as a shop option's walk
+        // starts from its own chance (before 2026-12-09 every skip side walked your board from
+        // the tag's raised chance, its finds read on your board's scores: the queue's "One
+        // estimate of what money buys", (d))
+        let tag_joker = match key.as_str() {
+            "tag_rare" | "tag_uncommon" | "tag_buffoon" => {
+                let r = match key.as_str() { "tag_rare" => Some(3), "tag_uncommon" => Some(2), _ => None };
+                let xs: Vec<f64> = pool_entries.iter().filter(|c| r.is_none_or(|r| c.rarity_n == r)).map(|c| c.cost as f64).collect();
+                let price = if xs.is_empty() { 0.0 } else { xs.iter().sum::<f64>() / xs.len() as f64 };
+                BoardChange::buffoon_pick(run, price.round() as i64, 1)
+            }
+            _ => BoardChange::default(),
+        };
+        // (its scores at a chance `p` it starts from: also for its slope, as a shop option's. A
+        // skip that leaves your board as it is, no joker added and its chance playing's, walks
+        // from your board at every chance, as playing does and as the shop ranking's options that
+        // leave your board do (`on_board`), so the two sides read the same slope on the same
+        // board; any other skip reads its scores at every chance, with no gate at playing's)
+        let key_scores = Scores::of(&ctx, key_round, &base_odds);
+        let skip_on_board = tag_joker.added.is_none() && boss_p <= p_play_boss;
+        let skip_ratio_at = |p: f64| if skip_on_board { 1.0 } else { key_scores.ratio_for(p, opts.sims, None) };
+        let skip_ratio = skip_ratio_at(boss_p);
+        let skip_mine = tag_joker.owned(&owned, skip_ratio);
+        let skip_from = tag_joker.start(&skip_mine, skip_ratio, board_rent, None, &replaced);
+        let (skip_boss, skip_walks) = survive_walks(run.dollars + held + money, after_skip(k.saturating_sub(1)), boss_p, skip_from);
         // With a blind between, each side's chance through this ante from the blind on offer's
         // end is the boss's as its walk estimates it (above) times what the blind between does to
         // it (`value::Ahead::before_boss`: the runs it loses, and what the board grows in it,
@@ -3805,10 +3883,10 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 let kept_next = Kept::Chances(ctx.scores_with(hz, &base_odds, reroll_usable(run, None, false)));
                 let shops_next = k + 3;
                 let skip_next_shops = Shops { boss_bonus: investment, ..after_skip(shops_next - 1) };
-                let next_with = |money: f64, shops: Shops, p0: f64| money_value_with(lr, &pool_entries, &kept_next, p0, money, shops, Start::board(board_rent)).max(p0).min(1.0);
-                let next_walks = |money: f64, shops: Shops, p0: f64| {
+                let next_with = |money: f64, shops: Shops, p0: f64, from: Start| money_value_with(lr, &pool_entries, &kept_next, p0, money, shops, from).max(p0).min(1.0);
+                let next_walks = |money: f64, shops: Shops, p0: f64, from: Start| {
                     let mut gains = vec![];
-                    let at = money_value_walks(lr, &pool_entries, &kept_next, p0, money, shops, Start::board(board_rent), Some(&mut gains));
+                    let at = money_value_walks(lr, &pool_entries, &kept_next, p0, money, shops, from, Some(&mut gains));
                     if at < p0 {
                         gains.clear();
                     }
@@ -3836,29 +3914,56 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 // strength (`next_strength`): your board's, times what its money finds in the
                 // shops before that boss, each pool joker's scores there against your board's
                 // (`Kept::Weighted`, the walk's finds as score multipliers), the skip side's
-                // times what the boards the skip leaves add there. Its finds start from your board,
-                // as every skip-or-play walk (no joker of yours to swap, the tag's joker taking
-                // no slot: the queue's "One estimate of what money buys")
+                // times what the boards the skip leaves add there. Each side's finds start from the
+                // board it leaves, as its chance's walks (above): yours with your jokers to swap,
+                // each its scores there against your board without it (`owned_in`, as the shop
+                // ranking's next-ante strength reads them), and the skip side's from your board too:
+                // the tag's joker's strength isn't counted there (gap 39), and on the board it would
+                // only take a slot and charge its rent (a one-way lean against skipping)
                 if base_hz > 0.0 {
                     let kept_w = Kept::Weighted(&ratio);
-                    let finds = |money: f64, shops: Shops| {
+                    let owned_w = owned_in(lr, hz, &|_, m| m);
+                    let replaced_w = replaced_ratios(&pool_entries, &owned_w);
+                    let play_w = BoardChange::default().owned(&owned_w, 1.0);
+                    let froms = [BoardChange::default().start(&play_w, 1.0, board_rent, None, &replaced_w), BoardChange::default().start(&play_w, 1.0, board_rent, None, &replaced_w)];
+                    let finds = |money: f64, shops: Shops, from: Start| {
                         let mut gains = vec![];
-                        (money_value_walks(lr, &pool_entries, &kept_w, 1.0, money, shops, Start::board(board_rent), Some(&mut gains)).max(1e-9), gains)
+                        (money_value_walks(lr, &pool_entries, &kept_w, 1.0, money, shops, from, Some(&mut gains)).max(1e-9), gains)
                     };
                     // (Meteor's planets, a joker the skip grows: the boards it leaves, at least yours)
                     let left = if next_odds.is_empty() { 1.0 } else { next_odds.iter().map(|(w, _, m)| w * m / base_hz).sum::<f64>().max(1.0) };
                     // (read against the play side's: each side's finds alone count every shop to that
                     // boss, ×4 at Ante 1, where only the two sides' ratio parts them)
-                    let sides = par_map(&[(run.dollars + gain, after_play(shops_next)), (run.dollars + held + money, skip_next_shops)], |&(m, sh)| finds(m, sh));
+                    let sides = par_map(&[(run.dollars + gain, after_play(shops_next), 0), (run.dollars + held + money, skip_next_shops, 1)], |&(m, sh, side)| finds(m, sh, froms[side]));
                     let [(play, play_found), (skip, skip_found)]: [(f64, Vec<f64>); 2] = sides.try_into().unwrap_or_default();
                     skip_strength = left * skip / play;
                     (next_luck[0].3, next_luck[0].4, next_luck[1].3, next_luck[1].4) = (play, play_found, skip, skip_found);
                 }
                 let n = next_rounds(&ctx);
                 let floor = three_wins(n);
-                let walked = par_map(&[(run.dollars + gain, after_play(shops_next), p_next), (run.dollars + held + money, skip_next_shops, skip_p0)], |&(money, shops, p0)| {
-                    let (at, gains) = next_walks(money, shops, p0);
-                    (at, slope_at(|x| next_with(money, shops, x).max(floor), at.max(floor), p0, n), gains)
+                // (each side from the board it leaves, as this ante's: the skip side's scores there
+                // the multiplier its chance gives on your board's, 1 where the skip leaves yours)
+                let owned_n = owned_chances(lr, hz, n);
+                let replaced_n = replaced_ratios(&pool_entries, &owned_n);
+                let hz_scores = Scores::of(&ctx, hz, &base_odds);
+                // (as this ante's: a skip that leaves your board there walks from it at every chance)
+                let next_on_board = tag_joker.added.is_none() && skip_p0 <= p_next;
+                let ratio_n_at = |p: f64| if next_on_board { 1.0 } else { hz_scores.ratio_for(p, n, None) };
+                let skip_ratio_n = ratio_n_at(skip_p0);
+                let (play_n, skip_n) = (BoardChange::default().owned(&owned_n, 1.0), tag_joker.owned(&owned_n, skip_ratio_n));
+                let froms = [BoardChange::default().start(&play_n, 1.0, board_rent, None, &replaced_n), tag_joker.start(&skip_n, skip_ratio_n, board_rent, None, &replaced_n)];
+                let walked = par_map(&[(run.dollars + gain, after_play(shops_next), p_next, 0), (run.dollars + held + money, skip_next_shops, skip_p0, 1)], |&(money, shops, p0, side)| {
+                    let (at, gains) = next_walks(money, shops, p0, froms[side]);
+                    // (the skip side's start read again at each chance, as this ante's)
+                    let with_x = |x: f64| {
+                        if side == 0 {
+                            return next_with(money, shops, x, froms[0]);
+                        }
+                        let r = ratio_n_at(x);
+                        let mine = tag_joker.owned(&owned_n, r);
+                        next_with(money, shops, x, tag_joker.start(&mine, r, board_rent, None, &replaced_n))
+                    };
+                    (at, slope_at(|x| with_x(x).max(floor), at.max(floor), p0, n), gains)
                 });
                 for (side, (at, slope, gains)) in walked.into_iter().enumerate() {
                     (next_luck[side].0, next_luck[side].1, next_luck[side].2) = (at, slope, gains);
@@ -3898,9 +4003,21 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             let won = |r: &SampledRounds| r.iter().map(|x| x.won as u8 as f64).collect::<Vec<_>>().into_iter();
             let n = now_rounds(&ctx);
             let boss_rounds = base_odds.get(key_round).and_then(|o| o.1.rounds.clone());
-            let sides = [(run.dollars + gain, after_play(k), p_play_boss, play_boss, play_rest), (run.dollars + held + money, after_skip(k.saturating_sub(1)), boss_p, skip_boss, skip_survive)];
-            let counted = |&(_, _, _, at, rest): &(f64, Shops, f64, f64, f64)| rest >= now_floor && at > 0.0;
-            let slopes = par_map(&sides, |side| (counted(side) && boss_rounds.is_some()).then(|| slope_at(|x| survive_with(side.0, side.1, x).max(now_floor), side.3.max(now_floor), side.2, n)));
+            let sides = [(run.dollars + gain, after_play(k), p_play_boss, play_boss, play_rest, play_from), (run.dollars + held + money, after_skip(k.saturating_sub(1)), boss_p, skip_boss, skip_survive, skip_from)];
+            let counted = |&(_, _, _, at, rest, _): &(f64, Shops, f64, f64, f64, Start)| rest >= now_floor && at > 0.0;
+            // (the skip side's start read again at each chance, as a shop option's walk is)
+            let at_x = |side: usize, x: f64, money: f64, shops: Shops| {
+                if side == 0 {
+                    return survive_with(money, shops, x, play_from);
+                }
+                let r = skip_ratio_at(x);
+                let mine = tag_joker.owned(&owned, r);
+                survive_with(money, shops, x, tag_joker.start(&mine, r, board_rent, None, &replaced))
+            };
+            let slopes = par_map(&[0usize, 1], |&k| {
+                let side = &sides[k];
+                (counted(side) && boss_rounds.is_some()).then(|| slope_at(|x| at_x(k, x, side.0, side.1).max(now_floor), side.3.max(now_floor), side.2, n))
+            });
             for (side, ((s, sl), walks)) in sides.iter().zip(slopes).zip([&play_walks, &skip_walks]).enumerate() {
                 if !counted(s) {
                     continue;
@@ -3959,11 +4076,15 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             // its own, the bosses drawn on theirs together, `Ctx::reroll_into`)
             let into_rounds = (spec_rounds(spec, opts.sims) / NEXT_BOSS_SHARE).max(20) * into.len();
             let (keep_floor, into_floor, next_floor) = (three_wins(now_rounds(&ctx)), three_wins(into_rounds), three_wins(next_rounds(&ctx)));
+            // (from your board with your jokers to swap, as the shop ranking's leaving walks)
+            let hz_owned = ctx.specs.iter().position(|x| x.horizon).map_or(vec![], |hz| owned_chances(lr, hz, next_rounds(&ctx)));
+            let (hz_mine, hz_replaced) = (BoardChange::default().owned(&hz_owned, 1.0), replaced_ratios(&pool_entries, &hz_owned));
             let next = |money: f64| match ctx.specs.iter().position(|x| x.horizon) {
                 Some(hz) => {
                     let p_next = base_odds.get(hz).map_or(0.0, |o| o.0);
                     let kept = Kept::Chances(ctx.scores_with(hz, &base_odds, reroll_usable(run, None, false)));
-                    money_value_with(lr, &pool_entries, &kept, p_next, money, Shops::ahead(run, true), Start::board(board_rent)).max(p_next).min(1.0)
+                    let from = BoardChange::default().start(&hz_mine, 1.0, board_rent, None, &hz_replaced);
+                    money_value_with(lr, &pool_entries, &kept, p_next, money, Shops::ahead(run, true), from).max(p_next).min(1.0)
                 }
                 None => 1.0,
             };
@@ -4065,8 +4186,12 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             let p_now = base_odds.get(key_round).map_or(0.0, |o| o.0);
             let kept = Kept::Chances(Scores::of(&ctx, key_round, &base_odds));
             // the boss's chance with `shops` shops before it (in a blind, all the shops before the
-            // boss are `survival_with`'s, as many as the blinds ahead)
-            let with = |m: f64, shops: usize| money_value_with(lr, &pool_entries, &kept, p_now, m, Shops::after(shops), Start::board(board_rent)).min(1.0);
+            // boss are `survival_with`'s, as many as the blinds ahead), from your board with your
+            // jokers to swap, as the shop ranking's leaving walks (`owned_chances`)
+            let owned = if pool_entries.is_empty() { vec![] } else { owned_chances(lr, key_round, opts.sims) };
+            let (mine, replaced) = (BoardChange::default().owned(&owned, 1.0), replaced_ratios(&pool_entries, &owned));
+            let from = BoardChange::default().start(&mine, 1.0, board_rent, None, &replaced);
+            let with = |m: f64, shops: usize| money_value_with(lr, &pool_entries, &kept, p_now, m, Shops::after(shops), from).min(1.0);
             value::Ahead::new(&ctx, (!pool_entries.is_empty()).then_some((p_now, &with as &dyn Fn(f64, usize) -> f64)))
         })
         .flatten();
@@ -4121,7 +4246,7 @@ fn analysis_notes(ctx: &Ctx, run: &RunState, skips: bool, holds: bool, grows: bo
 const NEXT_ANTE_NOTE: &str = "The next ante's boss is one of the bosses the game can draw there (the least drawn so far of those allowed at that ante; when the next ante is the last, its five final bosses), each as likely: each simulated round meets one, with its own target and its rule where it's simulated; its reach is shown against a plain boss's target (2× the base). An option with no simulated chance there has it read off its scores as your board's against each boss (simulated on its own rounds, heuristic: a lognormal for each), moved together to your board's chance there. At the last ante nothing past its boss is counted.";
 
 /// Said where a money card is held to a shop ahead (`hold_plan`)
-const HOLD_NOTE: &str = "A money card (The Hermit, Temperance) is held to a shop ahead where the shop ranking's money walk (above) expects it to pay more: what it pays there is worth that pay as money now, less the interest the money it pays now would have earned by then through the same cash-outs and buys (heuristic, which reads holding high: a later pay counts as money now, its wait uncharged, so what money now would buy in the shops before it isn't taken off), and it's held to the first shop worth within $0.50 of the most, if that's $1 more than using it now. The slot it takes until then costs the planets your Blue Seal cards would make in it. The other options' walks use one you hold at its shop. Where it pays most is read on a walk that stays in this shop, keeps your jokers as they are and buys on your board's next-ante reach (heuristic: the options' walks, which use it there, may leave the shop or sell yours). Not modelled: a second money card held, a held Temperance's pay on the board an option leaves (it's read on yours), using one before a round's cash-out for its interest, The Fool copying one used now (the last tarot used).";
+const HOLD_NOTE: &str = "A money card (The Hermit, Temperance) is held to a shop ahead where the shop ranking's money walk (above) expects it to pay more: what it pays there is worth that pay as money now, less the interest the money it pays now would have earned by then through the same cash-outs and buys (heuristic, which reads holding high: a later pay counts as money now, its wait uncharged, so what money now would buy in the shops before it isn't taken off), and it's held to the first shop worth within $0.50 of the most, if that's $1 more than using it now. The slot it takes until then costs the planets your Blue Seal cards would make in it. The other options' walks use one you hold at its shop. Where it pays most is read on a walk that stays in this shop, buys on your board's next-ante reach and may sell a joker of yours for a find (heuristic: the options' walks, which use it there, may leave the shop). Not modelled: a second money card held, a held Temperance's pay on the board an option leaves (it's read on yours), using one before a round's cash-out for its interest, The Fool copying one used now (the last tarot used).";
 
 /// Said where a Standard pack is on offer (`standard_pack_kinds`)
 const STANDARD_NOTE: &str = "A Standard pack is valued by its best card added to your deck, projected to Ante 8, or skipping it: the expected best of as many cards as the pack holds, at the game's odds (Enhanced 40%, a seal 20%, an edition 8%, more with Hone or Glow Up, each its own roll; a plain card by its rank, its suit as an average; an enhanced, sealed or edition card as an average over the 52 it can be, not the card you'd pick; one with two or three of them by the best of them, not all together: heuristic, reads low unless one of them costs your deck, as a Stone card's lost rank and suit can); the blinds ahead are played as on your board (one card more in your deck: heuristic), a consumable you hold that could go on the card isn't counted, nor a Mega pack's second pick (not modelled).";
@@ -4157,7 +4282,7 @@ const TAG_SKIPS: &[(&str, f64, f64)] = &[
 ];
 
 /// Said with a skip-or-play comparison (`SkipCompare`)
-const SKIP_NOTE: &str = "Skip or play compares the chance to get through this ante (playing, the blind you choose and the boss; the shops before the boss counted, one fewer if you skip; with the Small Blind on offer, each side's boss chance is taken times what the Big Blind does to it (the runs it loses, and what your jokers grow in it): the Big and the boss played one after the other on the same simulated runs, each carrying what that side's shops before it find (playing, the shop after the Small Blind before the Big; skipping, none) as a multiplier on every score, sized so the boss alone gets through as often as that shop estimate says, as Best play's blinds ahead (heuristic); a tag's pack or planets taken at once lift the Big Blind as they lift the boss, a Juggle Tag's hand size counts there) × the next ante's boss × √(By Ante 8 × the strength at the next ante's boss), as the shop ranking measures its options: that strength is what each side's money finds in the shops before that boss, and skipping, what Meteor's planets or a joker the skip grows add there (heuristic, as the shop ranking's; a tag's pack or joker isn't counted there, only this ante and in By Ante 8). Each round's chance (the blind you choose and the boss, and the next ante's boss) counts at least a chance told from none (3 wins in its rounds, as in the shop ranking), so a round hopeless both ways leaves the rest to decide. Close: as two shop options are tied, unless one is ahead by more than two standard errors, of what the simulated rounds and the shops ahead may move the two by (their luck, the same rounds and shops for both, so what both owe to it cancels) and 1.5% of the larger added in squares, so by 3% of the larger at least (heuristic). A tag whose effect isn't valued gives no verdict (not modelled). Each Double Tag you hold copies the tag skipping takes: each copy counted as the tag again (its money, Economy's each doubling the money it then finds; its packs or jokers each the same again, their By Ante 8 values multiplied, the best card for this ante's boss among packs drawn apart; a Buffoon pack past your free joker slots counted as its two picks sold, a Rare or Uncommon joker past them as nothing: heuristic). Playing keeps them for the next tag you skip for: what its copies add to the one copy that skip takes anyway, counted the same way (its money on top of the round's), in playing's By Ante 8 only (not this ante's chance or the strength at the next ante's boss, where the skip side's money counts too: heuristic): with the Small Blind on offer, the Big Blind's tag, skipped as often as you skipped for that tag in your saved runs; then each blind left before the win ante's boss, skipped as often as you skip a blind there, for a tag as the tags you skipped for (heuristic: valued on your board as it is, as if taken now, a money tag from your money after this round with nothing spent in the shops between; a copy of a tag whose effect isn't valued, or of one that acts only on a round's chance, the Juggle Tag, as the mean of those that are).";
+const SKIP_NOTE: &str = "Skip or play compares the chance to get through this ante (playing, the blind you choose and the boss; the shops before the boss counted, one fewer if you skip; with the Small Blind on offer, each side's boss chance is taken times what the Big Blind does to it (the runs it loses, and what your jokers grow in it): the Big and the boss played one after the other on the same simulated runs, each carrying what that side's shops before it find (playing, the shop after the Small Blind before the Big; skipping, none) as a multiplier on every score, sized so the boss alone gets through as often as that shop estimate says, as Best play's blinds ahead (heuristic); a tag's pack or planets taken at once lift the Big Blind as they lift the boss, a Juggle Tag's hand size counts there) × the next ante's boss × √(By Ante 8 × the strength at the next ante's boss), as the shop ranking measures its options: that strength is what each side's money finds in the shops before that boss, and skipping, what Meteor's planets or a joker the skip grows add there (heuristic, as the shop ranking's; a tag's pack or joker isn't counted there, only this ante, at the next ante's boss and in By Ante 8). Each side's shops may sell a joker of yours for a better find, from the board that side leaves: a Rare, Uncommon or Buffoon Tag's joker on it in a free slot, priced as the shop's jokers of its rarity on average (heuristic). Each round's chance (the blind you choose and the boss, and the next ante's boss) counts at least a chance told from none (3 wins in its rounds, as in the shop ranking), so a round hopeless both ways leaves the rest to decide. Close: as two shop options are tied, unless one is ahead by more than two standard errors, of what the simulated rounds and the shops ahead may move the two by (their luck, the same rounds and shops for both, so what both owe to it cancels) and 1.5% of the larger added in squares, so by 3% of the larger at least (heuristic). A tag whose effect isn't valued gives no verdict (not modelled). Each Double Tag you hold copies the tag skipping takes: each copy counted as the tag again (its money, Economy's each doubling the money it then finds; its packs or jokers each the same again, their By Ante 8 values multiplied, the best card for this ante's boss among packs drawn apart; a Buffoon pack past your free joker slots counted as its two picks sold, a Rare or Uncommon joker past them as nothing, and a copy's joker not one more on the board the shops' walks start from: heuristic). Playing keeps them for the next tag you skip for: what its copies add to the one copy that skip takes anyway, counted the same way (its money on top of the round's), in playing's By Ante 8 only (not this ante's chance or the strength at the next ante's boss, where the skip side's money counts too: heuristic): with the Small Blind on offer, the Big Blind's tag, skipped as often as you skipped for that tag in your saved runs; then each blind left before the win ante's boss, skipped as often as you skip a blind there, for a tag as the tags you skipped for (heuristic: valued on your board as it is, as if taken now, a money tag from your money after this round with nothing spent in the shops between; a copy of a tag whose effect isn't valued, or of one that acts only on a round's chance, the Juggle Tag, as the mean of those that are).";
 
 /// Said where two jokers on screen are an option bought together (`pair_options`)
 const PAIR_NOTE: &str = "Two jokers on the shop's screen that the money pays for are also one option, bought together (its note gives the steps: which is bought first and what's sold for each), valued on the board both leave as one joker on offer is, with your jokers to sell for their room raced as a joker's swaps are. Neither of the two is counted as one a later find may take the place of (heuristic: reads a pair low where a later find would beat one of them); the money left shown leaves out the sales' money, as a single swap's does. Neither is valued at least at what selling it later for a typical find would give, as a single joker is, and two jokers that change a card each round (DNA) each count their factor measured alone, multiplied (heuristic). Not modelled: a perishable joker in a pair, three jokers bought together, a pack's two picks together, a pair on a row with more jokers than slots, one bought on Credit Card's debt, or a sale made before the first buy where a free slot would take it.";
@@ -5456,6 +5581,7 @@ fn shop_options(
     pairs: &Pairs,
     shop_holds: &[(String, HeldMoney)],
     first: bool,
+    yours: &Yours,
 ) -> (Vec<ShopOption>, Vec<TarotValue>) {
     use crate::engine::HandType;
     let now = base_odds.get(round).map_or(0.0, |o| o.0);
@@ -5672,7 +5798,7 @@ fn shop_options(
     }
     // Tarots: applied to the deck the way a player sensibly would, then the round re-simulated.
     // (none in a first ranking: every tarot's value comes with the full one)
-    let mut tarots = if first { vec![] } else { tarot_values(ctx, lr, run, data, spec, round, now, pool, per_rarity, &planet_p) };
+    let mut tarots = if first { vec![] } else { tarot_values(ctx, lr, run, data, spec, round, now, pool, per_rarity, &planet_p, yours) };
     // The Fool makes a copy of the last tarot or planet used: worth what that one is worth.
     if let Some(last) = &run.last_tarot_planet {
         let copied = p_of(last)
@@ -6548,6 +6674,7 @@ fn tarot_values(
     pool: &[Candidate],
     per_rarity: [usize; 4],
     planet_p: &[f64],
+    yours: &Yours,
 ) -> Vec<TarotValue> {
     use crate::engine::consumable::CardEffect;
     use crate::model::{Enhancement, Rank, Suit};
@@ -7084,18 +7211,25 @@ fn tarot_values(
         t.money_gain = g;
         let mut how = String::new();
         if let Some(h) = hz_idx {
-            let v = |c: &Candidate| c.reach.get(h).copied().unwrap_or(0.0);
+            // (as a share of your board's reach, with your jokers to swap in that unit, read back
+            // as reach: the same walk as in reach, a joker of yours's loss its share of it)
+            // (the walk is linear in its gains, so a floored share of none reads back exactly)
+            let r = reach_now.max(1e-9);
+            let v = |c: &Candidate| c.reach.get(h).copied().unwrap_or(0.0) / r;
             let v = Kept::Weighted(&v);
-            let (before, after) = (money_value(lr, pool, &v, reach_now, run.dollars, true), money_value(lr, pool, &v, reach_now, run.dollars + g, true));
+            let (before, after) = (r * money_value(lr, pool, &v, reach_now / r, run.dollars, true, &yours.reach), r * money_value(lr, pool, &v, reach_now / r, run.dollars + g, true, &yours.reach));
             t.reach = reach_now + (after - before).max(0.0);
             how = format!(
                 "the extra ${g:.0} adds about {:+.0} points of next-ante reach (your ${:.0} already buys you to ~{:.0}% over the coming shops; ${:.0} → ~{:.0}%)",
                 (after - before) * 100.0, run.dollars, before * 100.0, run.dollars + g, after * 100.0
             );
         }
-        let pv = |c: &Candidate| measured_p(ctx, c, round, 0.0);
-        let pv = Kept::Weighted(&pv);
-        t.p_win = now + (money_value(lr, pool, &pv, now, run.dollars + g, false) - money_value(lr, pool, &pv, now, run.dollars, false)).max(0.0);
+        // (the shop ranking's walk of the same money, `survival_with`'s: `Kept::Chances` on your
+        // board's scores in its round, your jokers to swap at their chance-ratios there; its
+        // finds' gains added as Chips and Mult, so held to a sure win as that one is)
+        if let Some(kept) = yours.kept.as_ref() {
+            t.p_win = (now + (money_value(lr, pool, kept, now, run.dollars + g, false, &yours.chance) - money_value(lr, pool, kept, now, run.dollars, false, &yours.chance)).max(0.0)).min(1.0);
+        }
         t.simulated = true;
         t.note = if how.is_empty() { t.note.clone() } else { format!("{} · {how}", t.note) };
     }
@@ -7743,9 +7877,24 @@ fn shops_ahead(run: &RunState, next_ante: bool) -> (bool, usize) {
 }
 
 /// What `money` is worth in `kept`'s terms, spent shop by shop in the shops still to come
-/// (`money_value_with`).
-fn money_value(lr: &value::LongRun, pool: &[Candidate], kept: &Kept, now: f64, money: f64, next_ante: bool) -> f64 {
-    money_value_with(lr, pool, kept, now, money, Shops::ahead(lr.run, next_ante), Start::board(board_rent(lr.run)))
+/// (`money_value_with`), from your board with your jokers `owned` to swap and each pool joker's
+/// joker of yours its simulation replaced, both in `kept`'s units (`Yours`)
+fn money_value(lr: &value::LongRun, pool: &[Candidate], kept: &Kept, now: f64, money: f64, next_ante: bool, (owned, replaced): &(Vec<Owned>, Vec<f64>)) -> f64 {
+    money_value_with(lr, pool, kept, now, money, Shops::ahead(lr.run, next_ante), BoardChange::default().start(owned, 1.0, board_rent(lr.run), None, replaced))
+}
+
+/// Your jokers a find may take the place of on the walks from your board as it is that read a
+/// value of your board's (`Kept::Weighted`), each with the pool's jokers' joker of yours their
+/// simulation replaced (`replaced_ratios`), in those walks' units: at the next ante's boss a
+/// share of its reach there (`reach`: each one's scores there against your board without it), in
+/// the shop ranking's round its chance there, read as that ranking's survival reads it (`chance`:
+/// each one's multiplier its chance without it gives on your board's scores there, under `kept`,
+/// `Kept::Chances` on those scores). Empty in a first ranking's chances, which read no tarot
+#[derive(Default)]
+struct Yours {
+    reach: (Vec<Owned>, Vec<f64>),
+    chance: (Vec<Owned>, Vec<f64>),
+    kept: Option<Kept<'static>>,
 }
 
 
@@ -7967,8 +8116,10 @@ impl BoardChange {
         if free <= 0 {
             return BoardChange::default();
         }
-        let rent = if run.stake >= value::RENTAL_STAKE { choose as f64 * value::RENTAL_SHARE * value::RENT_PER_ROUND } else { 0.0 };
-        BoardChange { removed: vec![], added: Some(AddedJoker { sells: (cost / 2).max(1) as f64, rent: 0.0, money: 0.0, interest: 0.0, copied: false }), slots: -1, rent, money: 0.0, interest: 0.0 }
+        let one = if run.stake >= value::RENTAL_STAKE { value::RENTAL_SHARE * value::RENT_PER_ROUND } else { 0.0 };
+        // (the pick on the board holds its own rent, as `joker`'s does, so a walk that sells it
+        // for a find stops it; the board's the `choose` picks')
+        BoardChange { removed: vec![], added: Some(AddedJoker { sells: (cost / 2).max(1) as f64, rent: one, money: 0.0, interest: 0.0, copied: false }), slots: -1, rent: choose as f64 * one, money: 0.0, interest: 0.0 }
     }
 
     /// Your joker at `i` sold: the slots its sale frees (`Board::slots_freed_by_sale`: none for a
@@ -8112,7 +8263,7 @@ fn board_rent(run: &RunState) -> f64 {
 /// leaves (card.lua `Card:use_consumeable`, after `G.FUNCS.buy_from_shop` took the price) and with
 /// a slot free for one, a Negative one its own (button_callbacks.lua `G.FUNCS.check_for_buy_space`;
 /// bought to use now needs none); planned from the same next-ante reach (`reach`) as one you hold
-fn shop_hold_plans(lr: &value::LongRun, run: &RunState, data: &GameData, pool: &[Candidate], reach: f64) -> Vec<(String, HeldMoney)> {
+fn shop_hold_plans(lr: &value::LongRun, run: &RunState, data: &GameData, pool: &[Candidate], reach: f64, yours: &Yours) -> Vec<(String, HeldMoney)> {
     run.shop
         .iter()
         .flat_map(|s| &s.other_cards)
@@ -8120,7 +8271,7 @@ fn shop_hold_plans(lr: &value::LongRun, run: &RunState, data: &GameData, pool: &
         .filter_map(|c| {
             let after_price = run.dollars - c.cost as f64;
             let p = Pays::of(data, run, &c.key).filter(|_| after_price >= 0.0)?;
-            Some((c.name.clone(), hold_plan(lr, pool, reach, p, after_price)?))
+            Some((c.name.clone(), hold_plan(lr, pool, reach, p, after_price, yours)?))
         })
         .collect()
 }
@@ -8131,10 +8282,14 @@ fn shop_hold_plans(lr: &value::LongRun, run: &RunState, data: &GameData, pool: &
 /// the next ante's reach as `tarot_values` values money, from `reach_now`: your board's, the same
 /// for a card held and one on offer, `shop_hold_plans`); none where no shop
 /// ahead pays a dollar more than now, or with no next ante simulated
-fn hold_plan(lr: &value::LongRun, pool: &[Candidate], reach_now: f64, pays: Pays, money: f64) -> Option<HeldMoney> {
+fn hold_plan(lr: &value::LongRun, pool: &[Candidate], reach_now: f64, pays: Pays, money: f64, yours: &Yours) -> Option<HeldMoney> {
     let h = lr.ctx.specs.iter().position(|x| x.horizon)?;
-    let v = |c: &Candidate| c.reach.get(h).copied().unwrap_or(0.0);
-    let paid = money_card_pays(lr, pool, &Kept::Weighted(&v), reach_now, money, Stay::shops(lr.run, true, Stay::In), Start::board(board_rent(lr.run)), pays);
+    let rent = board_rent(lr.run);
+    // (as a share of your board's reach, from your board with your jokers to swap in that unit,
+    // `Yours::reach`: what it pays reads no value, only the buys do, which a unit doesn't move)
+    let r = reach_now.max(1e-9);
+    let v = |c: &Candidate| c.reach.get(h).copied().unwrap_or(0.0) / r;
+    let paid = money_card_pays(lr, pool, &Kept::Weighted(&v), reach_now / r, money, Stay::shops(lr.run, true, Stay::In), BoardChange::default().start(&yours.reach.0, 1.0, rent, None, &yours.reach.1), pays);
     hold_at(&paid, pays.paid(money, 0.0)).map(|(at, [about, worth])| HeldMoney { pays, at, about, worth })
 }
 
@@ -10860,6 +11015,131 @@ mod tests {
     }
 
     #[test]
+    fn money_past_the_cap_walks_the_row_an_option_leaves() {
+        // A full row of two jokers, each adding more to your board (×10: 0.9 of it) than a find the
+        // pool offers would (×1.5 By Ante 8: 0.5): on your row the rerolls never swap one for a
+        // find, on the row a sale leaves they put one in its free slot, so the walks read the two
+        // rows apart. Fails if `Spending` walks every row as yours, or (with no jokers of yours to
+        // swap, the walk before 2026-12-10) gives a full row a free slot it doesn't have: the two
+        // then read the same
+        let mut r = shop_run(&[("j_joker", None, None), ("j_joker", None, None)], &[]);
+        r.joker_slots = 2;
+        let c = |key: &str| Candidate {
+            key: key.into(), name: String::new(), rarity: String::new(), cost: 60, edition: None, action: "add".into(),
+            p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
+            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(1.5), sell_index: None, sell_tied: vec![],
+        };
+        let pool = [c("a"), c("b")];
+        with_long_run(&r, |lr| {
+            let yours = |ratio: f64| (0..2).map(|i| (i, Owned { ratio, sells: 1.0, rent: 0.0, money: 0.0, interest: 0.0 })).collect::<Vec<_>>();
+            let spending = |y: Vec<(usize, Owned)>| value::Spending::new(lr, &pool, &[], &[]).with_yours(y);
+            let m = value::Spending::starts_at(lr) + 70.0;
+            let sale = BoardChange { removed: vec![0], slots: 1, ..BoardChange::default() };
+            let strong = spending(yours(10.0));
+            let (kept, sold) = (strong.factor(lr, m), strong.factor_on(lr, m, &sale, Some(1.0)));
+            assert!(sold > kept, "the sale's free slot: {sold} against your row's {kept}");
+            // What the ranking reads (`option_factor`): the money past the cap against none past
+            // it, on each row; on your row the factor over your money's, as before. The shops'
+            // own income fills the sale's free slot at the cap already, which the sale's long run
+            // counts, so it isn't counted again: money past the cap buys the same packs on both
+            // rows here, and the same factor (fails if a row's factor is read over your row's at
+            // the cap: the free slot ×1.5 again)
+            let base = strong.factor(lr, r.dollars);
+            let (kept_past, sold_past) = (strong.option_factor(lr, m, &BoardChange::default(), Some(1.0), base), strong.option_factor(lr, m, &sale, Some(1.0), base));
+            assert!((sold_past - kept_past).abs() < 1e-9 * kept_past, "money past the cap on the sale's row: {sold_past} against your row's {kept_past}");
+            assert!((kept_past - kept / base).abs() < 1e-12, "your row: {kept_past} against {}", kept / base);
+            // Finds priced past what the shops' income buys ($300): money past the cap buys one
+            // only where the sale freed its slot, so the ranking reads the sale's row higher
+            // (fails if `option_factor` reads every row as yours)
+            let dear = [Candidate { cost: 300, ..c("a") }, Candidate { cost: 300, ..c("b") }];
+            let sp = value::Spending::new(lr, &dear, &[], &[]).with_yours(yours(10.0));
+            let (base, mm) = (sp.factor(lr, r.dollars), value::Spending::starts_at(lr) + 300.0);
+            let (yours_past, sale_past) = (sp.option_factor(lr, mm, &BoardChange::default(), Some(1.0), base), sp.option_factor(lr, mm, &sale, Some(1.0), base));
+            assert!(sale_past > 1.2 * yours_past, "a find money past the cap buys in the sale's slot: {sale_past} against your row's {yours_past}");
+            // A swap whose joker leaves your board as it was (its By Ante 8 ×1) puts on a joker
+            // worth the one it takes off: the walk reads the same row (fails if the joker put on
+            // is read over your board rather than in your jokers' unit, its ratio ×theirs)
+            let weak = spending(yours(1.2));
+            let swap = BoardChange { removed: vec![0], added: Some(AddedJoker { sells: 1.0, rent: 0.0, money: 0.0, interest: 0.0, copied: false }), ..BoardChange::default() };
+            let (same, swapped) = (weak.factor(lr, m), weak.factor_on(lr, m, &swap, Some(1.0)));
+            assert!((same - swapped).abs() < 1e-9 * same, "an even swap: {swapped} against your row's {same}");
+            // With none of yours to swap (the long run doesn't see your row full: one it lets go
+            // frees a slot), a row an option leaves reads as yours, its joker not in the one slot
+            // the walk has (fails if the joker put on fills the slot yours reads free)
+            let none = spending(vec![]);
+            let (yours_m, put_on) = (none.factor(lr, m), none.factor_on(lr, m, &swap, Some(1.34)));
+            assert!((yours_m - put_on).abs() < 1e-9 * yours_m, "a row with none of yours: {put_on} against {yours_m}");
+        });
+        // With a free slot (none of yours: the long run sees the row not full), a joker bought
+        // into it is on the walk to swap: the finds money past the cap buys must beat it there,
+        // where your row puts them in the free slot (fails if the joker bought is read as no
+        // joker, or as one no find can take the place of)
+        r.joker_slots = 3;
+        with_long_run(&r, |lr| {
+            let none = value::Spending::new(lr, &pool, &[], &[]);
+            let m = value::Spending::starts_at(lr) + 70.0;
+            let buy = BoardChange { added: Some(AddedJoker { sells: 1.0, rent: 0.0, money: 0.0, interest: 0.0, copied: false }), slots: -1, ..BoardChange::default() };
+            let (yours_m, bought) = (none.factor(lr, m), none.factor_on(lr, m, &buy, Some(1.34)));
+            assert!(bought < yours_m - 1e-6, "the last free slot bought into: {bought} against your row's {yours_m}");
+            // what the ranking reads (`option_factor`), with finds the shops' income can't buy
+            // ($300): money past the cap puts one in your free slot, but on the row the buy leaves
+            // it must beat the joker bought (fails if that row reads your free slot)
+            let dear = [Candidate { cost: 300, ..c("a") }, Candidate { cost: 300, ..c("b") }];
+            let sp = value::Spending::new(lr, &dear, &[], &[]);
+            let (base, mm) = (sp.factor(lr, r.dollars), value::Spending::starts_at(lr) + 300.0);
+            let (yours_past, bought_past) = (sp.option_factor(lr, mm, &BoardChange::default(), Some(1.0), base), sp.option_factor(lr, mm, &buy, Some(1.34), base));
+            assert!(bought_past < yours_past - 1e-6, "money past the cap on the last free slot bought into: {bought_past} against your row's {yours_past}");
+        });
+        // A full row's pool joker is read against your board with the joker it replaced sold for
+        // a typical find: over your board it's that over the replaced one's ratio, so a find as
+        // good as the joker it would replace nets nothing (fails if the walk reads it as found
+        // on a free slot)
+        let as_good = Candidate { sell_index: Some(0), long_mult: Some(2.0), ..c("c") };
+        let mine = [(0, Owned { ratio: 2.0, sells: 0.0, rent: 0.0, money: 0.0, interest: 0.0 })];
+        assert_eq!(value::over_yours(std::slice::from_ref(&as_good), &mine), vec![1.0]);
+        assert_eq!(value::over_yours(&[as_good], &[]), vec![2.0]);
+    }
+
+    #[test]
+    fn a_money_tarots_reach_walk_reads_the_same_as_a_share_of_your_reach() {
+        // The money tarots' and a held money card's walks read next-ante reach as a share of your
+        // board's (`tarot_values`, `hold_plan`: so your jokers to swap are in the unit next-ante
+        // strength reads them, `Yours::reach`), which rests on the walk being linear in its gains
+        // (its buy bar a share of what a shop's joker adds per dollar): with none of yours to
+        // swap, the share read back as reach is the walk in reach itself
+        let mut r = shop_run(&[("j_joker", None, None)], &[]);
+        r.joker_slots = 3;
+        r.dollars = 12.0;
+        let c = |reach: f64, cost: i64| Candidate {
+            key: String::new(), name: String::new(), rarity: String::new(), cost, edition: None, action: "add".into(),
+            p_win: vec![], p_win_delta: vec![], reach: vec![reach], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
+            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: None, sell_index: None, sell_tied: vec![],
+        };
+        let pool = [c(0.9, 5), c(0.75, 4), c(0.62, 6)];
+        let reach_now = 0.6;
+        with_long_run(&r, |lr| {
+            for money in [0.0, 6.0, 12.0, 30.0] {
+                let raw = |c: &Candidate| c.reach[0];
+                let share = |c: &Candidate| c.reach[0] / reach_now;
+                let a = money_value(lr, &pool, &Kept::Weighted(&raw), reach_now, money, true, &Default::default());
+                let b = reach_now * money_value(lr, &pool, &Kept::Weighted(&share), 1.0, money, true, &Default::default());
+                assert!((a - b).abs() < 1e-9, "${money}: {a} against {b}");
+            }
+        });
+        // On a full row the money buys a find only in place of one of yours (`Yours::reach`), at
+        // that one's loss: a weak Joker of yours is swapped for more than a strong one (fails if
+        // the tarots' walk drops your jokers: both read the same)
+        r.joker_slots = 1;
+        with_long_run(&r, |lr| {
+            let share = |c: &Candidate| c.reach[0] / reach_now;
+            let one = |ratio: f64| (vec![Owned { ratio, sells: 1.0, rent: 0.0, money: 0.0, interest: 0.0 }], vec![1.0; pool.len()]);
+            let weak = money_value(lr, &pool, &Kept::Weighted(&share), 1.0, 12.0, true, &one(1.05));
+            let strong = money_value(lr, &pool, &Kept::Weighted(&share), 1.0, 12.0, true, &one(3.0));
+            assert!(weak > strong + 0.05, "{weak} against {strong}");
+        });
+    }
+
+    #[test]
     fn temperance_held_pays_the_jokers_the_walk_buys() {
         // Temperance pays your jokers' sell values (card.lua `Card:use_consumeable`, each one's
         // `sell_cost`: half its price, at least $1). A joker the walk buys in a shop adds its sell
@@ -11860,7 +12140,7 @@ mod tests {
             let mut r = shop_run(&[("j_joker", None, None), ("j_joker", None, None)], &[]);
             r.screen = crate::save::Screen::BlindSelect;
             r.shop = None;
-            r.dollars = 12.0;
+            r.dollars = 5.0;
             r.tags = vec!["tag_double".to_string(); doubles];
             r.blinds[0].state = "Defeated".into();
             r.blinds[1].state = "Select".into();
@@ -11873,9 +12153,11 @@ mod tests {
             a.blinds[1].skip.clone().expect("skip or play")
         };
         // (two Juggle Tags, one Double: about 0.2% playing, 0.7% skipping, both under 3 wins in
-        // the boss's 300 rounds; a floor near none would read playing 4 times worse here. A
+        // the boss's 300 rounds; a floor near none would read playing 3 times worse here. A
         // change to the rounds' draws can move these: pick the boss again so both stay above
-        // none and under three wins, never loosen the ratio)
+        // none and under three wins, never loosen the ratio. The money is $5 since 2026-12-10,
+        // when playing's walk, its shop before the boss, began to swap the row's two Jokers for
+        // finds (at $12, 0.8%: skipping the Big Blind has no shop before the boss))
         let s = at(9000.0, 1);
         let floor = three_wins(300);
         assert!(s.play_survive > 0.0 && s.play_survive < floor && s.skip_survive > 1.5 * s.play_survive && s.skip_survive < floor, "{s:?}");
@@ -11943,10 +12225,13 @@ mod tests {
         assert_eq!(s.verdict == "close", !told, "{s:?}");
         // Meteor's planets level your main hand for the next ante's boss: the skip side is
         // stronger there than skipping for a tag that changes nothing there (the Boss Tag, not
-        // valued); a Rare Tag's joker isn't counted there, only in its long run (gap 39)
+        // valued); a Rare Tag's joker is on the skip side's board from the next shop, its walks
+        // starting from the board the skip leaves (`tag_joker`): its chance at the next ante and
+        // its long run count it; the strength there doesn't (gap 39), so it's the Boss Tag's
         let (meteor, rare, none) = (skip("tag_meteor"), skip("tag_rare"), skip("tag_boss"));
         assert!(meteor.skip_strength > none.skip_strength, "{} vs {}", meteor.skip_strength, none.skip_strength);
-        assert!((rare.skip_strength - none.skip_strength).abs() < 1e-9 && rare.skip_long > none.skip_long, "{rare:?} vs {none:?}");
+        assert!(rare.skip_next > none.skip_next && rare.skip_long > none.skip_long, "{rare:?} vs {none:?}");
+        assert!((rare.skip_strength - none.skip_strength).abs() < 1e-9, "{rare:?} vs {none:?}");
     }
 
     #[test]
