@@ -613,7 +613,7 @@ the same retriggered ×Mult.
   race; your first eternal unchanged. On 42 eternal shops 11 top picks moved off the eternal, the
   second to fourth weak eternal, mostly at Ante 1-4: judged 0 better, 5 within, 2 worse to the
   next ante's boss, which can't see the slot's cost; the owner's buys hold. Over whole runs
-  unmeasured: the queue's "The eternal slot's charge read over whole runs". Left (the queue's
+  unmeasured: the queue's "Does keeping a slot open repay the survival it costs?". Left (the queue's
   "What's left of gap 27's eternal slot"): a strong eternal you hold counted as a weak slot, the
   pool's finds never eternal, open-pack picks unjudged.
 - **Done 2026-12-10:** one estimate of what money buys (gap 17): its walks start from the
@@ -5199,15 +5199,16 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    the pool's jokers (the dig list, what rerolls and Buffoon packs find) are never eternal
    there though a share of the shop's are at this stake, so the offer is charged for its slot
    and what leaving or a pack would find isn't: a second-order lean toward leaving, its size
-   unknown (the fix, the finds at the stake's eternal share, needs that share from the game
-   source: a `Where: the game` check first); the shop judge can't see the charge's effect (past
-   the next ante's boss), so it is unmeasured over whole runs: the queue's "The eternal slot's
-   charge read over whole runs" names the seeds it moves (the direction check's `--reanalyse`,
-   shortest seeds first, reaches one of seven); a tag's joker (Uncommon, Rare, Buffoon Tag) is
-   priced at the pool's, never eternal;
-   a perishable on offer takes its own branch (the game deals a joker one sticker or the other,
-   not checked against the source here); a copy of an eternal (Ankh, a charged Invisible Joker)
-   isn't charged, nor labelled (whether the copy keeps the sticker, unchecked here).
+   unknown (the fix: the finds at the stake's eternal share, 30% of eternal-compatible jokers
+   from stake 4, functions/common_events.lua `create_card`); the shop judge can't see the
+   charge's effect (past the next ante's boss), so it is unmeasured over whole runs: the queue's
+   "Does keeping a slot open repay the survival it costs?" pairs the charge on and off on the
+   seeds it moves; a tag's joker (Uncommon, Rare, Buffoon Tag) is priced at the pool's, never
+   eternal, though the Rare and Uncommon Tags' is made in the shop's area and the Buffoon Tag's
+   pack rolls too, so each can be eternal (tag.lua);
+   a perishable on offer takes its own branch (the game deals a joker one sticker or the other:
+   `create_card` reads both from one roll's disjoint bands); a copy of an eternal (Ankh, a
+   charged Invisible Joker) keeps the sticker (`copy_card`) but isn't charged, nor labelled.
    Checked (cloud session, on 0ab6419 and again on 955d501 after rebasing onto 4fa069a): 8 of 66
    fixtures' snapshots move, the same on both bases, each an eternal option or a pair holding one
    by its charge (and what follows: Greedy Joker's tied sales, one tie band reordered); top picks
