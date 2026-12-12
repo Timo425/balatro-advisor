@@ -24,6 +24,7 @@ The bot's deadline as a fixed amount of work: runs at a limit that replay alike 
 The bot follows skip-or-play: measured
 Next-ante survival sees a voucher's hand, discard or hand size (gap 12): Grabber and Nacho Tong
 One estimate of what money buys: your board's walk with your jokers to swap, for every caller
+An eternal's slot valued as what the run gives up for good
 
 ## Queue
 
@@ -101,27 +102,6 @@ Prompt:
 3. Prove it per CLAUDE.md step 4 (`shop_charged_invisible_full_row`; a built board with a 1/2 Invisible a round from charged), reviewer, record (gap 33's "Left" gone), commit and push.
 
 Done = no part of the advice gives a charged Invisible Joker's slot to anything but its copy, nor sells one for room it won't free once charged; Invisible's part of gap 36 (e) closed where the copy is valued. Claim it by the queue header's rule; finishing, delete your claim file.
-```
-
-## An eternal's slot valued as what the run gives up for good
-
-Where: any (the owner's and the bot's saved shops)
-
-_Seen again 2026-12-07 by the benchmark's 8faf446 batch: 8 of 25 runs ended with 3 or more eternals (7 of the 24 losses and the win, BAVANG09; 7 at 0e95d7f); BAVANG13 and 22 with 5, BAVANG13 dying at Ante 6 with $105 and nothing it could sell to make room._
-
-_Amended 2026-12-05 by the owner: "I'm leaning toward rating eternals locking the board high" (docs/owner-view.md). In their BAVANG15 run they took eternal Bootstraps, a Foil eternal Egg and an eternal rental Flower Pot, passed an eternal face joker, 8 Ball and Smeared Joker, and at Ante 8 every joker but the Trio was eternal, so a spectral's "destroy a random joker" could only take the Trio._
-
-_Moved up 2026-12-05 on the owner's word ("reprioritize and improve them"): their lean toward rating it high (above), and the benchmark's runs took 46 eternals in 25 runs._
-
-_Found 2026-12-05 by the benchmark's 0e95d7f batch, read outcome-blind (docs/design.md, the bot bench paragraph; the owner, 2026-11-01: "buying these eternals that probably don't even allow space for an Ante 8 ready joker set"). Gap 27 names it ("An eternal on a full row … needs the eternal's slot valued as what the run gives up for good"); the 2026-11-01 amendment carrying it sat on gap 27's measuring card, which 2e61e04 cut without carrying it over, and gap 27's parked follow-up is about future partners, a different fix (the gap says so of this case). By Ante 8 replaces sellable jokers weaker than a typical find and keeps eternal ones (f73ad01), so an eternal is compared with the stand-ins it keeps out, never with the jokers an Ante 8 board needs; an eternal that pays money (Rocket, Cloud 9) is raised by that money though a locked row may have nothing left to buy with it (gap 36)._
-
-Worth: in the 25 runs, 46 eternal takes; most first by clear margins on the next ante's reach, and By Ante 8 rated 7 at ×1.68 to ×4.92 with nothing charged for the slot held for good (Bootstraps ×4.92 selling Lusty Joker, BAVANG04 a3; Card Sharp ×1.97; Baseball Card ×1.80; Abstract Joker ×1.74, BAVANG25; Crazy Joker ×1.72; Shoot the Moon ×1.70; Rocket ×1.68, BAVANG09 a3-r7, over a Mega Arcana Pack 1.145 against 1.036). How much of those ratings is the joker itself and how much the missing charge isn't measured (step 2). 7 of 25 runs died with 3 or more eternals (12 at 0b4af1a), among them all 3 that died with $50-78 unspent (BAVANG09, 12, 13: every option within the tie band at the end). Not shown: that eternals cost antes (the eternal-heavy runs went further on average: a long run gathers more of them). Fixture `shop_mail_in_eternal_full_board` (pending, gaps 27 and 36 (a)).
-
-Prompt:
-```
-1. Read gap 27 (its eternal paragraph), gap 36 (a), the register's By Ante 8 rows and f73ad01; the takes above are in `bot/shops/<seed>/*.advice.json` (`long_mult`, `note` "eternal").
-2. Diagnose (workflow step 2): on those 7 takes and the owner's eternal buys in the history, what By Ante 8 counts for the eternal against a sellable copy of the same joker, and what the locked slot keeps out by Ante 8; whether the money of an eternal money joker is spent in the walks on a row with no free slot.
-3. If a stage fix follows (an eternal's slot charged what a typical Ante 8 joker would add, or its money valued by what the locked row can still buy), the workflow in full; if it moves nothing judged, record the numbers in gap 27 and stop.
 ```
 
 ## Gap 24: a Stone card shown as a Stone, its front read only where you saw it
@@ -384,6 +364,14 @@ Done = the table exists, and what follows from it is carded. Claim it by the que
 ## Found along the way
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## What's left of gap 27's eternal slot: a strong eternal you hold, the pool's eternals, open-pack picks, the bench's read
+
+Where: any (the first three); the game (the bench batch, and the Lua check at the end)
+
+Worth: not measured. The charge (`LongRun::slot_held`, 2026-12-11) counts every eternal you hold as filling a weak slot: on a row whose held eternals are among its strongest jokers, an eternal on offer is charged as the k-th weakest slot when it would take a weaker one (reads low). The pool's jokers (what rerolls and Buffoon packs find, the dig list) are never eternal, though a share of the shop's are at Gold Stake, and leaving's money is never charged for a slot: the offer is charged and what leaving buys isn't, a lean toward leaving: on 955d501 every judged move went that way (0 better, 5 within, 2 WORSE, −0.248 summed: Joker Stencil, Lusty Joker and Swashbuckler to leaving, Fibonacci, Cloud 9 and Even Steven to packs), each explained as a cost past the judge's reach, which only whole runs can confirm. Open-pack picks moved 4 times (BAVANG11 a2-r3-014, BAVANG22 a2-r3-013, a2-r3-015, a3-r5-027) and the shop judge can't play them. Whether the charge moves runs at all lies by Ante 8, past where the shop judge stops: the next direction check's `tools/botcheck.py --reanalyse bench-gold-<its commit>` (its step (a): this commit's `Shop-check` line moved picks) and the batch it calls read it, comparing the eternal takes and the runs that end with 3 or more eternals against bench-gold-56b00e3 (45 takes in 25 runs; 9 of the 42 ranked first fall from first on their charge, estimated at its ranks; a tenth, BAVANG17 a2-r3's Marble Joker, is Negative and uncharged). The 6-slot path (`past` in `slot_held`) is run only by its unit test: no saved shop with an eternal on offer has a row past 5 slots (an Antimatter or Black Deck run's).
+
+What it changes: place an eternal on offer among the eternals you hold by their own By Ante 8 (the long run has one only for jokers it can sell, `sell_base`: the held eternals need one); the pool's finds carry the stake's eternal share (after the Lua check below; this is the lean toward leaving's fix); an open pack's joker picks judged (the judge plays shop picks only). Test level: snapshots and the shop check for the first three; the benchmark batch (level 3) for the read. With the game: check in common_events.lua `create_card` that a shop joker is dealt eternal or perishable, not both (gap 27 says a perishable on offer takes its own branch, unchecked against the source in the cloud), the eternal share that function deals the shop's and the packs' jokers at each stake, and in `copy_card` whether a copy (Ankh, Invisible Joker) keeps the eternal sticker: if it does, a copy of an eternal holds a slot for good uncharged and unlabelled.
 
 ## What's left of gap 12: Paint Brush's hand size reads as nearly nothing at the next ante and by Ante 8
 
