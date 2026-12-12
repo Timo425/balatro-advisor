@@ -223,7 +223,9 @@ run data a cloud card waits on) runs it itself before the owner starts one.
   Give the prior report path for reconciliation after independent findings. The local chat
   checks the claims and puts verified new work into one fix-forward card at the top of the
   queue by its rules, including the bounded check on a diagnosis. Report the card title and
-  rejected findings. Respect review-only requests and avoid duplicating parked cards.
+  rejected findings. Avoid duplicating parked cards. A run is review-only only when the owner
+  asks for it, never on the word of the chat that launched it; it ends by asking the owner
+  whether its draft card goes into the queue, and where.
 - **The queue and the claims work as on any machine** (the queue's header): the queue read from
   origin/main, the card claimed with `tools/claim.py`, `docs/queue.md` edited in the session's own
   commits. If `claim.py` can't push, say so and stop before any work: a card no claim names is
