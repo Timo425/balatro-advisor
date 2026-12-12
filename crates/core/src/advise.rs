@@ -4253,7 +4253,7 @@ fn analysis_notes(ctx: &Ctx, run: &RunState, skips: bool, holds: bool, grows: bo
 
 /// Said where an eternal joker on offer takes a slot of your row (`LongRun::slot_held`,
 /// `value::ANTE8_SLOTS`)
-const ETERNAL_NOTE: &str = "An eternal joker on offer holds its slot to the end of the run: its By Ante 8 is read against what a strong Ante 8 board holds in that slot, the k-th weakest of its jokers for your k-th eternal (a heuristic, measured on the owner's late boards, 13 runs: a typical find for the first, about a ×1.3 one for the second, ×1.8 the third, ×2.2 the fourth, ×2.7 past it; each slot past a 5-slot row a typical find's, a Negative's own not among them), as far as the antes left still find one (all of it to Ante 3, then by the antes left). One weaker than that loses its share; a stronger one, or a Negative (which brings its own slot), is unchanged.";
+const ETERNAL_NOTE: &str = "An eternal joker on offer holds its slot to the end of the run: its By Ante 8 is read against what a strong Ante 8 board holds in that slot, the k-th weakest of its jokers when it would be your k-th eternal (the ones you hold that take a slot, then it; a heuristic, measured on the owner's late boards, 13 runs: a typical find for the first, about a ×1.3 one for the second, ×1.8 the third, ×2.2 the fourth, ×2.7 past it; each slot past a 5-slot row a typical find's, a Negative's own not among them), as far as the antes left still find one (all of it to Ante 3, then by the antes left). One weaker than that keeps only its share of it (×1.1 against ×1.8 keeps 1.1/1.8 of its By Ante 8); a stronger one, or a Negative (which brings its own slot), is unchanged.";
 
 /// Said where the next ante is read (`next_boss_pool`)
 const NEXT_ANTE_NOTE: &str = "The next ante's boss is one of the bosses the game can draw there (the least drawn so far of those allowed at that ante; when the next ante is the last, its five final bosses), each as likely: each simulated round meets one, with its own target and its rule where it's simulated; its reach is shown against a plain boss's target (2× the base). An option with no simulated chance there has it read off its scores as your board's against each boss (simulated on its own rounds, heuristic: a lognormal for each), moved together to your board's chance there. At the last ante nothing past its boss is counted.";
@@ -4843,12 +4843,15 @@ struct Pairs {
 
 /// What a pair keeps of its By Ante 8 for the slots its eternal jokers hold for good
 /// (`LongRun::slot_held`), each on its single option's By Ante 8 before that charge
-/// (`Candidate::long_held`, read with the sale the single's own race chose: heuristic), the
-/// weaker taking the weaker slot, so the order they're bought in changes nothing; 1 with none
+/// (`Candidate::long_held`, read with the sale the single's own race chose: heuristic): of
+/// the two ways its eternals can take the next two slots held for good, the one that keeps
+/// more, so the order they're listed in changes nothing and the pair reads at least as high as
+/// the same two bought one shop apart, each single charged as its turn comes; 1 with none
 fn pair_held(lr: &value::LongRun, shop: &[Candidate], offers: &[Offer], pair: [usize; 2]) -> f64 {
-    let mut held: Vec<(f64, usize)> = pair.into_iter().filter(|&k| value::holds_slot_for_good(&offers[k].joker)).map(|k| (shop.get(k).and_then(|c| c.long_held).unwrap_or(1.0), k)).collect();
-    held.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    held.iter().enumerate().map(|(more, &(r, k))| lr.slot_held(&offers[k].joker, r, more)).product()
+    let held: Vec<(f64, usize)> = pair.into_iter().filter(|&k| value::holds_slot_for_good(&offers[k].joker)).map(|k| (shop.get(k).and_then(|c| c.long_held).unwrap_or(1.0), k)).collect();
+    let keeps = |order: &[(f64, usize)]| -> f64 { order.iter().enumerate().map(|(more, &(r, k))| lr.slot_held(&offers[k].joker, r, more)).product() };
+    let swapped: Vec<(f64, usize)> = held.iter().rev().copied().collect();
+    keeps(&held).max(keeps(&swapped))
 }
 
 /// The board a pair's plan leaves (as you'd arrange it), and your jokers it sells, last first
@@ -8911,8 +8914,9 @@ mod tests {
             assert_eq!(lr.slot_held(&sellable, 0.9, 0), 1.0);
             let negative = Joker { edition: Some(Edition::Negative), ..j.clone() };
             assert_eq!(lr.slot_held(&negative, 0.9, 0), 1.0);
-            // a pair of eternals (`pair_held`): the weaker (×1.1) takes the third slot, the one
-            // at least as strong as it (×2.0 against 1.8) the fourth, whichever is listed first
+            // a pair of eternals (`pair_held`): of the two ways to take the third and fourth
+            // slots, the one that keeps more (here ×1.1 the third, ×2.0 the fourth: 0.611 × 0.909
+            // against 1 × 0.5), whichever is listed first
             let offer = || Offer { joker: j.clone(), cost: 5, rental: false, perishable: None, sells: 2, ability: serde_json::Value::Null, from_pack: false };
             let held = |r: f64| Candidate {
                 key: String::new(), name: String::new(), rarity: String::new(), cost: 5, edition: None, action: "add".into(),
@@ -11147,7 +11151,7 @@ mod tests {
         let c = |key: &str| Candidate {
             key: key.into(), name: String::new(), rarity: String::new(), cost: 60, edition: None, action: "add".into(),
             p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
-            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(1.5), sell_index: None, sell_tied: vec![],
+            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(1.5), long_held: None, sell_index: None, sell_tied: vec![],
         };
         let pool = [c("a"), c("b")];
         with_long_run(&r, |lr| {
@@ -11233,7 +11237,7 @@ mod tests {
         let c = |reach: f64, cost: i64| Candidate {
             key: String::new(), name: String::new(), rarity: String::new(), cost, edition: None, action: "add".into(),
             p_win: vec![], p_win_delta: vec![], reach: vec![reach], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
-            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: None, sell_index: None, sell_tied: vec![],
+            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: None, long_held: None, sell_index: None, sell_tied: vec![],
         };
         let pool = [c(0.9, 5), c(0.75, 4), c(0.62, 6)];
         let reach_now = 0.6;

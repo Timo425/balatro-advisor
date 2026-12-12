@@ -607,6 +607,15 @@ the same retriggered ×Mult.
   oracle's corrections are the estimates ranking moves wrong (2026-12-02; a measure of the chance
   to get through there measured as not worth it); a free junk hand banked before the hand that
   wins, measured on its fixture and closed (gap 34, 2026-12-03).
+- **Done 2026-12-11:** an eternal joker on offer charged for the slot it holds for good (gap 27,
+  `LongRun::slot_held`): its By Ante 8 read against the k-th weakest joker of a strong Ante 8
+  board (measured on the owner's late shops, 13 runs), as a single, in a pair and in its sale
+  race; your first eternal unchanged. On 42 eternal shops 11 top picks moved, the second to fourth
+  weak eternal at Ante 1-4 left for a pack or for leaving, judged 5 within, 2 worse to the next ante's boss,
+  which can't see the slot's cost; the owner's buys hold (one pair split into its two buys, as
+  they made them). Left (the queue's "What's left of gap
+  27's eternal slot"): a strong eternal you hold counted as a weak slot, the pool's finds never
+  eternal, open-pack picks unjudged, and the bot benchmark's read over whole runs.
 - **Done 2026-12-10:** one estimate of what money buys (gap 17): its walks start from the
   board the choice leaves with your jokers to swap (skip-or-play's skip side from the board the
   skip leaves, `Spending` from the row each option leaves, the money tarots' win chance by the
@@ -5148,8 +5157,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    and Golden's.
    Done 2026-12-11 for an eternal on offer (the slot it holds, not a partner): `LongRun::slot_held`
    reads its By Ante 8 against what a strong Ante 8 board holds in the slot it takes for good,
-   as a single, in a pair (`pair_held`: the weaker of two eternals takes the weaker slot) and in
-   the race of what to sell for it.
+   as a single, in a pair (`pair_held`: of the two ways its eternals can take the next two slots,
+   the one that keeps more, so it reads at least as high as the same two bought one shop apart)
+   and in the race of what to sell for it.
    Measured first (cloud session, base 0ab6419): on the owner's late shops (the last Ante 8
    shop of each run that reached one, Ante 7 where none: 13 runs), each sellable joker's worth by
    its own sale option (1 / its By Ante 8: the run with it against the run with it let go its
@@ -5164,17 +5174,21 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    while it's the better and replaced after), W_k from `ANTE8_SLOTS` (1.0, 1.3, 1.8, 2.2, 2.7,
    past a 5-slot row's, a Negative's own slot not among them), in full to Ante 3 and then by the antes left over 5.5 (`ETERNAL_FULL_ANTES`:
    the run's finds still ahead; unmeasured). A heuristic, labelled. Seen before: the 56b00e3
-   benchmark's 45 eternal takes in 25 runs, about 11 within what the charge (without the
-   antes-left scale; with it fewer, not recounted) moves, mostly the second to fourth weak
-   eternal at Ante 1-4 (BAVANG13 a2-r5: Fibonacci as the third, ×0.98 By Ante 8, first at rank
-   1.209 against Dusk's 1.055, with the scale keeps ×0.54, rank 0.90: Dusk first); the owner's 12
+   benchmark's 45 eternal takes in 25 runs, 42 of them ranked first: 10 fall from first on their
+   charge (estimated at 56b00e3's ranks against the best other option, the antes-left scale
+   moving none), the second to fourth weak eternal, all but one at Ante 1-4 (BAVANG13 a2-r5: Fibonacci as the third, ×0.98 By Ante 8, first at rank
+   1.209 against Dusk's 1.055, with the scale keeps ×0.54: the shop check puts the Jumbo
+   Celestial Pack first, Dusk second); the owner's 12
    third or fourth eternal buys in their history: the advice ranks them first alone or in a
-   pair (8, one of them a pair), most by wide margins, and with the scale none of their singles flips (the closest, BLZMQ7NJ a6-r14's
+   pair (8, one of them a pair), most by wide margins, and with the scale none of their singles
+   flips (estimated from the base code's ranks, rank × √factor, not run; the closest, BLZMQ7NJ a6-r14's
    Throwback, ×0.89 By Ante 8, the fourth eternal on a row with a Negative, so the third slot
-   held for good: keeps ×0.73 of it, against the ×0.43 that would flip it). An
+   held for good: keeps ×0.73 of it, against the ×0.426 that would flip it). An
    eternal money joker on a locked row (Rocket, Cloud 9): its money already buys only planets and
    packs there (a find needs a slot the walk can change, `fill_split_with`; the rerolls' pool
-   has no By Ante 8 with no sale to make room, `long_mult`), so no change there. Left: k counts
+   has no By Ante 8 with no sale to make room, `long_mult`), so no change here; one bought into
+   your last free slot reads a slot that isn't there past the cap, the queue's top card's H2
+   (gap 17), which fixes it there. Left: k counts
    a strong eternal you hold as taking a weak slot (heuristic: placing the offer among them
    needs each held eternal's own By Ante 8, which the long run has only for jokers it can sell,
    `sell_base`);
@@ -5182,16 +5196,24 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    there though a share of the shop's are at this stake; the shop judge can't see it (past the
    next ante's boss), so a benchmark batch reads it; a perishable on offer takes its own branch
    (the game deals a joker one sticker or the other, not checked against the source here).
-   Checked (base 0ab6419): 8 of 66 fixtures' snapshots move, each an eternal option (or a pair
-   holding one) by exactly its charge, nothing else (`shop_mail_in_eternal_full_board`'s Mail-In
-   ×1.35 → ×1.01, below leaving, Blank and selling Egg); the shop check on 99 of 160 shops an
-   eternal on offer reaches at k ≥ 2 (every second of the list past the first 38, for time; the
-   after side on the 37 whose top three held an eternal, the only options that change): 6 top
-   picks moved, the judge 2 within, 2 WORSE to the next ante's boss (RB51DNGQ a3-r6's Green Joker
-   + The Tribe, the third eternal, → Green Joker alone, −0.175 ± 0.060: the owner bought both,
-   Tribe after two packs; BAVANG17 a1-r2's Joker Stencil → leaving, −0.090 ± 0.022), the cost the
-   change counts lying past where the judge stops; 2 open-pack picks it can't play. So on the
-   owner's buys: their singles hold, one pair flips to its first half.
+   Checked (cloud session, on 0ab6419 and again on 955d501 after rebasing onto 4fa069a): 8 of 66
+   fixtures' snapshots move, the same on both bases, each an eternal option or a pair holding one
+   by its charge (and what follows: Greedy Joker's tied sales, one tie band reordered); top picks
+   hold, `shop_mail_in_eternal_full_board`'s Mail-In ×1.35 → ×1.01 falls below leaving, Blank
+   and selling Egg; a new fixture, `shop_fibonacci_third_eternal_bavang13`, holds the move. The
+   shop check, on 955d501 both sides, on 42 states: the old base's 6 moved, the 12 bot eternal
+   takes and 10 owner buys its trimmed list left out, and 14 rows with a Negative the code reaches
+   (every second): 11 top picks moved, 7 judged (12 trials a policy) 5 within two standard errors, 2 WORSE to the next ante's
+   boss: the pair below, −0.175 ± 0.060, where the judge plays Green Joker alone and the advice
+   buys The Tribe next, and BAVANG17 a1-r2's Joker Stencil → leaving, −0.090 ± 0.022, an eternal
+   at Ante 1 with one held (k = 2), whose cost lies past the boss the judge plays to; 4 open-pack
+   picks it can't play
+   (BAVANG11 a2-r3's Satellite, BAVANG22's Abstract Joker, Arrowhead and Seeing Double). The
+   owner's buys: none of the 10 moved but RB51DNGQ a3-r6's pair, Green Joker + The Tribe → Green
+   Joker, after which the advice ranks The Tribe first in that shop, as the owner bought them; the
+   one owner state that moved outright, 892GTHNB a4-r9's eternal Even Steven → a Mega Arcana Pack,
+   they passed. (On 0ab6419, 99 of the 160 shops of a first list, its after side on the 37 whose
+   top three held an eternal option: 6 moved, judged 2 within, 2 WORSE, 2 packs.)
 28. **Every blind ahead starts from your board as it is now, not the one the blinds before it
    leave.** The blind odds, the next-ante horizon and the style outlook each simulate their
    round from the current board (`Board::at_blind_set`, through `Board::new_round`, only resets
