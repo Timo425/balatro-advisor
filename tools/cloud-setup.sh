@@ -74,6 +74,14 @@ else
   rm -rf "$data/vault"
   rsync -a --exclude .git --exclude '*/' "$dt/" "$data/"
   say "run data: $(git -C "$dt" log -1 --format='%s (pushed %cr)'), $(find "$data/history" -name '*.jkr' | wc -l) saved states"
+  # Codex and Antigravity read the mirrored copy. Preserve any pre-existing personal skill.
+  for root in "${CODEX_HOME:-$HOME/.codex}/skills" "$HOME/.gemini/config/skills"; do
+    target="$root/fan-out-review"
+    [ -f "$data/skills/fan-out-review/SKILL.md" ] || continue
+    [ ! -e "$target" ] && [ ! -L "$target" ] || continue
+    mkdir -p "$root" && ln -s "$data/skills/fan-out-review" "$target" \
+      && say "linked $target" || say "read $data/skills/fan-out-review/SKILL.md directly"
+  done
   # The skills CLAUDE.md names (/fan-out-review), from the owner's vault by push-data.sh: a cloud
   # session doesn't read the owner's ~/.claude/skills. A link there (a local machine's, into the
   # vault) is left alone, never written through.

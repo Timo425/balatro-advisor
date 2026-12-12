@@ -71,28 +71,25 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   the owner only for their judgement, with its own recommendation. A measurement is cited with its
   commit and age.
 - **Review the crucial steps, not only code.** Once per task, before the final report, start the
-  `/fan-out-review` skill's independent review ("Where the Review Runs": a fresh Opus subagent that
-  runs the fan-out itself, in the background while you finish, its report written to
-  `~/.local/share/balatro-advisor/reviews/`) on the report, the queue cards written from it and any
-  verdict committed to docs, together, at least the Opus lead (step 5's skip for docs doesn't
-  apply). Its handoff prompt's intent: the queue card, `docs/owner-view.md`, `docs/design.md` (as
-  "Refining the advice" says to read it), and the owner's history
-  (`~/.local/share/balatro-advisor/history/`) when the result is about play. The lead also applies
-  `.claude/agents/advisor-reviewer.md`'s checks 7 and 10-13 to whatever of the task's work no
-  `advisor-reviewer` saw (a judge, a tool, a verdict in the docs). Its report gets the skill's
-  answer table in the final report. The lead also says whether the work qualifies for an outside
-  review by another model family (Antigravity; which ones get sent, and when, is the owner's call
-  alone), by what the work did, not by how sure anyone is: yes when it changed how the advice
-  decides or values things, a judge or a check, or wrote into the docs a verdict later cards
-  follow (a gap closed, parked or reopened, a revert, a rule changed). You write the line from the
-  lead's answer and, when the skill's cross-model reviewer ran (its section 0, a Gemini lead the
-  Opus lead never sees), from both reports: work that qualifies and that it already reviewed is
-  `yes` only where the two disagree on the frame or either left a finding Indeterminate, naming
-  which, else `no, qualifies but the cross-model reviewer ran`; when it was skipped or is still
-  running, that line comes first. The final report ends with that line (`Outside review: yes, <why>` or `no`)
-  and, on yes, the skill's handoff prompt in a code block (each repo's range as `<first>~1..<last>`,
-  the fixtures repo's included: git's `A..B` leaves out A; two or three of your own doubts). A difference the work couldn't explain isn't one
-  of them: step 4 doesn't let it ship.
+  `fan-out-review` skill's independent review (§0) from Claude, Antigravity or Codex. Keep
+  unedited reports in `~/.local/share/balatro-advisor/reviews/` locally. Review the report,
+  queue cards and verdicts committed to docs together, at least the independent lead (step 5's
+  skip for docs doesn't apply). Give each lead the original queue card at its revision,
+  `docs/owner-view.md`, `docs/design.md` (as “Refining the advice” says to read it), and
+  `~/.local/share/balatro-advisor/history/` for claims about play. Include relevant saved bot
+  shops, raw checks and both repos' ranges. Apply `.claude/agents/advisor-reviewer.md` checks
+  7 and 10–13 to work no step 5 reviewer saw, including tools, judges and doc verdicts.
+  A task qualifies for outside review if it changed advice decisions or values, a judge or a
+  check, or a verdict later cards rely on (a gap closed, parked or reopened, a revert or rule
+  change). For qualifying work in T3, include one solo lead per eligible other family under
+  the skill's budget. For other tasks the host review suffices unless the owner asks for more.
+  Keep prior reports out of each first pass. Verify findings, credit independent discoveries and
+  give the answer table for all leads, naming skipped and partial seats. End with
+  `Outside review: yes, <why>` and the handoff if qualified work lacks a completed outside
+  review, has a frame disagreement or has an indeterminate finding. Otherwise say
+  `Outside review: no, <why>`. Identify the specific open question or missing family.
+  Give each repo's inclusive range as `<first>~1..<last>` and two or three open questions.
+  An unexplained difference must be settled before shipping under step 4.
   Outside a task's review, a commit (a follow-up the owner asked for, a fix a review called for, a
   standalone question's answer) that writes a diagnosis, a measurement or a verdict into the docs
   or the queue first gets one bounded checker: given the commit's text and the code and data
@@ -174,15 +171,14 @@ is your part.
 
 ## Cloud sessions
 
-A cloud session (Claude Code on the web) in the environment that clones this repo, the private
+A cloud session (Claude Code on the web or Codex) with this repo, the private
 `Timo425/balatro-advisor-fixtures` and the private `Timo425/balatro-advisor-data` works a card as a
 local machine does, on about 4 vCPUs (a third of the main PC). Its first step is `bash
 tools/cloud-setup.sh` (a session with several repos runs no repo hooks): it links the fixtures in
 as `tests/fixtures/private`, copies the run data into `~/.local/share/balatro-advisor` and puts
-the skills this file names (`/fan-out-review`) in `~/.claude/skills`, which a cloud session
-otherwise lacks; a skill not in the session's list after that is run by reading its `SKILL.md`
-there. The data
-is the main PC's as of its last `tools/push-data.sh` (every 10 minutes there, by a systemd user
+the shared skill in the Claude, Codex and Antigravity skill directories. If discovery is
+delayed, open `~/.local/share/balatro-advisor/skills/fan-out-review/SKILL.md` directly.
+The data is the main PC's as of its last `tools/push-data.sh` (every 10 minutes there, by a systemd user
 timer); a chat there that changes what a cloud session reads from it (a skill this file names,
 run data a cloud card waits on) runs it itself before the owner starts one.
 - **Only cards whose `Where:` line is `any`** (a card without one: decide from its text; the queue's
@@ -213,27 +209,21 @@ run data a cloud card waits on) runs it itself before the owner starts one.
   (it stays on the VM): `tests/fixtures/private/reviews/<YYYY-MM-DD-HHMM>-<the card's claim
   slug>.md`, the path given to the independent review as its report path, pushed in the same
   sitting as the commits it reviews; the commits' `Review:` line names that path.
-- **The author starts the reviewers' checkers**: a cloud session's subagents can't start
-  subagents (no Agent tool in any subagent type, tested 2026-12-11 on Claude Code 2.1.345), so
-  step 5's `advisor-reviewer` and the independent review can't fan out themselves. Each is told
-  so in its prompt: it lists its checks as written briefs ("Checks not run") and ends there. The
-  author starts them unchanged, all in one message (`advisor-checker`, or Haiku `general-purpose`
-  for the independent review's), and gives their raw reports back to the same reviewer
-  (`SendMessage` to its id), which verifies them and writes its report. If that can't reach the
-  reviewer, the author verifies them and the report says so. The author still writes no brief and
-  drops no finding.
-- **The final report says which reviews ran without checkers**: one line each for step 5's
-  `advisor-reviewer` and the independent review, `checkers ran (started by the author)` or `no
-  checkers (<why>)`.
-- **The cross-model reviewer runs after the session, in a local chat.** A cloud session can't
-  start it (no T3 Code), so when the work qualifies for an outside review, its final report's
-  handoff block starts with the line `Run the cross-model reviewer (fan-out-review section 0:
-  Gemini Neon, one lead, no checkers) on this pushed cloud task:`, for the owner to paste into a
-  local Claude chat in T3 Code (without that line it is the full fan-out for Antigravity, the
-  owner's call). The local chat runs it by the skill. It checks each finding in the code and
-  writes what holds as one fix-forward card on top of the queue, by this file's rules (the
-  queue's header, the checker on a diagnosis). Its final report gives that card's title and
-  what didn't hold, so the owner needn't read the findings to know what happens next.
+- **When reviewers cannot start agents** (including Claude web), the reviewer supplies its
+  briefs. The author starts them unchanged within available slots, returns raw answers for
+  verification and records who verified if the reviewer cannot resume. Use the step 5 checker
+  for that review and the skill's host checks for the task review. Report whether checkers
+  ran and who launched them for each review, including the reason for omissions.
+- **Cloud handoff.** Without T3, run the native independent review here. For qualifying work,
+  give the owner a prompt for a fresh local T3 chat in any of the three harnesses. Start with
+  `Complete the cross-model review of this pushed cloud task using fan-out-review §0.`
+  Name the cloud family, completed reviews, missing families, exact revisions of both repos,
+  intent and raw evidence paths. A fresh local host can fill a missing seat itself. Request
+  only the missing solo leads unless the owner asks for a fresh three-provider comparison.
+  Give the prior report path for reconciliation after independent findings. The local chat
+  checks the claims and puts verified new work into one fix-forward card at the top of the
+  queue by its rules, including the bounded check on a diagnosis. Report the card title and
+  rejected findings. Respect review-only requests and avoid duplicating parked cards.
 - **The queue and the claims work as on any machine** (the queue's header): the queue read from
   origin/main, the card claimed with `tools/claim.py`, `docs/queue.md` edited in the session's own
   commits. If `claim.py` can't push, say so and stop before any work: a card no claim names is

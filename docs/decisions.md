@@ -337,6 +337,13 @@ read the checkers', matches) and lists the checker findings it dropped, which th
 with the rest, so the revisit test above can still be read. Revisit if reviewers skip checkers on changes that touch many places, or drop
 findings the author's own check then confirms. Approved by the owner 2026-12-10.
 
+**Amended 2026-12-12.** The owner wants reviewers from different providers to catch shared
+blind spots while limiting quota use. Step 5 stays on the host. The task-end review can start
+in Claude Code, Codex or Antigravity. For qualifying work each available outside family gets
+one independent lead, subject to short and weekly capacity. See CLAUDE.md, “Review the crucial
+steps” and “Cloud sessions”. Record unique verified findings and usage before drawing conclusions
+about model choice or effort.
+
 ## D12. Proof in two tiers; picks a change moves on the owner's history, judged by the oracle (accepted, amended 2026-10-23, 2026-11-03, 2026-11-14, 2026-11-29, 2026-12-02)
 
 **Decision.** Every change to how advice is decided or valued runs a fixed set of checks:

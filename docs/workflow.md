@@ -125,7 +125,7 @@ decides or values things follows these steps, in order:
      the fixtures whose Best play moved in the snapshot diff.
    - Without the fixtures and the history (a cloud session outside the data environment), prove values with tests that build the
      state in code and say in the PR which checks weren't run; they run here before merging.
-5. **Review.** Spawn the `advisor-reviewer` agent (in Antigravity: a subagent told to read
+5. **Review.** Spawn a fresh `advisor-reviewer` (in Codex or Antigravity, a native agent told to read
    `.claude/agents/advisor-reviewer.md` and act as it) on the change, with the commit message as you'd
    write it now, as claims to check (it hasn't seen how you got there); after its fixes, the
    message as it then stands.
@@ -136,10 +136,12 @@ decides or values things follows these steps, in order:
    results, given as the raw outputs' paths (each check's output folder or log, `tools/timing.py`'s
    and `tools/checks.py`'s printout), not a summary of them. `cargo install` once, at the end. Skip only
    for changes that don't touch how advice is decided or valued. You start only the reviewer: in
-   the first review it decides whether the change touches enough places for narrow Haiku checkers,
+   the first review it decides whether the change touches enough places for narrow checkers,
    writes their checks, starts them and verifies what they find (the second starts them only for the
    message's counts and verdicts against the outputs); you start its checks, as `advisor-checker`
-   (in Antigravity, as the reviewer's file says), and verify them only when it couldn't and lists them as not run (D11).
+   (in Codex or Antigravity, as the reviewer's file says), when it lists them as not run.
+   Return raw results for verification if it can resume, otherwise verify them yourself (D11).
+   Keep both rounds local to the host. The task-end fan-out is the cross-provider review.
 6. **Record.** The commit message starts with the stage (`valuation: …`, `simulated player: …`,
    `moves tried: …`, `noise: …`; `refactor`/`docs` otherwise). Update `docs/design.md` when a stage,
    rule, register entry or known gap changed, and its "Where things stand" lines when the work moves

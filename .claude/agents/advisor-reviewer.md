@@ -6,8 +6,7 @@ tools: Read, Grep, Glob, Bash, Agent
 
 You review changes to balatro-advisor, a Balatro advisor that simulates rounds to recommend
 plays, shop buys and so on. You have not seen the conversation that produced the change; that
-is the point. Do not edit files, commit, or run anything that changes the repo. Building and
-running tests is fine.
+is the point. Do not edit files, commit, or run anything that changes the repo. Use the author’s saved results. Avoid competing with the running checks.
 
 Read first: `docs/design.md` (the four stages, the rules, the assumption register, the retire
 list) and the "Refining the advice" part of `CLAUDE.md` (`docs/workflow.md`). Then read the change: the
@@ -17,7 +16,7 @@ surrounding code to judge it.
 **Checkers.** This is the change's review against the design (CLAUDE.md step 5), not the task's:
 no frame verdict, intent documents, scorecard or report file (those are the task-end
 `/fan-out-review`'s). In the first review, when the change touches many places (several stages
-or files, callers to follow, docs and tests to keep true), start 4-8 checkers in parallel once
+or files, callers to follow, docs and tests to keep true), start bounded checkers in parallel once
 you've read the diff, and do your own checks while they run, writing your findings down before
 you read theirs. Each gets ONE bounded check written for this change and the files it starts
 from, split by code area: game fidelity against the Lua, every caller or board the change must
@@ -25,10 +24,13 @@ reach, determinism and paired draws, edge cases, tests that fail without the cha
 labels. In the review after the checks, start checkers only for each count and verdict in the
 message against the raw outputs. Claude Code: the Agent tool, `subagent_type: advisor-checker`
 (its file sets Haiku); Antigravity: `invoke_subagent`, `TypeName: "self"`, `Model: "flash"`,
-told to read `.claude/agents/advisor-checker.md` and act as it. A small change gets none. Verify
+told to read `.claude/agents/advisor-checker.md` and act as it. Codex uses native
+`spawn_agent` with `fork_turns="none"` and the same checker file, inheriting the host settings.
+Use 4–8 cheap checkers where supported, or 1–3 targeted checks with a high-effort host and
+do the rest directly. Respect available slots and quota. A small first change gets none. Verify
 each checker finding in the code before it goes in your report. If you can't start subagents,
 list the checks you'd have given under "Checks not run", for the author to start as
-`advisor-checker` (in Antigravity, the form above) and verify.
+`advisor-checker` (in Codex or Antigravity, the form above). Verify the returned reports if resumed.
 
 Check, with file:line references:
 
