@@ -194,6 +194,10 @@ pub struct Candidate {
     /// projected: growers grown, faders faded, perishables gone). An estimate.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub long_mult: Option<f64>,
+    /// An eternal joker on offer's By Ante 8 before its slot held for good is charged
+    /// (`LongRun::slot_held`): what a pair holding it reads (`pair_held`)
+    #[serde(skip)]
+    pub long_held: Option<f64>,
     /// The joker it replaces when slots are full: its place in your joker row (the save's
     /// order, which is the game's)
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2206,32 +2210,25 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
     fill(&mut pool_entries, &[]);
     fill(&mut shop, &offers);
     fill(&mut rescue, &[]);
-    // (two on screen bought together: simulated once, valued on each long run, `pair_options`)
-    let mut pairs = pair_sims(&ctx, &lr, run, data, &base_odds, &shop, &offers);
-    // (a sale that gives up a Gold sticker, as a single's says it: below)
-    if run.stake >= 8 {
-        for p in pairs.sims.iter_mut() {
-            p.notes.extend([p.plan.1, p.plan.3].into_iter().flatten().filter(|&i| missing(&ctx.base.jokers[i].key)).map(|i| format!("★ {} has no Gold sticker yet: selling it gives that up this run", data.name(&ctx.base.jokers[i].key))));
-        }
-    }
     // The long run of a joker bought (on offer, or one the shops could offer): with the joker
     // it replaces sold (`evaluate_candidate`) while your slots are still full by Ante 8 (a
     // perishable that runs out makes room), at least what it's worth to sell it later for a
-    // typical find (`floor_for`: `sells`, what it sells for), unless it's eternal
-    let long_mult = |lr: &value::LongRun, c: &Candidate, j: &Joker, rental: bool, eternal: bool, sells: i64| -> Option<f64> {
+    // typical find (`floor_for`: `sells`, what it sells for), unless it's eternal: then its
+    // slot is held for good, against what a strong Ante 8 board holds there (`slot_held`)
+    let long_mult = |lr: &value::LongRun, c: &Candidate, j: &Joker, rental: bool, eternal: bool, sells: i64| -> Option<(f64, Option<f64>)> {
         let negative = j.edition == Some(Edition::Negative);
         let sell = if full && !negative { c.sell_index } else { None };
         if full && sell.is_none() && !negative {
             return None;
         }
         let v = lr.ratio(lr.long_of(j, sell, c.cost, rental), sell);
-        Some(if eternal { v } else { v.max(lr.floor_for(c.cost, sells, rental, j, sell)) })
+        Some(if eternal { (v * lr.slot_held(j, v, 0), Some(v)) } else { (v.max(lr.floor_for(c.cost, sells, rental, j, sell)), None) })
     };
     // (on a long run: this one, and again where money past the cap is counted, below)
     let offer_longs = |lr: &value::LongRun, shop: &mut [Candidate]| {
         for (c, o) in shop.iter_mut().zip(&offers) {
-            if let Some(m) = long_mult(lr, c, &o.joker, o.rental, o.joker.eternal, o.sells) {
-                c.long_mult = Some(m);
+            if let Some((m, held)) = long_mult(lr, c, &o.joker, o.rental, o.joker.eternal, o.sells) {
+                (c.long_mult, c.long_held) = (Some(m), held);
             }
         }
         // A perishable that runs out before Ante 8 is gone by then (the joker sold for it was
@@ -2273,6 +2270,15 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         }
     };
     offer_longs(&lr, &mut shop);
+    // (two on screen bought together: simulated once, valued on each long run, `pair_options`; after the singles' By
+    // Ante 8, which a pair's eternals are charged on: `pair_held`)
+    let mut pairs = pair_sims(&ctx, &lr, run, data, &base_odds, &shop, &offers);
+    // (a sale that gives up a Gold sticker, as a single's says it: below)
+    if run.stake >= 8 {
+        for p in pairs.sims.iter_mut() {
+            p.notes.extend([p.plan.1, p.plan.3].into_iter().flatten().filter(|&i| missing(&ctx.base.jokers[i].key)).map(|i| format!("★ {} has no Gold sticker yet: selling it gives that up this run", data.name(&ctx.base.jokers[i].key))));
+        }
+    }
     // Selling a joker that has no Gold sticker yet, on a Gold Stake run: say so (not weighed)
     if run.stake >= 8 {
         for c in shop.iter_mut() {
@@ -2294,7 +2300,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         let line_now = lr.line;
         let planet_levels = planet_levels.round() as i64;
         format!(
-            "Your board projected {antes_left:.1} antes ahead: growing jokers grown (those that grow from shop events, Red Card and Flash Card, by one pack skip and one reroll an ante, plus 1 per pack's or reroll's price above the interest line, at most 5 an ante, all on the one that grows most per dollar; those a round changes as the simulated player's rounds at this ante's blind sizes leave them), fading ones faded, perishables that run out and jokers those rounds use up dropped, {} +{planet_levels} levels (about {levels_per_ante:.1} per ante with your money), empty slots filled with stand-in jokers (×1.5, +60 Chips or +15 Mult, in proportion to how often your shop pool offers each type) as far as the money pays for them at ${:.1} each (a typical find's price; money for part of one gives that part of its effect, a slot with no money for it stays empty; heuristic), ante by ante: the money you hold up to the interest line (${line_now:.0}, past which interest stops growing; a debt paid back first; what's above it buys planets, rerolls and packs), and each round the jokers' money less rent, this ante's blind reward, the interest on what's left and what a round pays besides the jokers that pay money (hands and discards left, the cards' money), each find bought once the money's there: the typical find an option is compared with in its slot, then the empty slots, then the finds put in place of jokers let go (on your board it pays for {finds_now:.1} of the {slots_now:.0} empty slots left beside the one an option takes), then the planets from what's left; what the walk leaves at the end, more or less than on your board, buys or costs planets for that hand (~$12 a level; heuristic). Each option is compared with a typical find (×1.25) in its slot, on whole simulated rounds, with the money it leaves you: its price, what selling a joker gives back or a money card gives (up to the interest line it's in the money held, on the same walk, with its interest; above it spent once: ~$4 a pack skip or a reroll at its cost when a joker grows from them (Red Card, Flash Card), else ~$12 a level of your main hand, and ~$4 a planet for Constellation; money counts for less the more you have (the next dollar is worth about half at $20)), and $9 less money held every ante per rental; the jokers add the money a round won pays on the board held against your board, and yours against it without the jokers that pay money, each on the same rounds of this ante's plain blinds won by both (scoring, discards, the round's end, hands left; counted past $0.5 an ante and 2 standard errors), to the money held every ante, with what they pay besides a round's play (Rocket's raises at the bosses ahead, Egg's sell value); To the Moon's interest is paid each round on the money the walk holds then, $1 more per $5 up to the interest line for each To the Moon the projected board keeps; past the most levels planets can add, it's counted on the money you hold now. Your sellable jokers are let go by then where that is clearly more on the projection's rounds, decided one by one against those already let go: replaced by a typical find in their place, or sold outright (no find: the sale counted once, its slot left empty to Ante 8, a Negative's gone with it; not modelled: the copy a charged Invisible Joker makes as it's sold, its slot counted as any other's), whichever leaves more, their money (income, rent) gone with them; selling one now is an option of its own (its rounds without it, its sale, the run with it let go, and the round's rent and money it would be held for when the projection lets it go anyway; its ×1.00 is keeping it), and a sellable option is never valued below its fallback plan: holding it an ante (a perishable until it runs out), then selling it for a typical find in its slot bought on that walk, counting its price, its rent and money while held (not what it scores then) and its sale; that plan itself comes out below ×1.00 where those cost more than they pay; eternal ones stay, however weak. ×1.00 = as good as a typical find in its slot, as far as your money pays for one.",
+            "Your board projected {antes_left:.1} antes ahead: growing jokers grown (those that grow from shop events, Red Card and Flash Card, by one pack skip and one reroll an ante, plus 1 per pack's or reroll's price above the interest line, at most 5 an ante, all on the one that grows most per dollar; those a round changes as the simulated player's rounds at this ante's blind sizes leave them), fading ones faded, perishables that run out and jokers those rounds use up dropped, {} +{planet_levels} levels (about {levels_per_ante:.1} per ante with your money), empty slots filled with stand-in jokers (×1.5, +60 Chips or +15 Mult, in proportion to how often your shop pool offers each type) as far as the money pays for them at ${:.1} each (a typical find's price; money for part of one gives that part of its effect, a slot with no money for it stays empty; heuristic), ante by ante: the money you hold up to the interest line (${line_now:.0}, past which interest stops growing; a debt paid back first; what's above it buys planets, rerolls and packs), and each round the jokers' money less rent, this ante's blind reward, the interest on what's left and what a round pays besides the jokers that pay money (hands and discards left, the cards' money), each find bought once the money's there: the typical find an option is compared with in its slot, then the empty slots, then the finds put in place of jokers let go (on your board it pays for {finds_now:.1} of the {slots_now:.0} empty slots left beside the one an option takes), then the planets from what's left; what the walk leaves at the end, more or less than on your board, buys or costs planets for that hand (~$12 a level; heuristic). Each option is compared with a typical find (×1.25) in its slot, on whole simulated rounds, with the money it leaves you: its price, what selling a joker gives back or a money card gives (up to the interest line it's in the money held, on the same walk, with its interest; above it spent once: ~$4 a pack skip or a reroll at its cost when a joker grows from them (Red Card, Flash Card), else ~$12 a level of your main hand, and ~$4 a planet for Constellation; money counts for less the more you have (the next dollar is worth about half at $20)), and $9 less money held every ante per rental; the jokers add the money a round won pays on the board held against your board, and yours against it without the jokers that pay money, each on the same rounds of this ante's plain blinds won by both (scoring, discards, the round's end, hands left; counted past $0.5 an ante and 2 standard errors), to the money held every ante, with what they pay besides a round's play (Rocket's raises at the bosses ahead, Egg's sell value); To the Moon's interest is paid each round on the money the walk holds then, $1 more per $5 up to the interest line for each To the Moon the projected board keeps; past the most levels planets can add, it's counted on the money you hold now. Your sellable jokers are let go by then where that is clearly more on the projection's rounds, decided one by one against those already let go: replaced by a typical find in their place, or sold outright (no find: the sale counted once, its slot left empty to Ante 8, a Negative's gone with it; not modelled: the copy a charged Invisible Joker makes as it's sold, its slot counted as any other's), whichever leaves more, their money (income, rent) gone with them; selling one now is an option of its own (its rounds without it, its sale, the run with it let go, and the round's rent and money it would be held for when the projection lets it go anyway; its ×1.00 is keeping it), and a sellable option is never valued below its fallback plan: holding it an ante (a perishable until it runs out), then selling it for a typical find in its slot bought on that walk, counting its price, its rent and money while held (not what it scores then) and its sale; that plan itself comes out below ×1.00 where those cost more than they pay; eternal ones stay, however weak; one on offer can't make room later, so it counts less the more eternals you hold (as your second eternal or later: read against what a strong Ante 8 board holds in the slot it takes for good; a heuristic, the analysis' notes). ×1.00 = as good as a typical find in its slot, as far as your money pays for one.",
             top_hand.map_or("your main hand", |h| h.name()),
             lr.find_price()
         )
@@ -3328,7 +3334,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
     let long_mults: Vec<Option<f64>> = par_map(&pool_entries, |c| {
         let mut j = Joker::from_key(&c.key, data)?;
         j.edition = c.edition;
-        long_mult(&lr, c, &j, false, false, value::sell_value(c.cost, false))
+        long_mult(&lr, c, &j, false, false, value::sell_value(c.cost, false)).map(|m| m.0)
     });
     for (c, m) in pool_entries.iter_mut().zip(long_mults) {
         c.long_mult = m;
@@ -3375,10 +3381,11 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             match o.kind.as_str() {
                 // (a pair's long run with both: `pair_options`)
                 "joker" if o.then.is_some() => {
-                    if let (Some(a), Some(t)) = (o.offer.and_then(|k| offers.get(k)), o.then.as_ref()) {
+                    if let (Some(ka), Some(t)) = (o.offer.filter(|&k| k < offers.len()), o.then.as_ref()) {
+                        let a = &offers[ka];
                         let b = &offers[t.offer];
                         let sold: Vec<usize> = [o.sell_index, t.sell_index].into_iter().flatten().collect();
-                        o.long_mult = Some(l2.long_of_pair([(&a.joker, a.cost, a.rental), (&b.joker, b.cost, b.rental)], &sold));
+                        o.long_mult = Some(l2.long_of_pair([(&a.joker, a.cost, a.rental), (&b.joker, b.cost, b.rental)], &sold) * pair_held(l2, &again, &offers, [ka, t.offer]));
                     }
                 }
                 "joker" => {
@@ -4224,6 +4231,8 @@ fn analysis_notes(ctx: &Ctx, run: &RunState, skips: bool, holds: bool, grows: bo
         .chain(skips.then_some(SKIP_NOTE))
         .chain(holds.then_some(HOLD_NOTE))
         .chain(run.shop.iter().flat_map(|s| &s.boosters).any(|b| b.key.starts_with("p_standard")).then_some(STANDARD_NOTE))
+        // an eternal joker on offer whose slot is held for good (`LongRun::slot_held`)
+        .chain((run.shop.iter().flat_map(|s| &s.jokers).any(|j| j.eternal && j.edition != Some(Edition::Negative)) || run.open_pack.iter().any(|c| c.set == "Joker" && c.eternal && c.edition != Some(Edition::Negative))).then_some(ETERNAL_NOTE))
         .chain(grows.then_some(
             "Best play counts what the round's hands and discards leave the jokers that grow or fade in a round, by what one more Mult, ×Mult or Chip adds by Ante 8 (measured on a step of +2 Mult, +×0.25 or +10 Chips, taken as linear; a fall never costs more than losing the joker; several jokers' factors multiplied, heuristic), a joker's counter by its progress toward its next step (each card discarded a 23rd of Yorick's next ×Mult, linear over its turn, also where the run ends before the step lands: heuristic) and, in this ante, by what they do to the chance of getting through the blinds still ahead (see the note on those); the simulated player aims for it in how it finishes the round (the winning play worth most, or playing on for growth on a few simulated futures) and, with no win on the table, in a play that grows them more and scores as much over the hands left as its own pick (weighed on up to 16 simulated futures, turned down after 4 or 8 where it isn't ahead: a budget), not in its digs or discards, and what they do to your cards (Vampire's enhancements, Glass breaking) isn't counted. The blind odds shown still play your jokers as they are now.",
         ))
@@ -4241,6 +4250,10 @@ fn analysis_notes(ctx: &Ctx, run: &RunState, skips: bool, holds: bool, grows: bo
         ))
         .collect()
 }
+
+/// Said where an eternal joker on offer takes a slot of your row (`LongRun::slot_held`,
+/// `value::ANTE8_SLOTS`)
+const ETERNAL_NOTE: &str = "An eternal joker on offer holds its slot to the end of the run: its By Ante 8 is read against what a strong Ante 8 board holds in that slot, the k-th weakest of its jokers when it would be your k-th eternal (the ones you hold that take a slot, then it; a heuristic, measured on the owner's late boards, 13 runs: a typical find for the first, about a ×1.3 one for the second, ×1.8 the third, ×2.2 the fourth, ×2.7 past it; each slot past a 5-slot row a typical find's, a Negative's own not among them), as far as the antes left still find one (all of it to Ante 3, then by the antes left). One weaker than that keeps only its share of it (×1.1 against ×1.8 keeps 1.1/1.8 of its By Ante 8); a stronger one, or a Negative (which brings its own slot), is unchanged.";
 
 /// Said where the next ante is read (`next_boss_pool`)
 const NEXT_ANTE_NOTE: &str = "The next ante's boss is one of the bosses the game can draw there (the least drawn so far of those allowed at that ante; when the next ante is the last, its five final bosses), each as likely: each simulated round meets one, with its own target and its rule where it's simulated; its reach is shown against a plain boss's target (2× the base). An option with no simulated chance there has it read off its scores as your board's against each boss (simulated on its own rounds, heuristic: a lognormal for each), moved together to your board's chance there. At the last ante nothing past its boss is counted.";
@@ -4717,6 +4730,7 @@ fn evaluate_candidate(lr: &value::LongRun, j: Joker, cost: i64, rental: bool, ba
         desc: None,
         growth: None,
         long_mult: None,
+        long_held: None,
         sell_index,
         sell_tied: vec![],
     };
@@ -4753,7 +4767,12 @@ fn evaluate_candidate(lr: &value::LongRun, j: Joker, cost: i64, rental: bool, ba
     let sold: Vec<Option<usize>> = picks.iter().map(|p| p.4 .0).collect();
     let mut sales = sold.clone();
     sales.dedup();
-    let sale_long: Vec<f64> = par_map(&sales, |&i| lr.long_of(&j, i, cost, rental) / lr.l0);
+    // (an eternal's slot held for good charged as its option is, `slot_held`, by its By Ante 8
+    // with that sale)
+    let sale_long: Vec<f64> = par_map(&sales, |&i| {
+        let l = lr.long_of(&j, i, cost, rental);
+        l / lr.l0 * lr.slot_held(&j, lr.ratio(l, i), 0)
+    });
     let long: Vec<f64> = sold.iter().map(|i| sale_long[sales.iter().position(|x| x == i).unwrap_or(0)]).collect();
     let hz = ctx.specs.iter().position(|x| x.horizon);
     let next_mean = hz.and_then(|h| base_odds.get(h)).map_or(1.0, |o| o.1.mean.max(1e-9));
@@ -4820,6 +4839,19 @@ struct PairSim {
 struct Pairs {
     sims: Vec<PairSim>,
     perishable: Vec<usize>,
+}
+
+/// What a pair keeps of its By Ante 8 for the slots its eternal jokers hold for good
+/// (`LongRun::slot_held`), each on its single option's By Ante 8 before that charge
+/// (`Candidate::long_held`, read with the sale the single's own race chose: heuristic): of
+/// the two ways its eternals can take the next two slots held for good, the one that keeps
+/// more, so the order they're listed in changes nothing and the pair reads at least as high as
+/// the same two bought one shop apart, each single charged as its turn comes; 1 with none
+fn pair_held(lr: &value::LongRun, shop: &[Candidate], offers: &[Offer], pair: [usize; 2]) -> f64 {
+    let held: Vec<(f64, usize)> = pair.into_iter().filter(|&k| value::holds_slot_for_good(&offers[k].joker)).map(|k| (shop.get(k).and_then(|c| c.long_held).unwrap_or(1.0), k)).collect();
+    let keeps = |order: &[(f64, usize)]| -> f64 { order.iter().enumerate().map(|(more, &(r, k))| lr.slot_held(&offers[k].joker, r, more)).product() };
+    let swapped: Vec<(f64, usize)> = held.iter().rev().copied().collect();
+    keeps(&held).max(keeps(&swapped))
 }
 
 /// The board a pair's plan leaves (as you'd arrange it), and your jokers it sells, last first
@@ -4931,7 +4963,9 @@ fn pair_sims(ctx: &Ctx, lr: &value::LongRun, run: &RunState, data: &GameData, ba
             return (plans[0], vec![]);
         }
         let boards: Vec<(Board, Vec<usize>)> = plans.iter().map(board_of).collect();
-        let longs: Vec<f64> = par_map(plans, long_of);
+        // (the slots its eternals hold for good, as the option reads them: `pair_held`)
+        let held = pair_held(lr, shop_jokers, offers, [plans[0].0, plans[0].2]);
+        let longs: Vec<f64> = par_map(plans, |p| long_of(p) * held);
         let sample = |p: usize, range: std::ops::Range<usize>| -> Vec<SwapRound> {
             let (b, sold) = &boards[p];
             let (first, _, then, _) = plans[p];
@@ -4973,7 +5007,7 @@ fn pair_options(ctx: &Ctx, lr: &value::LongRun, run: &RunState, data: &GameData,
         let (first, s1, then, s2) = (*first, *s1, *then, *s2);
         let (o1, o2) = (&offers[first], &offers[then]);
         let sold: Vec<usize> = [s1, s2].into_iter().flatten().collect();
-        let long = lr.long_of_pair([(&o1.joker, o1.cost, o1.rental), (&o2.joker, o2.cost, o2.rental)], &sold);
+        let long = lr.long_of_pair([(&o1.joker, o1.cost, o1.rental), (&o2.joker, o2.cost, o2.rental)], &sold) * pair_held(lr, shop_jokers, offers, [first, then]);
         let reach_at = |i: usize| odds.get(i).zip(ctx.specs.get(i)).map(|((_, st), sp)| st.mean / sp.start.target.max(1.0));
         // (each step as a single buy says its sale: "sell X for it")
         let sell_name = |i: Option<usize>| i.map(|i| format!(", sell {} for it", data.name(&base.jokers[i].key))).unwrap_or_default();
@@ -8847,6 +8881,96 @@ mod tests {
     }
 
     #[test]
+    fn an_eternal_slot_is_valued_against_a_strong_ante_8_board() {
+        // A slot held for good (docs/design.md gap 27, `LongRun::slot_held`): your first eternal
+        // is compared with a typical find, as the long run already does; a third with the third
+        // weakest joker of a strong Ante 8 board. One at least that strong, a sellable one and a
+        // Negative keep all of their By Ante 8; later in the run less of it is given up.
+        let data = GameData::bundled();
+        let mut j = Joker::from_key("j_joker", data).unwrap();
+        j.eternal = true;
+        let row = |owned: &[(&str, Option<Edition>, Option<i64>)], eternals: usize, ante, slots| {
+            let mut r = shop_run(owned, &[]);
+            (r.ante, r.joker_slots) = (ante, slots);
+            for sj in r.jokers.iter_mut().take(eternals) {
+                sj.eternal = true;
+            }
+            r
+        };
+        let two = [("j_joker", None, None), ("j_mr_bones", None, None)];
+        with_long_run(&row(&two, 0, 2, 5), |lr| {
+            assert_eq!(lr.slot_held(&j, 0.9, 0), 1.0);
+            assert_eq!(lr.slot_held(&j, 2.0, 0), 1.0);
+        });
+        let w = value::ANTE8_SLOTS[2];
+        with_long_run(&row(&two, 2, 2, 5), |lr| {
+            assert!(lr.antes_left >= value::ETERNAL_FULL_ANTES);
+            assert!((lr.slot_held(&j, 0.9, 0) - 1.0 / w).abs() < 1e-12);
+            assert!((lr.slot_held(&j, 1.5, 0) - 1.5 / w).abs() < 1e-12);
+            assert_eq!(lr.slot_held(&j, w, 0), 1.0);
+            // a pair's second eternal: the fourth slot held
+            assert!((lr.slot_held(&j, 0.9, 1) - 1.0 / value::ANTE8_SLOTS[3]).abs() < 1e-12);
+            let sellable = Joker { eternal: false, ..j.clone() };
+            assert_eq!(lr.slot_held(&sellable, 0.9, 0), 1.0);
+            let negative = Joker { edition: Some(Edition::Negative), ..j.clone() };
+            assert_eq!(lr.slot_held(&negative, 0.9, 0), 1.0);
+            // a pair of eternals (`pair_held`): of the two ways to take the third and fourth
+            // slots, the one that keeps more (here ×1.1 the third, ×2.0 the fourth: 0.611 × 0.909
+            // against 1 × 0.5), whichever is listed first
+            let offer = || Offer { joker: j.clone(), cost: 5, rental: false, perishable: None, sells: 2, ability: serde_json::Value::Null, from_pack: false };
+            let held = |r: f64| Candidate {
+                key: String::new(), name: String::new(), rarity: String::new(), cost: 5, edition: None, action: "add".into(),
+                p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
+                rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: None, long_held: Some(r), sell_index: None, sell_tied: vec![],
+            };
+            let (shop, offers) = ([held(2.0), held(1.1)], [offer(), offer()]);
+            let want = 1.1 / value::ANTE8_SLOTS[2] * (2.0 / value::ANTE8_SLOTS[3]);
+            assert!((pair_held(lr, &shop, &offers, [0, 1]) - want).abs() < 1e-12);
+            assert!((pair_held(lr, &shop, &offers, [1, 0]) - want).abs() < 1e-12);
+        });
+        // at Ante 6 the antes left find less of a strong board's joker for that slot
+        let late = with_long_run(&row(&two, 2, 6, 5), |lr| lr.slot_held(&j, 0.9, 0));
+        assert!(late > 1.0 / w && late < 1.0, "{late}");
+        // a Negative eternal you hold takes no slot of your row, and a sixth slot is one weak
+        // slot more: either way the second slot held
+        let second = 1.0 / value::ANTE8_SLOTS[1];
+        let negative = [("j_joker", None, None), ("j_mr_bones", Some(Edition::Negative), None)];
+        // (the save's `card_limit` counts the Negative's own slot: 6 on a 5-slot row)
+        assert!((with_long_run(&row(&negative, 2, 2, 6), |lr| lr.slot_held(&j, 0.9, 0)) - second).abs() < 1e-12);
+        assert!((with_long_run(&row(&two, 2, 2, 6), |lr| lr.slot_held(&j, 0.9, 0)) - second).abs() < 1e-12);
+    }
+
+    #[test]
+    fn an_eternal_on_offer_reads_its_slot_held_for_good() {
+        // What the advice reads: on a row holding two eternals at Ante 2, an eternal joker on
+        // offer is the third slot held for good (`slot_held`), a pair of two eternals the third
+        // and fourth (`pair_held`; which takes which: the test above)
+        let data = GameData::bundled();
+        let shop = |offers: &[&str], eternal: &[bool]| {
+            let mut r = shop_run(&[("j_joker", None, None), ("j_mr_bones", None, None)], offers);
+            r.joker_slots = 5;
+            r.dollars = 20.0;
+            for sj in r.jokers.iter_mut() {
+                sj.eternal = true;
+            }
+            for (sj, &e) in r.shop.as_mut().unwrap().jokers.iter_mut().zip(eternal) {
+                sj.eternal = e;
+            }
+            analyze(&r, data, None, &quick())
+        };
+        let single = |a: &Analysis, k: &str| a.options.iter().find(|x| x.then.is_none() && x.key.as_deref() == Some(k)).and_then(|x| x.long_mult).unwrap();
+        let pair = |a: &Analysis| a.options.iter().find(|x| x.then.is_some()).and_then(|x| x.long_mult).unwrap();
+        let plain = shop(&["j_greedy_joker", "j_jolly"], &[false, false]);
+        let held = shop(&["j_greedy_joker", "j_jolly"], &[true, true]);
+        // (2026-12-11: Greedy 1.10 sellable, 0.67 eternal; Jolly 1.00, 0.54; the pair 0.75, 0.21)
+        for k in ["j_greedy_joker", "j_jolly"] {
+            let (s, e) = (single(&plain, k), single(&held, k));
+            assert!(e < 0.7 * s, "{k}: an eternal third slot is charged below its sellable twin: {e} vs {s}");
+        }
+        assert!(pair(&held) < 0.4 * pair(&plain), "two eternals take the third and fourth slots: {} vs {}", pair(&held), pair(&plain));
+    }
+
+    #[test]
     fn every_money_joker_is_paid_by_the_engine_or_said_not_modelled() {
         // a joker whose game role is money is either paid by the engine on any round
         // (`engine::PAYS_MONEY`, measured as a joker's money) or labelled "not modelled" where
@@ -9168,7 +9292,7 @@ mod tests {
         let find = Candidate {
             key: String::new(), name: String::new(), rarity: String::new(), cost: 4, edition: None, action: "replace Joker".into(),
             p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
-            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(1.5), sell_index: Some(0), sell_tied: vec![],
+            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(1.5), long_held: None, sell_index: Some(0), sell_tied: vec![],
         };
         let pool = [find];
         let long = |c: &Candidate| c.long_mult.unwrap_or(1.0);
@@ -10005,7 +10129,7 @@ mod tests {
         let c = |r: u8, m: f64| Candidate {
             key: String::new(), name: String::new(), rarity: String::new(), cost: 4, edition: None, action: "add".into(),
             p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
-            rarity_n: r, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(m), sell_index: None, sell_tied: vec![],
+            rarity_n: r, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(m), long_held: None, sell_index: None, sell_tied: vec![],
         };
         let mut rng = crate::engine::Rng::new(1);
         let weak = long_draw(&[c(1, 0.5), c(2, 0.7), c(3, 0.9)], 2, 1.0, 1.0, &mut rng);
@@ -10886,7 +11010,7 @@ mod tests {
         let c = |r: u8, m: f64, cost: i64| Candidate {
             key: String::new(), name: String::new(), rarity: String::new(), cost, edition: None, action: "add".into(),
             p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
-            rarity_n: r, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(m), sell_index: None, sell_tied: vec![],
+            rarity_n: r, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(m), long_held: None, sell_index: None, sell_tied: vec![],
         };
         let pool = [c(1, 1.2, 4), c(1, 1.5, 6), c(2, 1.8, 7), c(3, 2.5, 8)];
         let long = |c: &Candidate| c.long_mult.unwrap_or(1.0);
@@ -10923,7 +11047,7 @@ mod tests {
         let c = |r: u8, m: f64| Candidate {
             key: String::new(), name: String::new(), rarity: String::new(), cost: 8, edition: None, action: "add".into(),
             p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
-            rarity_n: r, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(m), sell_index: None, sell_tied: vec![],
+            rarity_n: r, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(m), long_held: None, sell_index: None, sell_tied: vec![],
         };
         let pool = [c(1, 1.2), c(1, 1.5), c(2, 1.8), c(3, 2.5)];
         let long = |c: &Candidate| c.long_mult.unwrap_or(1.0);
@@ -11004,7 +11128,7 @@ mod tests {
             let c = Candidate {
                 key: String::new(), name: String::new(), rarity: String::new(), cost: price as i64, edition: None, action: "add".into(),
                 p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
-                rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(2.0), sell_index: None, sell_tied: vec![],
+                rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(2.0), long_held: None, sell_index: None, sell_tied: vec![],
             };
             let walk = |card: Option<HeldMoney>| money_value_walks(lr, std::slice::from_ref(&c), &kept, 1.0, 4.0, Shops::after(1), Start { card, ..Start::BOARD }, None);
             let held = |at: usize| Some(HeldMoney { pays: hermit, at, about: 0.0, worth: 0.0 });
@@ -11027,7 +11151,7 @@ mod tests {
         let c = |key: &str| Candidate {
             key: key.into(), name: String::new(), rarity: String::new(), cost: 60, edition: None, action: "add".into(),
             p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
-            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(1.5), sell_index: None, sell_tied: vec![],
+            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(1.5), long_held: None, sell_index: None, sell_tied: vec![],
         };
         let pool = [c("a"), c("b")];
         with_long_run(&r, |lr| {
@@ -11113,7 +11237,7 @@ mod tests {
         let c = |reach: f64, cost: i64| Candidate {
             key: String::new(), name: String::new(), rarity: String::new(), cost, edition: None, action: "add".into(),
             p_win: vec![], p_win_delta: vec![], reach: vec![reach], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
-            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: None, sell_index: None, sell_tied: vec![],
+            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: None, long_held: None, sell_index: None, sell_tied: vec![],
         };
         let pool = [c(0.9, 5), c(0.75, 4), c(0.62, 6)];
         let reach_now = 0.6;
@@ -11154,7 +11278,7 @@ mod tests {
         let c = |m: f64, cost: i64| Candidate {
             key: String::new(), name: String::new(), rarity: String::new(), cost, edition: None, action: "add".into(),
             p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
-            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(m), sell_index: None, sell_tied: vec![],
+            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(m), long_held: None, sell_index: None, sell_tied: vec![],
         };
         let pool = [c(2.0, 6), c(1.8, 5)];
         let long = |c: &Candidate| c.long_mult.unwrap_or(1.0);
@@ -11186,7 +11310,7 @@ mod tests {
         let c = |r: u8, m: f64, cost: i64| Candidate {
             key: String::new(), name: String::new(), rarity: String::new(), cost, edition: None, action: "add".into(),
             p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
-            rarity_n: r, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(m), sell_index: None, sell_tied: vec![],
+            rarity_n: r, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(m), long_held: None, sell_index: None, sell_tied: vec![],
         };
         let pool = [c(1, 1.2, 4), c(1, 1.5, 6), c(2, 1.8, 7), c(3, 2.5, 8)];
         let long = |c: &Candidate| c.long_mult.unwrap_or(1.0);
@@ -11216,7 +11340,7 @@ mod tests {
         let c = |r: u8, m: f64, cost: i64| Candidate {
             key: String::new(), name: String::new(), rarity: String::new(), cost, edition: None, action: "add".into(),
             p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
-            rarity_n: r, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(m), sell_index: None, sell_tied: vec![],
+            rarity_n: r, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(m), long_held: None, sell_index: None, sell_tied: vec![],
         };
         let pool = [c(1, 1.2, 4), c(1, 1.5, 6), c(2, 1.8, 7), c(3, 2.5, 8)];
         let long = |c: &Candidate| c.long_mult.unwrap_or(1.0);
@@ -11247,7 +11371,7 @@ mod tests {
         let c = |m: f64, cost: i64| Candidate {
             key: String::new(), name: String::new(), rarity: String::new(), cost, edition: None, action: "add".into(),
             p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
-            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(m), sell_index: None, sell_tied: vec![],
+            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(m), long_held: None, sell_index: None, sell_tied: vec![],
         };
         let long = |c: &Candidate| c.long_mult.unwrap_or(1.0);
         let kept = Kept::Weighted(&long);
@@ -11280,7 +11404,7 @@ mod tests {
         let c = |m: f64, cost: i64| Candidate {
             key: String::new(), name: String::new(), rarity: String::new(), cost, edition: None, action: "add".into(),
             p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
-            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(m), sell_index: None, sell_tied: vec![],
+            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(m), long_held: None, sell_index: None, sell_tied: vec![],
         };
         let long = |c: &Candidate| c.long_mult.unwrap_or(1.0);
         let kept = Kept::Weighted(&long);
@@ -11312,7 +11436,7 @@ mod tests {
         let c = |m: f64, cost: i64| Candidate {
             key: String::new(), name: String::new(), rarity: String::new(), cost, edition: None, action: "add".into(),
             p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
-            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(m), sell_index: None, sell_tied: vec![],
+            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(m), long_held: None, sell_index: None, sell_tied: vec![],
         };
         let long = |c: &Candidate| c.long_mult.unwrap_or(1.0);
         let kept = Kept::Weighted(&long);
@@ -11347,7 +11471,7 @@ mod tests {
         let find = |cost: i64| Candidate {
             key: String::new(), name: String::new(), rarity: String::new(), cost, edition: None, action: "add".into(),
             p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
-            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(1.5), sell_index: None, sell_tied: vec![],
+            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(1.5), long_held: None, sell_index: None, sell_tied: vec![],
         };
         let long = |c: &Candidate| c.long_mult.unwrap_or(1.0);
         with_long_run(&r, |lr| {
