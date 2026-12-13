@@ -472,7 +472,7 @@ vs actual blind results and every shop seen).
 | Growth by Ante 8: a reroll an ante done anyway; a pack skipped only when the budget buys it (skipping gives up what the pack holds, so it costs a pack: $4), at most the 6 packs an ante's shops hold (2 a shop, game.lua); rerolls at the game's price (+$1 for each before it in a shop; one-off money buys them at the first price), at most 5 bought an ante; packs from skip tags are counted in skip-or-play; every joker that grows from an event grows; what no round or event changes by a per-joker table (Popcorn, Hologram, Constellation, Madness, Campfire). The dig list's growth label (and next-ante reach) counts only the reroll done anyway; what spare money buys is By Ante 8's | `value.rs` `fill_long`, `events_per_ante`, `PACKS_PER_ANTE`; `advise.rs` `grow_antes`, `grow_one_ante` | how growing jokers grow | logged runs |
 | Growth in rounds (the jokers a round changes) measured on 16 runs of rounds (`GROWTH_CHAINS`), 3 an ante to Ante 8, at this ante's plain blind sizes in turn (×1, ×1.5, ×2 the base: no boss's rule or size), from your board as it is, by the plain player (it plays to win, not to grow them), then yours again (growth and whether they last) by the player playing to the round's goals as Best play's are made (a second pass since 2026-10-17, on the same deals: `LongRun::round_goals`, a dollar without what money held buys; their worths from a projection that keeps them however they project, linear without the floor at losing them, used up as their numbers at none; one pass, not iterated to a fixed point); a shop joker's by the plain player (the same joker owned and in the shop can project apart); the second pass costs 0.07-1.7 s an analysis with such jokers (2026-10-17, most at late antes); a joker used up in at least half the runs is gone; a difference now carried whole (resets not priced); a lost round doesn't end a run, a save is spent in it (the Mr. Bones that saved is gone for the rounds after) | `value.rs` `Growths`, `GROWTH_CHAINS`, `LongRun::played_for`; `advise.rs` `growths_for`, `played_for`, `growth_rounds`; `sim.rs` `grown_over`, `JokerGrowth::numbers` | how the run's rounds grow them | more runs; the save's own counters (`unused_discards`, rounds played) against the runs' |
 | Madness horizon 1 ante | `value.rs` `long_of` | it eats your jokers | — |
-| Spending: level cap reached at the interest line + $30; packs $4 (`PACK_PRICE`), 2 a shop, each further one ×0.8; typical pack by shop weights (game.lua 4/4/1.2/0.6/4), Standard counted as 0 (the shop values a Standard pack on offer since 2026-11-22: here it still buys nothing); the rerolls' walk from the row each option leaves (since 2026-12-10, gap 17), your jokers to swap each at your board's By Ante 8 over it sold for a typical find (`LongRun::sell_base`), a joker an option puts on at its By Ante 8 ×that of the one it takes off, in a free slot at its By Ante 8 over your board | `value.rs` `Spending`, `option_factor`; `advise.rs` `long_yours` | money past the cap buys rerolls and packs | logged packs opened and picks; a free slot's joker against a typical find in that slot |
+| Spending: level cap reached at the interest line + $30; packs $4 (`PACK_PRICE`), 2 a shop, each further one ×0.8; typical pack by shop weights (game.lua 4/4/1.2/0.6/4), Standard counted as 0 (the shop values a Standard pack on offer since 2026-11-22: here it still buys nothing); the rerolls' walk from the row each option leaves (since 2026-12-10, gap 17), your jokers to swap each at a copy of it bought in its own place over your board with it sold for a typical find (`LongRun::swap_ratios`, the unit a joker bought there is read in, so an even swap reads 1; the copy grown as a shop joker and kept, not as `l0` grows yours and lets it go, and with no floor: heuristic, a workaround until `l0` is right, the queue's "Your board's baseline on a full row"; until 2026-12-12 your board's `l0` over that, which on a full row holds the benchmark stand-in past the slots: where the long run sees the row full, and on a row full now with jokers that run out before Ante 8, whose slots then read free from the walk's first shop, heuristic), a joker an option puts on at its By Ante 8 (its unit theirs; until 2026-12-12 ×that of the one it takes off again), in a free slot at its By Ante 8 over your board; a find goes in a free slot or in place of one the walk may sell, none where there's neither (until 2026-12-12 at least one) | `value.rs` `Spending`, `option_factor`, `open_slots`, `LongRun::swap_ratios`; `advise.rs` `swap_yours` | money past the cap buys rerolls and packs | logged packs opened and picks; a free slot's joker against a typical find in that slot |
 | Money a board's jokers pay every ante past the cap (less rent, with the interest a To the Moon put on or let go changes, `Projected::rate`, since 2026-12-03; on top of the money you hold now, the same every ante): what it buys through `Spending` against your board's; packs bought from the money held past the cap and the board's whole flow, the rerolls' walk paid the difference before each shop (a third of an ante's), in $1 steps an ante; counted in a shop or an open pack where some board the long run projects (yours without a joker you could sell, during keep-or-let-go or as it keeps or lets them go; with a joker on offer, with a voucher's round) differs from yours there by $0.50 an ante or more (in whole dollars, as `Spending::factor_with` rounds: `past_reached`), on a second long run built once `Spending` is valued (`past_moves`: the options it values again; every option where it keeps or lets go your jokers differently) | `value.rs` `LongRun::past_cap`, `past_of`, `past_reached`, `Spending::factor_with` | money joker income past the cap buys rerolls and packs, rent costs them | the owner's rich shops (2026-11-21: counted on 11 of 20, the first option moved on none) |
 | The money's walk: 2000 walks, the policy chosen on half of them and valued on the other half (`WALKS`; since 2026-12-02, gap 39, a walk whose first shop is paid for up front, `Shops::prepaid`, the side that plays a blind, also tries leaving that shop as it comes, nothing bought, no reroll: from there the walk without it, `Shops::dropped`, the skip side's, with its own policy, kept where it's chosen, so playing walks at least as skipping does from the same money): first the bar a find must clear to be bought, what it adds for each dollar of its price as a share of what a shop's joker adds per dollar on average (each rarity at the shop's odds, `RARITY_ODDS`; each joker on its own on the board the walk starts from, where its first buy would put it: a free slot, else in place of the joker of yours whose loss costs least, counted only where it costs, since 2026-12-06), none, as much or twice (`BUY_BARS`), each tried at the fewest rerolls; then the most rerolls a shop after a blind under that bar (up to 8, `WALK_REROLLS`), then the shop you're in's own under both (since 2026-11-27: with one cap for every shop, an option that stays in the shop read low against one that leaves it, which keeps the whole cap for later; a reroll's own reroll counts in the shop you're in only, so its shops after a blind may reroll none, where the one cap held them to one at least and chose its bar there, against leaving's at none, which read a reroll high: P4NKP4S7 a3-r7 0.722 against leaving's 0.679, now 0.621, the shop judge putting leaving +0.059 ± 0.032 above it), not the bar and a cap together nor the two caps, and with a boss reroll in hand the policy chosen once more keeping its $10 (`BOSS_REROLL_COST`: no buy or reroll below it but the reroll the option makes, each buy judged with the reroll used; the boss rerolled at the walk's end wherever the money left pays it, either way: gap 13 (a)) (a budget; since 2026-11-16, gap 39: buying whatever adds anything let a shop more lower the walk, the weak find there leaving too little for a better one later); a find in a free slot or, the slots full, in place of the joker of yours (not Eternal or Negative, the one the option buys among them) or the one found before whose loss costs least, whichever leaves more; the jokers kept, and the board an option leaves, as score gains added (each joker's multiplier less 1; one of yours replaced loses 1 − 1/its multiplier; on a full row a pool joker, simulated in place of one of yours, is given back that joker's share of your board's scores (1 − 1/its multiplier), so a joker of yours is taken off once: `Kept::given_back`, `Start::replaced`, since 2026-12-05), read off your board's scores in that round as a lognormal with the spread of its p10 and p90 (at least 0.05 in log terms), placed along the scores at its simulated chance (at none or a sure pass no nearer the target than half a round in its count and its median allow, `Scores`); each joker's and each option's multiplier the one its own simulated chance gives there, under 3 wins its mean against yours but no more than 3 wins' (`Scores::ratio_for`); never under the best one's own simulated gain; By Ante 8, reach and next-ante strength values the best, each further buy ×0.6, a joker of yours replaced losing its share of the board's value, 1 − 1/x (since 2026-12-06; before, x − 1: the queue's gap 17 card's (f)), and a pool joker simulated in its place given that share back; each round's money that of the board the walk holds (the option's, less a joker of yours sold for a find: register "A joker's money") | `value.rs` `money_value_with`, `money_walks`, `Kept`, `Scores`, `Start`, `Owned`; the board an option leaves `advise.rs` `BoardChange` | what money buys in the shops ahead; joker gains don't add up as chances | **measured** against the same money played on (`shop_playon.rs` `money_finds`, the judge's leaving with up to 8 rerolls a shop, "spend8", on the 25 shops in `tests/fixtures/private/money_finds_states.txt`; the judge buys whatever adds anything, against the walk's bar): 2026-11-30 (on 3730971 with the change), each round's money that of the board the walk holds, this boss 0.022 low (0.041), the next ante's boss 0.028 high (0.062), against 0.033 high (0.068) on 3730971: the move on two full rows whose walk sells a joker of yours for a find (I6XKKH65 a4-r8 at $10, 0.453 → 0.316 against the judge's 0.266 ± 0.052; S1XKN84L a3-r6, 0.527 → 0.516); 2026-11-29 (on 57af726, not kept), the gains combined as the game's score is by each joker's own scoring steps, the next ante's boss 0.082 high (mean absolute error 0.091), on the 13 shops without a rental 0.072 high (0.072) against adding's 0.006 high (0.045): why is not proven, jokers acting on different hands (one board) or the jokers with no scoring step multiplied (gap 17); 2026-11-28 (on 9f79bd1 with the change), with each round paying what a round won pays on the board the judge holds then, as the advice measures it (the walk too, since 2026-11-15) and each rental's $3 rent off at each round's end, as the walk and the game take it (card.lua `Card:calculate_rental`), this boss 0.022 low (mean absolute error 0.041), the next ante's boss 0.033 high (0.068), all of the move on the 12 shops holding a rental (there 0.006 low (0.025) and 0.063 high (0.093), against 0.030 low and 0.129 low with no rent; the best of the judge's three policies shop by shop 0.020 high there, so much of it is spend8 spending what rent then takes, gap 17; the 13 without unchanged, 0.037 low and 0.006 high); with no rent in the judge (5295323), this boss 0.032 low (0.045), the next ante's boss 0.060 low (0.095); with the judge's $1 a round of a hand's money (on 9358b88, two commits before; the advice's lift the same on all 25), 0.028 low (0.048) and 0.011 low (0.085): the judge's next-ante chance up on all 25 (median +0.037, at most +0.271), this boss's moved on 4 (up on 2). 2026-10-27, both sides paying $1 a round: 0.018 high (0.023) and 0.021 high (0.046), against the old sum's 0.036 high (0.044) and 0.062 low (0.128); the gains multiplied stack small finds on a hopeless board into a near-sure pass (gap 17) |
 | A money card held (The Hermit, Temperance) goes to the first shop ahead whose worth is within $0.50 of the most, when that's $1 more than used now; its worth there is what it pays there (its mean over the walks the value is read on, before that shop's buys, the card unused) as money now, less what its pay now would have grown to by then through the same cash-outs and buys (its interest; a later pay counted as money now, its wait uncharged: what money now would buy in the shops before it isn't taken off, which reads holding high), plus its pay now; its slot a fewer for your Blue Seal cards' planets in the rounds before it (`Gain::slot_rounds`) | `advise.rs` `hold_plan`, `hold_at`; `value.rs` `money_card_pays`, `HeldMoney` | when a money card pays most | the owner's history (when they used theirs); bot runs that hold one |
@@ -607,6 +607,27 @@ the same retriggered ×Mult.
   oracle's corrections are the estimates ranking moves wrong (2026-12-02; a measure of the chance
   to get through there measured as not worth it); a free junk hand banked before the hand that
   wins, measured on its fixture and closed (gap 34, 2026-12-03).
+- **Done 2026-12-12:** money past the cap as the reviews of 2026-12-10's found it (gap 17, gap
+  39): your jokers to swap read as a copy bought in their own place (`LongRun::swap_ratios`, not
+  `l0` with its stand-in past the slots) and an option's joker not counted twice; no slot the
+  row doesn't have; a perishable full row swaps your jokers that last and reads the perishables'
+  slots free (heuristic, labelled); `past_cap`'s curve walks your row; a tag's joker off the
+  next ante's chance. On 173 shops (money past the cap on a full row, and every shop of a
+  perishable full row's run) 8 top picks moved, all on perishable full rows (3 runs): judged 1
+  better, 5 within two standard errors (summing +0.001), 0 worse; 2 at a Standard Pack the judge
+  doesn't play (N2ELPHBR a3-r7 the pack below leaving, LVZ4W3KB a4-r9 a reroll below the pack:
+  money past the cap reads more where the perishables' slots read free, so what spends it reads
+  lower). On the other 121 full rows with money past the cap ($30 over the interest cap: every
+  shop and pack of the owner's before the win ante), 1 moved (N2ELPHBR a4-r12 again, within two
+  standard errors, +0.002). Of 54 blind selects with a Rare, Uncommon or Buffoon Tag and 64
+  full-row ones with money past the cap or a money tag, 5 verdicts moved (all among the first),
+  2 toward what the owner chose (all 5 played) and 3 away, the 3 an Uncommon Tag's skip read
+  higher at the next ante (no judge of either); on full rows money past the cap reads more on
+  both sides (EH6FFRAK a7-r16's skip 1.51 → 2.02 By Ante 8); no fixture's pick moved. Shops +0%
+  on the timing set, +3% on 8 perishable full-row states. Left: `l0`'s stand-in past the slots
+  for its other readers (the queue's "Your board's baseline on a full row holds a typical find
+  past the slots"), the perishable row's option read with no sale (the queue's "What's left of
+  gap 17", (ab)), Throwback's growth on the tag's joker (gap 39).
 - **Done 2026-12-11:** an eternal joker on offer charged for the slot it holds for good (gap 27,
   `LongRun::slot_held`): its By Ante 8 read against the k-th weakest joker of a strong Ante 8
   board (measured on the owner's late shops, 13 runs), as a single, in a pair and in its sale
@@ -627,7 +648,7 @@ the same retriggered ×Mult.
   agreement says little; no
   judge of either); shops −3%. Left:
   `LongRun::past_cap`'s curve, skip-or-play's money past the cap on your row (the queue's
-  "What's left of gap 17", (l)-(w)).
+  "What's left of gap 17", (l)-(aa)).
 - **Done 2026-12-10:** next-ante survival plays a voucher's hand, discard or hand size (gap 12:
   Grabber, Wasteful, Paint Brush and their upgrades at the next ante's boss, as a joker bought
   is); on 66 of the owner's shops and packs with one on offer, 8 top picks moved to it, judged
@@ -3630,19 +3651,29 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    on your board's scores in its round, your jokers at their chance-ratios there, `Yours::chance`,
    held to a sure win as `survival_with` is; it summed each find's gain, `Kept::Weighted`, which
    with swaps read past a sure win); `Spending` from the row each option leaves, your jokers in
-   By Ante 8's unit (`LongRun::sell_base`, where the long run sees the row full; each pool joker
+   By Ante 8's unit (where the long run sees the row full, and since 2026-12-12 on a row full now
+   with jokers that run out before Ante 8, their slots read free from the walk's first shop
+   (heuristic; on a row with a free slot those slots aren't read free, the queue's (ac): 32
+   shops); each a copy of it bought in its own place over your board with it sold for a
+   typical find, `LongRun::swap_ratios` (grown as a shop joker and kept whatever the long run
+   does with yours: a workaround for `l0` with a baseline of its own, the queue's "Your board's
+   baseline on a full row"), where until 2026-12-12 it was `l0` over that, `l0`
+   holding the benchmark stand-in past the slots on a full row (the first review's finding:
+   ×1.25 or so on each of yours, an even swap read below 1); each pool joker
    read over your board, `value::over_yours`; a joker an option puts on in their unit, its By
-   Ante 8 ×that of the one it takes off, and in a free slot its By Ante 8 over your board, a find
-   in no one's place: heuristic), what money past the cap buys on that row read against none
+   Ante 8 as the long run reads it, and in a free slot its By Ante 8 over your board, a find
+   in no one's place: heuristic; until 2026-12-12 the joker put on read its By Ante 8 ×that of
+   the one it takes off, below), what money past the cap buys on that row read against none
    past it there (`Spending::option_factor`), so a sale's free slot, which its long run counts,
    isn't counted again. A Buffoon pack's pick and a tag's joker hold their own rent on the board
    they leave (`BoardChange::buffoon_pick`, as `BoardChange::joker`'s), so a walk that sells
    them stops it. Skip-or-play's money past the cap is read on your row on both sides
    (`gain_long`: the skip side's tag joker not on it, the queue's "What's left of gap 17", (s)). The full row's phantom
-   slot is gone wherever a joker of yours can be sold; a row with none (all Eternal) still reads
-   one (`open_slots`' `.max(1)`, below). One estimate of what money buys, rule 1's bend closed
-   but for `LongRun::past_cap`'s own `Spending` curve, which still walks your row with none of
-   yours (the queue's "What's left of gap 17", (l)). Measured (2026-12-10, cloud session, against c357577): the snapshot (64 fixtures):
+   slot is gone wherever a joker of yours can be sold; a row with none (all Eternal) read one
+   until 2026-12-12 (`open_slots`' `.max(1)`, below). One estimate of what money buys, rule 1's bend closed
+   (since 2026-12-12 also on `LongRun::past_cap`'s own `Spending` curve, which until then walked
+   your row with none of yours and, on a full row, the slot it doesn't have: `MoneyCurve` carries
+   them, the queue's "What's left of gap 17", (l)). Measured (2026-12-10, cloud session, against c357577): the snapshot (64 fixtures):
    no fixture's pick, two skip verdicts (`shop_gros_michel_for_mail_in`'s Big Blind play →
    close, `shop_keep_unfaded_ramen`'s Small close → play: rows where money and shops now buy
    swaps the one phantom slot capped) and the money tarots' values (their order as before);
@@ -3657,11 +3688,17 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    Delayed Gratification (the sale's two free slots read higher past the cap, a joker bought
    into the last one lower), judged within (+0.005 ± 0.003), and BAVANG15 a3-r6's sale of Zany
    Joker up the top three four times. A first after side moved a fourth, LVZ4W3KB a4-r9 leaving →
-   Constellation (judged −0.021 ± 0.011): its long run let Odd Todd go, so it didn't see the
-   full row full and `Spending` had none of your jokers to swap, and your row read the walk's
+   Constellation (judged −0.021 ± 0.011): its row holds Sly Joker (perishable, 0 rounds left)
+   and Mad Joker (4 left at Ante 4), which run out before Ante 8, so the long run didn't see the
+   full row full (`LongRun::full` reads the jokers that last, `lasts`, never the let-go fates;
+   written here until 2026-12-12 as "its long run let Odd Todd go", the cross-model review's
+   M1) and `Spending` had none of your jokers to swap, and your row read the walk's
    one slot free (`open_slots`' `.max(1)`) where Constellation's row held Constellation in it;
    on a full row with none of yours every row now reads as yours (a row with a free slot keeps
-   the joker an option puts on there to swap), and it didn't move. A third review also found the
+   the joker an option puts on there to swap), and it didn't move (written here until
+   2026-12-12 as "every row now reads as yours": the one phantom slot was read on yours and on
+   Constellation's alike; since 2026-12-12 such a row swaps your jokers that last and reads the
+   perishables' slots free). A third review also found the
    money tarots' win chance summing each find's gain (`Kept::Weighted`: 1.0001 on a sure board,
    The Hermit 0.046 → 0.150 on `shop_trouble_reroll_past_a_found_joker`'s weak board), now the
    shop ranking's walk: 0.060 there, but on other weak boards higher than the base's
@@ -5965,9 +6002,18 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    offer sets `boss_bonus`): the queue's gap 39 card. The boss reroll (`BossReroll`, gap 13 (a)) still multiplies the
    long run in whole and closes within 3% (and its reroll's luck). A tag's pack
    isn't counted at the next ante's boss (it counts this ante and in the long run; since 2026-12-10 the tag's joker is on
-   the board the skip leaves for this ante's and the next ante's chance, but the strength there
-   walks from your board on both sides: on the board without its strength it only took a slot
-   and charged rent), where the
+   the board the skip leaves for this ante's chance, and since 2026-12-12 off the next ante's:
+   there both the chance and the strength walk from your board on both sides, since on the
+   board without its strength it only takes a slot and charges rent (2026-12-10 to 12 it was on
+   the next ante's chance walk, at the skip side's chance and no strength of its own: the
+   cross-model review's H3); a Rare or Uncommon Tag's joker only with a shop before this ante's
+   boss (after a skipped Big Blind it comes in the shop after it; since 2026-12-12, the review's
+   M2, no number moves: no walk of this ante has a shop past that skip). Left (M2's other case):
+   the tag's joker is put on the walk at the skip side's chance, `boss_p`, which with Throwback
+   held is the larger of the joker's chance and what the skip itself grows (`p_boss`), so a walk
+   selling it sells Throwback's growth too where that's the larger; no saved blind select of
+   the owner's offers a Rare, Uncommon or Buffoon Tag with Throwback held (27 hold Throwback),
+   so not fixed: dividing by the growth read the joker below 1 where it adds nothing)), where the
    same card on offer in the shop counts there by its strength (`next_strength`): this bends
    the design's top, "The same measure ranks shop options, skip-or-play and the best play", for
    now, the same card read two ways, until a judge of skip verdicts says which reading is

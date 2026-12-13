@@ -288,6 +288,14 @@ pub(super) struct LongRun<'a> {
     /// Baselines with each joker you could sell sold (its sale in the money, on the walk) and a
     /// typical find in its place
     pub sell_base: Vec<Option<f64>>,
+    /// On a row full now that the long run doesn't see full (a joker of yours runs out before
+    /// Ante 8: a perishable, one the rounds use up, `lasts`), your jokers that run out before
+    /// Ante 8 (not a Negative's, which takes its own slot with it): a used-up one is destroyed
+    /// and frees its slot, a perishable is debuffed and frees it once sold (card.lua
+    /// `Card:calculate_perishable`), its sale money not counted: the walk reads their slots free
+    /// (`Spending::with_running_out`, a heuristic: from its first shop, as the long run reads
+    /// them gone by Ante 8)
+    pub runs_out: Vec<usize>,
     /// `planet(h)` per hand type, computed once
     planets: OnceLock<Vec<f64>>,
     /// Your deck as it is, projected (`deck_stats`), computed once
@@ -758,6 +766,7 @@ impl<'a> LongRun<'a> {
             l0: 0.0,
             full: false,
             sell_base: vec![],
+            runs_out: vec![],
             planets: OnceLock::new(),
             deck_base: OnceLock::new(),
             deck_base_n: Mutex::new(Default::default()),
@@ -918,6 +927,10 @@ impl<'a> LongRun<'a> {
         } else {
             vec![]
         };
+        // (a row full now the long run doesn't see full: its jokers that run out free their
+        // slots, the rest are still yours to swap on the money's walk, `swap_ratios`)
+        let full_now = run.joker_slots - run.jokers.len() as i64 <= 0;
+        lr.runs_out = if !lr.full && full_now { (0..run.jokers.len()).filter(|&i| !lr.lasts(i) && !lr.negative(i)).collect() } else { vec![] };
         lr
     }
 
@@ -2143,6 +2156,31 @@ impl<'a> LongRun<'a> {
         self.long_score(&self.fill_long(p, None, back)) * past
     }
 
+    /// Your jokers at `swappable` a find may take the place of on the money's walk past the cap
+    /// (`Spending::with_yours`), each with its By Ante 8 in the unit a joker bought in its place
+    /// is read in (`long_mult`, `ratio`): a copy of it bought in its own place (`long_of`, at its
+    /// sale value, so the sale nets nothing) over your board with it sold for a typical find
+    /// there (`sold_base`). So an even swap reads 1: `l0` holds the benchmark stand-in past the
+    /// slots on a full row (`fill_split_with`), which a joker bought in a place doesn't. Where the
+    /// long run sees the row full, and on a row full now with jokers that run out before Ante 8
+    /// (`runs_out`: those that last and could be sold); else none, a find taking a free slot.
+    /// Not computed in `new`: only a shop with a pool to reroll reads it
+    pub fn swap_ratios(&self, swappable: &[usize]) -> Vec<(usize, f64)> {
+        if !self.full && self.runs_out.is_empty() {
+            return vec![];
+        }
+        let is: Vec<usize> = swappable.iter().copied().filter(|&i| self.has_sold_base(i)).collect();
+        par_map(&is, |&i| {
+            let base = if self.full { self.sell_base.get(i).copied().flatten() } else { Some(self.sold_base(&[i])) };
+            let mine = &self.run.jokers[i];
+            let v = self.long_of(&self.ctx.base.jokers[i], Some(i), mine.sell_value, mine.rental);
+            base.filter(|b| *b > 0.0).map(|b| (i, (v / b).max(1e-3)))
+        })
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+
     /// A joker's projected score: bought for `cost` (selling `sell`, if any), rent paid if
     /// rental, grown with the money you'd hold.
     pub fn long_of(&self, j: &Joker, sell: Option<usize>, cost: i64, rental: bool) -> f64 {
@@ -2653,11 +2691,16 @@ pub(super) struct Spending {
     /// the joker it puts on's By Ante 8, by its bits)
     rerolls: Mutex<std::collections::HashMap<(i64, i64, super::BoardChangeKey, u64), f64>>,
     /// Your jokers a find may take the place of on the rerolls' walk, each its place in your row
-    /// and itself, its scores the By Ante 8 of your board with it over your board with a typical
-    /// find in its place (`with_yours`), and each pool joker's joker of yours its By Ante 8 was
-    /// read against (`Start::replaced`); none on a long run's own (`LongRun::past_cap`)
+    /// and itself, its ratio a copy of it bought in its place over your board with a typical
+    /// find there (`with_yours`, `LongRun::swap_ratios`), and each pool joker's joker of yours its
+    /// By Ante 8 was read against (`Start::replaced`); a long run's own (`LongRun::past_cap`) has
+    /// the first long run's (`curve`; until 2026-12-12 none)
     yours: Vec<(usize, Owned)>,
     replaced: Vec<f64>,
+    /// Your jokers that run out before Ante 8 on a row full now (`LongRun::runs_out`): their
+    /// slots read free on every row that keeps them, and the pool's By Ante 8 read over your
+    /// board, no joker of yours given back (`with_running_out`)
+    runs_out: Vec<usize>,
 }
 
 /// Each pool joker's By Ante 8 over your board (`Spending`'s walk): on a full row read against
@@ -2668,11 +2711,16 @@ pub(super) fn over_yours(pool: &[Candidate], yours: &[(usize, Owned)]) -> Vec<f6
 }
 
 /// What `Spending` values money past the cap from: the joker pool with each joker's By Ante 8
-/// (what rerolls find) and a typical pack's best pick
+/// (what rerolls find), a typical pack's best pick, and your jokers a find may take the place of
+/// and those that run out (`Spending::with_yours`, `with_running_out`), so another long run of
+/// the same state walks your row as this one does (`LongRun::past_cap`: until 2026-12-12 with
+/// none of yours, and on a full row a slot it doesn't have)
 #[derive(Debug, Clone)]
 pub(crate) struct MoneyCurve {
     pool: Vec<Candidate>,
     pack_gain: f64,
+    yours: Vec<(usize, Owned)>,
+    runs_out: Vec<usize>,
 }
 
 impl Spending {
@@ -2683,29 +2731,46 @@ impl Spending {
         let celestial = gain(HandType::ALL.iter().map(|&h| lr.planet(h).max(1.0)).collect(), 3);
         let buffoon = gain(pool.iter().map(|c| c.long_mult.unwrap_or(1.0).max(1.0)).collect(), 2);
         let pack_gain = (4.0 * arcana + 4.0 * celestial + 1.2 * buffoon + 0.6 * spectral) / (4.0 + 4.0 + 4.0 + 1.2 + 0.6);
-        Spending::of(lr.antes_left, MoneyCurve { pool: pool.to_vec(), pack_gain })
+        Spending::of(lr.antes_left, MoneyCurve { pool: pool.to_vec(), pack_gain, yours: vec![], runs_out: vec![] })
     }
 
     /// From what another long run of the same state built it from (`curve`)
     pub fn of(antes_left: f64, curve: MoneyCurve) -> Spending {
-        Spending { curve, shops: (3.0 * antes_left).round() as usize, rerolls: Mutex::new(Default::default()), yours: vec![], replaced: vec![] }
+        let (yours, runs_out) = (curve.yours.clone(), curve.runs_out.clone());
+        Spending { curve, shops: (3.0 * antes_left).round() as usize, rerolls: Mutex::new(Default::default()), yours: vec![], replaced: vec![], runs_out: vec![] }.with_running_out(runs_out).with_yours(yours)
     }
 
     /// With your jokers a find may take the place of on the rerolls' walk (`yours`: each its place
-    /// in your row and itself, its `Owned::ratio` your board's By Ante 8 with it over with a
-    /// typical find in its place, the unit the pool's By Ante 8 is in, `LongRun::ratio`), so a
+    /// in your row and itself, its `Owned::ratio` a copy of it bought in its own place over your
+    /// board with a typical find there, the unit the pool's By Ante 8 is in, `LongRun::swap_ratios`,
+    /// `LongRun::ratio`; before 2026-12-12 your board's `l0` over that, which holds the benchmark
+    /// stand-in past the slots on a full row, ×1.25 or so too high), so a
     /// full board's rerolls swap as the shop ranking's walks do, and each pool joker read in place
     /// of one of yours (`Candidate::sell_index`: its By Ante 8 against that board) given that
     /// one's share back (`Start::replaced`)
     pub fn with_yours(mut self, yours: Vec<(usize, Owned)>) -> Spending {
-        self.replaced = if yours.is_empty() { vec![] } else { super::replaced_ratios(&self.curve.pool, &yours) };
+        self.replaced = if yours.is_empty() || !self.runs_out.is_empty() { vec![] } else { super::replaced_ratios(&self.curve.pool, &yours) };
         self.yours = yours;
         self
     }
 
-    /// What it's built from, for another long run of the same state (`LongRun::past_cap`)
+    /// On a row full now with jokers of yours that run out before Ante 8 (`runs_out`: the long
+    /// run doesn't see it full, `LongRun::runs_out`): their slots read free on the walk (from its
+    /// first shop: a heuristic), and each pool joker's By Ante 8 is over your board as it is read
+    /// (`long_mult`: no sale on a row the long run doesn't see full), so none of yours is given
+    /// back for it (`over_yours`, `Start::replaced`)
+    pub fn with_running_out(mut self, runs_out: Vec<usize>) -> Spending {
+        if !runs_out.is_empty() {
+            self.replaced = vec![];
+        }
+        self.runs_out = runs_out;
+        self
+    }
+
+    /// What it's built from, for another long run of the same state (`LongRun::past_cap`): your
+    /// jokers to swap and those that run out with it
     pub fn curve(&self) -> MoneyCurve {
-        self.curve.clone()
+        MoneyCurve { yours: self.yours.clone(), runs_out: self.runs_out.clone(), ..self.curve.clone() }
     }
 
     /// The rerolls' walk from `excess` past the cap, with `flow` more money every ante past it
@@ -2725,27 +2790,29 @@ impl Spending {
         // those it takes off, the one it puts on at `added` By Ante 8), as the shop ranking's
         // walks start from the board an option leaves (`BoardChange::start`)
         let rent = super::board_rent(lr.run) - key.1 as f64 / 3.0;
-        // (the joker it puts on in your jokers' unit: the board it leaves over the one with a
-        // typical find in place of those it takes off, its By Ante 8 ×theirs, `BoardChange::owned`;
-        // in a free slot its By Ante 8 over your board, a find in no one's place: heuristic; one
-        // not valued by its By Ante 8, `None`, a tarot's joker or Hex's and Ankh's kept one, at
-        // 1 over the board without those it takes off, as before. With none of yours on a full
-        // row, where the long run lets one go and so doesn't see it full, none on any row: the
-        // walk reads one slot free on each (`open_slots`' at least one), as on yours, not the
-        // joker an option puts on's alone)
-        let full = lr.run.joker_slots - lr.run.jokers.len() as i64 <= 0;
-        let mine = if self.yours.is_empty() && full {
-            vec![]
-        } else {
-            let gone: f64 = self.yours.iter().filter(|e| row.removed.contains(&e.0)).map(|e| e.1.ratio).product();
-            row.owned(&self.yours, added.unwrap_or(1.0 / gone))
-        };
+        // (the joker it puts on: `added`, its By Ante 8, in the unit the long run reads it (a joker
+        // bought in place of yours over your board with a typical find in their place, `long_mult`,
+        // `LongRun::ratio`; on a row the long run doesn't see full, over your board with no sale:
+        // the queue's "What's left of gap 17" (ab)), which is your jokers' unit
+        // (`LongRun::swap_ratios`), so it's passed on over your board as
+        // `BoardChange::owned` takes it, ÷ the ratios of those it takes off (before 2026-12-12 it
+        // was passed on as it was, and `owned` multiplied it by theirs again: an even swap read
+        // r², the review's H1); in a free slot its By Ante 8 over your board, a find in no one's
+        // place: heuristic; one not valued by its By Ante 8, `None`, a tarot's joker or Hex's and
+        // Ankh's kept one, at 1 over the board without those it takes off)
+        let gone: f64 = self.yours.iter().filter(|e| row.removed.contains(&e.0)).map(|e| e.1.ratio).product();
+        let mine = row.owned(&self.yours, added.unwrap_or(1.0) / gone);
         // (each pool joker over your board, with the joker of yours it was read in place of given
-        // back: so a find swapped for that joker nets its By Ante 8 over your board, `over_yours`)
-        let over = if self.yours.is_empty() { vec![] } else { over_yours(&self.curve.pool, &self.yours) };
+        // back: so a find swapped for that joker nets its By Ante 8 over your board, `over_yours`;
+        // none given back where the pool was read with no sale, `with_running_out`)
+        let over = if self.yours.is_empty() || !self.runs_out.is_empty() { vec![] } else { over_yours(&self.curve.pool, &self.yours) };
         let by_key: std::collections::HashMap<(&str, Option<crate::model::Edition>), f64> = self.curve.pool.iter().zip(&over).map(|(c, v)| ((c.key.as_str(), c.edition), *v)).collect();
         let long = |c: &Candidate| by_key.get(&(c.key.as_str(), c.edition)).copied().unwrap_or_else(|| c.long_mult.unwrap_or(1.0));
-        let v = money_value_with(lr, &self.curve.pool, &Kept::Weighted(&long), 1.0, key.0 as f64 * 5.0, Shops::after(self.shops), row.start(&mine, 1.0, rent, None, &self.replaced));
+        // (the slots your jokers that run out free, those the row keeps: one it takes off frees
+        // its slot in `row.slots` already)
+        let mut from = row.start(&mine, 1.0, rent, None, &self.replaced);
+        from.slots += self.runs_out.iter().filter(|i| !row.removed.contains(i)).count() as i64;
+        let v = money_value_with(lr, &self.curve.pool, &Kept::Weighted(&long), 1.0, key.0 as f64 * 5.0, Shops::after(self.shops), from);
         self.rerolls.lock().unwrap().insert(key, v);
         v
     }
@@ -4206,8 +4273,9 @@ pub(super) const RARITY_ODDS: [f64; 4] = [0.0, 0.7, 0.25, 0.05];
 /// of its price (`BUY_BARS`; its full price, a joker of yours sold for it not netted off, which
 /// holds a swap to more than its outlay): in a free slot, else in place of
 /// the one whose loss costs least, a joker of yours the start lets go (`Start::owned`: sold for
-/// it) or one found before (at least one slot: sold too, card.lua `Card:sell_card`, its sale
-/// back in the money); never one from a shop already left. The bar
+/// it) or one found before (sold too, card.lua `Card:sell_card`, its sale back in the money;
+/// on a row with no free slot and none of yours to sell, none: `open_slots`); never one from a
+/// shop already left. The bar
 /// and the rerolls a shop are the policy: the bar first, then the most rerolls a shop after a
 /// blind under it, then the most in the shop you're in under both (each up to `WALK_REROLLS`,
 /// while the money pays: the shop you're in has its own cap, so a walk that stays in it is never
@@ -4321,8 +4389,13 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
     // valuation: retire list); in the shop you're in, the ones the save says are left
     let chaos = run.jokers.iter().filter(|j| j.key == "j_chaos").count();
     let free_here = run.shop.as_ref().map_or(0, |s| s.free_rerolls.max(0) as usize);
-    // the slots a find may go in: the free ones, and the places of the jokers it may take
-    let open_slots = ((run.joker_slots - run.jokers.len() as i64 + from.slots).max(0) as usize + from.owned.len()).max(1);
+    // the slots a find may go in: the free ones, and the places of the jokers it may take; none
+    // on a row with neither (every joker on it Eternal, a Negative, or one a pair bought put on:
+    // card.lua `Card:can_sell_card`). Before 2026-12-12 at least one, read as a joker the long
+    // run lets go, which `LongRun::full` never reads (it reads the jokers that run out, now
+    // `Spending::with_running_out`'s free slots): an Eternal or a pair bought into your last
+    // free slots, or a row of Eternals, read a slot that isn't there (the review's H2)
+    let open_slots = (run.joker_slots - run.jokers.len() as i64 + from.slots).max(0) as usize + from.owned.len();
     // each pool joker: (its gain over `now`, its scores against your board's, its price, its place
     // in the pool: one kept isn't shown again, common_events.lua `get_current_pool`)
     type Card = (f64, f64, f64, usize);
