@@ -10,6 +10,6 @@ pub mod score;
 pub use hand::{HandInfo, HandType, RuleFlags};
 pub use joker::{grows_in_rounds, in_joker_pool, Joker, Kind, RunEvent, ACTS_WHEN_SOLD, CHANGE_IN_ROUND, GROWS_BY_TAKING_CARDS, GROWS_FROM_SALES, PAYS_MONEY, PLACE_UNMODELLED, TIMES_MULT};
 pub use rng::{Given, Lucky, Pick, Rng, Rolls, Unlucky};
-pub use score::{acts_on_joker, discard_money, won_round_money, BlindRules, Board, Level, Outcome, Step, hook_pick_matters, hook_sets, hook_takes, score, score_as_played, score_pressed};
+pub use score::{acts_on_joker, discard_money, won_round_money, BlindRules, Board, Level, Outcome, Step, hook_pick_matters, hook_sets, hook_takes, score, score_as_played, score_jokers_as_they_sit, score_pressed};
 #[cfg(test)]
 mod tests;

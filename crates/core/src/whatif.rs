@@ -1,8 +1,9 @@
 //! What-if checks: the board, deck and hand after a plan someone names (sell these, add
 //! that, turn this card into Glass), simulated against the blinds ahead next to the board
-//! as it is. It plans nothing itself; it's the engine behind "what if I…" questions. Outside a
-//! blind both boards have their jokers as you'd arrange them, as the advice values every board
-//! there (`advise::arranged_as_valued`, gap 26); in a blind, as they sit; `chained` arranges each
+//! as it is. It plans nothing itself; it's the engine behind "what if I…" questions. Both
+//! boards have their jokers as you'd arrange them, as the advice values every board
+//! (`advise::arranged_as_valued`, gap 26; in a blind too, gap 37), but face down under Amber
+//! Acorn, as they sit; `chained` arranges each
 //! round's jokers the same way, once a round (`chained`).
 
 use serde::Serialize;
@@ -25,7 +26,7 @@ pub struct Plan {
     pub set_cards: Vec<(Card, Card)>,
     pub add_cards: Vec<Card>,
     pub remove_cards: Vec<Card>,
-    /// Outside a blind, both boards with the jokers as they're given (yours as they sit, the
+    /// Both boards with the jokers as they're given (yours as they sit, the
     /// plan's as `jokers` lists them), not as you'd arrange them (the command line's `--as-listed`:
     /// an order of your own)
     pub as_listed: bool,
@@ -78,7 +79,7 @@ pub struct Outcome {
     pub now: Vec<BlindOdds>,
     pub plan: Vec<BlindOdds>,
     pub money: Money,
-    /// Both boards with their jokers as you'd arrange them (outside a blind, not `as_listed`:
+    /// Both boards with their jokers as you'd arrange them (not `as_listed`, not face down:
     /// `advise::arranged_as_valued`), as the advice values them; else as they're given
     pub arranged: bool,
 }
@@ -223,11 +224,11 @@ pub fn run(run: &RunState, data: &GameData, plan: &Plan, sims: usize, seed: u64)
         b.count_deck(deck);
         b
     };
-    // Outside a blind, the jokers as you'd arrange them, yours and the plan's, on their decks
-    // (`advise::arranged_as_valued`: as the advice values every board there, gap 26), unless
-    // asked for as given (both then: like against like); in a blind as they sit, as Best play
-    // plays them
-    let arrange = run.blind_in_play().is_none() && !plan.as_listed;
+    // The jokers as you'd arrange them, yours and the plan's, on their decks
+    // (`advise::arranged_as_valued`: as the advice values every board, gap 26; in a blind too,
+    // gap 37), unless asked for as given (both then: like against like) or face down (Amber
+    // Acorn's blind, `RunState::jokers_seen`)
+    let arrange = run.jokers_seen() && !plan.as_listed;
     let full_now = run.full_deck();
     let arranged = |js: &[Joker], deck: &[Card]| crate::advise::arranged_as_valued(board_with(js, deck), run, deck).jokers;
     let now_jokers = if arrange { arranged(&base.jokers, &full_now) } else { base.jokers.clone() };

@@ -237,8 +237,9 @@ fn discard_money_follows_the_game() {
 #[test]
 fn an_arranged_score_is_what_its_order_scores_as_played() {
     // The engine scores the cards in the order a player would arrange them; that score must
-    // be the game's for the order it reports (as played), and never below the order given,
-    // with jokers that read where a card sits (Photograph, Hanging Chad, Raised Fist) too.
+    // be the game's for the order it reports (as played), its jokers' order too, and never below
+    // the order given, with jokers that read where a card sits (Photograph, Hanging Chad, Raised
+    // Fist) too.
     use balatro_advisor::model::{Edition, Enhancement, Seal};
     let mut rng = Rng::new(23);
     let mut decorate = |cs: Vec<Card>| -> Vec<Card> {
@@ -262,21 +263,45 @@ fn an_arranged_score_is_what_its_order_scores_as_played() {
     ];
     let pick = |cs: &[Card], order: &Option<Vec<usize>>| order.as_ref().map_or(cs.to_vec(), |v| v.iter().map(|&i| cs[i]).collect::<Vec<_>>());
     let labels = |cs: &[Card]| cs.iter().map(Card::label).collect::<Vec<_>>();
+    // (the jokers in the order the score reports for the hand: a copy joker moved, gap 37)
+    let in_order = |b: &engine::Board, order: &Option<Vec<usize>>| engine::Board { jokers: order.as_ref().map_or(b.jokers.clone(), |v| v.iter().map(|&i| b.jokers[i].clone()).collect()), ..b.clone() };
     for keys in boards {
         let b = sample_board(keys);
         for (played, held) in random_plays(300, 29) {
             let (played, held) = (decorate(played), decorate(held));
             let o = engine::score(&b, &played, &held, &mut Unlucky, false);
             let (pl, hl) = (pick(&played, &o.played_order), pick(&held, &o.held_order));
-            let shown = engine::score_as_played(&b, &pl, &hl, &mut Unlucky, false);
+            let shown = engine::score_as_played(&in_order(&b, &o.joker_order), &pl, &hl, &mut Unlucky, false);
             let given = engine::score_as_played(&b, &played, &held, &mut Unlucky, false);
             let at = format!("{keys:?}: {:?} held {:?}", labels(&played), labels(&held));
             assert_eq!(o.score, shown.score, "{at}");
-            assert!(o.score >= given.score && shown.dollars >= given.dollars, "{at}");
             // with every roll hitting, the score is still the order's as played
             let lucky = engine::score(&b, &played, &held, &mut engine::Lucky, false);
             let (pl, hl) = (pick(&played, &lucky.played_order), pick(&held, &lucky.held_order));
-            assert_eq!(lucky.score, engine::score_as_played(&b, &pl, &hl, &mut engine::Lucky, false).score, "{at} (lucky)");
+            assert_eq!(lucky.score, engine::score_as_played(&in_order(&b, &lucky.joker_order), &pl, &hl, &mut engine::Lucky, false).score, "{at} (lucky)");
+            // never below the order given, the jokers moved for the hand too (gap 37)
+            assert!(o.score >= given.score && shown.dollars >= given.dollars, "{at}: {} against {}", o.score, given.score);
+        }
+    }
+}
+
+#[test]
+fn under_the_hook_a_copy_moved_for_the_hand_never_scores_below_the_row() {
+    // The copy's order is chosen on the hand without The Hook's discard (gap 37); the hand with
+    // it (the discard averaged) must still score no less than the jokers as they sit, with jokers
+    // that read the held cards the discard can take (Baron, Shoot the Moon, Raised Fist) and few
+    // cards held
+    let boards: [&[&str]; 3] = [&["j_blueprint", "j_joker", "j_baron"], &["j_blueprint", "j_joker", "j_raised_fist"], &["j_blueprint", "j_shoot_the_moon", "j_joker"]];
+    for keys in boards {
+        let mut b = sample_board(keys);
+        b.blind.key = "bl_hook".into();
+        for (played, held) in random_plays(300, 31) {
+            for k in 1..=held.len() {
+                let held = &held[..k];
+                let o = engine::score(&b, &played, held, &mut Unlucky, false);
+                let row = engine::score_jokers_as_they_sit(&b, &played, held, &mut Unlucky);
+                assert!(o.score >= row.score && o.dollars >= row.dollars, "{keys:?}: {played:?} held {held:?}: {} against {}", o.score, row.score);
+            }
         }
     }
 }

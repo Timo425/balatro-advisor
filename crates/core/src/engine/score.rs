@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::hand::{self, HandInfo, HandType, RuleFlags, card_id, is_face, is_suit};
 use super::joker::{Joker, Kind, ACTS_WHEN_SOLD};
-use super::rng::{Pick, Rolls, Unlucky};
+use super::rng::{Lucky, Pick, Rolls, Unlucky};
 use crate::model::{Card, Edition, Enhancement, Seal, Suit};
 use crate::sim::RoundStart;
 
@@ -315,6 +315,12 @@ pub struct Outcome {
     /// cards), when it scores more than the order given. `None`: the order given is as good.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub held_order: Option<Vec<usize>>,
+    /// The order to put the jokers in for this hand, left to right (indices into the board's
+    /// jokers), when it scores more than the row as it is (`copy_arrangements`: a copy joker
+    /// set beside what it should copy). `None`: the row is as good. Every other field is the
+    /// row's (`jokers` and `eaten` by the row's places).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub joker_order: Option<Vec<usize>>,
     /// Orders proposed for the parts whose cards' maps aren't exact (`Pass::arrangement`)
     #[serde(skip)]
     pub(crate) proposed: (Option<Vec<usize>>, Option<Vec<usize>>),
@@ -1172,7 +1178,181 @@ pub fn score<R: Rolls + ?Sized>(b: &Board, played: &[Card], held: &[Card], rolls
 /// each set the step could leave)
 pub fn score_pressed<R: Rolls + ?Sized>(b: &Board, played: &[Card], held: &[Card], rolls: &mut R, trace: bool) -> Outcome {
     let info = hand::detect(played, b.rule_flags());
-    score_arranged(b, played, held, info, rolls, trace)
+    jokers_arranged(b, rolls, trace, &|bb, r, t| score_arranged(bb, played, held, info.clone(), r, t), None)
+}
+
+/// The orders of `b`'s jokers besides the row that a player could put them in for one hand
+/// (indices into `b.jokers`, left to right): each copy joker that acts (Blueprint copies its
+/// right neighbour, Brainstorm the leftmost: card.lua `Card:calculate_joker`, `effective_place`)
+/// set to copy each other joker that isn't debuffed (one that can't act in a hand too: a
+/// filter by what acts would be a list to keep), the rest of the row kept as it is (a Blueprint moved
+/// just left of it, the joker moved to the front for a Brainstorm). The game asks the jokers
+/// to act at each moment as they then sit, and a player rearranges them for free between any
+/// two (gap 37), so the order a copy wants belongs to the hand: Blueprint beside the joker
+/// that scores most for the hand played. Only copies: on the owner's in-blind boards without
+/// one, no hand's best order scored more than the best one order for the round (0 of 359
+/// states, 2026-12-10). One copy moved at a time, from the row: a budget (two copies' targets
+/// aren't searched together). None on a board without a copy joker.
+pub(crate) fn copy_arrangements(b: &Board) -> Vec<Vec<usize>> {
+    // none under Amber Acorn: it turns the jokers face down and shuffles them as the blind is set
+    // (blind.lua `Blind:set_blind`), so a player can't tell which to move
+    if b.blind.active("bl_final_acorn") {
+        return vec![];
+    }
+    let n = b.jokers.len();
+    let mut out: Vec<Vec<usize>> = vec![];
+    for (c, jk) in b.jokers.iter().enumerate() {
+        if jk.debuff || !matches!(jk.kind, Kind::Blueprint | Kind::Brainstorm) {
+            continue;
+        }
+        for t in (0..n).filter(|&t| t != c && !b.jokers[t].debuff) {
+            let mut o: Vec<usize> = (0..n).collect();
+            if jk.kind == Kind::Blueprint {
+                o.remove(c);
+                let at = o.iter().position(|&x| x == t).unwrap_or(0);
+                o.insert(at, c);
+            } else {
+                o.remove(t);
+                o.insert(0, t);
+            }
+            if o.iter().enumerate().any(|(k, &x)| k != x) && !out.contains(&o) {
+                out.push(o);
+            }
+        }
+    }
+    out
+}
+
+/// `b` with its jokers in `order` (indices into `b.jokers`)
+fn in_joker_order(b: &Board, order: &[usize]) -> Board {
+    Board { jokers: order.iter().map(|&i| b.jokers[i].clone()).collect(), ..b.clone() }
+}
+
+/// `o`, scored on the jokers in `order`, told by the row's places (`Outcome::joker_order`)
+fn back_to_row(mut o: Outcome, order: &[usize]) -> Outcome {
+    let mut js = o.jokers.clone();
+    for (k, &i) in order.iter().enumerate() {
+        if let (Some(slot), Some(st)) = (js.get_mut(i), o.jokers.get(k)) {
+            *slot = *st;
+        }
+    }
+    o.jokers = js;
+    o.eaten = o.eaten.iter().map(|&k| order.get(k).copied().unwrap_or(k)).collect();
+    o
+}
+
+/// Rolls passed on as they are (to hand a `?Sized` source on as `dyn Rolls`)
+struct Fwd<'r, R: Rolls + ?Sized>(&'r mut R);
+
+impl<R: Rolls + ?Sized> Rolls for Fwd<'_, R> {
+    fn chance(&mut self, p: f64) -> bool {
+        self.0.chance(p)
+    }
+    fn range(&mut self, min: i64, max: i64) -> i64 {
+        self.0.range(min, max)
+    }
+    fn unit(&mut self) -> f64 {
+        self.0.unit()
+    }
+    fn pick(&mut self, n: usize, k: usize) -> Pick {
+        self.0.pick(n, k)
+    }
+}
+
+/// Rolls that fail every chance (`Unlucky`) and note whether any was asked for at all, a pick
+/// included: none asked, the pass is what any rolls give
+struct Probe {
+    asked: bool,
+}
+
+impl Rolls for Probe {
+    fn chance(&mut self, p: f64) -> bool {
+        self.asked = true;
+        Unlucky.chance(p)
+    }
+    fn range(&mut self, min: i64, max: i64) -> i64 {
+        self.asked = true;
+        Unlucky.range(min, max)
+    }
+    fn unit(&mut self) -> f64 {
+        self.asked = true;
+        Unlucky.unit()
+    }
+    fn pick(&mut self, n: usize, k: usize) -> Pick {
+        self.asked = true;
+        Unlucky.pick(n, k)
+    }
+}
+
+/// One hand's pass on a board with the jokers in some order (`jokers_arranged`)
+type HandPass<'a> = dyn Fn(&Board, &mut dyn Rolls, bool) -> Outcome + 'a;
+
+/// `hand` scored with the jokers in the order that scores it most (`copy_arrangements`), as a
+/// player arranges them before playing it, before any roll: each order by its floor, and where
+/// the hand asks for a roll by its floor and its ceiling averaged (every roll failing, then
+/// every one succeeding: a joker that pays by chance, Bloodstone or Misprint, at half its odds,
+/// as `order_search` measures an order), kept only when it measures more than the row with no
+/// less score, no less money on the floor and the jokers left the same (a surer score isn't
+/// traded for a likelier one, nor what a hand earns or grows for points: gap 37's "What's
+/// left"); then scored once with `rolls`, told by the
+/// row's places (`Outcome::joker_order`). `pick`, where given, is what the orders are measured
+/// on in place of `hand`: the hand without The Hook's discard (`pressed` averages it over every
+/// set of held cards it could take, so measuring each order on it costs that many passes again;
+/// the order The Hook's pick would change is gap 37's "What's left")
+fn jokers_arranged<R: Rolls + ?Sized>(b: &Board, rolls: &mut R, trace: bool, hand: &HandPass, pick: Option<&HandPass>) -> Outcome {
+    let alts = copy_arrangements(b);
+    if alts.is_empty() {
+        return hand(b, &mut Fwd(rolls), trace);
+    }
+    let on = pick.unwrap_or(hand);
+    // each order's floor, whether it asked for a roll, and its measure
+    let measured = |bb: &Board| {
+        let mut probe = Probe { asked: false };
+        let floor = on(bb, &mut probe, false);
+        let m = if probe.asked { (floor.score + on(bb, &mut Lucky, false).score) / 2.0 } else { floor.score };
+        (floor, probe.asked, m)
+    };
+    let (floor, asked, base) = measured(b);
+    let mut best: Option<(f64, Vec<usize>)> = None;
+    for order in alts {
+        let (o, _, m) = measured(&in_joker_order(b, &order));
+        let o = back_to_row(o, &order);
+        let bar = best.as_ref().map_or(base, |x| x.0);
+        if m > bar * (1.0 + 1e-9) && o.score >= floor.score && o.dollars >= floor.dollars && o.jokers == floor.jokers {
+            best = Some((m, order));
+        }
+    }
+    match best {
+        // none asked: the floor is what any rolls give (the hand's own, not `pick`'s)
+        None if !asked && !trace && pick.is_none() => floor,
+        None => hand(b, &mut Fwd(rolls), trace),
+        Some((_, order)) => {
+            let moved = in_joker_order(b, &order);
+            // under The Hook the order was chosen on the hand without its discard: kept only where
+            // the hand with it (the discard averaged) floors no lower than the row, with no less
+            // money and the jokers left the same, as above
+            if pick.is_some() {
+                let row = hand(b, &mut Probe { asked: false }, false);
+                let o = back_to_row(hand(&moved, &mut Probe { asked: false }, false), &order);
+                if !(o.score >= row.score && o.dollars >= row.dollars && o.jokers == row.jokers) {
+                    return hand(b, &mut Fwd(rolls), trace);
+                }
+            }
+            let mut o = back_to_row(hand(&moved, &mut Fwd(rolls), trace), &order);
+            o.joker_order = Some(order);
+            o
+        }
+    }
+}
+
+/// `score` with the jokers kept as they sit (no `Outcome::joker_order`): what the hand scores
+/// if the player doesn't rearrange them, the measure a joker order shown is checked against
+pub fn score_jokers_as_they_sit<R: Rolls + ?Sized>(b: &Board, played: &[Card], held: &[Card], rolls: &mut R) -> Outcome {
+    let info = hand::detect(played, b.rule_flags());
+    match hook_takes(b, held.len()) {
+        0 => score_arranged(b, played, held, info, rolls, false),
+        k => pressed(b, played, held, info, rolls, false, k, false),
+    }
 }
 
 /// How many held cards the boss's press-play step discards once the played cards left the hand
@@ -1345,10 +1525,13 @@ pub fn score_detected<R: Rolls + ?Sized>(
     rolls: &mut R,
     trace: bool,
 ) -> Outcome {
-    match hook_takes(b, held.len()) {
-        0 => score_arranged(b, played, held, info, rolls, trace),
-        k => pressed(b, played, held, info, rolls, trace, k, false),
-    }
+    let plain = |bb: &Board, r: &mut dyn Rolls, t: bool| score_arranged(bb, played, held, info.clone(), r, t);
+    let hook = hook_takes(b, held.len());
+    let pick: Option<&HandPass> = if hook > 0 { Some(&plain) } else { None };
+    jokers_arranged(b, rolls, trace, &|bb, r, t| match hook_takes(bb, held.len()) {
+        0 => plain(bb, r, t),
+        k => pressed(bb, played, held, info.clone(), r, t, k, false),
+    }, pick)
 }
 
 /// `score_detected` with no press-play step: the cards arranged, then scored
@@ -1684,6 +1867,7 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
             held_used: self.held_used,
             played_order: self.played_order,
             held_order: self.held_order,
+            joker_order: None,
             proposed: self.proposed,
             hooked: vec![],
             eaten: vec![],

@@ -239,6 +239,15 @@ pub struct PlayAdvice {
     /// The same cards as their places in your hand now (0 = leftmost), for bots
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub arrange_indices: Vec<usize>,
+    /// Your jokers left to right as they should sit for this play (their names), when your row
+    /// as it sits scores it less: a copy joker set beside what it copies for this hand, or your
+    /// jokers as you'd arrange them (`engine::score`'s order for the hand, gap 37). Empty: as
+    /// they sit
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub jokers: Vec<String>,
+    /// The same jokers as their places in your row now (0 = leftmost), for bots
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub joker_indices: Vec<usize>,
     /// Cards in the play that don't score, sent along to dig (a free discard)
     pub dig: usize,
     /// The same cards as positions in your hand (0 = leftmost), for bots
@@ -345,6 +354,15 @@ pub struct PlayOption {
     /// The same cards as their places in your hand now (0 = leftmost), for bots
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub arrange_indices: Vec<usize>,
+    /// Your jokers left to right as they should sit for this play (their names), when your row
+    /// as it sits scores it less: a copy joker set beside what it copies for this hand, or your
+    /// jokers as you'd arrange them (`engine::score`'s order for the hand, gap 37). Empty: as
+    /// they sit
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub jokers: Vec<String>,
+    /// The same jokers as their places in your row now (0 = leftmost), for bots
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub joker_indices: Vec<usize>,
     pub indices: Vec<usize>,
     /// Cards in the play that don't score, sent along to dig (a free discard)
     pub dig: usize,
@@ -1362,9 +1380,10 @@ struct Ctx<'a> {
     before: Vec<(Spec, Option<usize>)>,
     fresh_deck: Vec<Card>,
     opts: Options,
-    /// Outside a blind: every board an option leaves is valued on its jokers as you'd arrange
-    /// them (`placed`), as your own is (`analyze`); in a blind they're scored as they sit, as
-    /// Best play plays them (an order for the moment: gap 37)
+    /// Every board an option leaves is valued on its jokers as you'd arrange them (`placed`), as
+    /// your own is (`analyze`), in a blind too (the order for each hand on top: `engine::score`,
+    /// gap 37); false where your jokers are face down (Amber Acorn's blind,
+    /// `RunState::jokers_seen`) and in unit tests that pin a joker's place
     arrange: bool,
     /// `order_search`'s finding for each board `arranged` has seen (by the board's debug text)
     orders: std::sync::Mutex<std::collections::HashMap<String, Option<Found>>>,
@@ -1394,8 +1413,8 @@ impl<'a> Ctx<'a> {
 }
 
 impl Ctx<'_> {
-    /// The board an option leaves, its jokers as you'd arrange them (`order_search`), outside a
-    /// blind (`arrange`); `b` as it is in one
+    /// The board an option leaves, its jokers as you'd arrange them (`order_search`); `b` as it
+    /// is with `arrange` off (Amber Acorn's blind, unit tests that pin a joker's place)
     fn placed(&self, b: Board) -> Board {
         if self.arrange { self.arranged(b) } else { b }
     }
@@ -1653,13 +1672,13 @@ fn pillar_replay_unsure(run: &RunState) -> bool {
     run.blind_in_play().is_some_and(|b| b.scored > 0.0) && run.discard_pile.iter().any(|c| c.played_this_ante && c.debuff)
 }
 
-/// The full analysis. Outside a blind every option is valued on your jokers as you'd arrange
-/// them, since you rearrange them for free (gap 26): the analysis runs on the run with them in
-/// the order the order search values them on (`order_search`, `Found::valued`: the same however
-/// they're listed), each board an option leaves arranged again (`Ctx::placed`), and what it
-/// says by a joker's place (the jokers' list, a sale's index) is mapped back to where they sit.
-/// In a blind they're scored as they sit, as Best play plays them (an order for the moment:
-/// gap 37).
+/// The full analysis. Every option is valued on your jokers as you'd arrange them, since you
+/// rearrange them for free (gap 26; in a blind too, gap 37): the analysis runs on the run with
+/// them in the order the order search values them on (`order_search`, `Found::valued`: the same
+/// however they're listed), each board an option leaves arranged again (`Ctx::placed`), and
+/// what it says by a joker's place (the jokers' list, a sale's index) is mapped back to where
+/// they sit. Each hand Best play weighs takes its own order on top (`engine::score`'s copy
+/// moves, Best play's `jokers`).
 pub fn analyze(run: &RunState, data: &GameData, gold: Option<&GoldReport>, opts: &Options) -> Analysis {
     // With a deadline (`Options::progress`): a shop's or an open pack's first ranking is asked
     // for and held (a blind select's answer so far too, `FirstSink`), and once it is, past the
@@ -1711,16 +1730,21 @@ pub fn analyze(run: &RunState, data: &GameData, gold: Option<&GoldReport>, opts:
     }
 }
 
-/// `analyze` with no deadline to meet: on your jokers as you'd arrange them outside a blind
-/// (`order_search`)
+/// `analyze` with no deadline to meet: on your jokers as you'd arrange them (`order_search`),
+/// in a blind too, but not face down (Amber Acorn's blind, `RunState::jokers_seen`)
 fn analyze_ordered(run: &RunState, data: &GameData, gold: Option<&GoldReport>, opts: &Options) -> Analysis {
     let t0 = Instant::now();
-    let found = if run.blind_in_play().is_none() { order_search(&Board::from_run(run, data), &fresh_deck_of(run), run, opts.seed, true, true) } else { None };
+    // (none where your jokers are face down: Amber Acorn's blind, valued as they sit)
+    let found = run.jokers_seen().then(|| order_search(&Board::from_run(run, data), &fresh_deck_of(run), run, opts.seed, true, true)).flatten();
     // (as they sit when that's the order valued: the order advice is then the analysis's own)
     let names: Vec<String> = run.jokers.iter().map(|j| data.name(&j.key).to_string()).collect();
     // (the order advice found once; `best_order` searches only where no search ran here)
     let advice = found.as_ref().map(|f| order_advice(Some(f), &names));
-    let Some(found) = found.filter(|f| f.valued.iter().enumerate().any(|(k, &i)| k != i)) else { return analyze_as_given(run, data, gold, opts, None, advice) };
+    // (the order advice by your row's places, where it moves them: Best play's order for a play
+    // starts from it when your row falls short)
+    let advised: Option<Vec<usize>> = found.as_ref().filter(|f| f.gain >= ORDER_GAIN).map(|f| f.advice.clone());
+    let advised = advised.as_deref();
+    let Some(found) = found.filter(|f| f.valued.iter().enumerate().any(|(k, &i)| k != i)) else { return analyze_as_given(run, data, gold, opts, None, advice, advised) };
     let advice = order_advice(Some(&found), &names);
     let order = found.valued.clone();
     let arranged = RunState { jokers: order.iter().map(|&i| run.jokers[i].clone()).collect(), ..run.clone() };
@@ -1733,7 +1757,7 @@ fn analyze_ordered(run: &RunState, data: &GameData, gold: Option<&GoldReport>, o
             (sink.0)(a)
         }))
     });
-    let mut a = analyze_as_given(&arranged, data, gold, &Options { first, ..opts.clone() }, Some(&order), None);
+    let mut a = analyze_as_given(&arranged, data, gold, &Options { first, ..opts.clone() }, Some(&order), None, advised);
     in_your_row(&mut a, &order, &advice);
     a.steps_ms.insert(0, ("arrange".into(), searched));
     a.elapsed_ms = t0.elapsed().as_millis();
@@ -1782,6 +1806,12 @@ fn in_your_row(a: &mut Analysis, order: &[usize], advice: &OrderAdvice) {
         }
         c.sell_tied.sort_unstable();
     }
+    if let Some(p) = a.best_play.as_mut() {
+        p.sell_index = p.sell_index.map(back);
+        for o in p.alternatives.iter_mut() {
+            o.sell_index = o.sell_index.map(back);
+        }
+    }
     for o in a.options.iter_mut() {
         o.sell_index = o.sell_index.map(back);
         if let Some(t) = o.then.as_mut() {
@@ -1798,7 +1828,7 @@ fn in_your_row(a: &mut Analysis, order: &[usize], advice: &OrderAdvice) {
 /// `analyze` on the jokers in the order `run` holds them; `places`: where each of them sits in
 /// your row (the run as you hold it, when `run` is it arranged), for what the output says by
 /// place; `advice`: the order advice already found for `run` as it sits (else `best_order`)
-fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, opts: &Options, places: Option<&[usize]>, advice: Option<OrderAdvice>) -> Analysis {
+fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, opts: &Options, places: Option<&[usize]>, advice: Option<OrderAdvice>, advised: Option<&[usize]>) -> Analysis {
     let t0 = Instant::now();
     let timing = std::env::var_os("BAV_TIMING").is_some();
     let _p = crate::progress::enter(opts.progress.clone().or_else(crate::progress::current));
@@ -1920,7 +1950,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
     } else {
         vec![]
     };
-    let ctx = Ctx { run, data, base, specs, ahead, before, fresh_deck, opts: opts.clone(), removal_rank: Default::default(), next_bosses: Default::default(), reroll_into: Default::default(), arrange: run.blind_in_play().is_none(), orders: Default::default() };
+    let ctx = Ctx { run, data, base, specs, ahead, before, fresh_deck, opts: opts.clone(), removal_rank: Default::default(), next_bosses: Default::default(), reroll_into: Default::default(), arrange: run.jokers_seen(), orders: Default::default() };
 
     lap("setup");
     let base_odds = ctx.odds(&ctx.base, &[], &[], opts.sims);
@@ -4229,7 +4259,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             value::Ahead::new(&ctx, (!pool_entries.is_empty()).then_some((p_now, &with as &dyn Fn(f64, usize) -> f64)))
         })
         .flatten();
-    let best_play = play::best_play(&ctx, lr, &spending, &tarots, &hand_order, ahead.as_ref());
+    let best_play = play::best_play(&ctx, lr, &spending, &tarots, &hand_order, ahead.as_ref(), places, advised);
     lap("best play");
     assemble(outlook, best_play, vec![], steps.take())
 }
@@ -4239,11 +4269,11 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
 const HEURISTICS: [&str; 8] = [
         "Blind odds use a simple play/discard policy, not perfect play.",
         "Card order within a play: +Mult cards first, Glass/Polychrome last.",
-        "Outside a blind every board is valued with its jokers as you'd arrange them (yours, the one each option leaves, and every board projected to Ante 8); where a joker you buy goes is the order advice once you have it. The order: the one worth most on 64 fixed deals of this run's round (each deal's play chosen with the jokers whose place can change a score sorted by what they are, so the same jokers however they're listed are one board, but beside a Ceremonial Dagger; at the round's first hand and its last, its rolls' floor and ceiling, averaged), times the hands the blind's start gives it (a Blueprint copying Burglar); every order of those jokers up to 6 of them, swaps of two past that from two fixed starts, equal orders with the ×Mult jokers last; the order advice searched again from the order as they sit (equal orders keep it), on each deal's play chosen in it, and keeping the order below a 0.5% gain; Ceremonial Dagger and the joker to its right held where they sit, its eat not modelled (heuristic: not the discards a copy takes or its money at the round's end). In a blind, your board and the options are scored as the jokers sit; the boards projected to Ante 8 are still arranged.",
+        "Every board is valued with its jokers as you'd arrange them (yours, the one each option leaves, and every board projected to Ante 8); where a joker you buy goes is the order advice once you have it. The order: the one worth most on 64 fixed deals of this run's round (each deal's play chosen with the jokers whose place can change a score sorted by what they are, so the same jokers however they're listed are one board, but beside a Ceremonial Dagger; at the round's first hand and its last, its rolls' floor and ceiling, averaged), times the hands the blind's start gives it (a Blueprint copying Burglar); every order of those jokers up to 6 of them, swaps of two past that from two fixed starts, equal orders with the ×Mult jokers last; the order advice searched again from the order as they sit (equal orders keep it), on each deal's play chosen in it, and keeping the order below a 0.5% gain; Ceremonial Dagger and the joker to its right held where they sit, its eat not modelled (heuristic: not the discards a copy takes or its money at the round's end). In a blind too (not under Amber Acorn, whose jokers are face down), and every hand scored, in the simulated rounds, Best play and the order search, is scored with the jokers in the order worth most for that hand, of the order valued and that order with a Blueprint or Brainstorm set beside each joker it can copy (by the hand's chips, a chance joker's rolls at their floor and ceiling averaged, under The Hook chosen without its discard and kept only where the hand with it scores no less; heuristic: one copy moved at a time, kept only with no lower floor, no less money and the jokers' own changes as on the row; the discards, the blind's start and the round's end play on the row as it rests; orders of equal worth go to the one worth most as the jokers rest).",
         "Scaling jokers keep their current value in the blinds ahead. By Ante 8, the ones a round changes grow or fade as the simulated player's rounds at this ante's plain blind sizes leave them (yours by a player that plays to the round's goals, their worths from a projection that keeps them, Yorick's count by its progress toward its next ×Mult, linear over its turn: heuristic; a shop joker's by a player that plays only to win); the rest by a table.",
         "Blue Seal planets by Ante 8 assume a consumable held at round end in a measured share of rounds (one run).",
         "The shop ranking counts what each option's money left buys in the shops ahead: the money spent shop by shop on 2000 simulated walks (rerolls and the jokers they show, a joker bought in the shop it shows in when the money pays for it and it adds enough for its price, into a free slot or in place of the joker whose loss costs least, yours sold for it; enough is a bar per dollar of its price, none, what a shop's joker adds per dollar on average or twice that, chosen on half the walks, then the most rerolls a shop after a blind under it, then the most in this shop under both, at most 8 each: budgets, heuristic), starting from the board the option leaves (the joker Judgement, Wraith or The Soul makes selling for the average of its rarity, Judgement's of the shop's rarities; of a row Ankh or Hex keeps one of at random, each joker whose sale frees a slot a free slot once destroyed or the one kept, that one sold for a find at its expected sale where most it may be can be sold, Ankh's copy never: heuristic); several jokers' score gains added (most jokers' Chips and Mult add), read off your board's score spread in that round as a lognormal (heuristic); an option with no simulated chance at the next ante's boss read the same way from its score there. Rent comes off at each round's end: your rentals', one the option buys, a Buffoon pack's picks as often as the stake makes them rentals. Each round then pays its blind's reward, the interest and what a round pays on the board the option leaves (hands and discards left, the cards' and jokers' money, measured on this ante's plain blinds against your board's, never below $0): a joker sold stops paying (To the Moon its interest), one bought or picked pays as the card on offer has it (its edition, To Do List's hand), a stronger board's hands left included, and a voucher's hands, discards or hand size count; one of yours the walk sells for a find, or the one the option bought, stops paying what it adds without the rest of the walk's changes (heuristic); of a row Ankh or Hex keeps one of, each joker's money at its chance of going, Ankh's copy the mean of the picks' (heuristic). The unseen pick of a Buffoon pack bought, a joker Judgement, Wraith or The Soul makes and the jokers the walk finds pay nothing there; a perishable joker's money counts past its last round; Rocket's rise at the bosses and a boss's rule aren't counted, and To Do List's hand is held every round though the game draws another (not modelled). Planets, packs and tarots the money could buy aren't counted, nor the stickers of the jokers the walk finds (not modelled). The walk lifts this ante's hardest round only: its blinds before that one count each option's own chance there (simulated on the board a joker, a sale, a planet, a playing card or a voucher that changes one of those rounds leaves, a Celestial Pack's the planet each set of its cards picks; your board's for leaving, a reroll, a money card, a voucher that changes none of them or a boss reroll; another pack's or a tarot's read off its scores against yours on your board's scores at each blind, from its reach at the hardest round where it has one (a Buffoon Pack, Judgement), else its chance at the hardest round where yours there is 10% or more, else its strength at the next ante's boss: heuristic), each played from the board as it stands and the chances multiplied, not chained as Best play's blinds ahead are (heuristic), with nothing the shops before them find (heuristic: a Big Blind behind the Small isn't lifted by the shop after the Small).",
-        "With your joker slots full, the joker a shop or pool joker replaces is chosen by the shop ranking's measure: the chance through this ante (for a joker on offer every blind still ahead before its hardest round, then that round; for one the shops ahead may show, that round alone) × the next ante's boss × the geometric mean of the long run with that sale (its income and growth by Ante 8) and the strength at the next ante, with Mr. Bones' save counted at the rounds it plays, a save spent on a blind before the hardest round gone for the rounds after it (the shop ranking counts it through every round ahead: on chained runs, the share of lost rounds a save rescues applied to each option's survival, a heuristic); the swaps (outside a blind each on the board it leaves as you'd arrange it; in a blind, the freed slot and the right end) raced on the same simulated rounds (to the full count), those it can't tell apart reported as ties; a round lost counts at the chance told from none (3 wins in its rounds, as in the shop ranking), so where no swap gets through, what each sale leaves you decides, its money included (heuristic budget: at most 6 swaps after 32 rounds, 4 after 64, 3 after 128; a sale's places that play the first 32 rounds the same count as one). A Negative joker is never the one sold to make room (its slot goes with it), nor a charged Invisible Joker (it copies another joker into the row as it's sold). What a sale does that isn't modelled is said on the option (a joker that acts when sold: Diet Cola, a charged Invisible Joker; Campfire's growth from it). A joker's money is the money a round won pays on the board with it against without it, on the same rounds of this ante's plain blinds (scoring, discards, the round's end, hands left); a joker whose money that doesn't reach (Gift Card, Credit Card, Matador's boss payout) is said \"not modelled\" on an option that sells it. The pool's quick screen tries only the joker whose removal leaves most by the same measure. A perished joker is the one sold.",
+        "With your joker slots full, the joker a shop or pool joker replaces is chosen by the shop ranking's measure: the chance through this ante (for a joker on offer every blind still ahead before its hardest round, then that round; for one the shops ahead may show, that round alone) × the next ante's boss × the geometric mean of the long run with that sale (its income and growth by Ante 8) and the strength at the next ante, with Mr. Bones' save counted at the rounds it plays, a save spent on a blind before the hardest round gone for the rounds after it (the shop ranking counts it through every round ahead: on chained runs, the share of lost rounds a save rescues applied to each option's survival, a heuristic); the swaps (each on the board it leaves as you'd arrange it) raced on the same simulated rounds (to the full count), those it can't tell apart reported as ties; a round lost counts at the chance told from none (3 wins in its rounds, as in the shop ranking), so where no swap gets through, what each sale leaves you decides, its money included (heuristic budget: at most 6 swaps after 32 rounds, 4 after 64, 3 after 128; a sale's places that play the first 32 rounds the same count as one). A Negative joker is never the one sold to make room (its slot goes with it), nor a charged Invisible Joker (it copies another joker into the row as it's sold). What a sale does that isn't modelled is said on the option (a joker that acts when sold: Diet Cola, a charged Invisible Joker; Campfire's growth from it). A joker's money is the money a round won pays on the board with it against without it, on the same rounds of this ante's plain blinds (scoring, discards, the round's end, hands left); a joker whose money that doesn't reach (Gift Card, Credit Card, Matador's boss payout) is said \"not modelled\" on an option that sells it. The pool's quick screen tries only the joker whose removal leaves most by the same measure. A perished joker is the one sold.",
         "Shop options are told apart by the simulation's own noise: one is listed above another, or above keeping your money, only when it's ahead by more than 2 standard errors of their difference on the simulated rounds and shops both rest on, with 3% of the rank counted in for what no round shows (the By Ante 8 projection's own luck, a pack's or a reroll's cards, an estimate, an effect left out). Closer than that is a tie (≈), keeping your money first; skipping an open pack goes after the pack's picks worth more that leave no less money (its cards are gone once it closes). A round's chance under 3 wins in its rounds counts as that much for every option (it can't be told from none), so where a round is lost whatever you pick, what each option leaves you ranks them, the money it spends included.",
 ];
 
@@ -4652,9 +4682,9 @@ fn swap_measure(ctx: &Ctx, odds: &[(f64, Stats)], base_odds: &[(f64, Stats)], lo
 }
 
 /// Adds `j` if there's room, otherwise in place of the joker whose swap the shop ranking's
-/// measure puts first (`SwapRound::value`); outside a blind one board for each, its jokers as
-/// you'd arrange them (`Ctx::placed`); in a blind the right end and, in the full pass, the left
-/// (with room), the freed slot and the right end (a swap). Every sale and place raced on the
+/// measure puts first (`SwapRound::value`); one board for each, its jokers as you'd arrange
+/// them (`Ctx::placed`); with `arrange` off (Amber Acorn's blind, unit tests) the right end and, in the full pass, the
+/// left (with room), the freed slot and the right end (a swap). Every sale and place raced on the
 /// same rounds (`compare::race`; those it can't tell apart from the
 /// pick are reported: `Candidate::sell_tied`). The screen (fewer rounds than the full count)
 /// tries only the joker whose removal leaves most (`Ctx::removal_rank`).
@@ -5351,7 +5381,12 @@ fn order_search(b: &Board, deck: &[Card], run: &RunState, seed: u64, par: bool, 
         }
         plays
     };
-    let eval = |plays: &[(Vec<Card>, Vec<Card>)], order: &[usize]| -> f64 {
+    // an order's worth: its deals' hands, times the hands the blind's start gives it; each hand
+    // scored with a copy joker moved for it (`engine::score`, gap 37: a player moves it for free
+    // before each hand, and the analysis plays it so), or, `resting`, with the jokers as they
+    // rest in the order (`score_jokers_as_they_sit`: what a player who doesn't move them plays,
+    // the tie-break below)
+    let eval_by = |plays: &[(Vec<Card>, Vec<Card>)], order: &[usize], resting: bool| -> f64 {
         let b = with(order);
         let set_hands = b.at_blind_set(&unset).1.hands;
         let hands = set_hands.max(1) as f64;
@@ -5377,10 +5412,11 @@ fn order_search(b: &Board, deck: &[Card], run: &RunState, seed: u64, par: bool, 
             .map(|(p, h)| {
                 // the floor, and the ceiling only where the pass asked for a roll: one that asked
                 // none ran the same to its end with every roll succeeding (`FloorAsked`)
+                let one = |b: &Board, r: &mut dyn crate::engine::Rolls| if resting { crate::engine::score_jokers_as_they_sit(b, p, h, r).score } else { crate::engine::score(b, p, h, r, false).score };
                 let at = |b: &Board| {
                     let mut asked = FloorAsked(false);
-                    let floor = crate::engine::score(b, p, h, &mut asked, false).score;
-                    (floor, if asked.0 { crate::engine::score(b, p, h, &mut crate::engine::Lucky, false).score } else { floor })
+                    let floor = one(b, &mut asked);
+                    (floor, if asked.0 { one(b, &mut crate::engine::Lucky) } else { floor })
                 };
                 let ((first, first_up), (end, end_up)) = (at(&b), at(&last));
                 (first + first_up + end + end_up) / 4.0
@@ -5389,28 +5425,51 @@ fn order_search(b: &Board, deck: &[Card], run: &RunState, seed: u64, par: bool, 
             / plays.len().max(1) as f64;
         mean * hands
     };
-    // of equal values, the order with fewer ×Mult jokers left of one whose place matters that
-    // isn't (never worse there, as the start's sort), then the first in the order the orders
-    // were made in (the one searched from first): one tie-break for the board valued and the
-    // order advice, so on a tie the advice names the board the analysis values
+    let eval = |plays: &[(Vec<Card>, Vec<Card>)], order: &[usize]| eval_by(plays, order, false);
+    // where a copy joker can move, orders of equal worth can rest it in different places: the
+    // one worth most as the jokers rest first (each worked out once a search, only on a tie)
+    let copies = jokers.iter().any(|j| !j.debuff && matches!(j.kind, Kind::Blueprint | Kind::Brainstorm));
+    // of equal values, the one worth most with the jokers as they rest (a copy joker beside what
+    // it copies best where nobody moves it), then the order with fewer ×Mult jokers left of one
+    // whose place matters that isn't (never worse there, as the start's sort), then the first in
+    // the order the orders were made in (the one searched from first): one tie-break for the
+    // board valued and the order advice, so on a tie the advice names the board the analysis values
     let times_left = |o: &[usize]| -> usize {
         let t: Vec<bool> = o.iter().filter(|j| movable.contains(j)).map(|&j| times(j)).collect();
         (0..t.len()).filter(|&a| t[a]).map(|a| t[a + 1..].iter().filter(|&&x| !x).count()).sum()
     };
-    // (a NaN never counts as more)
-    let better = |v: f64, o: &[usize], than: f64, than_o: &[usize]| v > than || (v == than && times_left(o) < times_left(than_o));
-    let best_of = |orders: &[Vec<usize>], vals: &[f64]| -> (Vec<usize>, f64) {
-        let mut k = 0;
-        for i in 1..vals.len() {
-            if better(vals[i], &orders[i], vals[k], &orders[k]) {
-                k = i;
-            }
-        }
-        (orders[k].clone(), vals[k])
-    };
     // the best order on `plays` from `from`: every order of the jokers whose place matters in
     // their slots there, or swaps of two
     let search = |plays: &[(Vec<Card>, Vec<Card>)], from: &[usize]| -> (Vec<usize>, f64) {
+        let resting = std::cell::RefCell::new(std::collections::HashMap::<Vec<usize>, f64>::new());
+        let rest = |o: &[usize]| -> f64 {
+            if !copies {
+                return 0.0;
+            }
+            if let Some(&v) = resting.borrow().get(o) {
+                return v;
+            }
+            let v = eval_by(plays, o, true);
+            resting.borrow_mut().insert(o.to_vec(), v);
+            v
+        };
+        // (a NaN never counts as more)
+        let better = |v: f64, o: &[usize], than: f64, than_o: &[usize]| {
+            v > than
+                || (v == than && {
+                    let (r, than_r) = (rest(o), rest(than_o));
+                    r > than_r || (r == than_r && times_left(o) < times_left(than_o))
+                })
+        };
+        let best_of = |orders: &[Vec<usize>], vals: &[f64]| -> (Vec<usize>, f64) {
+            let mut k = 0;
+            for i in 1..vals.len() {
+                if better(vals[i], &orders[i], vals[k], &orders[k]) {
+                    k = i;
+                }
+            }
+            (orders[k].clone(), vals[k])
+        };
         let score_all = |orders: &[Vec<usize>]| if par { par_map(orders, |o| eval(plays, o)) } else { orders.iter().map(|o| eval(plays, o)).collect::<Vec<f64>>() };
         let at: Vec<usize> = (0..n).filter(|&s| movable.contains(&from[s])).collect();
         if m <= ORDER_FULL {
@@ -9811,10 +9870,18 @@ mod tests {
             assert_eq!(f.advice[0], swash, "{listed:?}: {:?}", f.advice);
             assert!(f.gain.abs() < 1e-12, "{}", f.gain);
         }
-        // Blueprint copies Card Sharp's ×3 (paid on the round's last hand) over Joker's +4
+        // Blueprint copies Card Sharp's ×3 (paid on the round's last hand) over Joker's +4 where
+        // it rests: each hand moves it for that hand (gap 37), so its resting places are worth
+        // the same and the tie goes to the one worth most as the jokers rest; but beside Burglar
+        // it rests copying its +3 hands at the blind's start, and still moves to Joker each hand
         let (order, _) = searched(&["j_blueprint", "j_joker", "j_card_sharp"], 3).unwrap();
         let at = |k: usize| order.iter().position(|&i| i == k).unwrap();
         assert_eq!(at(0) + 1, at(2), "Blueprint just left of Card Sharp: {order:?}");
+        for listed in [["j_blueprint", "j_joker", "j_burglar"], ["j_blueprint", "j_burglar", "j_joker"], ["j_joker", "j_burglar", "j_blueprint"]] {
+            let (order, _) = searched(&listed, 3).unwrap();
+            let at = |k: &str| order.iter().position(|&i| listed[i] == k).unwrap();
+            assert_eq!(at("j_blueprint") + 1, at("j_burglar"), "{listed:?}: Blueprint just left of Burglar: {order:?}");
+        }
     }
 
     #[test]
@@ -9904,7 +9971,7 @@ mod tests {
     }
 
     #[test]
-    fn in_a_blind_the_jokers_are_scored_as_they_sit() {
+    fn in_a_blind_the_jokers_are_valued_as_youd_arrange_them() {
         let mut r = shop_run(&[("j_cavendish", None, None), ("j_joker", None, None)], &[]);
         r.screen = crate::save::Screen::SelectingHand;
         r.shop = None;
@@ -9915,7 +9982,8 @@ mod tests {
             key: "bl_small".into(), name: "Small Blind".into(), target: 3000.0, scored: 0.0, disabled: false, hands_seen: vec![], only_hand: None,
         });
         let a = analyze(&r, GameData::bundled(), None, &quick());
-        assert!(a.steps_ms.iter().all(|(s, _)| s != "arrange"));
+        // (the order search runs in a blind too since gap 37)
+        assert!(a.steps_ms.iter().any(|(s, _)| s == "arrange"));
         let order = a.order.unwrap();
         assert!(!order.is_current && order.order == vec!["Joker".to_string(), "Cavendish".to_string()], "{order:?}");
     }

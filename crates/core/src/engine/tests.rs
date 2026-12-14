@@ -231,8 +231,63 @@ fn retriggers() {
 fn blueprint_and_brainstorm() {
     assert_eq!(sc(&board(&["j_blueprint", "j_cavendish"]), "KS KH", ""), 540.0); // 2 × 3 × 3
     assert_eq!(sc(&board(&["j_cavendish", "j_brainstorm"]), "KS KH", ""), 540.0);
-    assert_eq!(sc(&board(&["j_cavendish", "j_blueprint"]), "KS KH", ""), 180.0); // nothing to its right
+    // as they sit (the game's score): nothing to its right
+    assert_eq!(score_as_played(&board(&["j_cavendish", "j_blueprint"]), &cards("KS KH"), &[], &mut Unlucky, false).score, 180.0);
     assert_eq!(sc(&board(&["j_blueprint", "j_blueprint", "j_joker"]), "KS KH", ""), 30.0 * 14.0);
+}
+
+#[test]
+fn a_copy_joker_is_moved_beside_what_it_copies_for_the_hand() {
+    // Blueprint at the right end copies nothing (180, above); a player moves it left of
+    // Cavendish before playing: (10 + 10 + 10) × 2 × 3 × 3 = 540 (gap 37)
+    let b = board(&["j_cavendish", "j_blueprint"]);
+    let o = score(&b, &cards("KS KH"), &[], &mut Unlucky, false);
+    assert_eq!((o.score, o.joker_order.clone()), (540.0, Some(vec![1, 0])));
+    // the outcome is the row's: each joker's state at its own place
+    assert_eq!(o.jokers.len(), 2);
+    // what the hand scores if they stay as they sit
+    assert_eq!(score_jokers_as_they_sit(&b, &cards("KS KH"), &[], &mut Unlucky).score, 180.0);
+    // beside the joker that scores most for the hand: Cavendish's ×3, (2 + 4) × 3 × 3 = 54,
+    // against Joker's +4, (2 + 4 + 4) × 3 = 30
+    let b = board(&["j_joker", "j_cavendish", "j_blueprint"]);
+    let o = score(&b, &cards("KS KH"), &[], &mut Unlucky, false);
+    assert_eq!((o.score, o.joker_order), (30.0 * 54.0, Some(vec![0, 2, 1])));
+    // Brainstorm copies the leftmost: the row's copy of Joker (2 + 4) × 3 + 4 = 22; Cavendish
+    // moved to the front, 2 × 3 + 4 = 10, then its copy's ×3 = 30
+    let b = board(&["j_joker", "j_cavendish", "j_brainstorm"]);
+    let o = score(&b, &cards("KS KH"), &[], &mut Unlucky, false);
+    assert_eq!((o.score, o.joker_order), (30.0 * 30.0, Some(vec![1, 0, 2])));
+    // a row already best keeps it
+    let o = score(&board(&["j_blueprint", "j_cavendish"]), &cards("KS KH"), &[], &mut Unlucky, false);
+    assert_eq!((o.score, o.joker_order), (540.0, None));
+    // without a copy the row stays, even where another order scores more: one order for the
+    // round, the order search's (×3 before +4: 2 × 3 + 4 = 10)
+    let o = score(&board(&["j_cavendish", "j_joker"]), &cards("KS KH"), &[], &mut Unlucky, false);
+    assert_eq!((o.score, o.joker_order), (300.0, None));
+}
+
+#[test]
+fn a_copy_of_a_joker_that_pays_by_chance_is_chosen_by_its_odds_too() {
+    // A Hearts flush with Bloodstone (×1.5 per Heart scored, 1 in 2) and Joker (+4): on the
+    // floor a copy of Joker adds most (4 + 4 + 4 = 12 against 4 + 4 = 8), but at half its odds a
+    // copy of Bloodstone doubles every ×1.5 (ceiling 4 × 1.5^10 + 4 against 4 × 1.5^5 + 8), so
+    // Blueprint goes left of Bloodstone, not of Joker
+    let b = board(&["j_joker", "j_bloodstone", "j_blueprint"]);
+    let o = score(&b, &cards("AH KH QH JH 9H"), &[], &mut Unlucky, false);
+    assert_eq!(o.joker_order, Some(vec![0, 2, 1]));
+}
+
+#[test]
+fn a_joker_moved_for_the_hand_keeps_its_own_state_at_its_place_in_the_row() {
+    // Blueprint copies Cavendish for the hand ([Blueprint, Cavendish, Green Joker]); Green
+    // Joker's +1 for the hand played lands on Green Joker, the row's second
+    let mut b = board(&["j_cavendish", "j_green_joker", "j_blueprint"]);
+    let o = score(&b, &cards("KS KH"), &[], &mut Unlucky, false);
+    assert_eq!(o.joker_order, Some(vec![2, 0, 1]));
+    let before = b.jokers[1].mult;
+    b.after_hand(&o);
+    assert_eq!((b.jokers[1].key.as_str(), b.jokers[1].mult), ("j_green_joker", before + 1.0));
+    assert_eq!(b.jokers[0].mult, j("j_cavendish").mult);
 }
 
 #[test]
@@ -675,6 +730,19 @@ fn only_the_listed_jokers_answer_the_contexts_few_do() {
     assert!(checked > 1000, "{checked}");
 }
 
+
+#[test]
+fn under_the_hook_a_copy_joker_is_moved_too_its_order_chosen_without_the_discard() {
+    // The Hook takes 2 of the 3 held cards before scoring; the copy's order is measured on the
+    // hand without that discard (`jokers_arranged`'s `pick`), then scored with it averaged
+    let mut b = board(&["j_cavendish", "j_blueprint"]);
+    b.blind.key = "bl_hook".into();
+    let (played, held) = (cards("KS KH"), cards("2C 3D 4H"));
+    let o = score(&b, &played, &held, &mut Unlucky, false);
+    assert_eq!((o.score, o.joker_order.clone()), (540.0, Some(vec![1, 0])));
+    assert_eq!(score_jokers_as_they_sit(&b, &played, &held, &mut Unlucky).score, 180.0);
+    assert_eq!(o.hooked.len(), 2);
+}
 
 #[test]
 fn the_hook_discards_before_the_hand_scores_and_its_pick_is_a_roll() {

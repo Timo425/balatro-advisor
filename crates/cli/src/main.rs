@@ -90,7 +90,7 @@ enum Cmd {
         #[arg(long, value_delimiter = ',')]
         jokers: Option<Vec<String>>,
         /// Both boards' jokers in the order given (the plan's as listed, yours as they sit);
-        /// else, outside a blind, both as you'd arrange them
+        /// else both as you'd arrange them (not under Amber Acorn, whose jokers are face down)
         #[arg(long)]
         as_listed: bool,
         /// Jokers to sell
@@ -584,6 +584,9 @@ fn print_score(board: &Board, played: &[Card], held: &[Card], o: &engine::Outcom
     }
     if let Some(v) = &o.held_order {
         println!("  hold them in this order, left to right: {}", label(&v.iter().map(|&i| held[i]).collect::<Vec<_>>()));
+    }
+    if let Some(v) = &o.joker_order {
+        println!("  jokers in this order, left to right: {}", v.iter().map(|&i| names[i]).collect::<Vec<_>>().join(", "));
     }
     if ceil != o.score {
         println!("  random effects: {} if every roll fails (The Hook's pick averaged), {} if all hit, mean ≈ {}", fmt_num(o.score.round()), fmt_num(ceil), fmt_num(mean.round()));

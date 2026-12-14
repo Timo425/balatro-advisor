@@ -16,11 +16,16 @@ pub(super) const FACE_DOWN_NOTE: &str = "Face-down cards: every play and discard
 /// Best play's fallback (no round simulated) with a face-down card in hand
 pub(super) const FACE_DOWN_FALLBACK_NOTE: &str = "Face-down cards: no round was simulated here, so this play is the one that scores the most on average over 64 draws of what they could be, by score alone (heuristic); a play holding one shows the hands it makes and its lowest to highest score over them, a play keeping one held its lowest score over them (a range where it moves); its face-up cards arranged round a face-down card, which keeps its place and is taken as doing nothing (heuristic), scored in that order but still listed as your hand holds it (not yet shown)";
 
-pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[TarotValue], hand_order: &[usize], ahead: Option<&value::Ahead>) -> Option<PlayAdvice> {
+#[allow(clippy::too_many_arguments)]
+pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[TarotValue], hand_order: &[usize], ahead: Option<&value::Ahead>, places: Option<&[usize]>, advised: Option<&[usize]>) -> Option<PlayAdvice> {
     let (run, data) = (ctx.run, ctx.data);
     if !(run.screen.in_blind() && !run.hand.is_empty()) {
         return None;
     }
+    // your jokers as the analysis holds them (arranged as you'd arrange them: `analyze`), each
+    // by its name and its place in your row
+    let row = JokerRow { names: run.jokers.iter().map(|j| data.name(&j.key).to_string()).collect(), places: places.map_or_else(|| (0..run.jokers.len()).collect(), <[usize]>::to_vec), advised: advised.map(<[usize]>::to_vec), need: run.blind_in_play().map(|c| c.target - c.scored) };
+    let row = &row;
     let mut b = ctx.base.clone();
     // each card of your hand by what you can see of it (a face-down one by its place and the
     // sorts: `model::hand_labels`)
@@ -170,22 +175,22 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             // score (what it surely scores: the lowest of each draw's)
             let blind = action == "play" && idx.iter().any(|&i| drawn(st, i));
             let mut range = None;
-            let (name, score, sure, dig, arrange) = if blind {
+            let (name, score, sure, dig, arrange, jokers) = if blind {
                 let d = OverDraws::of(board, &sim::hidden_hands(board, st, seed, SHOWN_DRAWS), &idx);
                 range = Some((d.lo, d.hi));
-                (d.name, d.lo, d.sure, d.dig, (vec![], vec![]))
+                (d.name, d.lo, d.sure, d.dig, (vec![], vec![]), (vec![], vec![]))
             } else if action == "play" {
-                let (order, arrange, o) = arranged(board, hand, &idx, hand_order, &label);
+                let (order, arrange, jokers, o) = arranged(board, hand, &idx, hand_order, &label, row);
                 let dig = idx.len().saturating_sub(o.scoring.len());
                 idx = order;
-                (o.hand.name().to_string(), o.score, o.sure, dig, arrange)
+                (o.hand.name().to_string(), o.score, o.sure, dig, arrange, jokers)
             } else {
-                (String::new(), 0.0, 0.0, 0, (vec![], vec![]))
+                (String::new(), 0.0, 0.0, 0, (vec![], vec![]), (vec![], vec![]))
             };
             let cards: Vec<String> = idx.iter().map(|&i| label(i)).collect();
             // cards a consumable added aren't in your hand yet: no position
             let indices = idx.iter().filter(|&&i| i < hand_order.len()).map(|&i| hand_order[i]).collect();
-            PlayOption { spare_hands: spare, round_money: cash, action: action.into(), cards, indices, dig, hand: name, score, score_range: range, sure, p_win: p, mean_total: mean, use_targets: use_first.as_ref().and_then(|n| targets_of(n)), use_first, sell_first: None, sell_index: None, sell_key: None, planets, grown, tie: false, blind, then: None, arrange: arrange.0, arrange_indices: arrange.1 }
+            PlayOption { spare_hands: spare, round_money: cash, action: action.into(), cards, indices, dig, hand: name, score, score_range: range, sure, p_win: p, mean_total: mean, use_targets: use_first.as_ref().and_then(|n| targets_of(n)), use_first, sell_first: None, sell_index: None, sell_key: None, planets, grown, tie: false, blind, then: None, arrange: arrange.0, arrange_indices: arrange.1, jokers: jokers.0, joker_indices: jokers.1 }
         };
         // Exact ties are broken by the cards themselves as you see them (`tie_key`), so neither
         // the order your hand is sorted in nor what a face-down card is changes the advice
@@ -215,7 +220,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
         // a step clearly worse than the leader is dropped, the rest (as good, or still in at
         // `STEP_SCREEN_MAX` rounds) get every move
         let (sales, keep_in) = {
-            let all = leaf_sales(&bb, &start, data);
+            let all = leaf_sales(&bb, &start, data, row);
             if all.is_empty() {
                 (all, true)
             } else {
@@ -551,7 +556,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
                 tips.extend(ctx.specs.iter().find(|x| x.in_progress()).and_then(|s| s.start.hidden.as_deref()).and_then(sim::Hidden::fell_back_note));
             }
             let tip = (!tips.is_empty()).then(|| tips.join(". "));
-            Some(PlayAdvice { reference, reference_gap, judged, worth_drawing: worth_drawing.clone(), grows: grows.clone(), counts_ahead, grown: best.grown, then: best.then.clone(), ties: opts.iter().filter(|o| o.tie).count(), planets: Some(best.planets), sell_first: best.sell_first, sell_index: best.sell_index, sell_key: best.sell_key, use_first: best.use_first, use_targets: best.use_targets, spare_hands: Some(best.spare_hands), round_money: Some(best.round_money), action: best.action, cards: best.cards, arrange: best.arrange, arrange_indices: best.arrange_indices, dig: best.dig, indices: best.indices, hand: best.hand, score: best.score, score_range: best.score_range, blind: best.blind, p_win: Some(best.p_win), alternatives: opts, tip, time_limit })
+            Some(PlayAdvice { reference, reference_gap, judged, worth_drawing: worth_drawing.clone(), grows: grows.clone(), counts_ahead, grown: best.grown, then: best.then.clone(), ties: opts.iter().filter(|o| o.tie).count(), planets: Some(best.planets), sell_first: best.sell_first, sell_index: best.sell_index, sell_key: best.sell_key, use_first: best.use_first, use_targets: best.use_targets, spare_hands: Some(best.spare_hands), round_money: Some(best.round_money), action: best.action, cards: best.cards, arrange: best.arrange, arrange_indices: best.arrange_indices, jokers: best.jokers, joker_indices: best.joker_indices, dig: best.dig, indices: best.indices, hand: best.hand, score: best.score, score_range: best.score_range, blind: best.blind, p_win: Some(best.p_win), alternatives: opts, tip, time_limit })
         }
         None => {
             // your hand as the round has it (a face-down card its stand-in), and what's known of
@@ -606,8 +611,8 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             // score over them; else arranged as it's best played, its score over the draws all
             // the same where one is held (Raised Fist, Baron, Steel cards: a range when it moves)
             let blind = cards.iter().any(|&i| hand[i].face_down);
-            let (order, (arrange, arrange_indices), o) = arranged(&b, hand, &cards, hand_order, &|i| shown(hand, i, hand_order, names));
-            let (order, arrange, arrange_indices) = if blind { (cards.clone(), vec![], vec![]) } else { (order, arrange, arrange_indices) };
+            let (order, (arrange, arrange_indices), (jokers, joker_indices), o) = arranged(&b, hand, &cards, hand_order, &|i| shown(hand, i, hand_order, names), row);
+            let (order, arrange, arrange_indices, jokers, joker_indices) = if blind { (cards.clone(), vec![], vec![], vec![], vec![]) } else { (order, arrange, arrange_indices, jokers, joker_indices) };
             PlayAdvice {
             time_limit: None,
             sell_first: None,
@@ -631,6 +636,8 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             cards: order.iter().map(|&i| shown(hand, i, hand_order, names)).collect(),
             arrange,
             arrange_indices,
+            jokers,
+            joker_indices,
             dig: match (&over, &plain) {
                 (Some(d), _) if blind => d.dig,
                 (Some(_), _) => cards.len().saturating_sub(o.scoring.len()),
@@ -726,7 +733,7 @@ struct LeafSale {
 /// player's own sale (`sim` `leaf_sale`): the Leaf comes only at the win ante's showdown or past
 /// it, where winning the round wins the run, so its money and what the joker would leave the run
 /// after the round lie past the run's end (gap 15, gap 13)
-fn leaf_sales(bb: &Board, start: &RoundStart, data: &crate::data::GameData) -> Vec<LeafSale> {
+fn leaf_sales(bb: &Board, start: &RoundStart, data: &crate::data::GameData, row: &JokerRow) -> Vec<LeafSale> {
     if !bb.sale_lifts_blind() {
         return vec![];
     }
@@ -741,12 +748,25 @@ fn leaf_sales(bb: &Board, start: &RoundStart, data: &crate::data::GameData) -> V
             board.debuff_cards(&mut start.hand, &mut start.deck);
             let key = bb.jokers[j].key.clone();
             let mut name = data.name(&key).to_string();
+            // two alike told apart by the place in your row (the analysis's is the arranged one:
+            // `index`, which `in_your_row` maps)
             if bb.jokers.iter().filter(|x| data.name(&x.key) == name).count() > 1 {
-                name = format!("{name} #{}", place(j) + 1);
+                name = format!("{name} #{}", row.places.get(place(j)).copied().unwrap_or(place(j)) + 1);
             }
             LeafSale { name, index: place(j), key, board, start }
         })
         .collect()
+}
+
+/// Your jokers as the analysis holds them: each one's name, and its place in your row (the
+/// analysis runs on them as you'd arrange them: `analyze`)
+pub(super) struct JokerRow {
+    names: Vec<String>,
+    places: Vec<usize>,
+    /// The order advice's order (places in your row), where it moves them
+    advised: Option<Vec<usize>>,
+    /// The blind's chips still needed
+    need: Option<f64>,
 }
 
 /// The play `idx` from `hand` (in the analysis' order, `model::fixed_order`; `hand_order`: each card's place in
@@ -755,11 +775,16 @@ fn leaf_sales(bb: &Board, start: &RoundStart, data: &crate::data::GameData) -> V
 /// (`label`: each card as the move's listing names it) and
 /// as the places they're in now, when the hand as it sits scores less (the game plays the
 /// selected cards in the order they sit: state_events.lua `G.FUNCS.play_cards_from_highlighted`),
-/// else none; and the play's outcome. The engine arranges the cards (`engine::score`), from the
-/// cards in a fixed order, so how your hand is sorted never changes the score.
+/// else none; your jokers left to right as they should sit for it, as names and as their places
+/// in your row (`row`), when your row as it sits scores it less by over `ORDER_GAIN`, or only the order reaches the chips still needed (the game scores the jokers in
+/// the order they sit, state_events.lua `G.FUNCS.evaluate_play`, and you can move them for free
+/// before playing: `engine::score`'s order for the hand, gap 37), else none (and none on a
+/// board whose jokers aren't your row's: a sale before the move); and the play's outcome. The
+/// engine arranges the cards (`engine::score`), from the cards in a fixed order, so how your
+/// hand is sorted never changes the score.
 #[allow(clippy::type_complexity)]
-fn arranged(board: &Board, hand: &[Card], idx: &[usize], hand_order: &[usize], label: &dyn Fn(usize) -> String) -> (Vec<usize>, (Vec<String>, Vec<usize>), crate::engine::Outcome) {
-    use crate::engine::{score, score_as_played, Unlucky};
+fn arranged(board: &Board, hand: &[Card], idx: &[usize], hand_order: &[usize], label: &dyn Fn(usize) -> String, row: &JokerRow) -> (Vec<usize>, (Vec<String>, Vec<usize>), (Vec<String>, Vec<usize>), crate::engine::Outcome) {
+    use crate::engine::{score, score_as_played, score_jokers_as_they_sit, Lucky, Unlucky};
     let rest: Vec<usize> = (0..hand.len()).filter(|i| !idx.contains(i)).collect();
     let cards = |v: &[usize]| v.iter().map(|&i| hand[i]).collect::<Vec<Card>>();
     let o = score(board, &cards(idx), &cards(&rest), &mut Unlucky, false);
@@ -770,15 +795,71 @@ fn arranged(board: &Board, hand: &[Card], idx: &[usize], hand_order: &[usize], l
         v.sort_by_key(|&i| hand_order.get(i).copied().unwrap_or(usize::MAX));
         v
     };
-    // as they sit, on the same measure (The Hook's pick averaged over every set: gap 15)
-    let as_they_sit = score_as_played(board, &cards(&on_screen(idx)), &cards(&on_screen(&rest)), &mut Unlucky, false).score;
+    // the jokers in the order chosen for the hand (as the board holds them with none)
+    let n = board.jokers.len();
+    let jokers_now: Vec<usize> = o.joker_order.clone().unwrap_or_else(|| (0..n).collect());
+    let in_hand_order = Board { jokers: jokers_now.iter().map(|&k| board.jokers[k].clone()).collect(), ..board.clone() };
+    // the cards as they sit, on the same measure and the same jokers (The Hook's pick averaged
+    // over every set: gap 15)
+    let as_they_sit = score_as_played(&in_hand_order, &cards(&on_screen(idx)), &cards(&on_screen(&rest)), &mut Unlucky, false).score;
     let arrange = if as_they_sit < o.score {
         let all: Vec<usize> = play.iter().chain(&keep).copied().collect();
         (all.iter().map(|&i| label(i)).collect(), all.iter().filter_map(|&i| hand_order.get(i).copied()).collect())
     } else {
         (vec![], vec![])
     };
-    (play, arrange, o)
+    // your row as it sits, the cards arranged: shown only where it scores the play less by more
+    // than the order advice's bar (`ORDER_GAIN`, so the two never disagree on a hair), on the
+    // measure the engine chooses the jokers' order on (the floor and the ceiling averaged:
+    // `engine::score`'s `jokers_arranged`), or where your row's floor falls short of the chips
+    // still needed and the order's reaches them (the play wins on that order alone)
+    let (pl, kp) = (cards(&play), cards(&keep));
+    let measure = |b: &Board, moved: bool| -> f64 {
+        if moved {
+            (score(b, &pl, &kp, &mut Unlucky, false).score + score(b, &pl, &kp, &mut Lucky, false).score) / 2.0
+        } else {
+            (score_jokers_as_they_sit(b, &pl, &kp, &mut Unlucky).score + score_jokers_as_they_sit(b, &pl, &kp, &mut Lucky).score) / 2.0
+        }
+    };
+    // a board of your jokers in `order` (places in your row)
+    let in_row = |order: &[usize]| -> Board {
+        let mut at: Vec<Option<&crate::engine::Joker>> = vec![None; n];
+        for (k, jk) in board.jokers.iter().enumerate() {
+            at[row.places[k]] = Some(jk);
+        }
+        Board { jokers: order.iter().filter_map(|&p| at[p].cloned()).collect(), ..board.clone() }
+    };
+    let mine = in_row(&(0..n).collect::<Vec<_>>());
+    let target = measure(board, true);
+    // the chips still needed, where only the order's floor reaches them: the order named must
+    // reach them on its floor too
+    let need = row.need.filter(|&need| o.score >= need && score_jokers_as_they_sit(&mine, &pl, &kp, &mut Unlucky).score < need);
+    let jokers = if n == row.places.len() && n > 1 && (need.is_some() || target > measure(&mine, false) * (1.0 + ORDER_GAIN)) {
+        let mut name_at = vec![String::new(); n];
+        for (k, &p) in row.places.iter().enumerate() {
+            name_at[p] = row.names.get(k).cloned().unwrap_or_default();
+        }
+        // the fewest moves from your row that score the play as much (and reach the chips still
+        // needed on the floor where they decided it): your row with its copy moves, then the
+        // order advice's (`JokerRow::advised`) with them, else the analysis's
+        let tried = |from: Vec<usize>| -> Option<Vec<usize>> {
+            let b = in_row(&from);
+            let o = score(&b, &pl, &kp, &mut Unlucky, false);
+            (measure(&b, true) >= target * (1.0 - 1e-9) && need.is_none_or(|need| o.score >= need)).then(|| o.joker_order.map_or(from.clone(), |m| m.iter().map(|&k| from[k]).collect()))
+        };
+        let places = tried((0..n).collect())
+            .or_else(|| row.advised.clone().filter(|a| a.len() == n).and_then(tried))
+            .unwrap_or_else(|| jokers_now.iter().map(|&k| row.places[k]).collect());
+        // (your row as it sits named as no move: the ceiling's pass alone moved a copy there)
+        if places.iter().enumerate().all(|(k, &p)| k == p) {
+            (vec![], vec![])
+        } else {
+            (places.iter().map(|&p| name_at[p].clone()).collect(), places)
+        }
+    } else {
+        (vec![], vec![])
+    };
+    (play, arrange, jokers, o)
 }
 
 /// Best play's moves from `st` on `b`, listed on the hand they're named on (`move_hand`): every

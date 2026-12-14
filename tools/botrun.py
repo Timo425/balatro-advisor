@@ -99,7 +99,9 @@ verdict on the advice. As of 2026-10-24 the bot:
   pack pick it couldn't make ("pack
   pick needing a sale", "pack pick refused", "pack pick not in the pack": the bot then takes the
   best pick it can above skipping; "pack pick refused after its sale": it skips the pack). Since 2026-10-25 it also sells a joker on its own when the
-  advisor's "sell X" option clears keeping the money (`worth`).
+  advisor's "sell X" option clears keeping the money (`worth`). Doesn't move its jokers for
+  a single play (Best play's `joker_indices`, since 2026-12-13: a Blueprint moved to copy what
+  scores most for that hand); counted in `not_followed` ("blind: jokers ...").
 - needs: the bot profile (3) with every joker unlocked, as the owner's (the advisor's shop pool
   assumes every joker unlocked, gap 38); Steamodded's guard against saving in an open pack
   lifted in the bot's own copy (BotMods/Steamodded/lovely/fixes.toml), or the advisor never
@@ -650,6 +652,11 @@ def play_hand(sims, log):
                 bp = alt
             else:
                 NOT_FOLLOWED.append(f"blind: no move without {u} listed")
+    # the jokers' order Best play valued its play on (`joker_indices`: a Blueprint moved to copy
+    # what scores most for this hand, gap 37): the bot plays with them as they sit, its mod
+    # allowing a joker drag only at the blind select and the round's end (`rearrange`)
+    if bp.get("joker_indices"):
+        NOT_FOLLOWED.append(f"blind: jokers {' -> '.join(bp.get('jokers') or [])} for this {bp['action']}")
     idx = [i for i in bp["indices"] if i < len(hand)]
     if bp["action"] == "discard" and gs["round"]["discards_left"] > 0:
         rpc("discard", cards=idx)
@@ -762,8 +769,9 @@ def log_shop(a, gs, log):
 def arrange_jokers(a, log):
     """Puts the jokers in the order the advisor scores best (its `order`), as a player drags them:
     on leaving the shop and at each blind select, so each blind is played on the order the advice
-    valued (outside a blind every analysis values the jokers as you'd arrange them, whatever
-    order the game holds them in; in a blind, as they sit)."""
+    valued (every analysis values the jokers as you'd arrange them, whatever order the game
+    holds them in, a blind's too; Best play's order for a single play, `joker_indices`, isn't
+    carried out: `not_followed`)."""
     order = a.get("order") or {}
     if order.get("is_current", True) or not order.get("order"):
         return

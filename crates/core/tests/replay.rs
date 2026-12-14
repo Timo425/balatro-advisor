@@ -88,6 +88,16 @@ fn replayed_states_give_the_expected_advice() {
         for o in std::iter::once(&a["best_play"]).chain(a["best_play"]["alternatives"].as_array().into_iter().flatten()).filter(|o| !o["use_targets"].is_null()) {
             check_targets(format!("use {}", o["use_first"]), &o["use_targets"]);
         }
+        // Best play's jokers for its play (`jokers`) are your jokers at the places it gives
+        // (`joker_indices`, your row as it sits)
+        {
+            let (names, places) = (&a["best_play"]["jokers"], &a["best_play"]["joker_indices"]);
+            let row: Vec<&Value> = a["jokers"].as_array().map_or(vec![], |v| v.iter().map(|j| &j["name"]).collect());
+            let (names, places) = (names.as_array().cloned().unwrap_or_default(), places.as_array().cloned().unwrap_or_default());
+            if names.len() != places.len() || names.iter().zip(&places).any(|(n, p)| p.as_u64().and_then(|p| row.get(p as usize)).is_none_or(|r| *r != n)) {
+                failures.push(format!("{name}: Best play's jokers {names:?} aren't your row's at {places:?}"));
+            }
+        }
         let bp = &a["best_play"];
         // whether the best move uses card `c`: a label ("9♠"), or "#n", the nth card from the left
         // of your hand as it sits (a face-down card, or one of two alike: by its place, through
@@ -123,6 +133,12 @@ fn replayed_states_give_the_expected_advice() {
                     "best_not_played" => Value::Bool(want.as_array().unwrap().iter().all(|c| !(plays && uses(c)))),
                     // cards the best move must play
                     "best_played" => Value::Bool(want.as_array().unwrap().iter().all(|c| plays && uses(c))),
+                    // ["A", "B"]: the jokers Best play puts in order for its play (`jokers`) have
+                    // joker A directly left of joker B (a Blueprint beside what it copies)
+                    "best_jokers_beside" => {
+                        let j = bp["jokers"].as_array().cloned().unwrap_or_default();
+                        Value::Bool(j.windows(2).any(|w| w[0] == want[0] && w[1] == want[1]))
+                    }
                     // ["A", "B"]: option A ranks above option B
                     "above" => {
                         let pos = |l: &Value| a["options"].as_array().unwrap().iter().position(|o| &o["label"] == l);
@@ -162,7 +178,7 @@ fn replayed_states_give_the_expected_advice() {
                     }
                     other => panic!("{name}: unknown expectation {other}"),
                 };
-                let want = if matches!(k.as_str(), "above" | "rank_above" | "best_not_cards" | "best_not_played" | "best_played" | "share_below" | "sells" | "sells_not") { &Value::Bool(true) } else { want };
+                let want = if matches!(k.as_str(), "above" | "rank_above" | "best_not_cards" | "best_not_played" | "best_played" | "best_jokers_beside" | "share_below" | "sells" | "sells_not") { &Value::Bool(true) } else { want };
                 let holds = match (k.as_str(), want) {
                     ("skip_verdict", Value::Array(any)) => any.contains(&got),
                     _ => &got == want,

@@ -323,10 +323,12 @@ function render(d) {
         <div class="lbl">without it: ${sold}</div>
       </div>`;
     }).join("") + `</div>`;
+    // (Best play's own order for this hand, gap 37: the order here is the one between hands)
+    const perHand = a.best_play && a.best_play.jokers && a.best_play.jokers.length && !(a.order && a.order.order.join("\n") === a.best_play.jokers.join("\n")) ? ` <span class="muted" title="Best play scores its play with a different order for this hand only: set it before playing (Best play's “Before playing, set jokers”), then back to your order now">· this hand: see Best play</span>` : "";
     if (a.order && !a.order.is_current) {
-      left += `<div class="order">Better order: <b>${a.order.order.map(esc).join(" → ")}</b> <span class="up">+${Math.round(a.order.gain * 100)}%</span></div>`;
+      left += `<div class="order">Better order: <b>${a.order.order.map(esc).join(" → ")}</b> <span class="up">+${Math.round(a.order.gain * 100)}%</span>${perHand}</div>`;
     } else if (a.order) {
-      left += `<div class="order muted"><span class="up">✓</span> Order is already the best found.</div>`;
+      left += `<div class="order muted"><span class="up">✓</span> ${perHand ? "Your order now is best between hands" : "Order is already the best found."}${perHand}</div>`;
     }
   }
   if (a.hand_mix && a.hand_mix.length) {
@@ -390,6 +392,7 @@ function render(d) {
     left += `<section><h2>Best play now <small>${bp.p_win != null ? "each move for this hand simulated through the rest of the round, until the best is clear · heuristic play after it" : ""} · <span title="How the game sorts by suit (and breaks rank ties)">suit order ♠ ♥ ♣ ♦</span></small></h2>
       <div class="play">${sellFirst(bp, true)}${bp.use_first ? `<b>${bp.sell_first ? "use" : "Use"} ${esc(bp.use_first)}</b>${useOn(bp.use_targets)}, then ` : ""}${bp.action === "discard" ? "<b>discard</b> " : ""}${cardsHtml(bp.cards)}<span style="margin-left:6px">${what(bp)}${bp.p_win != null ? ` · <b style="color:${color(bp.p_win)}">${pct(bp.p_win)}</b> to win` : ""}${thenTxt(bp)}${bp.ties ? ` <span class="muted" title="Other moves the simulation can't tell apart from this one">· ${bp.ties} other move${bp.ties > 1 ? "s" : ""} just as good (below)</span>` : ""}</span></div>
       ${bp.arrange && bp.arrange.length ? `<div class="order" style="margin-top:6px" title="The game plays the selected cards in the order they sit in your hand, and scores the cards kept left to right; this order scores more than the hand as it sits (counted in the score and win chance)">Arrange your hand, left to right: ${cardsHtml(bp.arrange.slice(0, bp.cards.length))} <span class="muted">(play these)</span> ${cardsHtml(bp.arrange.slice(bp.cards.length))}</div>` : ""}
+      ${bp.jokers && bp.jokers.length ? `<div class="order" style="margin-top:6px" title="The game scores your jokers left to right as they sit, and you can move them for free before playing. This order scores this play more than your row as it sits (counted in the score and win chance): a Blueprint or Brainstorm next to what it should copy for this hand, or your jokers as you'd arrange them. For this hand only: the order under your jokers is the one for between hands">Before playing, set jokers: <b>${bp.jokers.map(esc).join(" → ")}</b></div>` : ""}
       ${bp.worth_drawing && bp.worth_drawing.length ? `<div class="muted" style="margin-top:6px" title="Cards in your draw pile that a consumable you hold would be worth more on than anything in your hand (By Ante 8)">Worth drawing: ${bp.worth_drawing.map(([c, by, g]) => `${cardsHtml([c])} <span class="muted">(${esc(by)}, +${pct(g)} by Ante 8)</span>`).join(" ")}</div>` : ""}
       ${bp.time_limit ? `<div class="order" style="margin-top:6px" title="${esc(`Best play ${bp.time_limit}. The full analysis goes on simulating until the best move is clear, and replaces this when it finishes (unless your next move comes first).`)}">⏱ Best so far${d.partial ? " · still checking" : ""}</div>` : ""}
       ${bp.tip ? `<div class="order" style="margin-top:8px">💡 ${esc(bp.tip)}</div>` : ""}

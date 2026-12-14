@@ -106,6 +106,12 @@ impl RunState {
         self.current_blind.as_ref().filter(|_| self.screen.in_blind())
     }
 
+    /// Whether your jokers can be arranged now: not in a blind Amber Acorn turned them face down
+    /// and shuffled (blind.lua `Blind:set_blind`), where you can't tell which is which
+    pub fn jokers_seen(&self) -> bool {
+        !self.blind_in_play().is_some_and(|c| c.key == "bl_final_acorn" && !c.disabled)
+    }
+
     /// Every playing card the run owns (draw pile, hand, discard).
     pub fn full_deck(&self) -> Vec<Card> {
         self.draw_pile.iter().chain(&self.hand).chain(&self.discard_pile).copied().collect()
