@@ -384,6 +384,100 @@ fn best_play_of(b: &Board, hand: &[Card], part: u32, prefilter: bool, seen: Opti
     best_play_among(b, hand, part, prefilter, seen, None, None)
 }
 
+/// Precomputed bitmasks over a hand's first `n` (≤ 16) cards for `best_play_among`:
+/// enables O(1) bitwise `could_all_score_fast`, branch-free card ordering (`xmult_mask`),
+/// and zero-allocation subset evaluation.
+struct HandMasks {
+    stone_mask: u32,
+    suit_mask: [u32; 4],
+    rank_bit: [u16; 16],
+    ranks: [u8; 16],
+    xmult_mask: u32,
+}
+
+impl HandMasks {
+    #[inline]
+    fn of(hand: &[Card], n: usize, flags: hand::RuleFlags) -> Self {
+        let mut stone_mask = 0u32;
+        let mut suit_mask = [0u32; 4];
+        let mut rank_bit = [0u16; 16];
+        let mut ranks = [0u8; 16];
+        let mut xmult_mask = 0u32;
+        for (i, c) in hand.iter().enumerate().take(n) {
+            let bit = 1u32 << i;
+            if !c.face_down && (c.enhancement == Some(Enhancement::Glass) || c.edition == Some(Edition::Polychrome)) {
+                xmult_mask |= bit;
+            }
+            if c.enhancement == Some(Enhancement::Stone) {
+                stone_mask |= bit;
+                continue;
+            }
+            let r = c.rank.0;
+            ranks[i] = r;
+            if (2..=14).contains(&r) {
+                rank_bit[i] = 1u16 << r;
+            }
+            if c.enhancement == Some(Enhancement::Wild) && !c.debuff {
+                for sm in &mut suit_mask {
+                    *sm |= bit;
+                }
+            } else if flags.smeared {
+                if c.suit.is_red() {
+                    suit_mask[Suit::Hearts as usize] |= bit;
+                    suit_mask[Suit::Diamonds as usize] |= bit;
+                } else {
+                    suit_mask[Suit::Spades as usize] |= bit;
+                    suit_mask[Suit::Clubs as usize] |= bit;
+                }
+            } else {
+                suit_mask[c.suit as usize] |= bit;
+            }
+        }
+        HandMasks { stone_mask, suit_mask, rank_bit, ranks, xmult_mask }
+    }
+
+    #[inline]
+    fn could_all_score(&self, mask: u32, flags: hand::RuleFlags) -> bool {
+        if flags.splash {
+            return true;
+        }
+        let m = mask & !self.stone_mask;
+        let k = m.count_ones();
+        if k <= 1 {
+            return true;
+        }
+        let mut rem = m;
+        let first = rem.trailing_zeros() as usize;
+        let r0 = self.ranks[first];
+        let mut rb = self.rank_bit[first];
+        let mut c0 = 1u32;
+        rem &= rem - 1;
+        while rem != 0 {
+            let i = rem.trailing_zeros() as usize;
+            rb |= self.rank_bit[i];
+            if self.ranks[i] == r0 {
+                c0 += 1;
+            }
+            rem &= rem - 1;
+        }
+        let distinct = rb.count_ones();
+        match k {
+            2 | 3 => distinct == 1,
+            4 if !flags.four_fingers => distinct == 1 || (distinct == 2 && c0 == 2),
+            5 if !flags.four_fingers => {
+                distinct == 1
+                    || (distinct == 2 && (c0 == 2 || c0 == 3))
+                    || (m & self.suit_mask[0]) == m
+                    || (m & self.suit_mask[1]) == m
+                    || (m & self.suit_mask[2]) == m
+                    || (m & self.suit_mask[3]) == m
+                    || (distinct == 5 && (flags.shortcut || rb == 0x403c || (rb >> rb.trailing_zeros()) == 0x1f))
+            }
+            _ => true,
+        }
+    }
+}
+
 /// `best_play_of`, searching only the plays `only` (masks, ascending) when given, and noting
 /// every play it scores in `scored` (its mask, hand, and chips and Mult with every roll failing,
 /// before the deck balances them: `Outcome::unbalanced`; and its floor)
@@ -399,12 +493,40 @@ fn best_play_among(
     let n = hand.len().min(16);
     let meta = score::BoardMeta::of(b);
     let flags = meta.flags;
-    let keep_kickers = kickers_matter(b);
+    let hm = HandMasks::of(hand, n, flags);
+    let non_square_kickers = b.blind.active("bl_psychic")
+        || b.jokers.iter().any(|j| {
+            !j.debuff
+                && matches!(
+                    j.kind,
+                    Kind::Half | Kind::Blackboard | Kind::RaisedFist | Kind::Splash | Kind::Hiker
+                )
+        });
+    let has_square = b.has(Kind::Square);
+    let keep_kickers = non_square_kickers || has_square;
+    // When Square Joker is the only kicker-sensitive rule (and no Hook, no Tooth, and no
+    // round-goals finish search needing every kicker choice):
+    // - plays of size k != 4 never trigger Square, so unscored kickers cannot beat their scoring core;
+    // - plays of size k == 4 when no held card affects score depend only on their scoring core,
+    //   so duplicate 4-card kicker completions of the same scoring core score identically.
+    let square_prune = prefilter
+        && only.is_none()
+        && !non_square_kickers
+        && !flags.four_fingers
+        && has_square
+        && score::hook_takes(b, n) == 0
+        && !b.blind.active("bl_tooth")
+        && (scored.is_none() || b.goals.is_none());
+    let square_dedup_4 = square_prune && !score::held_read(b, &hand[..n]);
+    let mut seen_sq4 = [0u32; 64];
+    let mut seen_sq4_len = 0usize;
+
     let mut best: Option<(Play, bool)> = None;
     let mut surest = f64::NEG_INFINITY;
-    let mut played: Vec<Card> = Vec::with_capacity(5);
-    let mut held: Vec<Card> = Vec::with_capacity(n);
-    let mut idx: Vec<usize> = Vec::with_capacity(5);
+    let dummy = Card::new(crate::model::Rank(2), Suit::Spades);
+    let mut played_buf = [dummy; 5];
+    let mut held_buf = [dummy; 16];
+    let mut idx_buf = [0usize; 5];
     // every play within the part (or of `only`), in increasing order of its mask
     let mut mask = 0u32;
     let mut only = only.map(|o| o.iter());
@@ -419,26 +541,56 @@ fn best_play_among(
         if mask == 0 {
             break;
         }
-        let k = mask.count_ones();
+        let k = mask.count_ones() as usize;
         if k > 5 {
             continue;
         }
-        if prefilter && !keep_kickers && !could_all_score(hand, mask, n, flags) {
+        let filter_unscored = !keep_kickers || (square_prune && k != 4);
+        if prefilter && filter_unscored && !hm.could_all_score(mask, flags) {
             continue;
         }
-        idx.clear();
-        idx.extend((0..n).filter(|i| mask & (1 << i) != 0));
-        arrange(hand, &mut idx);
-        played.clear();
-        played.extend(idx.iter().map(|&i| hand[i]));
+        // Build `idx` in `arrange` order (non-xmult ascending, then xmult ascending) with zero sorting.
+        let mut ilen = 0usize;
+        let xm = mask & hm.xmult_mask;
+        let mut non_xm = mask & !xm;
+        while non_xm != 0 {
+            let i = non_xm.trailing_zeros() as usize;
+            idx_buf[ilen] = i;
+            played_buf[ilen] = hand[i];
+            ilen += 1;
+            non_xm &= non_xm - 1;
+        }
+        let mut rem_xm = xm;
+        while rem_xm != 0 {
+            let i = rem_xm.trailing_zeros() as usize;
+            idx_buf[ilen] = i;
+            played_buf[ilen] = hand[i];
+            ilen += 1;
+            rem_xm &= rem_xm - 1;
+        }
+        let idx = &idx_buf[..ilen];
+        let played = &played_buf[..ilen];
         // the hand depends only on the cards played (and the rules), not on the cards held
-        let mut known = seen.as_deref_mut().map(|d| d[mask as usize].get_or_insert_with(|| SeenPlay { info: hand::detect(&played, flags), floor: None }));
+        let mut known = seen.as_deref_mut().map(|d| d[mask as usize].get_or_insert_with(|| SeenPlay { info: hand::detect(played, flags), floor: None }));
         let info = match &known {
             Some(k) => k.info,
-            None => hand::detect(&played, flags),
+            None => hand::detect(played, flags),
         };
-        if !keep_kickers && info.scoring_len() != played.len() {
+        if filter_unscored && info.scoring_len() != ilen {
             continue;
+        }
+        if square_dedup_4 && ilen == 4 && info.scoring_len() < 4 {
+            let mut core = 0u32;
+            for si in info.scoring_iter() {
+                core |= 1u32 << idx[si];
+            }
+            if seen_sq4[..seen_sq4_len].contains(&core) {
+                continue;
+            }
+            if seen_sq4_len < seen_sq4.len() {
+                seen_sq4[seen_sq4_len] = core;
+                seen_sq4_len += 1;
+            }
         }
         let held_mask = part & !mask;
         // a floor scored with these cards held or more, none of them taking part, is this one
@@ -446,10 +598,17 @@ fn best_play_among(
             // no held card took part: no pick changed it, `sure` is the floor
             Some(f) => (f.score, f.score, f.hand, f.asked, f.parts),
             None => {
-                held.clear();
-                held.extend((0..n).filter(|i| held_mask & (1 << i) != 0).map(|i| hand[i]));
+                let mut hlen = 0usize;
+                let mut hm_rem = held_mask;
+                while hm_rem != 0 {
+                    let i = hm_rem.trailing_zeros() as usize;
+                    held_buf[hlen] = hand[i];
+                    hlen += 1;
+                    hm_rem &= hm_rem - 1;
+                }
+                let held = &held_buf[..hlen];
                 let mut rolls = Watched { rolls: Unlucky, asked: false };
-                let o = score::score_eval_with_meta(b, &meta, &played, &held, info, &mut rolls);
+                let o = score::score_eval_with_meta(b, &meta, played, held, info, &mut rolls);
                 if let Some(k) = known.as_mut().filter(|k| k.floor.is_none() && !o.held_used) {
                     k.floor = Some(SeenFloor { held: held_mask, score: o.score, hand: o.hand, asked: rolls.asked, parts: o.unbalanced });
                 }
@@ -461,7 +620,7 @@ fn best_play_among(
         }
         surest = surest.max(sure);
         if best.as_ref().is_none_or(|(p, _)| floor > p.floor) {
-            best = Some((Play { cards: idx.clone(), hand: hand_type, floor, sure, surest: 0.0, mean: floor }, asked));
+            best = Some((Play { cards: idx.to_vec(), hand: hand_type, floor, sure, surest: 0.0, mean: floor }, asked));
         }
     }
     best.map(|(p, asked)| (Play { surest, ..p }, asked))
@@ -613,7 +772,6 @@ impl<'a> HandParts<'a> {
             self.big.borrow_mut().push((idx.to_vec(), p.clone()));
             return p;
         }
-        let rest: Vec<Card> = idx.iter().map(|&i| hand[i]).collect();
         let part: u32 = idx.iter().fold(0, |m, &i| m | 1 << i);
         if let Some((_, p)) = self.done.borrow().iter().find(|e| e.0 == part) {
             return p.clone();
@@ -629,6 +787,7 @@ impl<'a> HandParts<'a> {
             // as `best_play_with`: a floor that rolled nothing (the part's other cards held) is
             // its average
             if rolled {
+                let rest: Vec<Card> = idx.iter().map(|&i| hand[i]).collect();
                 let rel: Vec<usize> = p.cards.iter().map(|c| idx.iter().position(|i| i == c).unwrap()).collect();
                 p.mean = mean_score(b, &rest, &rel, p.floor);
             }
@@ -636,53 +795,6 @@ impl<'a> HandParts<'a> {
         });
         self.done.borrow_mut().push((part, p.clone()));
         p
-    }
-}
-
-/// Whether every card of the play `mask` (of `hand`'s first `n`) could score, before running
-/// hand detection: Stone cards always do (state_events.lua `G.FUNCS.evaluate_play`); of the
-/// rest, 2 or 3 can only all score as one rank (a Pair, Three of a Kind: no flush or straight
-/// is that short), and 4 without Four Fingers only as Two Pair or Four of a Kind; 5 without
-/// Four Fingers only as a flush (hand.rs `flush`: one suit, a Wild card or Smeared Joker's
-/// colours aside), a straight (5 ranks) or two ranks at most (Full House, Five of a Kind).
-/// Splash isn't checked here (`best_play` doesn't call this with it). A shortcut:
-/// `hand::detect` decides.
-fn could_all_score(hand: &[Card], mask: u32, n: usize, flags: hand::RuleFlags) -> bool {
-    if flags.splash {
-        return true;
-    }
-    let mut cards = [0usize; 5];
-    let mut k = 0;
-    for (i, c) in hand.iter().enumerate().take(n) {
-        if mask & (1 << i) != 0 && c.enhancement != Some(Enhancement::Stone) {
-            if k == 5 {
-                return true;
-            }
-            cards[k] = i;
-            k += 1;
-        }
-    }
-    let mut ranks = [0u8; 5];
-    for j in 0..k {
-        ranks[j] = hand[cards[j]].rank.0;
-    }
-    match k {
-        2 | 3 => ranks[1..k].iter().all(|&r| r == ranks[0]),
-        4 if !flags.four_fingers => {
-            let mut r = [ranks[0], ranks[1], ranks[2], ranks[3]];
-            r.sort_unstable();
-            r[0] == r[1] && r[2] == r[3]
-        }
-        5 if !flags.four_fingers => {
-            let mut r = ranks;
-            r.sort_unstable();
-            let distinct = 1 + r.windows(2).filter(|w| w[0] != w[1]).count();
-            let c = |j: usize| &hand[cards[j]];
-            let wild = (0..5).any(|j| c(j).enhancement == Some(Enhancement::Wild));
-            let one_suit = (1..5).all(|j| if flags.smeared { c(j).suit.is_red() == c(0).suit.is_red() } else { c(j).suit == c(0).suit });
-            distinct <= 2 || distinct == 5 || wild || one_suit
-        }
-        _ => true,
     }
 }
 
@@ -6799,7 +6911,19 @@ mod tests {
         // debuffed; every other hand from two suits, so flushes are common) and boards with
         // the rules that change hands
         let mut rng = Rng::new(5);
-        let boards: [&[&str]; 7] = [&[], &["j_four_fingers"], &["j_shortcut", "j_smeared"], &["j_jolly", "j_droll"], &["j_four_fingers", "j_shortcut"], &["j_pareidolia", "j_four_fingers", "j_smeared"], &["j_smeared", "j_droll"]];
+        let boards: [&[&str]; 11] = [
+            &[],
+            &["j_four_fingers"],
+            &["j_shortcut", "j_smeared"],
+            &["j_jolly", "j_droll"],
+            &["j_four_fingers", "j_shortcut"],
+            &["j_pareidolia", "j_four_fingers", "j_smeared"],
+            &["j_smeared", "j_droll"],
+            &["j_square"],
+            &["j_square", "j_shoot_the_moon"],
+            &["j_square", "j_four_fingers", "j_smeared"],
+            &["j_square", "j_four_fingers", "j_trousers"],
+        ];
         for keys in boards {
             let b = sample_board(keys);
             for t in 0..600 {
