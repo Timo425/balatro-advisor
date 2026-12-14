@@ -850,11 +850,10 @@ mod tests {
         let _g = enter(Some(p.clone()));
         let outer: Vec<usize> = (0..12).collect();
         let out = par_map(&outer, |&k| {
-            let inner = par_chunks_split(64, 16, |i| {
+            par_chunks_split(64, 16, |i| {
                 decision();
                 k * 100 + i
-            });
-            inner
+            })
         });
         assert_eq!(out.len(), 12);
         for (k, row) in out.iter().enumerate() {

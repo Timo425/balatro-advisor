@@ -848,6 +848,7 @@ const IDENTITY_JORDER: [u8; INLINE_JOKERS] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 
 
 /// Stack-backed list of inline joker permutations (`copy_arrangements_inline`) to avoid heap
 /// allocation on boards with `<= 16` jokers.
+#[allow(clippy::large_enum_variant)]
 enum CopyOrders {
     Inline { buf: [[u8; INLINE_JOKERS]; 32], len: usize },
     Heap(Vec<[u8; INLINE_JOKERS]>),
@@ -937,6 +938,7 @@ fn copy_arrangements_inline(b: &Board) -> CopyOrders {
 /// Stack-allocated joker state buffer for boards of up to 16 jokers (zero heap allocation in the
 /// scoring hot path), with a `Vec` fallback for larger boards.
 #[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant)]
 enum JokerStates {
     Inline { buf: [JokerState; INLINE_JOKERS], len: usize },
     Heap(Vec<JokerState>),
@@ -2056,7 +2058,7 @@ fn pressed<R: Rolls + ?Sized>(b: &Board, played: &[Card], held: &[Card], info: H
                         None => sets.push((v, c, 1.0)),
                     }
                 }
-                let outs: Vec<(Outcome, f64)> = sets.iter().map(|(v, _, w)| (press_with(b, played, held, info.clone(), rolls, false, v, as_played), *w)).collect();
+                let outs: Vec<(Outcome, f64)> = sets.iter().map(|(v, _, w)| (press_with(b, played, held, info, rolls, false, v, as_played), *w)).collect();
                 // the set that costs most (`sure`), the one that costs least
                 let by = |better: &dyn Fn(f64, f64) -> bool| (0..outs.len()).fold(0, |a, i| if better(outs[i].0.score, outs[a].0.score) { i } else { a });
                 let (worst, best) = (by(&|x, y| x < y), by(&|x, y| x > y));
@@ -2268,7 +2270,7 @@ fn score_arranged_jokers<R: Rolls + ?Sized>(
         let pre_step = pass_pre_main(b, meta, &IDENTITY_JORDER, false, played, held, info, &mut pre_probe, true, false);
         let pre_unlucky_asked = pre_probe.asked;
         match pre_step {
-            Err(debuffed) => {
+            PreMainStep::Debuffed(debuffed) => {
                 // Blind blocked this hand: score is 0 for every joker order, so row always wins.
                 let res = if !pre_unlucky_asked && !trace {
                     debuffed
@@ -2277,7 +2279,7 @@ fn score_arranged_jokers<R: Rolls + ?Sized>(
                 };
                 return (res, None);
             }
-            Ok(pre_unlucky) if pre_unlucky.proposed == (None, None) => {
+            PreMainStep::Ready(pre_unlucky) if pre_unlucky.proposed == (None, None) => {
                 let mut base_probe = Probe { asked: pre_unlucky_asked };
                 let floor_main = pre_unlucky.run_main(meta, &IDENTITY_JORDER, false, &mut base_probe);
                 let base_asked = base_probe.asked;
@@ -2292,7 +2294,7 @@ fn score_arranged_jokers<R: Rolls + ?Sized>(
                         pre_unlucky.run_main(meta, &IDENTITY_JORDER, false, &mut Lucky).score
                     } else {
                         match pass_pre_main(b, meta, &IDENTITY_JORDER, false, played, held, info, &mut Lucky, true, false) {
-                            Ok(pl) if pl.proposed == (None, None) => {
+                            PreMainStep::Ready(pl) if pl.proposed == (None, None) => {
                                 let sc = pl.run_main(meta, &IDENTITY_JORDER, false, &mut Lucky).score;
                                 pre_lucky_opt = Some(Some(pl));
                                 sc
@@ -2308,6 +2310,7 @@ fn score_arranged_jokers<R: Rolls + ?Sized>(
                     floor_score
                 };
 
+                #[allow(clippy::large_enum_variant)]
                 enum BestWin {
                     MainOnly {
                         m: f64,
@@ -2344,7 +2347,7 @@ fn score_arranged_jokers<R: Rolls + ?Sized>(
                                 } else {
                                     if pre_lucky_opt.is_none() {
                                         match pass_pre_main(b, meta, &IDENTITY_JORDER, false, played, held, info, &mut Lucky, true, false) {
-                                            Ok(pl) if pl.proposed == (None, None) => pre_lucky_opt = Some(Some(pl)),
+                                            PreMainStep::Ready(pl) if pl.proposed == (None, None) => pre_lucky_opt = Some(Some(pl)),
                                             _ => pre_lucky_opt = Some(None),
                                         }
                                     }
@@ -2413,7 +2416,7 @@ fn score_arranged_jokers<R: Rolls + ?Sized>(
                     }
                 };
             }
-            Ok(_) => {}
+            PreMainStep::Ready(_) => {}
         }
     }
 
@@ -2676,8 +2679,13 @@ fn pass_with_order<R: Rolls + ?Sized>(
     make_pass(b, meta, jorder, permuted, played, held, info, rolls, trace, arrange, mask_down).run()
 }
 
-/// Runs only the pre-Main portion of a pass (through held cards), returning `Err(debuffed)` when
-/// the blind blocks the hand or `Ok(PreMain)` ready for `PreMain::run_main`.
+enum PreMainStep<'a> {
+    Ready(PreMain<'a>),
+    Debuffed(PassResult),
+}
+
+/// Runs only the pre-Main portion of a pass (through held cards), returning `Debuffed` when
+/// the blind blocks the hand or `Ready(PreMain)` ready for `PreMain::run_main`.
 #[allow(clippy::too_many_arguments)]
 fn pass_pre_main<'a, R: Rolls + ?Sized>(
     b: &'a Board,
@@ -2690,7 +2698,7 @@ fn pass_pre_main<'a, R: Rolls + ?Sized>(
     rolls: &mut R,
     arrange: bool,
     mask_down: bool,
-) -> Result<PreMain<'a>, PassResult> {
+) -> PreMainStep<'a> {
     make_pass(b, meta, jorder, permuted, played, held, info, rolls, false, arrange, mask_down).run_pre_main()
 }
 
@@ -3014,10 +3022,8 @@ impl<'a, R: Rolls + ?Sized> Pass<'a, '_, R> {
             self.apply(&ops, order.as_deref().filter(|_| exact), &mut chips, &mut mult);
             let order = order.map(|o| {
                 let mut scoring_idx = [0usize; 32];
-                let mut slen = 0usize;
-                for ci in self.info.scoring_iter() {
+                for (slen, ci) in self.info.scoring_iter().enumerate() {
                     scoring_idx[slen] = ci;
-                    slen += 1;
                 }
                 let mut v: Vec<usize> = o.iter().map(|&si| scoring_idx[si]).collect();
                 v.extend((0..self.played.len()).filter(|&i| !self.info.is_scoring(i)));
@@ -3051,11 +3057,11 @@ impl<'a, R: Rolls + ?Sized> Pass<'a, '_, R> {
         Ok((chips, mult))
     }
 
-    fn run_pre_main(mut self) -> Result<PreMain<'a>, PassResult> {
+    fn run_pre_main(mut self) -> PreMainStep<'a> {
         let Ok((chips, mult)) = self.run_cards_phase() else {
-            return Err(self.outcome(0.0, 0.0, true));
+            return PreMainStep::Debuffed(self.outcome(0.0, 0.0, true));
         };
-        Ok(PreMain {
+        PreMainStep::Ready(PreMain {
             b: self.b,
             played: self.played,
             held: self.held,
