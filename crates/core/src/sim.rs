@@ -696,6 +696,37 @@ const PARTS_MAX: usize = 12;
 /// tries every subset (`SUBSETS_MAX`); a bigger one's parts are searched each on its own, once
 const SHARE_MAX: usize = SUBSETS_MAX;
 
+thread_local! {
+    /// Reusable `HandParts::detected` tables (`2^n` entries, 8–16 KB for 8–9 card hands) to
+    /// avoid heap alloc/free on every simulated decision.
+    static SPARE_DETECTED: std::cell::RefCell<Vec<Vec<Option<SeenPlay>>>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn take_detected(size: usize) -> Vec<Option<SeenPlay>> {
+    if size == 0 {
+        return Vec::new();
+    }
+    let mut v = SPARE_DETECTED.with(|pool| pool.borrow_mut().pop()).unwrap_or_default();
+    v.clear();
+    v.resize(size, None);
+    v
+}
+
+impl Drop for HandParts<'_> {
+    fn drop(&mut self) {
+        let mut v = self.detected.take();
+        if !v.is_empty() && v.capacity() <= (1 << SHARE_MAX) {
+            v.clear();
+            SPARE_DETECTED.with(|pool| {
+                let mut p = pool.borrow_mut();
+                if p.len() < 4 {
+                    p.push(v);
+                }
+            });
+        }
+    }
+}
+
 impl<'a> HandParts<'a> {
     fn new(b: &'a Board, hand: &'a [Card]) -> Self {
         Self::with(b, hand, Searched::default())
@@ -707,13 +738,18 @@ impl<'a> HandParts<'a> {
     fn with(b: &'a Board, hand: &'a [Card], found: Searched) -> Self {
         let size = if hand.len() <= SHARE_MAX { 1 << hand.len() } else { 0 };
         let found = if found.hand.as_slice() == hand && found.detected.len() == size { found } else { Searched::default() };
-        let detected = if found.detected.len() == size { found.detected } else { vec![None; size] };
+        let detected = if found.detected.len() == size { found.detected } else { take_detected(size) };
         HandParts { b, hand, detected: std::cell::RefCell::new(detected), done: std::cell::RefCell::new(found.done), big: std::cell::RefCell::new(found.big), scored: std::cell::RefCell::new(found.scored), discards: found.discards }
     }
 
     /// What its searches found, to hand on (`with`)
-    fn searched(self) -> Searched {
-        Searched { hand: self.hand.to_vec(), detected: self.detected.into_inner(), done: self.done.into_inner(), big: self.big.into_inner(), scored: self.scored.into_inner(), discards: self.discards }
+    fn searched(mut self) -> Searched {
+        let detected = self.detected.take();
+        let done = self.done.take();
+        let big = self.big.take();
+        let scored = self.scored.take();
+        let discards = std::mem::take(&mut self.discards);
+        Searched { hand: self.hand.to_vec(), detected, done, big, scored, discards }
     }
 
     /// The board each card's discard alone leaves (the engine's step, `Board::discard`), by
@@ -2140,7 +2176,8 @@ fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
     } else {
         vec![]
     };
-    let ends = (!pile_sorted.is_empty()).then_some(Ends { pile: &pile_sorted, size });
+    let ends_val = (!pile_sorted.is_empty()).then(|| Ends::new(&pile_sorted, size));
+    let ends = ends_val.as_ref();
     let best_played: Vec<Card> = best.cards.iter().map(|&i| hand[i]).collect();
     let best_held: Vec<Card> = (0..hand.len()).filter(|i| !best.cards.contains(i)).map(|i| hand[i]).collect();
     // the policy's own discard when no chase goes, off pace with a discard left (`fallback_toss`;
@@ -2214,7 +2251,7 @@ fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
                     let drawn = (0..HELD_DRAWS)
                         .map(|s| {
                             h.truncate(held.len());
-                            h.extend(held_draws(e.pile, &[], count, s));
+                            e.draw_into(&[], count, s, &mut h);
                             score::score_eval_with_meta(on, &meta, &played, &h, info, &mut Unlucky).score
                         })
                         .sum::<f64>()
@@ -2410,23 +2447,45 @@ fn playing_on(b: &Board, hand: &[Card], best: &Play, hands: i64) -> f64 {
 /// (`later_best`; off only to test it); `start`: the plays this hand's own search left unbeaten
 /// on `b` (`HandParts::shortlist`), where they begin (else the first later hand searches in full)
 fn playing_on_with(b: &Board, hand: &[Card], best: &Play, hands: i64, shortcut: bool, shortlist: bool, start: Option<Shortlist>) -> f64 {
-    let cards = |play: &[usize]| -> (Vec<Card>, Vec<Card>) {
-        (play.iter().map(|&i| hand[i]).collect(), (0..hand.len()).filter(|i| !play.contains(i)).map(|i| hand[i]).collect())
-    };
     if hands <= 1 {
         return best.mean;
     }
+    let fill_cards = |play: &[usize], played: &mut Vec<Card>, held: &mut Vec<Card>| {
+        played.clear();
+        held.clear();
+        for &i in play {
+            played.push(hand[i]);
+        }
+        for (i, &c) in hand.iter().enumerate() {
+            if !play.contains(&i) {
+                held.push(c);
+            }
+        }
+    };
     let (mut total, mut last) = (best.mean, best.mean);
     // a start found on a board with other hands left than the round's (Dusk, Acrobat) is redone
     let mut short: Option<Shortlist> = if shortlist { start.map(|s| Shortlist { stale: s.stale || b.hands_left != hands, ..s }) } else { None };
     let mut board = b.clone();
     // the round counts down from `hands` (Acrobat and Dusk read it), as the round's own loop sets it
     board.hands_left = hands;
-    let mut play = best.cards.clone();
-    let (mut played, mut held) = cards(&play);
+    let mut played = Vec::with_capacity(5);
+    let mut held = Vec::with_capacity(hand.len());
+    fill_cards(&best.cards, &mut played, &mut held);
     let mut o = score::score(&board, &played, &held, &mut Unlucky, false);
     for _ in 1..hands {
-        let jokers = board.jokers.clone();
+        // Check whether `after_hand` changes `board.jokers` without cloning `Vec<Joker>` (and its
+        // `String` keys) in the common case (`<= 16` jokers and no Hook counter mutation).
+        let fast_snap = board.jokers.len() <= 16 && o.hooked.is_empty();
+        let mut jsnap = [(0.0f64, 0.0f64, 0.0f64, 0.0f64); 16];
+        let jlen = board.jokers.len();
+        let jokers_clone = if fast_snap {
+            for (s, jk) in jsnap.iter_mut().zip(&board.jokers) {
+                *s = (jk.mult, jk.x_mult, jk.extra.chips, jk.extra.n);
+            }
+            None
+        } else {
+            Some(board.jokers.clone())
+        };
         // The Eye's ban on the hands played this round isn't carried: the cards held stand in for
         // the ones drawn, which make other hands, and the real decision at that hand sees them
         // (with it, every later hand under The Eye was a lesser one of these cards and the player
@@ -2438,11 +2497,21 @@ fn playing_on_with(b: &Board, hand: &[Card], best: &Play, hands: i64, shortcut: 
         if let Some(s) = short.as_mut() {
             s.stale |= apart;
         }
+        let jokers_same = match &jokers_clone {
+            Some(prev) => board.jokers == *prev,
+            None => {
+                board.jokers.len() == jlen
+                    && jsnap[..jlen]
+                        .iter()
+                        .zip(&board.jokers)
+                        .all(|(&(m, xm, ch, n), jk)| jk.mult == m && jk.x_mult == xm && jk.extra.chips == ch && jk.extra.n == n)
+            }
+        };
         // the same play again when nothing it scores by moved (the jokers as they were, and it
         // scores as it did: what The Eye or The Arm do to it would show): it stays the best,
         // without searching again
         let again = score::score(&board, &played, &held, &mut Unlucky, false);
-        if shortcut && board.jokers == jokers && again.score == o.score {
+        if shortcut && jokers_same && again.score == o.score {
             total += last;
             o = again;
             continue;
@@ -2450,8 +2519,7 @@ fn playing_on_with(b: &Board, hand: &[Card], best: &Play, hands: i64, shortcut: 
         let next = if shortlist { later_best(&board, hand, &mut short) } else { best_play(&board, hand) };
         let Some(next) = next else { break };
         (total, last) = (total + next.mean, next.mean);
-        play = next.cards;
-        (played, held) = cards(&play);
+        fill_cards(&next.cards, &mut played, &mut held);
         o = score::score(&board, &played, &held, &mut Unlucky, false);
     }
     total
@@ -3412,22 +3480,79 @@ const AIM_SINGLES: usize = 2;
 
 /// The screen for `aim_score`: its middle completion only (not the best, not the worst), every
 /// random roll failing, with the cards held beside it (`held_beside`: the first draw).
-fn aim_quick(b: &Board, aim: &Aim, hand: &[Card], held: &[usize], ends: Option<Ends>) -> f64 {
+fn aim_quick(b: &Board, aim: &Aim, hand: &[Card], held: &[usize], ends: Option<&Ends>) -> f64 {
     let kept: Vec<Card> = held.iter().filter(|i| !aim.keep.contains(i)).map(|&i| hand[i]).collect();
-    let mut all = aim_completions_held(b, aim, hand);
-    let (cards, _, rest) = all.swap_remove(all.len() / 2);
-    let held = held_beside(aim, hand, &cards, &rest, &kept, ends, 0);
+    let (cards, rest) = aim_middle_completion(b, aim, hand);
+    let mut held_buf = Vec::new();
+    held_beside_into(aim, hand, &cards, &rest, &kept, ends, 0, &mut held_buf);
     let meta = score::BoardMeta::of(b);
     let info = hand::detect(&cards, meta.flags);
-    score::score_eval_with_meta(b, &meta, &cards, &held, info, &mut Unlucky).score
+    score::score_eval_with_meta(b, &meta, &cards, &held_buf, info, &mut Unlucky).score
 }
 
 /// The draw pile (in a fixed order) and the hand size, when the score reads held cards: the
-/// cards a completed plan holds beside it then count the ones drawn into the slots it doesn't keep
-#[derive(Clone, Copy)]
+/// cards a completed plan holds beside it then count the ones drawn into the slots it doesn't keep.
+/// Shuffled orders for draws `0..HELD_DRAWS_LAST` are computed lazily once per decision and reused
+/// across every plan, completion, and dig.
 struct Ends<'a> {
     pile: &'a [Card],
     size: usize,
+    orders: [std::cell::OnceCell<Vec<Card>>; HELD_DRAWS_LAST],
+}
+
+impl<'a> Ends<'a> {
+    fn new(pile: &'a [Card], size: usize) -> Self {
+        Self { pile, size, orders: std::array::from_fn(|_| std::cell::OnceCell::new()) }
+    }
+
+    fn order(&self, s: usize) -> &[Card] {
+        self.orders[s]
+            .get_or_init(|| {
+                let mut order = self.pile.to_vec();
+                shuffle(&mut order, &mut Rng::new(0x4e1d_0000 + s as u64));
+                order
+            })
+            .as_slice()
+    }
+
+    /// Appends `count` cards drawn from `self.order(s)` skipping the cards in `taken` (same
+    /// result as `held_draws(self.pile, taken, count, s)` without re-shuffling `pile`).
+    fn draw_into(&self, taken: &[Card], count: usize, s: usize, out: &mut Vec<Card>) {
+        if count == 0 {
+            return;
+        }
+        let order = self.order(s);
+        let mut added = 0usize;
+        if taken.is_empty() {
+            let take = count.min(order.len());
+            out.extend_from_slice(&order[..take]);
+            return;
+        }
+        let mut skip_buf = [Card::new(crate::model::Rank(2), Suit::Spades); 8];
+        let mut skip_vec;
+        let (skip_slice, mut skip_len): (&mut [Card], usize) = if taken.len() <= 8 {
+            skip_buf[..taken.len()].copy_from_slice(taken);
+            (&mut skip_buf, taken.len())
+        } else {
+            skip_vec = taken.to_vec();
+            let l = skip_vec.len();
+            (&mut skip_vec, l)
+        };
+        for &c in order {
+            if added >= count {
+                break;
+            }
+            if skip_len > 0
+                && let Some(p) = skip_slice[..skip_len].iter().position(|t| *t == c)
+            {
+                skip_len -= 1;
+                skip_slice.swap(p, skip_len);
+                continue;
+            }
+            out.push(c);
+            added += 1;
+        }
+    }
 }
 
 /// The draws a plan's completions are scored with when they hold drawn cards (`held_beside`),
@@ -3448,29 +3573,60 @@ const HELD_DRAWS_LAST: usize = 16;
 /// the plan) and `rest` (the plan's cards beyond the five played), and, when the score reads held
 /// cards (`ends`), the hand filled to its size from the pile: draw `s` of `held_draws`, without
 /// the completion's own fits. Without `ends`, `kept` alone.
-fn held_beside(aim: &Aim, hand: &[Card], cards: &[Card], rest: &[Card], kept: &[Card], ends: Option<Ends>, s: usize) -> Vec<Card> {
-    let Some(e) = ends else { return kept.to_vec() };
+#[cfg(test)]
+fn held_beside(aim: &Aim, hand: &[Card], cards: &[Card], rest: &[Card], kept: &[Card], ends: Option<&Ends>, s: usize) -> Vec<Card> {
+    let mut out = Vec::new();
+    held_beside_into(aim, hand, cards, rest, kept, ends, s, &mut out);
+    out
+}
+
+/// Allocation-reusing version of `held_beside` writing directly into `out`.
+#[allow(clippy::too_many_arguments)]
+fn held_beside_into(aim: &Aim, hand: &[Card], cards: &[Card], rest: &[Card], kept: &[Card], ends: Option<&Ends>, s: usize, out: &mut Vec<Card>) {
+    out.clear();
+    let Some(e) = ends else {
+        out.extend_from_slice(kept);
+        return;
+    };
     // the plan's own cards stay, then `kept` in its order (the cards worth holding first), up to
     // the hand's size: a guard, as a plan whose cards don't fit beside the cards held back is
     // never made (`aim_odds`)
-    let mut held: Vec<Card> = rest.iter().chain(kept).copied().collect();
-    held.truncate(e.size.saturating_sub(cards.len()));
-    // the fits: the completion's cards that aren't the plan's own
-    let mut fits: Vec<Card> = cards.iter().chain(rest).copied().collect();
+    out.extend_from_slice(rest);
+    out.extend_from_slice(kept);
+    out.truncate(e.size.saturating_sub(cards.len()));
+    let count = e.size.saturating_sub(cards.len() + out.len());
+    if count == 0 {
+        return;
+    }
+    // the fits: the completion's cards that aren't the plan's own (stack buffer for <= 16 cards)
+    let total_comp = cards.len() + rest.len();
+    let mut fits_buf = [Card::new(crate::model::Rank(2), Suit::Spades); 16];
+    let mut fits_vec;
+    let (fits_slice, mut fits_len): (&mut [Card], usize) = if total_comp <= 16 {
+        fits_buf[..cards.len()].copy_from_slice(cards);
+        fits_buf[cards.len()..total_comp].copy_from_slice(rest);
+        (&mut fits_buf, total_comp)
+    } else {
+        fits_vec = Vec::with_capacity(total_comp);
+        fits_vec.extend_from_slice(cards);
+        fits_vec.extend_from_slice(rest);
+        (&mut fits_vec, total_comp)
+    };
     for &i in &aim.keep {
-        if let Some(p) = fits.iter().position(|c| *c == hand[i]) {
-            fits.swap_remove(p);
+        let target = hand[i];
+        if let Some(p) = fits_slice[..fits_len].iter().position(|c| *c == target) {
+            fits_len -= 1;
+            fits_slice.swap(p, fits_len);
         }
     }
-    let count = e.size.saturating_sub(cards.len() + held.len());
-    held.extend(held_draws(e.pile, &fits, count, s));
-    held
+    e.draw_into(&fits_slice[..fits_len], count, s, out);
 }
 
 /// `count` cards drawn from `pile` (in a fixed order) without the cards `taken`: draw `s` is one
 /// order of the whole pile, seeded by `s` alone, whose first cards not taken are drawn, so every
 /// plan, and the hand a dig leaves, sees the same draws but where a plan's own fit falls, and a
 /// draw of more cards begins with those of fewer
+#[cfg(test)]
 fn held_draws(pile: &[Card], taken: &[Card], count: usize, s: usize) -> Vec<Card> {
     let mut order: Vec<Card> = pile.to_vec();
     shuffle(&mut order, &mut Rng::new(0x4e1d_0000 + s as u64));
@@ -3488,6 +3644,77 @@ fn held_draws(pile: &[Card], taken: &[Card], count: usize, s: usize) -> Vec<Card
         }
     }
     out
+}
+
+/// Distinct cards in `fits` (a debuffed copy apart from a live one), weighted by multiplicity and
+/// sorted by `Card::order_cmp`.
+fn distinct_fits(fits: &[Card]) -> Vec<(Card, f64)> {
+    let mut v: Vec<(Card, f64)> = vec![];
+    for c in fits {
+        match v.iter_mut().find(|x| x.0.same_kind(c) && x.0.debuff == c.debuff) {
+            Some(x) => x.1 += 1.0,
+            None => v.push((*c, 1.0)),
+        }
+    }
+    v.sort_by(|x, y| x.0.order_cmp(&y.0));
+    v
+}
+
+/// Splits a completion `cards` into `(played, rest)` (running `best_play` when `cards.len() > 5`).
+fn split_completion(b: &Board, mut cards: Vec<Card>) -> (Vec<Card>, Vec<Card>) {
+    let mut rest = vec![];
+    if cards.len() > 5 {
+        let mut play: Vec<Card> = best_play(b, &cards).map(|p| p.cards.iter().map(|&i| cards[i]).collect()).unwrap_or_else(|| cards.clone());
+        play.truncate(5);
+        for c in &play {
+            if let Some(p) = cards.iter().position(|d| d == c) {
+                cards.swap_remove(p);
+            }
+        }
+        rest = cards;
+        cards = play;
+    }
+    (cards, rest)
+}
+
+/// Only the middle completion (`all[all.len() / 2]`) of `aim_completions_held`, avoiding building
+/// and running `best_play` on the other 9–39 completions during `aim_quick` screening.
+fn aim_middle_completion(b: &Board, aim: &Aim, hand: &[Card]) -> (Vec<Card>, Vec<Card>) {
+    let mut cards: Vec<Card> = aim.keep.iter().map(|&i| hand[i]).collect();
+    if aim.groups.len() <= 2 && aim.groups.iter().all(|g| g.1 == 1) {
+        let firsts = distinct_fits(&aim.groups[0].0);
+        if let Some(g1) = aim.groups.get(1) {
+            let seconds = distinct_fits(&g1.0);
+            let mid = (firsts.len() * seconds.len()) / 2;
+            cards.push(firsts[mid / seconds.len()].0);
+            cards.push(seconds[mid % seconds.len()].0);
+        } else {
+            cards.push(firsts[firsts.len() / 2].0);
+        }
+    } else {
+        let mid = AIM_FILLS / 2;
+        let mut rng = Rng::new(0x1d1e);
+        for step in 0..=mid {
+            if step < mid {
+                for (fits, n) in &aim.groups {
+                    let take = (*n).min(fits.len());
+                    for k in 0..take {
+                        let _ = rng.below(fits.len() - k);
+                    }
+                }
+            } else {
+                for (fits, n) in &aim.groups {
+                    let mut pool = fits.clone();
+                    for _ in 0..*n {
+                        if !pool.is_empty() {
+                            cards.push(pool.swap_remove(rng.below(pool.len())));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    split_completion(b, cards)
 }
 
 /// Random completions drawn for a plan more than one card away
@@ -3508,22 +3735,10 @@ fn aim_completions(b: &Board, aim: &Aim, hand: &[Card]) -> Vec<(Vec<Card>, f64)>
 /// more: its kept cards and fits beyond the best five), which stay in hand
 fn aim_completions_held(b: &Board, aim: &Aim, hand: &[Card]) -> Vec<(Vec<Card>, f64, Vec<Card>)> {
     let base: Vec<Card> = aim.keep.iter().map(|&i| hand[i]).collect();
-    let distinct = |fits: &[Card]| -> Vec<(Card, f64)> {
-        let mut v: Vec<(Card, f64)> = vec![];
-        for c in fits {
-            // a debuffed copy (The Pillar's) apart from a live one
-            match v.iter_mut().find(|x| x.0.same_kind(c) && x.0.debuff == c.debuff) {
-                Some(x) => x.1 += 1.0,
-                None => v.push((*c, 1.0)),
-            }
-        }
-        v.sort_by(|x, y| x.0.order_cmp(&y.0));
-        v
-    };
     let mut out = vec![];
     if aim.groups.len() <= 2 && aim.groups.iter().all(|g| g.1 == 1) {
-        let firsts = distinct(&aim.groups[0].0);
-        let seconds = aim.groups.get(1).map(|g| distinct(&g.0));
+        let firsts = distinct_fits(&aim.groups[0].0);
+        let seconds = aim.groups.get(1).map(|g| distinct_fits(&g.0));
         for (c, w) in &firsts {
             match &seconds {
                 None => out.push((base.iter().copied().chain([*c]).collect(), *w)),
@@ -3548,20 +3763,9 @@ fn aim_completions_held(b: &Board, aim: &Aim, hand: &[Card]) -> Vec<(Vec<Card>, 
     // a completion is what you'd play of it: more than five cards (a plan keeping five or more)
     // give their best play, which holds the card that completes it; the rest stay in hand
     out.into_iter()
-        .map(|(mut cards, w)| {
-            let mut rest = vec![];
-            if cards.len() > 5 {
-                let mut play: Vec<Card> = best_play(b, &cards).map(|p| p.cards.iter().map(|&i| cards[i]).collect()).unwrap_or_else(|| cards.clone());
-                play.truncate(5);
-                for c in &play {
-                    if let Some(p) = cards.iter().position(|d| d == c) {
-                        cards.swap_remove(p);
-                    }
-                }
-                rest = cards;
-                cards = play;
-            }
-            (cards, w, rest)
+        .map(|(cards, w)| {
+            let (play, rest) = split_completion(b, cards);
+            (play, w, rest)
         })
         .collect()
 }
@@ -3577,7 +3781,7 @@ fn aim_completions_held(b: &Board, aim: &Aim, hand: &[Card]) -> Vec<(Vec<Card>, 
 /// completion is then worth that score if it reaches it, else nothing. `burns`: each completion
 /// scored at the better of the board's discards left and none, as the policy burns them before
 /// playing it when that scores more (`burn_pays`).
-fn aim_score(b: &Board, aim: &Aim, hand: &[Card], held: &[usize], ends: Option<Ends>, last: Option<f64>, burns: bool) -> f64 {
+fn aim_score(b: &Board, aim: &Aim, hand: &[Card], held: &[usize], ends: Option<&Ends>, last: Option<f64>, burns: bool) -> f64 {
     let kept: Vec<Card> = held.iter().filter(|i| !aim.keep.contains(i)).map(|&i| hand[i]).collect();
     let all = aim_completions_held(b, aim, hand);
     // each completion's hand detected once
@@ -3589,12 +3793,13 @@ fn aim_score(b: &Board, aim: &Aim, hand: &[Card], held: &[usize], ends: Option<E
     // the middle completion's floor, when worked out for the check (it's its score when nothing
     // is random); a floor that asked for no roll (`Watched`) is its ceiling too
     let mut mid_floor = None;
-    let mid_held = held_beside(aim, hand, mid, &all[all.len() / 2].2, &kept, ends, 0);
+    let mut held_buf = Vec::with_capacity(ends.map_or(kept.len(), |e| e.size));
+    held_beside_into(aim, hand, mid, &all[all.len() / 2].2, &kept, ends, 0, &mut held_buf);
     let random = all.iter().any(|x| x.0.iter().any(lucky)) || {
         let mut w = Watched { rolls: Unlucky, asked: false };
-        let floor = score::score_eval_with_meta(b, &meta, mid, &mid_held, mid_info, &mut w).score;
+        let floor = score::score_eval_with_meta(b, &meta, mid, &held_buf, mid_info, &mut w).score;
         mid_floor = Some(floor);
-        w.asked && score::score_eval_with_meta(b, &meta, mid, &mid_held, mid_info, &mut crate::engine::Lucky).score > floor
+        w.asked && score::score_eval_with_meta(b, &meta, mid, &held_buf, mid_info, &mut crate::engine::Lucky).score > floor
     };
     let none = (burns && b.discards_left > 0).then(|| {
         let mut z = b.clone();
@@ -3620,15 +3825,15 @@ fn aim_score(b: &Board, aim: &Aim, hand: &[Card], held: &[usize], ends: Option<E
     for (k, ((cards, w, rest), &info)) in all.iter().zip(&infos).enumerate() {
         for r in 0..per {
             // every plan on the same draws (the hand a dig leaves on the first `HELD_DRAWS`)
-            let held = held_beside(aim, hand, cards, rest, &kept, ends, s % draws);
+            held_beside_into(aim, hand, cards, rest, &kept, ends, s % draws, &mut held_buf);
             s += 1;
             let same = random.then(|| rolls.clone());
             let x = match (random, mid_floor) {
-                (true, _) => score::score_eval_with_meta(b, &meta, cards, &held, info, &mut rolls).score,
+                (true, _) => score::score_eval_with_meta(b, &meta, cards, &held_buf, info, &mut rolls).score,
                 (false, Some(f)) if ends.is_none() && k == all.len() / 2 && r == 0 => f,
-                (false, _) => score::score_eval_with_meta(b, &meta, cards, &held, info, &mut Unlucky).score,
+                (false, _) => score::score_eval_with_meta(b, &meta, cards, &held_buf, info, &mut Unlucky).score,
             };
-            total += w * reached(burned(x, cards, &held, info, same), last);
+            total += w * reached(burned(x, cards, &held_buf, info, same), last);
             weight += w;
         }
     }
@@ -7235,7 +7440,8 @@ mod tests {
         let deck: Vec<Card> = standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.same_kind(c))).collect();
         let mut pile = deck.clone();
         pile.sort_by(|p, q| p.order_cmp(q));
-        let ends = Some(Ends { pile: &pile, size: 8 });
+        let ends_val = Ends::new(&pile, 8);
+        let ends = Some(&ends_val);
         let flush = |b: &Board| aims(b, &hand, &deck, false).into_iter().find(|a| a.hand == HandType::Flush && a.keep == [0, 1, 2, 3]).unwrap();
         let fist = sample_board(&["j_raised_fist"]);
         let a = flush(&fist);
@@ -7250,7 +7456,8 @@ mod tests {
         let deck: Vec<Card> = standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.same_kind(c))).collect();
         let mut pile = deck.clone();
         pile.sort_by(|p, q| p.order_cmp(q));
-        let ends = Some(Ends { pile: &pile, size: 8 });
+        let ends_val = Ends::new(&pile, 8);
+        let ends = Some(&ends_val);
         let b = sample_board(&[]);
         let a = aims(&b, &hand, &deck, false).into_iter().find(|a| a.hand == HandType::Flush && a.keep == [0, 1]).unwrap();
         let kept: Vec<Card> = hand[2..].to_vec();
@@ -7264,6 +7471,7 @@ mod tests {
     #[test]
     fn held_draws_are_shared_and_a_plan_skips_only_its_fits() {
         let pile: Vec<Card> = standard_deck();
+        let ends = Ends::new(&pile, 8);
         for s in 0..4 {
             let all = held_draws(&pile, &[], 6, s);
             // a draw of fewer cards is the start of one of more
@@ -7273,6 +7481,25 @@ mod tests {
             let mut without: Vec<Card> = all.clone();
             without.remove(2);
             assert_eq!(held_draws(&pile, &[fit], 5, s), without);
+            let mut cached = Vec::new();
+            ends.draw_into(&[fit], 5, s, &mut cached);
+            assert_eq!(cached, without);
+        }
+    }
+
+    #[test]
+    fn aim_middle_completion_matches_full_completions_list() {
+        let hand = Card::parse_list("KS KH KD 5C 9D 2H 3S 4C").unwrap();
+        let deck: Vec<Card> = standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.same_kind(c))).collect();
+        let b = sample_board(&[]);
+        for a in aims(&b, &hand, &deck, false) {
+            let all = aim_completions_held(&b, &a, &hand);
+            if all.is_empty() {
+                continue;
+            }
+            let (ref_cards, _, ref_rest) = &all[all.len() / 2];
+            let (got_cards, got_rest) = aim_middle_completion(&b, &a, &hand);
+            assert_eq!((&got_cards, &got_rest), (ref_cards, ref_rest));
         }
     }
 
