@@ -26,7 +26,7 @@ Money past the cap and skip-or-play as the reviews found them: a swap's unit, th
 
 Where: any (the code and the owner's saved games; no game needed)
 
-_Placed on top by the three-provider review (2026-12-14, Claude Opus 5.5 in cloud + Codex GPT-6.3 Astra High + Gemini 4 Neon High) of "Money past the cap and skip-or-play as the reviews found them" (`44191a0~1..25e5dac`, fixtures `e09a841~1..3738046`), reports in `~/.local/share/balatro-advisor/reviews/2026-12-14-money-past-cap-25e5dac-{gemini-4-neon,gpt-6.3-astra}.md` and fixtures `reviews/2026-12-13-1701-money-past-the-cap-and-skip-or-play-as-the-reviews-found-them-a-swap-s-unit-the.md`. Frame choice left to the owner: Gemini challenged patching `swap_ratios`/`runs_out` further instead of pulling the parked `l0` card ("Your board's baseline on a full row holds a typical find past the slots (`l0`)") forward; confirm whether to fold `l0` in here or keep it parked. Does not duplicate `(ae)` (Chaos the Clown's kept free reroll) or the parked `l0` card's other readers._
+_Placed on top by the three-provider review (2026-12-14, Claude Opus 5.5 in cloud + Codex GPT-6.3 Astra High + Gemini 4 Neon High) of "Money past the cap and skip-or-play as the reviews found them" (`44191a0~1..25e5dac`, fixtures `e09a841~1..3738046`), reports in `~/.local/share/balatro-advisor/reviews/2026-12-14-money-past-cap-25e5dac-{gemini-4-neon,gpt-6.3-astra}.md` and fixtures `reviews/2026-12-13-1701-money-past-the-cap-and-skip-or-play-as-the-reviews-found-them-a-swap-s-unit-the.md`. Frame split for this card's agent (not the owner): Gemini challenged patching `swap_ratios`/`runs_out` further instead of retiring `swap_ratios` via the parked `l0` card ("Your board's baseline on a full row holds a typical find past the slots (`l0`)"), while Claude and Codex held the local frame; decide in step 2 by blast radius and cost. Leaves `(ae)` (Chaos the Clown's kept free reroll, pre-existing) and the parked `l0` card's other readers separate._
 
 Background:
 ```
@@ -42,7 +42,7 @@ M5. Missing caller-level H1 test & doc/diagnosis fixes. `money_past_the_cap_read
 
 Prompt:
 ```
-1. Confirm with the owner whether to fold the parked `l0` card ("Your board's baseline on a full row holds a typical find past the slots (`l0`)") into this card or keep it parked.
+1. Decide in step 2 (without asking the owner): keep the parked `l0` card ("Your board's baseline on a full row holds a typical find past the slots (`l0`)") separate and fix `Spending` locally, unless measuring `l0` shows fixing `fill_split_with` and retiring `swap_ratios` now is cleaner and cheaper than patching `swap_ratios` further. Leave `(ae)` (Chaos the Clown) out of this card.
 2. Follow CLAUDE.md's "Refining the advice" in full:
    - H1 & M4: populate `Spending.yours` on rows that can fill up (not only `full_now`), so buying an Eternal joker or a pair into the last free slot(s) swaps against your real swappable jokers instead of hitting `open_slots = 0`; update `money_past_the_cap_walks_the_row_an_option_leaves` (advise.rs:11245-11257) so it tests an all-Eternal row for `open_slots = 0` and a swappable-joker row for keeping its swappable jokers; short-circuit or skip pointless reroll caps in `walk_policies` when `open_slots == 0`.
    - M1: put pool finds and held/bought jokers on one consistent unit in `Spending` (`Kept::Weighted`), both after a full-row swap and on perishable full rows, so a weaker find never counts as an upgrade over a stronger held/bought joker.
