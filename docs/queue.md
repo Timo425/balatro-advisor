@@ -56,6 +56,7 @@ Prompt:
 3. Prove per step 4: cargo test, clippy, snapshot diff; the history check on the copy boards (`BAV_HOLDS=j_blueprint,j_brainstorm`) and the face-down kinds with a copy; the shop check on the shops R1's count reaches; timing on gap 37's copy list. Two step 5 rounds.
 
 Done = R1-R6 fixed and proven, R1's reach counted, gap 37 in docs/design.md saying what holds.
+Its task-end outside review also covers 9aab97f~1..36a2932 (fixtures 40af9ef~1..40af9ef): the Codex and Claude seats were skipped there for weekly budget.
 ```
 
 ## Money past the cap after 25e5dac: free-slot Eternal/pair lockout, Kept::Weighted swap inversion, expiring rentals and proof gaps (gap 17, gap 39)
