@@ -90,6 +90,10 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   `Outside review: no, <why>`. Identify the specific open question or missing family.
   Give each repo's inclusive range as `<first>~1..<last>` and two or three open questions.
   An unexplained difference must be settled before shipping under step 4.
+  Apply the owner boundary (`docs/workflow.md`) to review dispositions too: a frame disagreement
+  or open question over internal architecture, refactoring, card splitting or check scoping is
+  never escalated to the owner — settle it from evidence, or record both paths in the queued card
+  for its agent (or the direction check) to decide in step 2.
   Outside a task's review, a commit (a follow-up the owner asked for, a fix a review called for, a
   standalone question's answer) that writes a diagnosis, a measurement or a verdict into the docs
   or the queue first gets one bounded checker: given the commit's text and the code and data
