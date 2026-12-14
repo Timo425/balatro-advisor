@@ -63,18 +63,61 @@ pub struct RuleFlags {
     pub pareidolia: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HandInfo {
     pub hand: HandType,
     /// Bitmask of every hand the play *contains* (`next(poker_hands[X])` in the game).
     pub contains: u16,
-    /// Indices into the played cards, in play order.
-    pub scoring: Vec<usize>,
+    /// Bitmask of scoring card indices in play order (bit `i` = played card `i` scores).
+    pub scoring_mask: u32,
+}
+
+/// Iterator over the scoring card indices in ascending play order.
+#[derive(Debug, Clone, Copy)]
+pub struct ScoringIter(u32);
+
+impl Iterator for ScoringIter {
+    type Item = usize;
+
+    #[inline]
+    fn next(&mut self) -> Option<usize> {
+        if self.0 == 0 {
+            return None;
+        }
+        let i = self.0.trailing_zeros() as usize;
+        self.0 &= self.0 - 1;
+        Some(i)
+    }
 }
 
 impl HandInfo {
+    #[inline]
     pub fn contains(&self, h: HandType) -> bool {
         self.contains & h.bit() != 0
+    }
+
+    #[inline]
+    pub fn scoring_len(&self) -> usize {
+        self.scoring_mask.count_ones() as usize
+    }
+
+    #[inline]
+    pub fn scoring_first(&self) -> Option<usize> {
+        (self.scoring_mask != 0).then(|| self.scoring_mask.trailing_zeros() as usize)
+    }
+
+    #[inline]
+    pub fn is_scoring(&self, i: usize) -> bool {
+        i < 32 && (self.scoring_mask & (1u32 << i)) != 0
+    }
+
+    #[inline]
+    pub fn scoring_iter(&self) -> ScoringIter {
+        ScoringIter(self.scoring_mask)
+    }
+
+    pub fn scoring_vec(&self) -> Vec<usize> {
+        self.scoring_iter().collect()
     }
 }
 
@@ -142,10 +185,6 @@ fn nominal(c: &Card) -> f64 {
 /// cards, so everything below works on `u32` masks with no allocation.
 type Mask = u32;
 
-fn bits(m: Mask) -> impl Iterator<Item = usize> {
-    (0..32).filter(move |i| m & (1 << i) != 0)
-}
-
 /// `get_X_same`: for each group size, the highest-id group and how many groups there are.
 struct Groups {
     first: [Mask; 6],
@@ -182,10 +221,38 @@ fn flush(cards: &[Card], f: RuleFlags) -> Option<Mask> {
     if cards.len() > 5 || cards.len() < need {
         return None;
     }
-    Suit::ALL.iter().find_map(|&suit| {
-        let t: Mask = cards.iter().enumerate().filter(|(_, c)| is_suit(c, suit, false, true, f.smeared)).fold(0, |m, (i, _)| m | 1 << i);
-        (t.count_ones() as usize >= need).then_some(t)
-    })
+    // Single pass over `cards` collecting masks for all four suits in `Suit::ALL` order.
+    let mut masks = [0 as Mask; 4];
+    for (i, c) in cards.iter().enumerate() {
+        if c.enhancement == Some(Enhancement::Stone) {
+            continue;
+        }
+        let bit = 1u32 << i;
+        if c.enhancement == Some(Enhancement::Wild) && !c.debuff {
+            for m in &mut masks {
+                *m |= bit;
+            }
+            continue;
+        }
+        if f.smeared {
+            if c.suit.is_red() {
+                masks[Suit::Hearts as usize] |= bit;
+                masks[Suit::Diamonds as usize] |= bit;
+            } else {
+                masks[Suit::Spades as usize] |= bit;
+                masks[Suit::Clubs as usize] |= bit;
+            }
+        } else {
+            masks[c.suit as usize] |= bit;
+        }
+    }
+    for suit in Suit::ALL {
+        let t = masks[suit as usize];
+        if t.count_ones() as usize >= need {
+            return Some(t);
+        }
+    }
+    None
 }
 
 /// `get_straight`
@@ -244,7 +311,6 @@ pub fn detect(played: &[Card], f: RuleFlags) -> HandInfo {
     let (p5, p4, p3, p2) = (g.count[5] > 0, g.count[4] > 0, g.count[3] > 0, g.count[2] > 0);
     let pf = flush(played, f);
     let ps = straight(played, f);
-    let ph = highest(played);
 
     // found[h] = the cards of hand h, if the play contains it
     let mut found: [Option<Mask>; 12] = [None; 12];
@@ -282,8 +348,9 @@ pub fn detect(played: &[Card], f: RuleFlags) -> HandInfo {
     if p2 {
         found[Pair as usize] = Some(g.first[2]);
     }
-    if let Some(h) = ph {
-        found[HighCard as usize] = Some(1 << h);
+    if !played.is_empty() {
+        // HighCard is always contained in any non-empty play; only compute `highest` if it wins.
+        found[HighCard as usize] = Some(0);
     }
     // "Contains" propagation at the end of evaluate_poker_hand: 5oak → 4oak → 3oak → pair.
     // The game fills these with group lists; only non-emptiness matters for `contains`.
@@ -299,11 +366,16 @@ pub fn detect(played: &[Card], f: RuleFlags) -> HandInfo {
 
     let contains = HandType::ALL.iter().filter(|h| found[**h as usize].is_some()).fold(0, |m, h| m | h.bit());
     let hand = HandType::ALL.into_iter().find(|h| found[*h as usize].is_some()).unwrap_or(HighCard);
-    let mut scoring = found[hand as usize].unwrap_or(0);
+    let mut scoring = if hand == HighCard {
+        highest(played).map_or(0, |h| 1 << h)
+    } else {
+        found[hand as usize].unwrap_or(0)
+    };
 
     // evaluate_play: Splash makes every played card score; Stone cards always score.
+    let len_mask = if played.len() >= 32 { Mask::MAX } else { (1 << played.len()) - 1 };
     if f.splash {
-        scoring = if played.len() >= 32 { Mask::MAX } else { (1 << played.len()) - 1 };
+        scoring = len_mask;
     } else {
         for (i, c) in played.iter().enumerate() {
             if c.enhancement == Some(Enhancement::Stone) {
@@ -312,7 +384,7 @@ pub fn detect(played: &[Card], f: RuleFlags) -> HandInfo {
         }
     }
     // table.sort(scoring_hand, by screen x) → play order, which is bit order
-    HandInfo { hand, contains, scoring: bits(scoring).filter(|&i| i < played.len()).collect() }
+    HandInfo { hand, contains, scoring_mask: scoring & len_mask }
 }
 
 #[cfg(test)]
@@ -362,7 +434,7 @@ mod tests {
         use HandType::*;
         assert_eq!(d("AS", NONE).hand, HighCard);
         let p = d("KS KH 3D", NONE);
-        assert_eq!((p.hand, p.scoring.clone()), (Pair, vec![0, 1]));
+        assert_eq!((p.hand, p.scoring_vec()), (Pair, vec![0, 1]));
         assert_eq!(d("KS KH 3D 3C", NONE).hand, TwoPair);
         assert_eq!(d("KS KH KD 3C 3D", NONE).hand, FullHouse);
         assert_eq!(d("2S 3H 4D 5C 6D", NONE).hand, Straight);
@@ -386,7 +458,7 @@ mod tests {
         assert!(!quads.contains(TwoPair)); // the game's rule: 4oak is not two pair
         let trips = d("KS KH KD", NONE);
         assert!(trips.contains(Pair));
-        assert_eq!(trips.scoring, vec![0, 1, 2]);
+        assert_eq!(trips.scoring_vec(), vec![0, 1, 2]);
     }
 
     #[test]
@@ -394,9 +466,9 @@ mod tests {
         use HandType::*;
         let ff = RuleFlags { four_fingers: true, ..NONE };
         assert_eq!(d("2H 7H 9H JH 3S", ff).hand, Flush);
-        assert_eq!(d("2H 7H 9H JH 3S", ff).scoring, vec![0, 1, 2, 3]);
+        assert_eq!(d("2H 7H 9H JH 3S", ff).scoring_vec(), vec![0, 1, 2, 3]);
         assert_eq!(d("5S 6H 7D 8C KD", ff).hand, Straight);
-        assert_eq!(d("5S 6H 7D 8C KD", ff).scoring, vec![0, 1, 2, 3]);
+        assert_eq!(d("5S 6H 7D 8C KD", ff).scoring_vec(), vec![0, 1, 2, 3]);
         let sc = RuleFlags { shortcut: true, ..NONE };
         assert_eq!(d("2S 4H 6D 8C 10D", sc).hand, Straight);
         assert_eq!(d("2S 4H 6D 8C 10D", NONE).hand, HighCard);
@@ -410,23 +482,23 @@ mod tests {
         assert_eq!(d("2H 7H 9S* JH KH", NONE).hand, Flush);
         // Stone never counts for a suit or rank but always scores
         let s = d("KS KH 5D#", NONE);
-        assert_eq!((s.hand, s.scoring.clone()), (Pair, vec![0, 1, 2]));
+        assert_eq!((s.hand, s.scoring_vec()), (Pair, vec![0, 1, 2]));
         assert_eq!(d("5D# 5D#", NONE).hand, HighCard);
         let sm = RuleFlags { smeared: true, ..NONE };
         assert_eq!(d("2H 7D 9H JD KH", sm).hand, Flush);
         let sp = RuleFlags { splash: true, ..NONE };
-        assert_eq!(d("KS KH 3D 4C", sp).scoring, vec![0, 1, 2, 3]);
+        assert_eq!(d("KS KH 3D 4C", sp).scoring_vec(), vec![0, 1, 2, 3]);
     }
 
     #[test]
     fn high_card_tiebreak() {
         // Same rank: Spades beat Hearts beat Clubs beat Diamonds (suit_nominal)
         assert_eq!(d("KD KS", NONE).hand, HandType::Pair);
-        assert_eq!(d("QD JS", NONE).scoring, vec![0]);
+        assert_eq!(d("QD JS", NONE).scoring_vec(), vec![0]);
         assert_eq!(d("10D 10S 9C", NONE).hand, HandType::Pair);
-        assert_eq!(d("AD KS", NONE).scoring, vec![0]);
+        assert_eq!(d("AD KS", NONE).scoring_vec(), vec![0]);
         // A stone sinks below everything
         assert_eq!(d("AS# 2D", NONE).hand, HandType::HighCard);
-        assert!(d("AS# 2D", NONE).scoring.contains(&1));
+        assert!(d("AS# 2D", NONE).is_scoring(1));
     }
 }

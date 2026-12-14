@@ -226,13 +226,21 @@ impl Board {
     }
 
     pub fn rule_flags(&self) -> RuleFlags {
-        RuleFlags {
-            four_fingers: self.has(Kind::FourFingers),
-            shortcut: self.has(Kind::Shortcut),
-            smeared: self.has(Kind::Smeared),
-            splash: self.has(Kind::Splash),
-            pareidolia: self.has(Kind::Pareidolia),
+        let mut f = RuleFlags::default();
+        for j in &self.jokers {
+            if j.debuff {
+                continue;
+            }
+            match j.kind {
+                Kind::FourFingers => f.four_fingers = true,
+                Kind::Shortcut => f.shortcut = true,
+                Kind::Smeared => f.smeared = true,
+                Kind::Splash => f.splash = true,
+                Kind::Pareidolia => f.pareidolia = true,
+                _ => {}
+            }
         }
+        f
     }
 
     /// Whether boss `blind` turns down only face cards as they're drawn: The Mark (blind.lua
@@ -321,9 +329,6 @@ pub struct Outcome {
     /// row's (`jokers` and `eaten` by the row's places).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub joker_order: Option<Vec<usize>>,
-    /// Orders proposed for the parts whose cards' maps aren't exact (`Pass::arrangement`)
-    #[serde(skip)]
-    pub(crate) proposed: (Option<Vec<usize>>, Option<Vec<usize>>),
     /// The held cards the boss's press-play step discarded before the hand scored (indices into
     /// the held cards, ascending: The Hook's, `score`). When which go can't change the hand
     /// (`hook_pick_matters`), the first ones: not what stays to the round's end (Gold cards and
@@ -358,6 +363,8 @@ struct Ops {
     /// where each card's steps end in `ops`
     ends: Vec<usize>,
     labels: Vec<Option<String>>,
+    /// whether any pushed op has `x != 1.0` (if false, card order cannot change Mult)
+    has_xmult: bool,
 }
 
 thread_local! {
@@ -375,6 +382,7 @@ impl Ops {
         self.ops.clear();
         self.ends.clear();
         self.labels.clear();
+        self.has_xmult = false;
         SPARE_OPS.with(|v| v.borrow_mut().push(self));
     }
 
@@ -408,6 +416,9 @@ impl Ops {
     /// and counts as no step at all in the choice (most cards are: chips only), since the
     /// player arranging can't see what it does (gap 25).
     fn best_order(&self, mult: f64, down: u64) -> Option<Vec<usize>> {
+        if !self.has_xmult {
+            return None;
+        }
         let n = self.ends.len();
         let key = |i: usize| {
             let (x, b) = self.map(i);
@@ -486,17 +497,7 @@ fn eff() -> Option<Eff> {
 /// that nothing answers (`Pass::asked`).
 const HELD_INDIVIDUAL: &[Kind] = &[Kind::ShootTheMoon, Kind::Baron, Kind::ReservedParking, Kind::RaisedFist];
 const PLAY_REPETITION: &[Kind] = &[Kind::SockAndBuskin, Kind::HangingChad, Kind::Dusk, Kind::Seltzer, Kind::Hack];
-const HELD_REPETITION: &[Kind] = &[Kind::Mime];
 const OTHER_JOKER: &[Kind] = &[Kind::Baseball];
-
-/// Which of those contexts any joker on the board answers
-#[derive(Clone, Copy)]
-struct Answers {
-    held_individual: bool,
-    play_repetition: bool,
-    held_repetition: bool,
-    other_joker: bool,
-}
 
 /// Whether `jk` acts when another joker, `other`, is scored (the `other_joker` context, card.lua
 /// `Card:calculate_joker`: Baseball Card's ×Mult for each Uncommon joker), so `other`'s place
@@ -513,17 +514,6 @@ impl Board {
     /// acts (`Board::has`: a debuffed one does nothing)
     pub fn retriggers_played(&self) -> bool {
         self.jokers.iter().any(|j| !j.debuff && PLAY_REPETITION.contains(&j.kind))
-    }
-}
-
-impl Answers {
-    /// Only jokers that act count: a debuffed one answers no context (card.lua
-    /// `Card:calculate_joker` returns nothing for it, and a Blueprint or Brainstorm copying it
-    /// gets nothing: `Pass::calc`), so it neither runs a context nor turns on a reader of one
-    /// (`held_read`)
-    fn of(b: &Board) -> Answers {
-        let any = |kinds: &[Kind]| b.jokers.iter().any(|j| !j.debuff && kinds.contains(&j.kind));
-        Answers { held_individual: any(HELD_INDIVIDUAL), play_repetition: any(PLAY_REPETITION), held_repetition: any(HELD_REPETITION), other_joker: any(OTHER_JOKER) }
     }
 }
 
@@ -547,15 +537,300 @@ pub struct JokerState {
     extra_chips: f64,
 }
 
+/// Single-pass per-board metadata for scoring: rule flags, copy-joker presence, and bitmasks
+/// of which joker indices can answer each scoring context (with Blueprint/Brainstorm copies
+/// resolved through `effective_place`).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct BoardMeta {
+    pub(crate) flags: RuleFlags,
+    pub(crate) has_copy: bool,
+    pub(crate) overflow: bool,
+    pub(crate) before_mask: u64,
+    pub(crate) play_ind_mask: u64,
+    pub(crate) held_ind_mask: u64,
+    pub(crate) play_rep_mask: u64,
+    pub(crate) held_rep_mask: u64,
+    pub(crate) other_joker_mask: u64,
+}
+
+impl BoardMeta {
+    pub(crate) fn of(b: &Board) -> BoardMeta {
+        let mut flags = RuleFlags::default();
+        let mut has_copy = false;
+        let overflow = b.jokers.len() > 64;
+        let mut before_mask = 0u64;
+        let mut play_ind_mask = 0u64;
+        let mut held_ind_mask = 0u64;
+        let mut play_rep_mask = 0u64;
+        let mut held_rep_mask = 0u64;
+        let mut other_joker_mask = 0u64;
+
+        for (j, jk) in b.jokers.iter().enumerate() {
+            if jk.debuff {
+                continue;
+            }
+            match jk.kind {
+                Kind::FourFingers => flags.four_fingers = true,
+                Kind::Shortcut => flags.shortcut = true,
+                Kind::Smeared => flags.smeared = true,
+                Kind::Splash => flags.splash = true,
+                Kind::Pareidolia => flags.pareidolia = true,
+                Kind::Blueprint | Kind::Brainstorm => has_copy = true,
+                _ => {}
+            }
+            if overflow {
+                continue;
+            }
+            let (eff_kind, is_copy) = if matches!(jk.kind, Kind::Blueprint | Kind::Brainstorm) {
+                let Some(t) = effective_place(b, j) else { continue };
+                (b.jokers[t].kind, true)
+            } else {
+                (jk.kind, false)
+            };
+            let bit = 1u64 << j;
+            if matches!(eff_kind, Kind::Space | Kind::ToDoList)
+                || (!is_copy
+                    && matches!(
+                        eff_kind,
+                        Kind::Trousers
+                            | Kind::Square
+                            | Kind::Runner
+                            | Kind::MidasMask
+                            | Kind::Vampire
+                            | Kind::RideTheBus
+                            | Kind::Obelisk
+                            | Kind::GreenJoker
+                    ))
+            {
+                before_mask |= bit;
+            }
+            if matches!(
+                eff_kind,
+                Kind::Hiker
+                    | Kind::Photograph
+                    | Kind::Idol
+                    | Kind::ScaryFace
+                    | Kind::Smiley
+                    | Kind::GoldenTicket
+                    | Kind::Scholar
+                    | Kind::WalkieTalkie
+                    | Kind::Business
+                    | Kind::Fibonacci
+                    | Kind::EvenSteven
+                    | Kind::OddTodd
+                    | Kind::SuitMult
+                    | Kind::RoughGem
+                    | Kind::OnyxAgate
+                    | Kind::Arrowhead
+                    | Kind::Bloodstone
+                    | Kind::Ancient
+                    | Kind::Triboulet
+            ) || (!is_copy && matches!(eff_kind, Kind::LuckyCat | Kind::Wee))
+            {
+                play_ind_mask |= bit;
+            }
+            if matches!(eff_kind, Kind::ShootTheMoon | Kind::Baron | Kind::ReservedParking | Kind::RaisedFist) {
+                held_ind_mask |= bit;
+            }
+            if matches!(eff_kind, Kind::SockAndBuskin | Kind::HangingChad | Kind::Dusk | Kind::Seltzer | Kind::Hack) {
+                play_rep_mask |= bit;
+            }
+            if eff_kind == Kind::Mime {
+                held_rep_mask |= bit;
+            }
+            if eff_kind == Kind::Baseball {
+                other_joker_mask |= bit;
+            }
+        }
+        BoardMeta {
+            flags,
+            has_copy,
+            overflow,
+            before_mask,
+            play_ind_mask,
+            held_ind_mask,
+            play_rep_mask,
+            held_rep_mask,
+            other_joker_mask,
+        }
+    }
+}
+
+/// Iterator over joker indices to query for a context (either set bits of a mask, or `0..n` on
+/// overflow / under `cfg!(test)` for invariant checking).
+enum JokerMaskIter {
+    Bits(u64),
+    Range(std::ops::Range<usize>),
+}
+
+impl Iterator for JokerMaskIter {
+    type Item = usize;
+
+    #[inline]
+    fn next(&mut self) -> Option<usize> {
+        match self {
+            JokerMaskIter::Bits(m) => {
+                if *m == 0 {
+                    return None;
+                }
+                let i = m.trailing_zeros() as usize;
+                *m &= *m - 1;
+                Some(i)
+            }
+            JokerMaskIter::Range(r) => r.next(),
+        }
+    }
+}
+
+const INLINE_JOKERS: usize = 16;
+
+/// Stack-allocated joker state buffer for boards of up to 16 jokers (zero heap allocation in the
+/// scoring hot path), with a `Vec` fallback for larger boards.
+#[derive(Debug, Clone)]
+enum JokerStates {
+    Inline { buf: [JokerState; INLINE_JOKERS], len: usize },
+    Heap(Vec<JokerState>),
+}
+
+impl JokerStates {
+    #[inline]
+    fn from_board(b: &Board) -> Self {
+        let n = b.jokers.len();
+        if n <= INLINE_JOKERS {
+            let mut buf = [JokerState::default(); INLINE_JOKERS];
+            for (slot, j) in buf.iter_mut().zip(&b.jokers) {
+                *slot = JokerState { mult: j.mult, x_mult: j.x_mult, extra_chips: j.extra.chips };
+            }
+            JokerStates::Inline { buf, len: n }
+        } else {
+            JokerStates::Heap(b.jokers.iter().map(|j| JokerState { mult: j.mult, x_mult: j.x_mult, extra_chips: j.extra.chips }).collect())
+        }
+    }
+
+    #[inline]
+    fn as_slice(&self) -> &[JokerState] {
+        match self {
+            JokerStates::Inline { buf, len } => &buf[..*len],
+            JokerStates::Heap(v) => v,
+        }
+    }
+
+    #[inline]
+    fn as_mut_slice(&mut self) -> &mut [JokerState] {
+        match self {
+            JokerStates::Inline { buf, len } => &mut buf[..*len],
+            JokerStates::Heap(v) => v,
+        }
+    }
+
+    fn into_vec(self) -> Vec<JokerState> {
+        match self {
+            JokerStates::Inline { buf, len } => buf[..len].to_vec(),
+            JokerStates::Heap(v) => v,
+        }
+    }
+}
+
+impl PartialEq for JokerStates {
+    fn eq(&self, other: &Self) -> bool {
+        self.as_slice() == other.as_slice()
+    }
+}
+
+impl std::ops::Deref for JokerStates {
+    type Target = [JokerState];
+    #[inline]
+    fn deref(&self) -> &[JokerState] {
+        self.as_slice()
+    }
+}
+
+impl std::ops::DerefMut for JokerStates {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut [JokerState] {
+        self.as_mut_slice()
+    }
+}
+
+/// Lightweight scalar scoring result for simulation callers that only need score/hand/held_used
+/// without allocating `Outcome`'s `Vec`s.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ScoreEval {
+    pub hand: HandType,
+    pub score: f64,
+    pub sure: f64,
+    pub unbalanced: (f64, f64),
+    pub held_used: bool,
+}
+
+/// Internal stack-friendly result of a single scoring pass (`Pass::run_core`), convertible either
+/// to a full `Outcome` or a zero-allocation `ScoreEval`.
+#[derive(Clone)]
+struct PassResult {
+    info: HandInfo,
+    chips: f64,
+    mult: f64,
+    unbalanced: (f64, f64),
+    score: f64,
+    dollars: f64,
+    debuffed_hand: bool,
+    trace: Vec<Step>,
+    money: f64,
+    js: JokerStates,
+    level: Level,
+    held_used: bool,
+    played_order: Option<Vec<usize>>,
+    held_order: Option<Vec<usize>>,
+    proposed: (Option<Vec<usize>>, Option<Vec<usize>>),
+    scoring_remapped: Option<Vec<usize>>,
+}
+
+impl PassResult {
+    #[inline]
+    fn into_eval(self) -> ScoreEval {
+        ScoreEval {
+            hand: self.info.hand,
+            score: self.score,
+            sure: self.score,
+            unbalanced: self.unbalanced,
+            held_used: self.held_used,
+        }
+    }
+
+    fn into_outcome(self) -> Outcome {
+        Outcome {
+            hand: self.info.hand,
+            scoring: self.scoring_remapped.unwrap_or_else(|| self.info.scoring_vec()),
+            chips: self.chips,
+            mult: self.mult,
+            unbalanced: self.unbalanced,
+            score: self.score,
+            dollars: self.dollars,
+            debuffed_hand: self.debuffed_hand,
+            trace: self.trace,
+            money: self.money,
+            jokers: self.js.into_vec(),
+            level: self.level,
+            held_used: self.held_used,
+            played_order: self.played_order,
+            held_order: self.held_order,
+            joker_order: None,
+            hooked: vec![],
+            eaten: vec![],
+            sure: self.score,
+        }
+    }
+}
+
 struct Pass<'a, R: Rolls + ?Sized> {
     b: &'a Board,
     rolls: &'a mut R,
-    flags: RuleFlags,
+    meta: BoardMeta,
     /// copied only when a joker changes a played card (Hiker, Midas Mask, Vampire)
     played: std::borrow::Cow<'a, [Card]>,
     held: &'a [Card],
     info: HandInfo,
-    js: Vec<JokerState>,
+    js: JokerStates,
     hands_left: i64,
     dollars: f64,
     earned: f64,
@@ -583,7 +858,6 @@ struct Pass<'a, R: Rolls + ?Sized> {
     held_order: Option<Vec<usize>>,
     /// `Outcome::held_used`
     held_used: bool,
-    answers: Answers,
 }
 
 /// The joker whose effect joker `j` has: itself, or what a Blueprint (its right neighbour) or
@@ -1382,7 +1656,8 @@ pub fn hook_pick_matters(b: &Board, held: &[Card]) -> bool {
 /// Whether a held card can take part in scoring on `b` (`Outcome::held_used`): a Steel card's
 /// own ×Mult, a joker on held cards (`HELD_INDIVIDUAL`), Blackboard looking at them all
 pub fn held_read(b: &Board, held: &[Card]) -> bool {
-    Answers::of(b).held_individual || b.has(Kind::Blackboard) || held.iter().any(|c| !c.debuff && c.enhancement == Some(Enhancement::Steel))
+    b.jokers.iter().any(|j| !j.debuff && (HELD_INDIVIDUAL.contains(&j.kind) || j.kind == Kind::Blackboard))
+        || held.iter().any(|c| !c.debuff && c.enhancement == Some(Enhancement::Steel))
 }
 
 /// Whether what discarding `k` cards does (`Board::discard_by`) depends on which cards they are:
@@ -1525,13 +1800,59 @@ pub fn score_detected<R: Rolls + ?Sized>(
     rolls: &mut R,
     trace: bool,
 ) -> Outcome {
-    let plain = |bb: &Board, r: &mut dyn Rolls, t: bool| score_arranged(bb, played, held, info.clone(), r, t);
+    let meta = BoardMeta::of(b);
+    score_detected_with_meta(b, &meta, played, held, info, rolls, trace)
+}
+
+fn score_detected_with_meta<R: Rolls + ?Sized>(
+    b: &Board,
+    meta: &BoardMeta,
+    played: &[Card],
+    held: &[Card],
+    info: HandInfo,
+    rolls: &mut R,
+    trace: bool,
+) -> Outcome {
     let hook = hook_takes(b, held.len());
+    // Fast path: no copy joker and no Hook press-play discard → stay monomorphized over `R`
+    // (avoids `&dyn Fn` and `&mut dyn Rolls` virtual calls).
+    if !meta.has_copy && hook == 0 {
+        return score_arranged_core(b, meta, played, held, info, rolls, trace).into_outcome();
+    }
+    if !meta.has_copy {
+        return pressed(b, played, held, info, rolls, trace, hook, false);
+    }
+    let plain = |bb: &Board, r: &mut dyn Rolls, t: bool| score_arranged(bb, played, held, info, r, t);
     let pick: Option<&HandPass> = if hook > 0 { Some(&plain) } else { None };
     jokers_arranged(b, rolls, trace, &|bb, r, t| match hook_takes(bb, held.len()) {
         0 => plain(bb, r, t),
-        k => pressed(bb, played, held, info.clone(), r, t, k, false),
+        k => pressed(bb, played, held, info, r, t, k, false),
     }, pick)
+}
+
+/// Zero-allocation fast scoring path returning only the scalar fields needed by simulation search
+/// (`best_play_among`, `mean_score`, `play_reach`, `burn_scores`, `typical_hands_detail`).
+/// Uses the exact same `score_arranged_core` / `score_detected_with_meta` rules as `score_detected`.
+pub(crate) fn score_eval_with_meta<R: Rolls + ?Sized>(
+    b: &Board,
+    meta: &BoardMeta,
+    played: &[Card],
+    held: &[Card],
+    info: HandInfo,
+    rolls: &mut R,
+) -> ScoreEval {
+    let hook = hook_takes(b, held.len());
+    if !meta.has_copy && hook == 0 {
+        return score_arranged_core(b, meta, played, held, info, rolls, false).into_eval();
+    }
+    let o = score_detected_with_meta(b, meta, played, held, info, rolls, false);
+    ScoreEval {
+        hand: o.hand,
+        score: o.score,
+        sure: o.sure,
+        unbalanced: o.unbalanced,
+        held_used: o.held_used,
+    }
 }
 
 /// `score_detected` with no press-play step: the cards arranged, then scored
@@ -1543,6 +1864,19 @@ fn score_arranged<R: Rolls + ?Sized>(
     rolls: &mut R,
     trace: bool,
 ) -> Outcome {
+    let meta = BoardMeta::of(b);
+    score_arranged_core(b, &meta, played, held, info, rolls, trace).into_outcome()
+}
+
+fn score_arranged_core<R: Rolls + ?Sized>(
+    b: &Board,
+    meta: &BoardMeta,
+    played: &[Card],
+    held: &[Card],
+    info: HandInfo,
+    rolls: &mut R,
+    trace: bool,
+) -> PassResult {
     // With a face-down card in hand the order is chosen and checked wholly on passes where it
     // does nothing (`Pass::mask_down`), every roll failing: any pass on the real cards, even
     // the one asking whether to check, would read what it is (gap 25). The order kept is then
@@ -1550,22 +1884,22 @@ fn score_arranged<R: Rolls + ?Sized>(
     if played.iter().chain(held).any(|c| c.face_down) {
         // nothing to arrange (no part with two face-up cards: the scoring ones played, the
         // held): the real cards as given, in one pass
-        let played_up = info.scoring.iter().filter(|&&i| !played[i].face_down).count();
+        let played_up = info.scoring_iter().filter(|&i| !played[i].face_down).count();
         if played_up < 2 && held.iter().filter(|c| !c.face_down).count() < 2 {
-            return pass(b, played, held, info, rolls, trace, false);
+            return pass_with_meta(b, meta, played, held, info, rolls, trace, false, false);
         }
-        let mut base = pass_with(b, played, held, info.clone(), &mut Unlucky, false, true, true);
+        let mut base = pass_with_meta(b, meta, played, held, info, &mut Unlucky, false, true, true);
         let (pp, ph) = std::mem::take(&mut base.proposed);
         let (fp, fh) = (base.played_order.clone(), base.held_order.clone());
         // none kept: as the masked pass arranged it where its maps are exact
-        let (p, h) = kept_order(b, played, held, &base, pp, ph, &fp, &fh, true).map_or((fp, fh), |(_, p, h)| (p, h));
+        let (p, h) = kept_order(b, meta, played, held, &base, pp, ph, &fp, &fh, true).map_or((fp, fh), |(_, p, h)| (p, h));
         let info = p.is_none().then_some(info);
-        return in_order_scored(b, played, held, p, h, None, info, rolls, trace);
+        return in_order_scored(b, meta, played, held, p, h, None, info, rolls, trace);
     }
     // The order given (each part arranged where its cards' maps are exact), noting whether
     // any roll was asked for
     let mut watched = Asked { inner: rolls, asked: false };
-    let mut given = pass(b, played, held, info, &mut watched, trace, true);
+    let mut given = pass_with_meta(b, meta, played, held, info, &mut watched, trace, true, false);
     let asked = watched.asked;
     let proposed = std::mem::take(&mut given.proposed);
     if proposed == (None, None) {
@@ -1574,17 +1908,17 @@ fn score_arranged<R: Rolls + ?Sized>(
     // The rest is checked as played: the order is chosen before any roll, as a player
     // arranges, so on passes with every roll failing (the one just made when it asked for none)
     let mut base = if asked {
-        pass_with(b, played, held, hand::detect(played, b.rule_flags()), &mut Unlucky, false, true, false)
+        pass_with_meta(b, meta, played, held, hand::detect(played, meta.flags), &mut Unlucky, false, true, false)
     } else {
-        Outcome { trace: vec![], ..given.clone() }
+        PassResult { trace: vec![], ..given.clone() }
     };
     let (pp, ph) = if asked { std::mem::take(&mut base.proposed) } else { proposed };
     let (fp, fh) = (base.played_order.clone(), base.held_order.clone());
-    match kept_order(b, played, held, &base, pp, ph, &fp, &fh, false) {
+    match kept_order(b, meta, played, held, &base, pp, ph, &fp, &fh, false) {
         // none kept: the order given, arranged where the maps are exact
         None => given,
         // the order chosen, with the real rolls (the same pass when no roll is asked for)
-        Some((o, p, h)) => in_order_scored(b, played, held, p, h, (!(asked || trace)).then_some(o), None, rolls, trace),
+        Some((o, p, h)) => in_order_scored(b, meta, played, held, p, h, (!(asked || trace)).then_some(o), None, rolls, trace),
     }
 }
 
@@ -1601,7 +1935,7 @@ fn in_order(order: &Order, cards: &[Card]) -> Vec<Card> {
 /// `base` with no less money and the jokers left the same (what a hand earns or grows isn't
 /// traded for points here); with that pass.
 #[allow(clippy::too_many_arguments)]
-fn kept_order(b: &Board, played: &[Card], held: &[Card], base: &Outcome, pp: Order, ph: Order, fp: &Order, fh: &Order, mask_down: bool) -> Option<(Outcome, Order, Order)> {
+fn kept_order(b: &Board, meta: &BoardMeta, played: &[Card], held: &[Card], base: &PassResult, pp: Order, ph: Order, fp: &Order, fh: &Order, mask_down: bool) -> Option<(PassResult, Order, Order)> {
     let mut tries = vec![];
     if pp.is_some() || ph.is_some() {
         tries.push((pp.clone(), ph.clone()));
@@ -1610,13 +1944,13 @@ fn kept_order(b: &Board, played: &[Card], held: &[Card], base: &Outcome, pp: Ord
         tries.push((pp, None));
         tries.push((None, ph));
     }
-    let mut best: Option<(Outcome, Order, Order)> = None;
+    let mut best: Option<(PassResult, Order, Order)> = None;
     for (p, h) in tries {
         let (p, h) = (p.or_else(|| fp.clone()), h.or_else(|| fh.clone()));
         let (pl, hl) = (in_order(&p, played), in_order(&h, held));
-        let o = pass_with(b, &pl, &hl, hand::detect(&pl, b.rule_flags()), &mut Unlucky, false, false, mask_down);
+        let o = pass_with_meta(b, meta, &pl, &hl, hand::detect(&pl, meta.flags), &mut Unlucky, false, false, mask_down);
         let bar = best.as_ref().map_or(base.score, |x| x.0.score);
-        if o.score > bar * (1.0 + 1e-9) && o.dollars >= base.dollars && o.jokers == base.jokers {
+        if o.score > bar * (1.0 + 1e-9) && o.dollars >= base.dollars && o.js == base.js {
             best = Some((o, p, h));
         }
     }
@@ -1627,11 +1961,11 @@ fn kept_order(b: &Board, played: &[Card], held: &[Card], base: &Outcome, pp: Ord
 /// (no roll asked for, no trace, no card face down), else a pass on the real cards with `rolls`
 /// (on `info`, the hand detected, when given: the played cards as they are).
 #[allow(clippy::too_many_arguments)]
-fn in_order_scored<R: Rolls + ?Sized>(b: &Board, played: &[Card], held: &[Card], p: Order, h: Order, scored: Option<Outcome>, info: Option<HandInfo>, rolls: &mut R, trace: bool) -> Outcome {
+fn in_order_scored<R: Rolls + ?Sized>(b: &Board, meta: &BoardMeta, played: &[Card], held: &[Card], p: Order, h: Order, scored: Option<PassResult>, info: Option<HandInfo>, rolls: &mut R, trace: bool) -> PassResult {
     let (pl, hl) = (in_order(&p, played), in_order(&h, held));
-    let mut o = scored.unwrap_or_else(|| pass(b, &pl, &hl, info.unwrap_or_else(|| hand::detect(&pl, b.rule_flags())), rolls, trace, false));
+    let mut o = scored.unwrap_or_else(|| pass_with_meta(b, meta, &pl, &hl, info.unwrap_or_else(|| hand::detect(&pl, meta.flags)), rolls, trace, false, false));
     if let Some(p) = &p {
-        o.scoring = o.scoring.iter().map(|&k| p[k]).collect();
+        o.scoring_remapped = Some(o.info.scoring_iter().map(|k| p[k]).collect());
     }
     o.played_order = p;
     o.held_order = h;
@@ -1666,24 +2000,24 @@ impl<R: Rolls + ?Sized> Rolls for Asked<'_, R> {
 }
 
 fn pass<R: Rolls + ?Sized>(b: &Board, played: &[Card], held: &[Card], info: HandInfo, rolls: &mut R, trace: bool, arrange: bool) -> Outcome {
-    pass_with(b, played, held, info, rolls, trace, arrange, false)
+    let meta = BoardMeta::of(b);
+    pass_with_meta(b, &meta, played, held, info, rolls, trace, arrange, false).into_outcome()
 }
 
 /// `pass`, with each face-down card doing nothing when `mask_down` (`Pass::mask_down`)
 #[allow(clippy::too_many_arguments)]
-fn pass_with<R: Rolls + ?Sized>(b: &Board, played: &[Card], held: &[Card], info: HandInfo, rolls: &mut R, trace: bool, arrange: bool, mask_down: bool) -> Outcome {
-    let flags = b.rule_flags();
+fn pass_with_meta<R: Rolls + ?Sized>(b: &Board, meta: &BoardMeta, played: &[Card], held: &[Card], info: HandInfo, rolls: &mut R, trace: bool, arrange: bool, mask_down: bool) -> PassResult {
     let mut level = b.levels[info.hand as usize];
     level.played += 1;
     level.played_this_round += 1;
     let p = Pass {
         b,
         rolls,
-        flags,
+        meta: *meta,
         played: std::borrow::Cow::Borrowed(played),
         held,
         info,
-        js: b.jokers.iter().map(|j| JokerState { mult: j.mult, x_mult: j.x_mult, extra_chips: j.extra.chips }).collect(),
+        js: JokerStates::from_board(b),
         // ease_hands_played(-1) runs before evaluate_play
         hands_left: b.hands_left - 1,
         dollars: b.dollars,
@@ -1701,7 +2035,6 @@ fn pass_with<R: Rolls + ?Sized>(b: &Board, played: &[Card], held: &[Card], info:
         reads_place: false,
         proposed: (None, None),
         mask_down,
-        answers: Answers::of(b),
     };
     p.run()
 }
@@ -1719,8 +2052,7 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
 
     /// The played cards' steps, worked out in the order of `info.scoring`.
     fn played_ops(&mut self, ops: &mut Ops) {
-        for si in 0..self.info.scoring.len() {
-            let ci = self.info.scoring[si];
+        for ci in self.info.scoring_iter() {
             if !self.shows(&self.played[ci]) {
                 // nothing, as the player arranging sees it
             } else if self.played[ci].debuff {
@@ -1730,9 +2062,9 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
                 if self.played[ci].seal == Some(Seal::Red) {
                     reps += 1;
                 }
-                for j in self.asked(self.answers.play_repetition) {
+                for j in self.asked_mask(self.meta.play_rep_mask) {
                     if let Some(e) = self.calc(j, Ctx::PlayRepetition(ci), 0) {
-                        self.answered(self.answers.play_repetition);
+                        self.answered_bit(self.meta.play_rep_mask, j);
                         reps += e.reps;
                     }
                 }
@@ -1761,9 +2093,9 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
                     self.push_op(ops, Op { chips: 0.0, mult: 0.0, x: own_x }, |_| Some(format!("{} held (steel)", c.label())));
                 }
                 let mut any_joker = false;
-                for j in self.asked(self.answers.held_individual) {
+                for j in self.asked_mask(self.meta.held_ind_mask) {
                     if let Some(e) = self.calc(j, Ctx::HeldIndividual(hi), 0) {
-                        self.answered(self.answers.held_individual);
+                        self.answered_bit(self.meta.held_ind_mask, j);
                         any_joker = true;
                         self.earned += e.dollars;
                         if e.h_mult != 0.0 || e.x != 1.0 {
@@ -1779,9 +2111,9 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
                     if any && !c.debuff && c.seal == Some(Seal::Red) {
                         reps += 1;
                     }
-                    for j in self.asked(self.answers.held_repetition) {
+                    for j in self.asked_mask(self.meta.held_rep_mask) {
                         if let Some(e) = self.calc(j, Ctx::HeldRepetition(any), 0) {
-                            self.answered(self.answers.held_repetition);
+                            self.answered_bit(self.meta.held_rep_mask, j);
                             reps += e.reps;
                         }
                     }
@@ -1807,6 +2139,7 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
 
     /// Adds a step to `ops`; `label` (the trace step after it) only runs when tracing.
     fn push_op(&self, ops: &mut Ops, op: Op, label: impl FnOnce(&Self) -> Option<String>) {
+        ops.has_xmult |= op.x != 1.0;
         ops.ops.push(op);
         if self.trace.is_some() {
             ops.labels.push(label(self));
@@ -1829,16 +2162,27 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
         }
     }
 
-    /// The jokers to ask about a context `any` of them answers (`Answers`): none when none can
-    /// (unit tests ask every one anyway, and `answered` checks)
-    fn asked(&self, any: bool) -> std::ops::Range<usize> {
-        if any || cfg!(test) { 0..self.b.jokers.len() } else { 0..0 }
+    /// The jokers to ask about a context `mask`: only those whose bit is set (unit tests ask
+    /// every one anyway, and `answered_bit` checks that `BoardMeta` missed none)
+    #[inline]
+    fn asked_mask(&self, mask: u64) -> JokerMaskIter {
+        if self.meta.overflow || cfg!(test) {
+            JokerMaskIter::Range(0..self.b.jokers.len())
+        } else {
+            JokerMaskIter::Bits(mask)
+        }
     }
 
-    /// A joker answered a context: one `Answers` said could
-    fn answered(&self, any: bool) {
+    /// A joker answered a context: check `BoardMeta` included it under `cfg!(test)`
+    #[inline]
+    fn answered_bit(&self, mask: u64, j: usize) {
         if cfg!(test) {
-            assert!(any, "a joker answered a context `Answers` says none on this board does: add its kind to that context's list");
+            assert!(
+                self.meta.overflow || (mask & (1u64 << j)) != 0,
+                "joker {} ({}) answered a context `BoardMeta` mask excluded",
+                j,
+                self.b.jokers[j].key
+            );
         }
     }
 
@@ -1850,28 +2194,25 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
         self.info.contains(h)
     }
 
-    fn outcome(self, chips: f64, mult: f64, debuffed_hand: bool) -> Outcome {
-        Outcome {
-            hand: self.info.hand,
-            scoring: self.info.scoring,
+    fn outcome(self, chips: f64, mult: f64, debuffed_hand: bool) -> PassResult {
+        let score = (chips * mult).floor();
+        PassResult {
+            info: self.info,
             chips,
             mult,
             unbalanced: (chips, mult),
-            score: (chips * mult).floor(),
+            score,
             dollars: self.earned,
             debuffed_hand,
             trace: self.trace.unwrap_or_default(),
             money: self.dollars + self.earned,
-            jokers: self.js,
+            js: self.js,
             level: self.level,
             held_used: self.held_used,
             played_order: self.played_order,
             held_order: self.held_order,
-            joker_order: None,
             proposed: self.proposed,
-            hooked: vec![],
-            eaten: vec![],
-            sure: (chips * mult).floor(),
+            scoring_remapped: None,
         }
     }
 
@@ -1903,7 +2244,7 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
         false
     }
 
-    fn run(mut self) -> Outcome {
+    fn run(mut self) -> PassResult {
         if self.b.blind.active("bl_tooth") {
             self.dollars -= self.played.len() as f64;
         }
@@ -1913,8 +2254,13 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
         }
 
         // context.before: scaling jokers update, Space Joker may level up the hand
-        for j in 0..self.b.jokers.len() {
-            if let Some(e) = self.calc(j, Ctx::Before, 0)
+        for j in self.asked_mask(self.meta.before_mask) {
+            let prev = if cfg!(test) { Some(self.js[j]) } else { None };
+            let e = self.calc(j, Ctx::Before, 0);
+            if e.is_some() || prev.is_some_and(|p| p != self.js[j]) {
+                self.answered_bit(self.meta.before_mask, j);
+            }
+            if let Some(e) = e
                 && e.level_up
             {
                 self.level = self.level.with_level(self.level.level + 1);
@@ -1942,27 +2288,40 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
         let mut ops = Ops::take();
         let rolls_before = self.card_rolls;
         self.played_ops(&mut ops);
-        let down = down_mask(self.info.scoring.iter().map(|&ci| &self.played[ci]));
+        let down = down_mask(self.info.scoring_iter().map(|ci| &self.played[ci]));
         let (order, exact) = self.arrangement(&ops, mult, rolls_before, down);
         self.apply(&ops, order.as_deref().filter(|_| exact), &mut chips, &mut mult);
         let order = order.map(|o| {
-            let mut v: Vec<usize> = o.iter().map(|&si| self.info.scoring[si]).collect();
-            v.extend((0..self.played.len()).filter(|i| !self.info.scoring.contains(i)));
+            let mut scoring_idx = [0usize; 32];
+            let mut slen = 0usize;
+            for ci in self.info.scoring_iter() {
+                scoring_idx[slen] = ci;
+                slen += 1;
+            }
+            let mut v: Vec<usize> = o.iter().map(|&si| scoring_idx[si]).collect();
+            v.extend((0..self.played.len()).filter(|&i| !self.info.is_scoring(i)));
             v
         });
         if exact { self.played_order = order } else { self.proposed.0 = order }
         ops.give_back();
 
-        // Held in hand
-        let mut ops = Ops::take();
-        let rolls_before = self.card_rolls;
-        self.reads_place = false;
-        self.held_ops(&mut ops);
-        let down = down_mask(self.held.iter());
-        let (order, exact) = self.arrangement(&ops, mult, rolls_before, down);
-        self.apply(&ops, order.as_deref().filter(|_| exact), &mut chips, &mut mult);
-        if exact { self.held_order = order } else { self.proposed.1 = order }
-        ops.give_back();
+        // Held in hand: skip completely when no held-card joker is on the board and no held card
+        // is a non-debuffed Steel card (Mime only retriggers cards with an effect).
+        let run_held = cfg!(test)
+            || self.meta.overflow
+            || self.meta.held_ind_mask != 0
+            || self.held.iter().any(|c| !c.debuff && c.enhancement == Some(Enhancement::Steel));
+        if run_held && !self.held.is_empty() {
+            let mut ops = Ops::take();
+            let rolls_before = self.card_rolls;
+            self.reads_place = false;
+            self.held_ops(&mut ops);
+            let down = down_mask(self.held.iter());
+            let (order, exact) = self.arrangement(&ops, mult, rolls_before, down);
+            self.apply(&ops, order.as_deref().filter(|_| exact), &mut chips, &mut mult);
+            if exact { self.held_order = order } else { self.proposed.1 = order }
+            ops.give_back();
+        }
         self.in_cards = false;
 
         // Jokers left to right, then consumables (Observatory)
@@ -1986,9 +2345,9 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
                 mult *= e.x;
                 self.rec(|p| p.joker_name(j), chips, mult);
             }
-            for v in self.asked(self.answers.other_joker) {
+            for v in self.asked_mask(self.meta.other_joker_mask) {
                 if let Some(e) = self.calc(v, Ctx::OtherJoker(j), 0) {
-                    self.answered(self.answers.other_joker);
+                    self.answered_bit(self.meta.other_joker_mask, v);
                     mult *= e.x;
                     self.rec(|p| format!("{} on {}", p.joker_name(v), p.joker_name(j)), chips, mult);
                 }
@@ -2014,7 +2373,7 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
             mult = half;
             self.rec(|_| "Plasma Deck balance".into(), chips, mult);
         }
-        Outcome { unbalanced, ..self.outcome(chips, mult, false) }
+        PassResult { unbalanced, ..self.outcome(chips, mult, false) }
     }
 
     /// One trigger of a played card: `eval_card` for the card, then every joker's
@@ -2068,8 +2427,9 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
             }
             None => self.push_op(ops, own, label),
         }
-        for j in 0..self.b.jokers.len() {
+        for j in self.asked_mask(self.meta.play_ind_mask) {
             if let Some(e) = self.calc(j, Ctx::PlayIndividual(ci), 0) {
+                self.answered_bit(self.meta.play_ind_mask, j);
                 self.earned += e.dollars;
                 if e.chips != 0.0 || e.mult != 0.0 || e.x != 1.0 {
                     self.push_op(ops, Op { chips: e.chips, mult: e.mult, x: e.x }, |p| Some(format!("{} on {}", p.joker_name(j), c.label())));
@@ -2089,12 +2449,12 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
     /// A face card, as the pass reads it: in a masked pass (`mask_down`) a face-down one only
     /// with Pareidolia, which makes every card one (card.lua `Card:is_face`), so you know it
     fn face(&self, c: &Card, idx: usize) -> bool {
-        (self.shows(c) || self.flags.pareidolia) && is_face(c, idx, self.flags.pareidolia, false)
+        (self.shows(c) || self.meta.flags.pareidolia) && is_face(c, idx, self.meta.flags.pareidolia, false)
     }
 
     /// Of suit `s`, as the pass reads it (`shows`)
     fn suit(&self, c: &Card, s: Suit) -> bool {
-        self.shows(c) && is_suit(c, s, false, false, self.flags.smeared)
+        self.shows(c) && is_suit(c, s, false, false, self.meta.flags.smeared)
     }
 
     fn chance(&mut self, odds: f64) -> bool {
@@ -2147,7 +2507,7 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
                         eff()
                     }
                     Kind::Photograph => {
-                        let mut faces = self.info.scoring.iter().copied().filter(|&i| self.face(&self.played[i], i));
+                        let mut faces = self.info.scoring_iter().filter(|&i| self.face(&self.played[i], i));
                         let first_face = faces.next();
                         // which face card is first depends on the order only when there are two
                         self.reads_place |= faces.next().is_some();
@@ -2217,7 +2577,7 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
                     Kind::SockAndBuskin if self.face(&c, ci) => x.n,
                     Kind::HangingChad => {
                         self.reads_place = true;
-                        if self.info.scoring.first() != Some(&ci) {
+                        if self.info.scoring_first() != Some(ci) {
                             return None;
                         }
                         x.n
@@ -2243,24 +2603,24 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
     /// `context.before`
     fn before(&mut self, j: usize, blueprint: bool) -> Option<Eff> {
         let jk = &self.b.jokers[j];
-        let x = jk.extra.clone();
-        match jk.kind {
+        let kind = jk.kind;
+        match kind {
             Kind::Trousers if (self.contains(HandType::TwoPair) || self.contains(HandType::FullHouse)) && !blueprint => {
-                self.js[j].mult += x.n;
+                self.js[j].mult += jk.extra.n;
                 eff()
             }
-            Kind::Space if self.chance(x.n) => Some(Eff { level_up: true, ..NONE }),
+            Kind::Space if self.chance(jk.extra.n) => Some(Eff { level_up: true, ..NONE }),
             Kind::Square if self.played.len() == 4 && !blueprint => {
-                self.js[j].extra_chips += x.chip_mod;
+                self.js[j].extra_chips += jk.extra.chip_mod;
                 eff()
             }
             Kind::Runner if self.contains(HandType::Straight) && !blueprint => {
-                self.js[j].extra_chips += x.chip_mod;
+                self.js[j].extra_chips += jk.extra.chip_mod;
                 eff()
             }
             Kind::MidasMask if !blueprint => {
                 let mut any = false;
-                for i in self.info.scoring.clone() {
+                for i in self.info.scoring_iter() {
                     if self.face(&self.played[i], i) {
                         self.played.to_mut()[i].enhancement = Some(Enhancement::Gold);
                         any = true;
@@ -2270,7 +2630,7 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
             }
             Kind::Vampire if !blueprint => {
                 let mut count = 0.0;
-                for i in self.info.scoring.clone() {
+                for i in self.info.scoring_iter() {
                     let shown = self.shows(&self.played[i]);
                     let c = &mut self.played.to_mut()[i];
                     if shown && c.enhancement.is_some() && !c.debuff {
@@ -2279,20 +2639,21 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
                     }
                 }
                 (count > 0.0).then(|| {
-                    self.js[j].x_mult += x.n * count;
+                    self.js[j].x_mult += self.b.jokers[j].extra.n * count;
                     NONE
                 })
             }
             Kind::ToDoList if jk.to_do_hand == Some(self.info.hand) => {
-                self.earned += x.dollars;
-                Some(Eff { dollars: x.dollars, ..NONE })
+                let d = jk.extra.dollars;
+                self.earned += d;
+                Some(Eff { dollars: d, ..NONE })
             }
             Kind::RideTheBus if !blueprint => {
-                let faces = self.info.scoring.iter().any(|&i| self.face(&self.played[i], i));
+                let faces = self.info.scoring_iter().any(|i| self.face(&self.played[i], i));
                 if faces {
                     self.js[j].mult = 0.0;
                 } else {
-                    self.js[j].mult += x.n;
+                    self.js[j].mult += self.b.jokers[j].extra.n;
                 }
                 None
             }
@@ -2303,12 +2664,12 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
                 if reset {
                     self.js[j].x_mult = 1.0;
                 } else {
-                    self.js[j].x_mult += x.n;
+                    self.js[j].x_mult += jk.extra.n;
                 }
                 None
             }
             Kind::GreenJoker if !blueprint => {
-                self.js[j].mult += x.hand_add;
+                self.js[j].mult += jk.extra.hand_add;
                 eff()
             }
             _ => None,
@@ -2386,8 +2747,8 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
                 self.held_used = true;
                 let all_black = self.held.iter().all(|h| {
                     self.shows(h)
-                        && (is_suit(h, Suit::Clubs, false, true, self.flags.smeared)
-                            || is_suit(h, Suit::Spades, false, true, self.flags.smeared))
+                        && (is_suit(h, Suit::Clubs, false, true, self.meta.flags.smeared)
+                            || is_suit(h, Suit::Spades, false, true, self.meta.flags.smeared))
                 });
                 if all_black { xm(x.n) } else { None }
             }
@@ -2416,14 +2777,19 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
     fn flower_pot(&self) -> bool {
         let mut seen = [false; 4];
         let order = [Suit::Hearts, Suit::Diamonds, Suit::Spades, Suit::Clubs];
-        let sc: Vec<Card> = self.info.scoring.iter().map(|&i| self.played[i]).collect();
-        for c in sc.iter().filter(|c| c.enhancement != Some(Enhancement::Wild)) {
-            if let Some(k) = order.iter().position(|&s| self.shows(c) && is_suit(c, s, true, false, self.flags.smeared) && !seen[order_idx(s)]) {
+        for i in self.info.scoring_iter() {
+            let c = &self.played[i];
+            if c.enhancement != Some(Enhancement::Wild)
+                && let Some(k) = order.iter().position(|&s| self.shows(c) && is_suit(c, s, true, false, self.meta.flags.smeared) && !seen[order_idx(s)])
+            {
                 seen[order_idx(order[k])] = true;
             }
         }
-        for c in sc.iter().filter(|c| c.enhancement == Some(Enhancement::Wild)) {
-            if let Some(k) = order.iter().position(|&s| self.suit(c, s) && !seen[order_idx(s)]) {
+        for i in self.info.scoring_iter() {
+            let c = &self.played[i];
+            if c.enhancement == Some(Enhancement::Wild)
+                && let Some(k) = order.iter().position(|&s| self.suit(c, s) && !seen[order_idx(s)])
+            {
                 seen[order_idx(order[k])] = true;
             }
         }
@@ -2433,17 +2799,22 @@ impl<R: Rolls + ?Sized> Pass<'_, R> {
     /// Seeing Double: a scoring Club and a scoring card of another suit.
     fn seeing_double(&self) -> bool {
         let mut n = [0u32; 4];
-        let sc: Vec<Card> = self.info.scoring.iter().map(|&i| self.played[i]).collect();
-        for c in sc.iter().filter(|c| c.enhancement != Some(Enhancement::Wild)) {
-            for s in Suit::ALL {
-                if self.suit(c, s) {
-                    n[order_idx(s)] += 1;
+        for i in self.info.scoring_iter() {
+            let c = &self.played[i];
+            if c.enhancement != Some(Enhancement::Wild) {
+                for s in Suit::ALL {
+                    if self.suit(c, s) {
+                        n[order_idx(s)] += 1;
+                    }
                 }
             }
         }
         let order = [Suit::Clubs, Suit::Diamonds, Suit::Spades, Suit::Hearts];
-        for c in sc.iter().filter(|c| c.enhancement == Some(Enhancement::Wild)) {
-            if let Some(&s) = order.iter().find(|&&s| self.suit(c, s) && n[order_idx(s)] == 0) {
+        for i in self.info.scoring_iter() {
+            let c = &self.played[i];
+            if c.enhancement == Some(Enhancement::Wild)
+                && let Some(&s) = order.iter().find(|&&s| self.suit(c, s) && n[order_idx(s)] == 0)
+            {
                 n[order_idx(s)] += 1;
             }
         }

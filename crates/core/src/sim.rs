@@ -36,15 +36,16 @@ const MEAN_ROLLS: usize = 8;
 
 /// `Play::mean` of `play` (cards of `hand`) whose floor is `floor`.
 fn mean_score(b: &Board, hand: &[Card], play: &[usize], floor: f64) -> f64 {
+    let meta = score::BoardMeta::of(b);
     let played: Vec<Card> = play.iter().map(|&i| hand[i]).collect();
     let held: Vec<Card> = (0..hand.len()).filter(|i| !play.contains(i)).map(|i| hand[i]).collect();
     // the hand detected once for every roll
-    let info = hand::detect(&played, b.rule_flags());
-    if score::score_detected(b, &played, &held, info.clone(), &mut crate::engine::Lucky, false).score <= floor {
+    let info = hand::detect(&played, meta.flags);
+    if score::score_eval_with_meta(b, &meta, &played, &held, info, &mut crate::engine::Lucky).score <= floor {
         return floor;
     }
     let mut rolls = Rng::new(0x6d65616e);
-    (0..MEAN_ROLLS).map(|_| score::score_detected(b, &played, &held, info.clone(), &mut rolls, false).score).sum::<f64>() / MEAN_ROLLS as f64
+    (0..MEAN_ROLLS).map(|_| score::score_eval_with_meta(b, &meta, &played, &held, info, &mut rolls).score).sum::<f64>() / MEAN_ROLLS as f64
 }
 
 /// Whether the board has jokers, or a boss, that care about unscored kickers (so kicker choices
@@ -396,7 +397,8 @@ fn best_play_among(
     mut scored: Option<&mut Vec<Scored>>,
 ) -> Option<(Play, bool)> {
     let n = hand.len().min(16);
-    let flags = b.rule_flags();
+    let meta = score::BoardMeta::of(b);
+    let flags = meta.flags;
     let keep_kickers = kickers_matter(b);
     let mut best: Option<(Play, bool)> = None;
     let mut surest = f64::NEG_INFINITY;
@@ -432,10 +434,10 @@ fn best_play_among(
         // the hand depends only on the cards played (and the rules), not on the cards held
         let mut known = seen.as_deref_mut().map(|d| d[mask as usize].get_or_insert_with(|| SeenPlay { info: hand::detect(&played, flags), floor: None }));
         let info = match &known {
-            Some(k) => &k.info,
-            None => &hand::detect(&played, flags),
+            Some(k) => k.info,
+            None => hand::detect(&played, flags),
         };
-        if !keep_kickers && info.scoring.len() != played.len() {
+        if !keep_kickers && info.scoring_len() != played.len() {
             continue;
         }
         let held_mask = part & !mask;
@@ -447,7 +449,7 @@ fn best_play_among(
                 held.clear();
                 held.extend((0..n).filter(|i| held_mask & (1 << i) != 0).map(|i| hand[i]));
                 let mut rolls = Watched { rolls: Unlucky, asked: false };
-                let o = score::score_detected(b, &played, &held, info.clone(), &mut rolls, false);
+                let o = score::score_eval_with_meta(b, &meta, &played, &held, info, &mut rolls);
                 if let Some(k) = known.as_mut().filter(|k| k.floor.is_none() && !o.held_used) {
                     k.floor = Some(SeenFloor { held: held_mask, score: o.score, hand: o.hand, asked: rolls.asked, parts: o.unbalanced });
                 }
@@ -471,7 +473,7 @@ type Scored = (u32, HandType, f64, f64, f64, f64);
 
 /// What's known of a play of a hand (`best_play_of`): its hand, and its floor when no held card
 /// took part in it (`Outcome::held_used`)
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 struct SeenPlay {
     info: hand::HandInfo,
     floor: Option<SeenFloor>,
@@ -1805,22 +1807,24 @@ fn burn_scores(b: &Board, hand: &[Card], play: &[usize]) -> Option<(f64, f64)> {
     if b.discards_left <= 0 || play.is_empty() {
         return None;
     }
+    let meta = score::BoardMeta::of(b);
     let mut none = b.clone();
     none.discards_left = 0;
     let played: Vec<Card> = play.iter().map(|&i| hand[i]).collect();
     let held: Vec<Card> = (0..hand.len()).filter(|i| !play.contains(i)).map(|i| hand[i]).collect();
-    let info = hand::detect(&played, b.rule_flags());
-    let now = score::score_detected(b, &played, &held, info.clone(), &mut Unlucky, false).score;
-    Some((now, score::score_detected(&none, &played, &held, info, &mut Unlucky, false).score))
+    let info = hand::detect(&played, meta.flags);
+    let now = score::score_eval_with_meta(b, &meta, &played, &held, info, &mut Unlucky).score;
+    Some((now, score::score_eval_with_meta(&none, &meta, &played, &held, info, &mut Unlucky).score))
 }
 
 /// On the round's last hand, playing `play` (cards of `hand`) now as the chase counts a hand
 /// (`reached`): `need` times its share of `Play::mean`'s rolls that reach it, each at the better
 /// of the discards left and none where `burns` (as a plan's completions, `aim_score`)
 fn play_reach(b: &Board, hand: &[Card], play: &[usize], need: f64, burns: bool) -> f64 {
+    let meta = score::BoardMeta::of(b);
     let played: Vec<Card> = play.iter().map(|&i| hand[i]).collect();
     let held: Vec<Card> = (0..hand.len()).filter(|i| !play.contains(i)).map(|i| hand[i]).collect();
-    let info = hand::detect(&played, b.rule_flags());
+    let info = hand::detect(&played, meta.flags);
     let none = (burns && b.discards_left > 0).then(|| {
         let mut z = b.clone();
         z.discards_left = 0;
@@ -1828,13 +1832,13 @@ fn play_reach(b: &Board, hand: &[Card], play: &[usize], need: f64, burns: bool) 
     });
     let mut rolls = Rng::new(0x6d65616e);
     let mut w = Watched { rolls: Unlucky, asked: false };
-    let floor = score::score_detected(b, &played, &held, info.clone(), &mut w, false).score;
+    let floor = score::score_eval_with_meta(b, &meta, &played, &held, info, &mut w).score;
     let n = if w.asked { MEAN_ROLLS } else { 1 };
     let hits = (0..n)
         .filter(|_| {
             let same = rolls.clone();
-            let x = if w.asked { score::score_detected(b, &played, &held, info.clone(), &mut rolls, false).score } else { floor };
-            let y = none.as_ref().map_or(x, |z| x.max(score::score_detected(z, &played, &held, info.clone(), &mut same.clone(), false).score));
+            let x = if w.asked { score::score_eval_with_meta(b, &meta, &played, &held, info, &mut rolls).score } else { floor };
+            let y = none.as_ref().map_or(x, |z| x.max(score::score_eval_with_meta(z, &meta, &played, &held, info, &mut same.clone()).score));
             y >= need
         })
         .count();
@@ -3453,9 +3457,10 @@ fn aim_score(b: &Board, aim: &Aim, hand: &[Card], held: &[usize], ends: Option<E
     let kept: Vec<Card> = held.iter().filter(|i| !aim.keep.contains(i)).map(|&i| hand[i]).collect();
     let all = aim_completions_held(b, aim, hand);
     // each completion's hand detected once
-    let flags = b.rule_flags();
+    let meta = score::BoardMeta::of(b);
+    let flags = meta.flags;
     let infos: Vec<hand::HandInfo> = all.iter().map(|x| hand::detect(&x.0, flags)).collect();
-    let (mid, mid_info) = (&all[all.len() / 2].0, &infos[all.len() / 2]);
+    let (mid, mid_info) = (&all[all.len() / 2].0, infos[all.len() / 2]);
     let lucky = |c: &Card| c.enhancement == Some(Enhancement::Lucky);
     // the middle completion's floor, when worked out for the check (it's its score when nothing
     // is random); a floor that asked for no roll (`Watched`) is its ceiling too
@@ -3463,9 +3468,9 @@ fn aim_score(b: &Board, aim: &Aim, hand: &[Card], held: &[usize], ends: Option<E
     let mid_held = held_beside(aim, hand, mid, &all[all.len() / 2].2, &kept, ends, 0);
     let random = all.iter().any(|x| x.0.iter().any(lucky)) || {
         let mut w = Watched { rolls: Unlucky, asked: false };
-        let floor = score::score_detected(b, mid, &mid_held, mid_info.clone(), &mut w, false).score;
+        let floor = score::score_eval_with_meta(b, &meta, mid, &mid_held, mid_info, &mut w).score;
         mid_floor = Some(floor);
-        w.asked && score::score_detected(b, mid, &mid_held, mid_info.clone(), &mut crate::engine::Lucky, false).score > floor
+        w.asked && score::score_eval_with_meta(b, &meta, mid, &mid_held, mid_info, &mut crate::engine::Lucky).score > floor
     };
     let none = (burns && b.discards_left > 0).then(|| {
         let mut z = b.clone();
@@ -3473,10 +3478,10 @@ fn aim_score(b: &Board, aim: &Aim, hand: &[Card], held: &[usize], ends: Option<E
         z
     });
     // the better of the two boards, on the same roll (`same`: the rolls before this score)
-    let burned = |x: f64, cards: &[Card], held: &[Card], info: &hand::HandInfo, same: Option<Rng>| match &none {
+    let burned = |x: f64, cards: &[Card], held: &[Card], info: hand::HandInfo, same: Option<Rng>| match &none {
         Some(z) => x.max(match same {
-            Some(mut r) => score::score_detected(z, cards, held, info.clone(), &mut r, false).score,
-            None => score::score_detected(z, cards, held, info.clone(), &mut Unlucky, false).score,
+            Some(mut r) => score::score_eval_with_meta(z, &meta, cards, held, info, &mut r).score,
+            None => score::score_eval_with_meta(z, &meta, cards, held, info, &mut Unlucky).score,
         }),
         None => x,
     };
@@ -3488,16 +3493,16 @@ fn aim_score(b: &Board, aim: &Aim, hand: &[Card], held: &[usize], ends: Option<E
     let per = if ends.is_some() { per.max(draws.div_ceil(all.len())) } else { per };
     let (mut total, mut weight) = (0.0, 0.0);
     let mut s = 0;
-    for (k, ((cards, w, rest), info)) in all.iter().zip(&infos).enumerate() {
+    for (k, ((cards, w, rest), &info)) in all.iter().zip(&infos).enumerate() {
         for r in 0..per {
             // every plan on the same draws (the hand a dig leaves on the first `HELD_DRAWS`)
             let held = held_beside(aim, hand, cards, rest, &kept, ends, s % draws);
             s += 1;
             let same = random.then(|| rolls.clone());
             let x = match (random, mid_floor) {
-                (true, _) => score::score_detected(b, cards, &held, info.clone(), &mut rolls, false).score,
+                (true, _) => score::score_eval_with_meta(b, &meta, cards, &held, info, &mut rolls).score,
                 (false, Some(f)) if ends.is_none() && k == all.len() / 2 && r == 0 => f,
-                (false, _) => score::score_detected(b, cards, &held, info.clone(), &mut Unlucky, false).score,
+                (false, _) => score::score_eval_with_meta(b, &meta, cards, &held, info, &mut Unlucky).score,
             };
             total += w * reached(burned(x, cards, &held, info, same), last);
             weight += w;
@@ -6579,7 +6584,7 @@ mod tests {
                         continue;
                     }
                     let played: Vec<Card> = mask_cards(m).iter().map(|&i| hand[i]).collect();
-                    if hand::detect(&played, f).scoring.len() == played.len() {
+                    if hand::detect(&played, f).scoring_len() == played.len() {
                         assert!(given.contains(&m), "{keys:?}: {} missing from {}", labels(&played), labels(&hand));
                         checked += 1;
                     }
