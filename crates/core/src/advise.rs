@@ -1740,8 +1740,6 @@ fn analyze_ordered(run: &RunState, data: &GameData, gold: Option<&GoldReport>, o
     a
 }
 
-/// What the page needs to turn the pool's odds into a shop's (`ShopOdds`), with `per_rarity`
-/// jokers of each rarity in the pool
 /// Names as the page lists them: "A", "A and B", "A, B and C".
 fn and_list(names: &[String]) -> String {
     match names.split_last() {
@@ -1751,6 +1749,8 @@ fn and_list(names: &[String]) -> String {
     }
 }
 
+/// What the page needs to turn the pool's odds into a shop's (`ShopOdds`), with `per_rarity`
+/// jokers of each rarity in the pool
 fn shop_odds_of(run: &RunState, per_rarity: [usize; 4]) -> ShopOdds {
     ShopOdds {
         joker_share: run.shop_rates.joker_share(),
@@ -11272,6 +11272,38 @@ mod tests {
         let mine = [(0, Owned { ratio: 2.0, sells: 0.0, rent: 0.0, money: 0.0, interest: 0.0 })];
         assert_eq!(value::over_yours(std::slice::from_ref(&as_good), &mine), vec![1.0]);
         assert_eq!(value::over_yours(&[as_good], &[]), vec![2.0]);
+    }
+
+    /// Your joker to swap on the money's walk past the cap is read grown as the long run grows
+    /// yours, not as a pool joker: the pool holds none you hold (`shop_pool`, Showman aside), so until the
+    /// independent review of 2026-12-13 a held Green Joker's copy read flat, about 4x low
+    #[test]
+    fn money_past_the_cap_reads_your_growing_joker_grown() {
+        let mut r = shop_run(&[("j_green_joker", None, None), ("j_joker", None, None)], &[]);
+        r.joker_slots = 2;
+        r.dollars = 90.0;
+        let (rounds, checkpoints) = value::Growths::plan(value::antes_left(&r));
+        let k = checkpoints.len();
+        let g = crate::sim::JokerGrowth { key: "j_green_joker".into(), start: [0.0, 1.0, 0.0], at: vec![[20.0, 1.0, 0.0]; k], gone: vec![0.0; k] };
+        let owned = vec![Some(g.clone()), None];
+        let mut pool = std::collections::HashMap::new();
+        pool.insert("j_green_joker".to_string(), g);
+        let ratios = |pool| {
+            let gr = value::Growths { checkpoints: checkpoints.clone(), rounds, owned: owned.clone(), pool };
+            with_long_run_grown(&r, &[], Some(gr), |lr| {
+                assert!(lr.full);
+                lr.swap_ratios(&[0, 1])
+            })
+        };
+        // as in play (the pool without it) and with its growth in the pool read alike
+        let (played, pooled) = (ratios(Default::default()), ratios(pool));
+        assert_eq!(played.len(), 2);
+        for (a, b) in played.iter().zip(&pooled) {
+            assert_eq!(a.0, b.0);
+            assert!((a.1 - b.1).abs() < 1e-9 * b.1.max(1.0), "{played:?} {pooled:?}");
+        }
+        // and the Green Joker grown to +20 Mult reads well above the plain Joker's +4
+        assert!(played[0].1 > 2.0 * played[1].1, "{played:?}");
     }
 
     #[test]

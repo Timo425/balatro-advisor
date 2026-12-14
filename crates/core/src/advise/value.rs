@@ -2159,7 +2159,7 @@ impl<'a> LongRun<'a> {
     /// Your jokers at `swappable` a find may take the place of on the money's walk past the cap
     /// (`Spending::with_yours`), each with its By Ante 8 in the unit a joker bought in its place
     /// is read in (`long_mult`, `ratio`): a copy of it bought in its own place (`long_of`, at its
-    /// sale value, so the sale nets nothing) over your board with it sold for a typical find
+    /// sale value, so the sale nets nothing; grown as `l0` grows yours) over your board with it sold for a typical find
     /// there (`sold_base`). So an even swap reads 1: `l0` holds the benchmark stand-in past the
     /// slots on a full row (`fill_split_with`), which a joker bought in a place doesn't. Where the
     /// long run sees the row full, and on a row full now with jokers that run out before Ante 8
@@ -2173,7 +2173,13 @@ impl<'a> LongRun<'a> {
         par_map(&is, |&i| {
             let base = if self.full { self.sell_base.get(i).copied().flatten() } else { Some(self.sold_base(&[i])) };
             let mine = &self.run.jokers[i];
-            let v = self.long_of(&self.ctx.base.jokers[i], Some(i), mine.sell_value, mine.rental);
+            let j = &self.ctx.base.jokers[i];
+            // grown as `l0` grows yours (`project_as`: the rounds' growth, `Growths::owned_by_end`,
+            // else `grow_antes`), not as a pool joker: the pool holds none you hold (Showman
+            // aside), so a held Green Joker's copy read flat (the independent review of
+            // 2026-12-13); it lasts (`has_sold_base`), so never used up here
+            let g = Some(self.growths.owned_by_end(i, j).flatten().or_else(|| grow_antes(j, self.antes_left).map(|g| g.0)).unwrap_or_else(|| j.clone()));
+            let v = self.long_of_grown(j, g, Some(i), mine.sell_value, mine.rental);
             base.filter(|b| *b > 0.0).map(|b| (i, (v / b).max(1e-3)))
         })
         .into_iter()
@@ -2184,11 +2190,15 @@ impl<'a> LongRun<'a> {
     /// A joker's projected score: bought for `cost` (selling `sell`, if any), rent paid if
     /// rental, grown with the money you'd hold.
     pub fn long_of(&self, j: &Joker, sell: Option<usize>, cost: i64, rental: bool) -> f64 {
+        self.long_of_grown(j, self.grown_by_end(j), sell, cost, rental)
+    }
+
+    /// `long_of` with the joker as it is by Ante 8 given (`None`: used up, its slot filled like
+    /// any empty one)
+    fn long_of_grown(&self, j: &Joker, g: Option<Joker>, sell: Option<usize>, cost: i64, rental: bool) -> f64 {
         let run = self.run;
         let back = sell.map_or(0, |i| run.jokers[i].sell_value) as f64;
         let rent = if rental { RENT_PER_ANTE } else { 0.0 };
-        // used up by Ante 8 (`Growths`): its slot is filled like any empty one
-        let g = self.grown_by_end(j);
         let p = self.project_as(&|k| Some(k) != sell, run.dollars, rent, None, Some(j), (0, 0, 0));
         let past = self.past_cap(&p);
         let b = self.fill_long(p, g, back - cost as f64);
