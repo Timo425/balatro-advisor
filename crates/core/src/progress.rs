@@ -30,9 +30,9 @@
 //! counting one besides its decisions (`compare::race_with`). Once one checkpoint unwinds with
 //! `TimeUp` every other does (`timed_up`): the answer is the held one.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, RefCell, UnsafeCell};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 /// The steps `advise::analyze` counts (`step`): one per stage it reports with `BAV_TIMING`
@@ -432,6 +432,7 @@ pub(crate) fn note(what: String) {
 /// Every worker joined, their results in order; where some panicked, a stop (`Stopped`,
 /// `TimeUp`) is passed on before any other panic: a worker that unwound with one while holding
 /// a lock leaves it poisoned, and another worker's panic on that lock is its echo, not a crash
+#[cfg(test)]
 pub(crate) fn joined_all<'s, R>(handles: impl IntoIterator<Item = std::thread::ScopedJoinHandle<'s, R>>) -> Vec<R> {
     let results: Vec<std::thread::Result<R>> = handles.into_iter().map(|h| h.join()).collect();
     if results.iter().any(|r| r.is_err()) {
@@ -440,6 +441,222 @@ pub(crate) fn joined_all<'s, R>(handles: impl IntoIterator<Item = std::thread::S
         std::panic::resume_unwind(errors.swap_remove(at));
     }
     results.into_iter().map(|r| r.unwrap_or_else(|_| unreachable!())).collect()
+}
+
+/// Persistent scoped worker pool shared across all `par_map` / `par_chunks_split` calls.
+///
+/// Reuses `N - 1` background worker threads alongside the calling thread (for `N` logical cores
+/// total), eliminating per-call OS thread creation (`clone3`) and nested-parallelism
+/// oversubscription while preserving full multi-core help on uneven stragglers: idle workers
+/// scan active jobs oldest-first (FIFO), so outer `par_map`s fan out across separate items first
+/// and any cores that finish early immediately steal chunks from remaining inner jobs.
+struct Pool {
+    n_threads: usize,
+    state: Mutex<PoolState>,
+    cv: Condvar,
+}
+
+struct PoolState {
+    jobs: Vec<Arc<Job>>,
+    idle: usize,
+}
+
+struct Job {
+    len: usize,
+    next: AtomicUsize,
+    active: Mutex<usize>,
+    done_cv: Condvar,
+    ctx: *const (),
+    call: unsafe fn(*const (), usize),
+    errors: Mutex<Vec<Box<dyn std::any::Any + Send>>>,
+}
+
+// SAFETY: `ctx` points to a `&F` where `F: Sync`, and `Job` is strictly scoped: `Pool::run`
+// removes `Job` from `PoolState::jobs` under the pool lock and waits until `*job.active == 0`
+// (via a Drop guard) before returning, so no worker can dereference `ctx` after `F` ends.
+unsafe impl Send for Job {}
+unsafe impl Sync for Job {}
+
+impl Job {
+    /// Claims and executes tasks from this job until none remain, catching any panic (including
+    /// `Stopped` / `TimeUp`) so worker threads remain alive and clean.
+    fn drain(&self) {
+        loop {
+            let i = self.next.fetch_add(1, Ordering::Relaxed);
+            if i >= self.len {
+                break;
+            }
+            let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
+                (self.call)(self.ctx, i);
+            }));
+            if let Err(err) = res {
+                let stop = is_stopped(&*err) || is_time_up(&*err);
+                self.errors.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(err);
+                if stop {
+                    self.next.store(self.len, Ordering::Relaxed);
+                }
+                break;
+            }
+        }
+    }
+
+    fn finish_worker(&self) {
+        let mut a = self.active.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        *a -= 1;
+        if *a == 0 {
+            self.done_cv.notify_all();
+        }
+    }
+}
+
+static POOL: OnceLock<Arc<Pool>> = OnceLock::new();
+
+fn pool() -> &'static Arc<Pool> {
+    POOL.get_or_init(|| {
+        let n_threads = std::thread::available_parallelism().map_or(4, |n| n.get()).max(1);
+        let p = Arc::new(Pool {
+            n_threads,
+            state: Mutex::new(PoolState { jobs: Vec::new(), idle: 0 }),
+            cv: Condvar::new(),
+        });
+        // Spawn `n_threads - 1` persistent background workers (the caller thread itself is the Nth).
+        for _ in 1..n_threads {
+            let worker_pool = Arc::clone(&p);
+            std::thread::Builder::new()
+                .name("bav-pool".into())
+                .spawn(move || worker_loop(worker_pool))
+                .expect("spawn pool worker");
+        }
+        p
+    })
+}
+
+fn worker_loop(p: Arc<Pool>) {
+    loop {
+        let job = {
+            let mut st = p.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            loop {
+                // FIFO scan: prefer oldest job that still has unclaimed tasks so outer fan-outs
+                // stay independent, and idle workers automatically help inner straggler jobs once
+                // all outer items have been claimed.
+                let found = st.jobs.iter().find(|j| j.next.load(Ordering::Relaxed) < j.len).cloned();
+                if let Some(job) = found {
+                    *job.active.lock().unwrap_or_else(std::sync::PoisonError::into_inner) += 1;
+                    break job;
+                }
+                st.idle += 1;
+                st = p.cv.wait(st).unwrap_or_else(std::sync::PoisonError::into_inner);
+                st.idle -= 1;
+            }
+        };
+        struct ActiveGuard<'a>(&'a Job);
+        impl Drop for ActiveGuard<'_> {
+            fn drop(&mut self) {
+                self.0.finish_worker();
+            }
+        }
+        let _guard = ActiveGuard(&job);
+        job.drain();
+    }
+}
+
+/// Runs `f(i)` for every `i in 0..len` on the persistent pool, returning when all tasks finish
+/// (or re-unwinding with the prioritized error, `Stopped`/`TimeUp` first).
+fn pool_for_each<F: Fn(usize) + Sync>(len: usize, f: &F) {
+    if len == 0 {
+        return;
+    }
+    if len == 1 {
+        f(0);
+        return;
+    }
+    unsafe fn trampoline<F: Fn(usize) + Sync>(ctx: *const (), idx: usize) {
+        let f = unsafe { &*(ctx as *const F) };
+        f(idx);
+    }
+
+    let p = pool();
+    if p.n_threads <= 1 {
+        for i in 0..len {
+            f(i);
+        }
+        return;
+    }
+    let job = Arc::new(Job {
+        len,
+        next: AtomicUsize::new(0),
+        active: Mutex::new(0),
+        done_cv: Condvar::new(),
+        ctx: (f as *const F).cast(),
+        call: trampoline::<F>,
+        errors: Mutex::new(Vec::new()),
+    });
+
+    // Guard guarantees `job` is removed from the pool and all active workers have exited before
+    // `pool_for_each` returns or unwinds (soundness of the erased `&F` lifetime).
+    struct ScopeGuard<'a> {
+        pool: &'a Pool,
+        job: Arc<Job>,
+    }
+    impl Drop for ScopeGuard<'_> {
+        fn drop(&mut self) {
+            {
+                let mut st = self.pool.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                if let Some(pos) = st.jobs.iter().position(|j| Arc::ptr_eq(j, &self.job)) {
+                    st.jobs.remove(pos);
+                }
+            }
+            let mut a = self.job.active.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            while *a > 0 {
+                a = self.job.done_cv.wait(a).unwrap_or_else(std::sync::PoisonError::into_inner);
+            }
+        }
+    }
+
+    {
+        let mut st = p.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        st.jobs.push(Arc::clone(&job));
+        let wake = (len - 1).min(st.idle);
+        if wake >= st.idle && wake > 0 {
+            p.cv.notify_all();
+        } else {
+            for _ in 0..wake {
+                p.cv.notify_one();
+            }
+        }
+    }
+    let guard = ScopeGuard { pool: p, job: Arc::clone(&job) };
+    job.drain();
+    drop(guard);
+
+    let mut errors = std::mem::take(&mut *job.errors.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
+    if !errors.is_empty() {
+        let at = errors.iter().position(|e| is_stopped(&**e) || is_time_up(&**e)).unwrap_or(0);
+        std::panic::resume_unwind(errors.swap_remove(at));
+    }
+}
+
+/// Per-index output slots written once by the unique thread that claims index `i`.
+struct SyncSlots<R>(Vec<UnsafeCell<Option<R>>>);
+unsafe impl<R: Send> Sync for SyncSlots<R> {}
+
+impl<R: Send> SyncSlots<R> {
+    fn new(len: usize) -> Self {
+        let mut v = Vec::with_capacity(len);
+        for _ in 0..len {
+            v.push(UnsafeCell::new(None));
+        }
+        Self(v)
+    }
+
+    #[inline]
+    unsafe fn write(&self, i: usize, val: R) {
+        unsafe { *self.0[i].get() = Some(val) };
+    }
+
+    fn into_vec(self) -> Vec<R> {
+        self.0.into_iter().map(|c| c.into_inner().expect("pool slot written")).collect()
+    }
 }
 
 /// Runs `f` over `items` on all cores, keeping order: the analysis' fan-out (`advise`) and a big
@@ -458,33 +675,49 @@ pub(crate) fn par_map_split<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R +
 }
 
 fn par_map_as<T: Sync, R: Send>(items: &[T], exact: bool, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(items.len().max(1));
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    // the workers work for this thread's analysis (`progress`): a stop reaches them; each item
-    // is a piece of its own (`Fork`), whichever worker takes it
+    if items.is_empty() {
+        return Vec::new();
+    }
     let fork = fork(items.len(), exact);
-    let mut done: Vec<(usize, R)> = std::thread::scope(|s| {
-        let handles: Vec<_> = (0..threads)
-            .map(|_| {
-                let (fork, f, next) = (&fork, &f, &next);
-                s.spawn(move || {
-                    let mut out = vec![];
-                    loop {
-                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let Some(x) = items.get(i) else { break };
-                        let _p = fork.enter();
-                        checkpoint();
-                        out.push((i, f(x)));
-                    }
-                    out
-                })
-            })
-            .collect();
-        joined_all(handles).into_iter().flatten().collect()
+    let slots = SyncSlots::new(items.len());
+    pool_for_each(items.len(), &|i| {
+        let _p = fork.enter();
+        checkpoint();
+        let val = f(&items[i]);
+        // SAFETY: `pool_for_each` visits each index `0..items.len()` at most once.
+        unsafe { slots.write(i, val) };
     });
     fork.join();
-    done.sort_unstable_by_key(|x| x.0);
-    done.into_iter().map(|x| x.1).collect()
+    slots.into_vec()
+}
+
+/// Runs `f(i)` for every `i in 0..len` in parallel chunks (`Clock::exact` false: split by the
+/// cores, for `sim::round_odds`, `sim::over_runs`, `sim::joker_growth`), keeping exact `0..len`
+/// order. Small `len` runs inline via `as_split`.
+pub(crate) fn par_chunks_split<R: Send>(len: usize, min_par: usize, f: impl Fn(usize) -> R + Sync) -> Vec<R> {
+    if len == 0 {
+        return Vec::new();
+    }
+    let n_threads = pool().n_threads;
+    if n_threads <= 1 || len < min_par {
+        return as_split(|| (0..len).map(f).collect());
+    }
+    let chunk = (len / (n_threads * 4)).clamp(1, 8);
+    let chunks = len.div_ceil(chunk);
+    let fork = fork(chunks, false);
+    let slots = SyncSlots::new(len);
+    pool_for_each(chunks, &|c| {
+        let _p = fork.enter();
+        let start = c * chunk;
+        let end = (start + chunk).min(len);
+        for i in start..end {
+            let val = f(i);
+            // SAFETY: chunks `[start, end)` partition `0..len` disjointly.
+            unsafe { slots.write(i, val) };
+        }
+    });
+    fork.join();
+    slots.into_vec()
 }
 
 /// `par_map`, where a worker takes no more items once `stop()` says so (from item `min` on: the
@@ -609,5 +842,39 @@ mod tests {
         assert!(out[10..].iter().all(Option::is_none));
         let all = par_map_until(&items, 0, || false, |&x| x);
         assert!(all.iter().enumerate().all(|(i, o)| *o == Some(i)));
+    }
+
+    #[test]
+    fn nested_pool_calls_preserve_order_work_and_recover_after_stop() {
+        let p = Progress::new();
+        let _g = enter(Some(p.clone()));
+        let outer: Vec<usize> = (0..12).collect();
+        let out = par_map(&outer, |&k| {
+            let inner = par_chunks_split(64, 16, |i| {
+                decision();
+                k * 100 + i
+            });
+            inner
+        });
+        assert_eq!(out.len(), 12);
+        for (k, row) in out.iter().enumerate() {
+            assert_eq!(row.len(), 64);
+            assert!(row.iter().enumerate().all(|(i, &v)| v == k * 100 + i));
+        }
+        assert_eq!(own_work(), 12 * 64);
+
+        // Unwinding with Stopped in nested pool work leaves the pool healthy for later calls.
+        let p2 = Progress::new();
+        let _g2 = enter(Some(p2.clone()));
+        p2.stop();
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            par_map(&[0, 1, 2, 3], |_| par_chunks_split(32, 8, |_| decision()));
+        }));
+        assert!(r.is_err_and(|e| is_stopped(&*e)));
+
+        let p3 = Progress::new();
+        let _g3 = enter(Some(p3.clone()));
+        let ok = par_chunks_split(40, 8, |i| i * 3);
+        assert!(ok.iter().enumerate().all(|(i, &v)| v == i * 3));
     }
 }
