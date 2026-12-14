@@ -391,9 +391,12 @@ def analyze(sims, quick=False, keep=None):
         # (the state it failed on, for a fixture: kept whatever the screen)
         keep_state("error")
         raise RuntimeError(out.stderr.strip()[-300:])
-    if kept:
-        kept.with_suffix(".advice.json").write_text(out.stdout)
     a = json.loads(out.stdout)
+    if kept:
+        # Compact JSON without the ~90 KB joker-pool table (`pool`), which neither botrun nor
+        # botcheck reads (cuts kept sidecars ~75%; replay the sibling .jkr if pool is ever needed).
+        slim = {k: v for k, v in a.items() if k != "pool"}
+        kept.with_suffix(".advice.json").write_text(json.dumps(slim, separators=(",", ":")))
     # answered at the deadline or budget (the advisor's `time_limit`): the best it had then, counted
     tl = a.get("time_limit")
     if tl and BUDGET and tl.get("budget") not in (None, budget_count()):

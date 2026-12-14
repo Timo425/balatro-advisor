@@ -7,8 +7,9 @@
 #
 # The repo holds one commit, amended and force-pushed each time: the saved games and bot runs come
 # and go (the live page prunes the history at 500 MB), so old commits would only grow every clone.
-# The bot's shops are pruned by nothing (192 MB in their first month): the size is printed, and
-# past 900 MB it warns (GitHub asks repos to stay under 1 GB). Only this script writes to the repo.
+# Superseded `bench-gold-*` shop folders (not referenced in docs/ or tools/*.txt) are excluded from
+# the mirror so GitHub stays well under 1 GB without deleting local run data; the size is printed,
+# and past 900 MB it warns. Only this script writes to the repo.
 #
 # It also refreshes the vault's read-only copy of the work queue (tools/queue-copy.sh); the queue
 # and its claims are in git since 2026-12-04, reached by the cloud directly (docs/decisions.md D23).
@@ -35,10 +36,62 @@ if [ ! -d "$mirror/.git" ]; then
   git clone -q "$remote" "$mirror" 2>/dev/null || { mkdir -p "$mirror" && git -C "$mirror" init -q -b main && git -C "$mirror" remote add origin "$remote"; }
 fi
 
+# Exclude superseded `bench-gold-*` shop folders from the mirror (local data stays untouched),
+# always keeping the latest benchmark commit's batch (and its `-noskip` pair) plus any folder
+# cited in docs/*.md or tools/*.txt.
+bench_excludes=$(mktemp)
+trap 'rm -f "$bench_excludes"' EXIT
+python3 - "$data" "$repo" > "$bench_excludes" <<'PY'
+import glob, json, os, re, sys
+
+data, repo = sys.argv[1], sys.argv[2]
+runs_path = os.path.join(data, "bot", "runs.jsonl")
+shops_dir = os.path.join(data, "bot", "shops")
+if not (os.path.isfile(runs_path) and os.path.isdir(shops_dir)):
+    sys.exit(0)
+
+bench_latest_ts = {}   # bench base prefix (e.g. "bench-gold-56b00e3") -> max timestamp
+folder_base = {}       # folder name -> bench base prefix
+with open(runs_path) as f:
+    for line in f:
+        if not line.strip():
+            continue
+        r = json.loads(line)
+        lbl = r.get("label") or ""
+        m = re.match(r"^(bench-gold-[0-9a-f]+)", lbl)
+        if not m:
+            continue
+        base = m.group(1)
+        ts = r.get("time") or 0
+        if ts > bench_latest_ts.get(base, 0):
+            bench_latest_ts[base] = ts
+        st = r.get("states") or ""
+        if st:
+            folder_base[os.path.basename(st.rstrip("/"))] = base
+
+if len(bench_latest_ts) <= 1:
+    sys.exit(0)
+
+newest_base = max(bench_latest_ts, key=bench_latest_ts.get)
+ref_text = ""
+for pat in (os.path.join(repo, "docs", "*.md"), os.path.join(repo, "tools", "*.txt")):
+    for p in glob.glob(pat):
+        with open(p, errors="ignore") as f:
+            ref_text += f.read() + "\n"
+
+for folder, base in sorted(folder_base.items()):
+    if base == newest_base:
+        continue
+    if re.search(rf"(?<![A-Za-z0-9_-]){re.escape(folder)}(?![A-Za-z0-9_-])", ref_text):
+        continue
+    print(f"/bot/shops/{folder}/")
+PY
+
 # What the checks and tools read; not the parity scratch (it holds code the parity harness built
 # from the game's), patches (in the fixtures repo), backups, logs or the live page's own state
 rsync -a --delete --prune-empty-dirs \
   --exclude '.git/' --exclude '.st*' --exclude '*.bak*' --exclude 'console.log' --exclude 'state.jkr' \
+  --exclude-from="$bench_excludes" \
   --include '/history/***' \
   --include '/bot/' --include '/bot/runs.jsonl' --include '/bot/shops/***' \
   --include '/bot-*/' --include '/bot-*/runs.jsonl' --include '/bot-*/shops/***' \
