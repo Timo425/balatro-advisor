@@ -824,10 +824,12 @@ pub fn with_fillers(b: &Board, hand: &[Card], play: &[usize]) -> Vec<usize> {
         })
         .collect();
     junk.sort_by(|&a, &c| hand[a].rank.chips().total_cmp(&hand[c].rank.chips()));
+    let meta = score::BoardMeta::of(b);
     let score_of = |idx: &[usize]| {
         let played: Vec<Card> = idx.iter().map(|&i| hand[i]).collect();
         let held: Vec<Card> = (0..hand.len()).filter(|i| !idx.contains(i)).map(|i| hand[i]).collect();
-        score::score(b, &played, &held, &mut Unlucky, false).score
+        let info = hand::detect(&played, meta.flags);
+        score::score_eval_with_meta(b, &meta, &played, &held, info, &mut Unlucky).score
     };
     let base = score_of(&out);
     for i in junk {
@@ -2204,12 +2206,16 @@ fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
                 // the cards drawn after the dig held beside its play, on `HELD_DRAWS` draws
                 Some(e) if !thrown.is_empty() => {
                     let count = e.size.saturating_sub(rest.len());
-                    let own = score::score(on, &played, &held, &mut Unlucky, false).score;
+                    let meta = score::BoardMeta::of(on);
+                    let info = hand::detect(&played, meta.flags);
+                    let own = score::score_eval_with_meta(on, &meta, &played, &held, info, &mut Unlucky).score;
+                    let mut h = Vec::with_capacity(held.len() + count);
+                    h.extend_from_slice(&held);
                     let drawn = (0..HELD_DRAWS)
                         .map(|s| {
-                            let mut h = held.clone();
+                            h.truncate(held.len());
                             h.extend(held_draws(e.pile, &[], count, s));
-                            score::score(on, &played, &h, &mut Unlucky, false).score
+                            score::score_eval_with_meta(on, &meta, &played, &h, info, &mut Unlucky).score
                         })
                         .sum::<f64>()
                         / HELD_DRAWS as f64;
@@ -2628,11 +2634,15 @@ fn spent_by(b: &Board, hand: &[Card], toss: &[usize], best: &[usize]) -> f64 {
 /// What board `on` makes of a play (`played`, with `held`) against board `b`, as a factor (1
 /// where `b` scores it nothing)
 fn ratio(b: &Board, on: &Board, played: &[Card], held: &[Card]) -> f64 {
-    let now = score::score(b, played, held, &mut Unlucky, false).score;
+    let mb = score::BoardMeta::of(b);
+    let ib = hand::detect(played, mb.flags);
+    let now = score::score_eval_with_meta(b, &mb, played, held, ib, &mut Unlucky).score;
     if now <= 0.0 {
         return 1.0;
     }
-    score::score(on, played, held, &mut Unlucky, false).score / now
+    let mon = score::BoardMeta::of(on);
+    let ion = if mon.flags == mb.flags { ib } else { hand::detect(played, mon.flags) };
+    score::score_eval_with_meta(on, &mon, played, held, ion, &mut Unlucky).score / now
 }
 
 thread_local! {
@@ -3407,7 +3417,9 @@ fn aim_quick(b: &Board, aim: &Aim, hand: &[Card], held: &[usize], ends: Option<E
     let mut all = aim_completions_held(b, aim, hand);
     let (cards, _, rest) = all.swap_remove(all.len() / 2);
     let held = held_beside(aim, hand, &cards, &rest, &kept, ends, 0);
-    score::score(b, &cards, &held, &mut Unlucky, false).score
+    let meta = score::BoardMeta::of(b);
+    let info = hand::detect(&cards, meta.flags);
+    score::score_eval_with_meta(b, &meta, &cards, &held, info, &mut Unlucky).score
 }
 
 /// The draw pile (in a fixed order) and the hand size, when the score reads held cards: the
@@ -4587,33 +4599,39 @@ fn line_pace(b: &Board, hand: &[Card], idx: &[usize], hands: i64) -> f64 {
 fn finish_value(b: &Board, g: &RoundGoals, hand: &[Card], win: &[usize], hands: i64, seen: f64) -> f64 {
     let played: Vec<Card> = win.iter().map(|&i| hand[i]).collect();
     let held: Vec<Card> = (0..hand.len()).filter(|i| !win.contains(i)).map(|i| hand[i]).collect();
+    let played_shift = g.played_shift(&played);
     let value = |s: &crate::engine::Outcome, money: f64, planets: f64| {
         // the jokers as the hand leaves them, against the analysis start, and what its cards do
         // in the blinds still ahead once played (The Pillar)
-        let grown = {
+        let grown = if g.jokers.is_empty() {
+            Grown { long: 0.0, ahead: played_shift }
+        } else {
             let mut after = b.clone();
             let _ = after.after_hand(s);
-            g.at(&after) + Grown { long: 0.0, ahead: g.played_shift(&played) }
+            g.at(&after) + Grown { long: 0.0, ahead: played_shift }
         };
         let o = Outcome { won: 1.0, spare: (hands - 1) as f64, spare_discards: b.discards_left as f64, cash: s.dollars + money, planets, last: Some(s.hand), seen, grown, ..Default::default() };
         g.value(&o)
     };
+    let info = hand::detect(&played, b.rule_flags());
     // the boss's press-play discard first (The Hook): when which cards go changes the hand, the
     // value of each set it could take, on average; else the hand once, with what the cards held
     // pay at round end on average (`held_at_end`)
     if score::hook_pick_matters(b, &held) {
         let sets = score::hook_sets(b, held.len());
+        let mut left = Vec::with_capacity(held.len());
         let total: f64 = sets
             .iter()
             .map(|gone| {
-                let s = score::score(b, &played, &held, &mut crate::engine::Given(gone.clone()), false);
-                let left: Vec<Card> = (0..held.len()).filter(|i| !gone.contains(i)).map(|i| held[i]).collect();
+                let s = score::score_detected(b, &played, &held, info, &mut crate::engine::Given(gone.clone()), false);
+                left.clear();
+                left.extend((0..held.len()).filter(|i| !gone.contains(i)).map(|i| held[i]));
                 value(&s, won_money(b, &left), seal_planets(b, &left))
             })
             .sum();
         return total / sets.len() as f64;
     }
-    let s = score::score(b, &played, &held, &mut Unlucky, false);
+    let s = score::score_detected(b, &played, &held, info, &mut Unlucky, false);
     let (money, planets) = held_at_end(b, &held);
     value(&s, money, planets)
 }
@@ -5604,6 +5622,7 @@ pub fn typical_hands_detail(b: &Board, deck: &[Card], hand_size: usize, samples:
     let mut d = deck.to_vec();
     let mut b = b.clone();
     b.deck_remaining = (deck.len().saturating_sub(hand_size)) as i64;
+    let meta = score::BoardMeta::of(&b);
     (0..samples)
         .filter_map(|_| {
             shuffle(&mut d, &mut rng);
@@ -5611,7 +5630,8 @@ pub fn typical_hands_detail(b: &Board, deck: &[Card], hand_size: usize, samples:
             best_play(&b, hand).map(|p| {
                 let played: Vec<Card> = p.cards.iter().map(|&i| hand[i]).collect();
                 let held: Vec<Card> = (0..hand.len()).filter(|i| !p.cards.contains(i)).map(|i| hand[i]).collect();
-                (score::score(&b, &played, &held, &mut rolls, false).score, p.hand)
+                let info = hand::detect(&played, meta.flags);
+                (score::score_eval_with_meta(&b, &meta, &played, &held, info, &mut rolls).score, p.hand)
             })
         })
         .collect()
