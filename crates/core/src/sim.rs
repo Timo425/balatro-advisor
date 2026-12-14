@@ -6,7 +6,7 @@
 
 use crate::engine::hand::{self, HandType};
 use crate::engine::score::{self, Board};
-use crate::engine::{Joker, Kind, Rng, Rolls, Unlucky};
+use crate::engine::{Joker, Rng, Rolls, Unlucky};
 use crate::engine::consumable::CardEffect;
 use crate::model::{Card, Edition, Enhancement, Suit};
 
@@ -54,7 +54,7 @@ fn mean_score(b: &Board, hand: &[Card], play: &[usize], floor: f64) -> f64 {
 /// disabled Psychic does nothing in the game, so it neither widens the plays tried nor stops a
 /// play's fillers
 fn kickers_matter(b: &Board) -> bool {
-    b.blind.active("bl_psychic") || [Kind::Half, Kind::Square, Kind::Blackboard, Kind::RaisedFist, Kind::Splash, Kind::Hiker].into_iter().any(|k| b.has(k))
+    score::kicker_rule(b) != score::KickerRule::None
 }
 
 /// Order a play the way a player would: +Chips/+Mult cards first, ×Mult cards (Glass,
@@ -381,7 +381,7 @@ impl<R: crate::engine::Rolls> crate::engine::Rolls for Watched<R> {
 /// play's cards are indices into `hand`, and whether its floor asked for a roll (`Watched`).
 /// `seen`: what's known of the plays of `hand` (by mask), filled in as it goes.
 fn best_play_of(b: &Board, hand: &[Card], part: u32, prefilter: bool, seen: Option<&mut [Option<SeenPlay>]>) -> Option<(Play, bool)> {
-    best_play_among(b, hand, part, prefilter, seen, None, None)
+    best_play_among(b, hand, part, prefilter, seen, None, None, false)
 }
 
 /// Precomputed bitmasks over a hand's first `n` (≤ 16) cards for `best_play_among`:
@@ -481,6 +481,7 @@ impl HandMasks {
 /// `best_play_of`, searching only the plays `only` (masks, ascending) when given, and noting
 /// every play it scores in `scored` (its mask, hand, and chips and Mult with every roll failing,
 /// before the deck balances them: `Outcome::unbalanced`; and its floor)
+#[allow(clippy::too_many_arguments)]
 fn best_play_among(
     b: &Board,
     hand: &[Card],
@@ -489,37 +490,36 @@ fn best_play_among(
     mut seen: Option<&mut [Option<SeenPlay>]>,
     only: Option<&[u32]>,
     mut scored: Option<&mut Vec<Scored>>,
+    keep_all_scored: bool,
 ) -> Option<(Play, bool)> {
     let n = hand.len().min(16);
     let meta = score::BoardMeta::of(b);
     let flags = meta.flags;
     let hm = HandMasks::of(hand, n, flags);
-    let non_square_kickers = b.blind.active("bl_psychic")
-        || b.jokers.iter().any(|j| {
-            !j.debuff
-                && matches!(
-                    j.kind,
-                    Kind::Half | Kind::Blackboard | Kind::RaisedFist | Kind::Splash | Kind::Hiker
-                )
-        });
-    let has_square = b.has(Kind::Square);
-    let keep_kickers = non_square_kickers || has_square;
-    // When Square Joker is the only kicker-sensitive rule (and no Hook, no Tooth, and no
-    // round-goals finish search needing every kicker choice):
-    // - plays of size k != 4 never trigger Square, so unscored kickers cannot beat their scoring core;
-    // - plays of size k == 4 when no held card affects score depend only on their scoring core,
-    //   so duplicate 4-card kicker completions of the same scoring core score identically.
-    let square_prune = prefilter
-        && only.is_none()
-        && !non_square_kickers
-        && !flags.four_fingers
-        && has_square
-        && score::hook_takes(b, n) == 0
-        && !b.blind.active("bl_tooth")
-        && (scored.is_none() || b.goals.is_none());
-    let square_dedup_4 = square_prune && !score::held_read(b, &hand[..n]);
-    let mut seen_sq4 = [0u32; 64];
-    let mut seen_sq4_len = 0usize;
+    let kicker = score::kicker_rule(b);
+    let keep_kickers = kicker != score::KickerRule::None;
+    // When the only kicker-sensitive rule requires an exact played length (e.g., Square Joker's
+    // 4-card trigger, without Four Fingers, Hook, Tooth, or a caller needing every kicker subset
+    // in `scored`):
+    // - plays of size k != exact_len cannot trigger the exact-length rule, so unscored kickers
+    //   cannot beat their scoring core;
+    // - plays of size k == exact_len when no held card affects score depend only on their scoring
+    //   core, so duplicate kicker completions of the same scoring core score identically.
+    let exact_len = match kicker {
+        score::KickerRule::ExactLen(len)
+            if prefilter
+                && only.is_none()
+                && !flags.four_fingers
+                && score::hook_takes(b, n) == 0
+                && !keep_all_scored =>
+        {
+            Some(len)
+        }
+        _ => None,
+    };
+    let exact_dedup = exact_len.is_some() && !score::held_read(b, &hand[..n]);
+    let mut seen_exact = [0u32; 64];
+    let mut seen_exact_len = 0usize;
 
     let mut best: Option<(Play, bool)> = None;
     let mut surest = f64::NEG_INFINITY;
@@ -545,7 +545,7 @@ fn best_play_among(
         if k > 5 {
             continue;
         }
-        let filter_unscored = !keep_kickers || (square_prune && k != 4);
+        let filter_unscored = !keep_kickers || exact_len.is_some_and(|len| k != len);
         if prefilter && filter_unscored && !hm.could_all_score(mask, flags) {
             continue;
         }
@@ -579,17 +579,17 @@ fn best_play_among(
         if filter_unscored && info.scoring_len() != ilen {
             continue;
         }
-        if square_dedup_4 && ilen == 4 && info.scoring_len() < 4 {
+        if exact_dedup && exact_len == Some(ilen) && info.scoring_len() < ilen {
             let mut core = 0u32;
             for si in info.scoring_iter() {
                 core |= 1u32 << idx[si];
             }
-            if seen_sq4[..seen_sq4_len].contains(&core) {
+            if seen_exact[..seen_exact_len].contains(&core) {
                 continue;
             }
-            if seen_sq4_len < seen_sq4.len() {
-                seen_sq4[seen_sq4_len] = core;
-                seen_sq4_len += 1;
+            if seen_exact_len < seen_exact.len() {
+                seen_exact[seen_exact_len] = core;
+                seen_exact_len += 1;
             }
         }
         let held_mask = part & !mask;
@@ -667,6 +667,9 @@ struct HandParts<'a> {
     /// `SHARE_MAX` cards): their front (`front_of`) is where `playing_on`'s later hands start
     /// (up to `PARTS_MAX` cards)
     scored: std::cell::RefCell<Option<Vec<Scored>>>,
+    /// whether `scored` was collected with exact-length kicker pruning (`shortlist()` is still
+    /// exact, while `plays()` must return the full `plays_tried` set)
+    scored_pruned: std::cell::Cell<bool>,
     /// the board each card's discard alone leaves, by card, when they're not all alike
     /// (`card_discards`)
     discards: std::cell::OnceCell<Option<Vec<Board>>>,
@@ -683,6 +686,7 @@ struct Searched {
     done: Vec<(u32, Option<Play>)>,
     big: Vec<(Vec<usize>, Option<Play>)>,
     scored: Option<Vec<Scored>>,
+    scored_pruned: bool,
     discards: std::cell::OnceCell<Option<Vec<Board>>>,
 }
 
@@ -739,7 +743,7 @@ impl<'a> HandParts<'a> {
         let size = if hand.len() <= SHARE_MAX { 1 << hand.len() } else { 0 };
         let found = if found.hand.as_slice() == hand && found.detected.len() == size { found } else { Searched::default() };
         let detected = if found.detected.len() == size { found.detected } else { take_detected(size) };
-        HandParts { b, hand, detected: std::cell::RefCell::new(detected), done: std::cell::RefCell::new(found.done), big: std::cell::RefCell::new(found.big), scored: std::cell::RefCell::new(found.scored), discards: found.discards }
+        HandParts { b, hand, detected: std::cell::RefCell::new(detected), done: std::cell::RefCell::new(found.done), big: std::cell::RefCell::new(found.big), scored: std::cell::RefCell::new(found.scored), scored_pruned: std::cell::Cell::new(found.scored_pruned), discards: found.discards }
     }
 
     /// What its searches found, to hand on (`with`)
@@ -748,8 +752,9 @@ impl<'a> HandParts<'a> {
         let done = self.done.take();
         let big = self.big.take();
         let scored = self.scored.take();
+        let scored_pruned = self.scored_pruned.get();
         let discards = std::mem::take(&mut self.discards);
-        Searched { hand: self.hand.to_vec(), detected, done, big, scored, discards }
+        Searched { hand: self.hand.to_vec(), detected, done, big, scored, scored_pruned, discards }
     }
 
     /// The board each card's discard alone leaves (the engine's step, `Board::discard`), by
@@ -784,9 +789,15 @@ impl<'a> HandParts<'a> {
     }
 
     /// The whole hand's plays as `best_play` tries them, with their floors (`plays_tried`): its
-    /// search's, once the whole hand's best play was worked out, else searched now
+    /// search's, once the whole hand's best play was worked out without kicker pruning, else
+    /// searched now
     fn plays(&self) -> Vec<Scored> {
-        self.scored.borrow().clone().unwrap_or_else(|| plays_tried(self.b, self.hand))
+        if !self.scored_pruned.get()
+            && let Some(v) = self.scored.borrow().clone()
+        {
+            return v;
+        }
+        plays_tried(self.b, self.hand)
     }
 
     /// `best_play` of the cards at `idx` (indices into the hand, in order): the play's cards
@@ -814,10 +825,12 @@ impl<'a> HandParts<'a> {
         }
         // the whole hand's search notes its plays' chips and Mult for its front
         let whole = part.count_ones() as usize == hand.len();
+        let keep_all_scored = whole && b.goals.is_some();
         let mut scored = Vec::new();
-        let found = best_play_among(b, hand, part, true, Some(&mut self.detected.borrow_mut()), None, whole.then_some(&mut scored));
+        let found = best_play_among(b, hand, part, true, Some(&mut self.detected.borrow_mut()), None, whole.then_some(&mut scored), keep_all_scored);
         if whole {
             *self.scored.borrow_mut() = Some(scored);
+            self.scored_pruned.set(!keep_all_scored && matches!(score::kicker_rule(b), score::KickerRule::ExactLen(_)));
         }
         let p = found.map(|(mut p, rolled)| {
             // as `best_play_with`: a floor that rolled nothing (the part's other cards held) is
@@ -1211,7 +1224,7 @@ fn win_keeping_seals(b: &Board, hand: &[Card], need: f64) -> Option<Vec<usize>> 
 fn plays_tried(b: &Board, hand: &[Card]) -> Vec<Scored> {
     let n = hand.len().min(SUBSETS_MAX);
     let mut v = Vec::new();
-    best_play_among(b, hand, (1 << n) - 1, true, None, None, Some(&mut v));
+    best_play_among(b, hand, (1 << n) - 1, true, None, None, Some(&mut v), true);
     v
 }
 
@@ -2473,45 +2486,22 @@ fn playing_on_with(b: &Board, hand: &[Card], best: &Play, hands: i64, shortcut: 
     fill_cards(&best.cards, &mut played, &mut held);
     let mut o = score::score(&board, &played, &held, &mut Unlucky, false);
     for _ in 1..hands {
-        // Check whether `after_hand` changes `board.jokers` without cloning `Vec<Joker>` (and its
-        // `String` keys) in the common case (`<= 16` jokers and no Hook counter mutation).
-        let fast_snap = board.jokers.len() <= 16 && o.hooked.is_empty();
-        let mut jsnap = [(0.0f64, 0.0f64, 0.0f64, 0.0f64); 16];
-        let jlen = board.jokers.len();
-        let jokers_clone = if fast_snap {
-            for (s, jk) in jsnap.iter_mut().zip(&board.jokers) {
-                *s = (jk.mult, jk.x_mult, jk.extra.chips, jk.extra.n);
-            }
-            None
-        } else {
-            Some(board.jokers.clone())
-        };
         // The Eye's ban on the hands played this round isn't carried: the cards held stand in for
         // the ones drawn, which make other hands, and the real decision at that hand sees them
         // (with it, every later hand under The Eye was a lesser one of these cards and the player
         // dug where it should play, 8-9 points lower on the benchmark); without it a growth The
         // Eye would stop is counted. The Mouth's lock is carried: it holds whatever is drawn.
         let eye = board.blind.eye_seen;
-        let apart = board.after_hand(&o);
+        let (apart, jokers_changed) = board.after_hand_tracking_jokers(&o);
         board.blind.eye_seen = eye;
         if let Some(s) = short.as_mut() {
             s.stale |= apart;
         }
-        let jokers_same = match &jokers_clone {
-            Some(prev) => board.jokers == *prev,
-            None => {
-                board.jokers.len() == jlen
-                    && jsnap[..jlen]
-                        .iter()
-                        .zip(&board.jokers)
-                        .all(|(&(m, xm, ch, n), jk)| jk.mult == m && jk.x_mult == xm && jk.extra.chips == ch && jk.extra.n == n)
-            }
-        };
         // the same play again when nothing it scores by moved (the jokers as they were, and it
         // scores as it did: what The Eye or The Arm do to it would show): it stays the best,
         // without searching again
         let again = score::score(&board, &played, &held, &mut Unlucky, false);
-        if shortcut && jokers_same && again.score == o.score {
+        if shortcut && !jokers_changed && again.score == o.score {
             total += last;
             o = again;
             continue;
@@ -2576,8 +2566,8 @@ fn later_best(b: &Board, hand: &[Card], short: &mut Option<Shortlist>) -> Option
     }
     let mut scored = Vec::new();
     let found = match short.as_ref() {
-        Some(s) => best_play_among(b, hand, (1 << n) - 1, true, None, Some(&s.plays), None),
-        None => best_play_among(b, hand, (1 << n) - 1, true, None, None, Some(&mut scored)),
+        Some(s) => best_play_among(b, hand, (1 << n) - 1, true, None, Some(&s.plays), None, false),
+        None => best_play_among(b, hand, (1 << n) - 1, true, None, None, Some(&mut scored), false),
     };
     if short.is_none() && front_holds(b, hand) {
         *short = Some(Shortlist { plays: front_of(scored), stale: false });
@@ -5873,6 +5863,7 @@ pub fn rng(seed: u64) -> Rng {
 mod tests {
     use super::*;
     use crate::bench::{sample_board, standard_deck};
+    use crate::engine::Kind;
 
     fn labels(cards: &[Card]) -> String {
         cards.iter().map(Card::label).collect::<Vec<_>>().join(" ")
@@ -7489,18 +7480,48 @@ mod tests {
 
     #[test]
     fn aim_middle_completion_matches_full_completions_list() {
-        let hand = Card::parse_list("KS KH KD 5C 9D 2H 3S 4C").unwrap();
-        let deck: Vec<Card> = standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.same_kind(c))).collect();
-        let b = sample_board(&[]);
-        for a in aims(&b, &hand, &deck, false) {
-            let all = aim_completions_held(&b, &a, &hand);
-            if all.is_empty() {
-                continue;
+        let hands = [
+            "KS KH KD 5C 9D 2H 3S 4C",
+            "AS QS TS 8S 4S 2H 5D 7C",
+            "AH JH 8H 6S 5D 3C 2S 9D",
+        ];
+        for hstr in hands {
+            let hand = Card::parse_list(hstr).unwrap();
+            let deck: Vec<Card> = standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.same_kind(c))).collect();
+            for keys in [&[][..], &["j_four_fingers"], &["j_shortcut"], &["j_smeared"], &["j_four_fingers", "j_smeared"]] {
+                let b = sample_board(keys);
+                for last in [false, true] {
+                    for a in aims(&b, &hand, &deck, last) {
+                        let all = aim_completions_held(&b, &a, &hand);
+                        if all.is_empty() {
+                            continue;
+                        }
+                        let (ref_cards, _, ref_rest) = &all[all.len() / 2];
+                        let (got_cards, got_rest) = aim_middle_completion(&b, &a, &hand);
+                        assert_eq!((&got_cards, &got_rest), (ref_cards, ref_rest), "{keys:?} last={last} {hstr}");
+                    }
+                }
             }
-            let (ref_cards, _, ref_rest) = &all[all.len() / 2];
-            let (got_cards, got_rest) = aim_middle_completion(&b, &a, &hand);
-            assert_eq!((&got_cards, &got_rest), (ref_cards, ref_rest));
         }
+    }
+
+    #[test]
+    fn square_plays_tried_keeps_all_four_card_kickers_for_finish_play_without_board_goals() {
+        // Finding 2 regression: `finish_play` takes an explicit `g: &RoundGoals` even when
+        // `b.goals` is `None`; `plays_tried` must keep all 4-card kicker subsets so a Blue Seal
+        // can be held in hand rather than spent in the lowest-mask 4-card Pair.
+        let mut b = sample_board(&["j_square"]);
+        b.planet_slots = 1;
+        b.goals = None;
+        let hand = Card::parse_list("AS AH 2C:blue 3D 4H 5C").unwrap();
+        let g = RoundGoals { planet: [0.05; 12], ..Default::default() };
+        let win = finish_play(&b, &g, &hand, 1.0, 3).expect("winning play");
+        assert!(!win.contains(&2), "Blue Seal should be held in hand, got play {win:?}");
+        // And `HandParts::plays()` matches `plays_tried(&b, &hand)` even after `parts.best(...)`.
+        let parts = HandParts::new(&b, &hand);
+        let all: Vec<usize> = (0..hand.len()).collect();
+        let _ = parts.best(&all);
+        assert!(parts.plays() == plays_tried(&b, &hand));
     }
 
     #[test]

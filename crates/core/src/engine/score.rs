@@ -1713,9 +1713,21 @@ impl Board {
     /// cards' ×Mult), a joker gone, the last hand reached with a joker that retriggers played
     /// cards (Dusk's retrigger then).
     pub fn after_hand(&mut self, o: &Outcome) -> bool {
+        self.after_hand_tracking_jokers(o).0
+    }
+
+    /// `after_hand`, also returning whether any joker in `self.jokers` changed (avoids cloning
+    /// `Vec<Joker>` in `sim::playing_on_with`; verified against a full clone under `cfg!(test)`).
+    pub(crate) fn after_hand_tracking_jokers(&mut self, o: &Outcome) -> (bool, bool) {
+        #[cfg(test)]
+        let before_jokers = self.jokers.clone();
         let level = self.levels[o.hand as usize];
         let jokers = self.jokers.len();
+        let mut jokers_changed = false;
         for (jk, st) in self.jokers.iter_mut().zip(&o.jokers) {
+            if jk.mult != st.mult || jk.x_mult != st.x_mult || jk.extra.chips != st.extra_chips {
+                jokers_changed = true;
+            }
             jk.mult = st.mult;
             jk.x_mult = st.x_mult;
             jk.extra.chips = st.extra_chips;
@@ -1726,6 +1738,9 @@ impl Board {
                 k += 1;
                 !o.eaten.contains(&(k - 1))
             });
+            if self.jokers.len() != jokers {
+                jokers_changed = true;
+            }
         }
         // The Hook's discard before the hand (`pressed`, `o.hooked`) moves a joker's counter as
         // `discard_by` does (Yorick's count; its ×Mult is in `o.jokers` already)
@@ -1734,6 +1749,7 @@ impl Board {
             for jk in &mut self.jokers {
                 if let Some(v) = jk.counter_after(hp, 0, cards).filter(|&v| Some(v) != jk.counter(hp)) {
                     jk.set_counter(hp, v);
+                    jokers_changed = true;
                 }
             }
         }
@@ -1757,17 +1773,28 @@ impl Board {
             }
             match jk.kind {
                 Kind::IceCream => {
+                    if jk.extra.chip_mod != 0.0 {
+                        jokers_changed = true;
+                    }
                     jk.extra.chips -= jk.extra.chip_mod;
-                    jk.extra.chips > 0.0
+                    let keep = jk.extra.chips > 0.0;
+                    if !keep {
+                        jokers_changed = true;
+                    }
+                    keep
                 }
                 Kind::Seltzer => {
+                    jokers_changed = true;
                     jk.extra.n -= 1.0;
                     jk.extra.n > 0.0
                 }
                 _ => true,
             }
         });
-        (o.level.chips, o.level.mult) != (level.chips, level.mult) || self.jokers.len() != jokers || (self.hands_left == 1 && self.retriggers_played())
+        #[cfg(test)]
+        assert_eq!(jokers_changed, self.jokers != before_jokers, "after_hand_tracking_jokers drifted from Joker equality");
+        let apart = (o.level.chips, o.level.mult) != (level.chips, level.mult) || self.jokers.len() != jokers || (self.hands_left == 1 && self.retriggers_played());
+        (apart, jokers_changed)
     }
 }
 
@@ -1959,6 +1986,39 @@ fn jokers_arranged<R: Rolls + ?Sized>(b: &Board, rolls: &mut R, trace: bool, han
             o.joker_order = Some(order);
             o
         }
+    }
+}
+
+/// How unscored extra cards (kickers) in a played hand can affect scoring or board state on `b`:
+/// - `None`: only scoring cards matter
+/// - `ExactLen(n)`: unscored cards only matter for reaching `played.len() == n` (Square Joker's
+///   4-card trigger, without The Tooth charging per card)
+/// - `Any`: kicker count or identity can matter (The Psychic, Half Joker, Blackboard, Raised Fist,
+///   Splash, Hiker, or Square Joker under The Tooth)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum KickerRule {
+    None,
+    ExactLen(usize),
+    Any,
+}
+
+/// Single engine-side classification of whether and how unscored kickers matter on `b` (active
+/// non-debuffed jokers and active bosses only: `Board::has`, `BlindRules::active`).
+pub(crate) fn kicker_rule(b: &Board) -> KickerRule {
+    let any = b.blind.active("bl_psychic")
+        || b.jokers.iter().any(|j| {
+            !j.debuff
+                && matches!(
+                    j.kind,
+                    Kind::Half | Kind::Blackboard | Kind::RaisedFist | Kind::Splash | Kind::Hiker
+                )
+        });
+    if any {
+        KickerRule::Any
+    } else if b.has(Kind::Square) {
+        if b.blind.active("bl_tooth") { KickerRule::Any } else { KickerRule::ExactLen(4) }
+    } else {
+        KickerRule::None
     }
 }
 
@@ -2345,12 +2405,7 @@ fn score_arranged_jokers<R: Rolls + ?Sized>(
                                 let ceil = if !pre_unlucky_asked {
                                     pre_unlucky.run_main(&alt_meta, &order, true, &mut Lucky).score
                                 } else {
-                                    if pre_lucky_opt.is_none() {
-                                        match pass_pre_main(b, meta, &IDENTITY_JORDER, false, played, held, info, &mut Lucky, true, false) {
-                                            PreMainStep::Ready(pl) if pl.proposed == (None, None) => pre_lucky_opt = Some(Some(pl)),
-                                            _ => pre_lucky_opt = Some(None),
-                                        }
-                                    }
+                                    // `pre_unlucky_asked` is true here, so `base_asked` was true and already populated `pre_lucky_opt`.
                                     match pre_lucky_opt.as_ref().and_then(|x| x.as_ref()) {
                                         Some(pl) => pl.run_main(&alt_meta, &order, true, &mut Lucky).score,
                                         None => score_arranged_core_order(b, &alt_meta, &order, true, played, held, info, &mut Lucky, false).score,
@@ -3955,6 +4010,88 @@ mod copy_fast_tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn copy_joker_fast_path_covers_heap_spill_overflow_misprint_and_lucky_proposal() {
+        // 1. CopyOrders::Heap spill (> 32 arrangements, n <= 16): 4 Blueprints + 10 jokers
+        let mut b_spill = Board::empty();
+        let mut keys = vec!["j_blueprint"; 4];
+        keys.extend(["j_joker", "j_cavendish", "j_duo", "j_trio", "j_sly", "j_wily", "j_clever", "j_devious", "j_crafty", "j_mad"]);
+        b_spill.jokers = keys.iter().map(|k| mk_joker(k)).collect();
+        let orders = copy_arrangements_inline(&b_spill);
+        assert!(orders.as_slice().len() > 32);
+        let played = vec![Card::new(Rank(13), Suit::Spades), Card::new(Rank(13), Suit::Hearts)];
+        let info = hand::detect(&played, b_spill.rule_flags());
+        let ref_o = jokers_arranged(&b_spill, &mut Unlucky, false, &|bb, r, t| score_arranged(bb, &played, &[], info, r, t), None);
+        let got_o = score(&b_spill, &played, &[], &mut Unlucky, false);
+        assert_eq!((got_o.score, got_o.joker_order), (ref_o.score, ref_o.joker_order));
+
+        // 2. > INLINE_JOKERS (17 jokers) fallback to `jokers_arranged`
+        let mut b_big = Board::empty();
+        b_big.jokers = (0..16).map(|_| mk_joker("j_joker")).chain([mk_joker("j_blueprint")]).collect();
+        b_big.jokers[0] = mk_joker("j_cavendish");
+        let info_big = hand::detect(&played, b_big.rule_flags());
+        let ref_big = jokers_arranged(&b_big, &mut Unlucky, false, &|bb, r, t| score_arranged(bb, &played, &[], info_big, r, t), None);
+        let got_big = score(&b_big, &played, &[], &mut Unlucky, false);
+        assert_eq!((got_big.score, got_big.joker_order), (ref_big.score, ref_big.joker_order));
+
+        // 3. Base doesn't ask a roll (`base_asked == false`), while MainOnly alt copies Misprint (`p.asked == true`)
+        let mut b_mis = Board::empty();
+        b_mis.jokers = ["j_blueprint", "j_joker", "j_misprint"].iter().map(|k| mk_joker(k)).collect();
+        b_mis.jokers[1].mult = 4.0;
+        let info_mis = hand::detect(&played, b_mis.rule_flags());
+        let ref_mis = jokers_arranged(&b_mis, &mut Rng::new(7), false, &|bb, r, t| score_arranged(bb, &played, &[], info_mis, r, t), None);
+        let got_mis = score(&b_mis, &played, &[], &mut Rng::new(7), false);
+        assert_eq!((got_mis.score, got_mis.joker_order), (ref_mis.score, ref_mis.joker_order));
+
+        // 4. `pre_unlucky_asked == true` with Glass + Lucky card triggering `proposed != (None, None)` on Lucky
+        let mut b_gl = Board::empty();
+        b_gl.jokers = ["j_blueprint", "j_joker", "j_cavendish"].iter().map(|k| mk_joker(k)).collect();
+        let pl_gl = vec![
+            Card { enhancement: Some(Enhancement::Glass), ..Card::new(Rank(13), Suit::Spades) },
+            Card { enhancement: Some(Enhancement::Lucky), ..Card::new(Rank(13), Suit::Hearts) },
+        ];
+        let info_gl = hand::detect(&pl_gl, b_gl.rule_flags());
+        let ref_gl = jokers_arranged(&b_gl, &mut Rng::new(11), false, &|bb, r, t| score_arranged(bb, &pl_gl, &[], info_gl, r, t), None);
+        let got_gl = score(&b_gl, &pl_gl, &[], &mut Rng::new(11), false);
+        assert_eq!((got_gl.score, got_gl.joker_order, got_gl.played_order), (ref_gl.score, ref_gl.joker_order, ref_gl.played_order));
+    }
+
+    #[test]
+    fn hook_press_with_fast_path_matches_mutating_jokers_and_plain_boards() {
+        let played = vec![Card::new(Rank(14), Suit::Spades)];
+        let held = vec![
+            Card::new(Rank(11), Suit::Spades),
+            Card { enhancement: Some(Enhancement::Steel), ..Card::new(Rank(13), Suit::Hearts) },
+            Card::new(Rank(2), Suit::Clubs),
+        ];
+        for keys in [
+            vec!["j_joker"],
+            vec!["j_green_joker"],
+            vec!["j_ramen"],
+            vec!["j_mail"],
+            vec!["j_castle"],
+            vec!["j_hit_the_road"],
+            vec!["j_trading"],
+        ] {
+            let mut b = Board::empty();
+            b.blind.key = "bl_hook".into();
+            b.mail_rank = Some(11);
+            b.castle_suit = Some(Suit::Spades);
+            b.jokers = keys.iter().map(|k| mk_joker(k)).collect();
+            if keys[0] == "j_green_joker" {
+                b.jokers[0].mult = 6.0;
+            }
+            // Compare untraced (may take zero-clone fast path) against traced (always takes full Board::clone path)
+            let fast = score(&b, &played, &held, &mut Unlucky, false);
+            let full = score(&b, &played, &held, &mut Unlucky, true);
+            assert_eq!(
+                (fast.score, fast.sure, fast.dollars, &fast.jokers, &fast.hooked, &fast.eaten, fast.held_used),
+                (full.score, full.sure, full.dollars, &full.jokers, &full.hooked, &full.eaten, full.held_used),
+                "Hook mismatch on {keys:?}"
+            );
         }
     }
 }

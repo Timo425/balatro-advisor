@@ -471,7 +471,7 @@ struct Job {
     errors: Mutex<Vec<Box<dyn std::any::Any + Send>>>,
 }
 
-// SAFETY: `ctx` points to a `&F` where `F: Sync`, and `Job` is strictly scoped: `Pool::run`
+// SAFETY: `ctx` points to a `&F` where `F: Sync`, and `Job` is strictly scoped: `pool_for_each`
 // removes `Job` from `PoolState::jobs` under the pool lock and waits until `*job.active == 0`
 // (via a Drop guard) before returning, so no worker can dereference `ctx` after `F` ends.
 unsafe impl Send for Job {}
@@ -490,11 +490,10 @@ impl Job {
                 (self.call)(self.ctx, i);
             }));
             if let Err(err) = res {
-                let stop = is_stopped(&*err) || is_time_up(&*err);
                 self.errors.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(err);
-                if stop {
-                    self.next.store(self.len, Ordering::Relaxed);
-                }
+                // Stop claiming further tasks on any panic (in-flight workers still finish and
+                // report any `Stopped`/`TimeUp`, which `pool_for_each` prioritizes over crashes).
+                self.next.store(self.len, Ordering::Relaxed);
                 break;
             }
         }
@@ -875,5 +874,38 @@ mod tests {
         let _g3 = enter(Some(p3.clone()));
         let ok = par_chunks_split(40, 8, |i| i * 3);
         assert!(ok.iter().enumerate().all(|(i, &v)| v == i * 3));
+
+        // `par_chunks_split` under `with_budget` matches `as_split` work count and budget reads.
+        let pb = Progress::with_budget(Some(50));
+        let _gb = enter(Some(pb.clone()));
+        for _ in 0..10 {
+            decision();
+        }
+        let got_split = par_chunks_split(40, 8, |_| {
+            decision();
+            budget_left()
+        });
+        assert!(got_split.iter().all(|s| *s == Some((40, 0))));
+        assert_eq!(own_work(), 50);
+        drop(_gb);
+        assert_eq!(pb.work(), 50);
+
+        // Unwinding with TimeUp and a non-stop panic leaves the pool healthy for later calls.
+        let pt = Progress::with_deadline(Some(Duration::ZERO));
+        pt.hold_fallback();
+        let _gt = enter(Some(pt.clone()));
+        let rt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            par_chunks_split(32, 8, |_| decision());
+        }));
+        assert!(rt.is_err_and(|e| is_time_up(&*e)));
+        drop(_gt);
+
+        let rp = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            par_chunks_split(64, 8, |i| if i == 3 { panic!("boom") } else { i });
+        }));
+        assert!(rp.is_err());
+
+        let after = par_chunks_split(32, 8, |i| i + 1);
+        assert!(after.iter().enumerate().all(|(i, &v)| v == i + 1));
     }
 }
