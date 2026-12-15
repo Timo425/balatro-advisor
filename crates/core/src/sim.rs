@@ -576,7 +576,7 @@ fn best_play_among(
             Some(k) => k.info,
             None => hand::detect(played, flags),
         };
-        if filter_unscored && info.scoring_len() != ilen {
+        if filter_unscored && info.scoring_len() != ilen && !(exact_len.is_some() && info.contains(HandType::Flush)) {
             continue;
         }
         if exact_dedup && exact_len == Some(ilen) && info.scoring_len() < ilen {
@@ -7517,6 +7517,13 @@ mod tests {
         let g = RoundGoals { planet: [0.05; 12], ..Default::default() };
         let win = finish_play(&b, &g, &hand, 1.0, 3).expect("winning play");
         assert!(!win.contains(&2), "Blue Seal should be held in hand, got play {win:?}");
+        // Square + Flush joker: 4-of-a-kind + 5th same-suit/Wild card has `scoring_len == 4 < 5`
+        // yet `contains(Flush) == true`, so `exact_len` must not drop 5-card Flush-containing plays.
+        let b_sq_flush = sample_board(&["j_square", "j_droll"]);
+        let hand_sq_flush = Card::parse_list("2C QC 3D JS 4S 4S 9C 4S:steel 4S:blue").unwrap();
+        let fast_sf = best_play_with(&b_sq_flush, &hand_sq_flush, true).unwrap();
+        let full_sf = best_play_with(&b_sq_flush, &hand_sq_flush, false).unwrap();
+        assert_eq!((fast_sf.cards, fast_sf.floor), (full_sf.cards, full_sf.floor));
         // And `HandParts::plays()` matches `plays_tried(&b, &hand)` even after `parts.best(...)`.
         let parts = HandParts::new(&b, &hand);
         let all: Vec<usize> = (0..hand.len()).collect();
