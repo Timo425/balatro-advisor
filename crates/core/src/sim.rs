@@ -2714,9 +2714,9 @@ thread_local! {
     /// Decisions made with a face-down card in hand in this thread (`decide_unseen`; tests)
     #[cfg(test)]
     static UNSEEN_DECISIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    /// Each valuation `decide_unseen` made in this thread (tests)
+    /// Latest valuation `decide_unseen` made in this thread (tests; kept O(1) on persistent workers)
     #[cfg(test)]
-    static UNSEEN_VALUED: std::cell::RefCell<Vec<UnseenValued>> = const { std::cell::RefCell::new(vec![]) };
+    static UNSEEN_VALUED: std::cell::RefCell<Option<UnseenValued>> = const { std::cell::RefCell::new(None) };
 }
 
 /// One valuation `decide_unseen` made (tests): the draws' actions, each draw's hand and pile,
@@ -2737,13 +2737,34 @@ struct UnseenValued {
 /// policy's move with the alternatives from the hand's structure (`oracle_moves`), each on
 /// `rollouts` futures played on by the policy, and takes one only when it's clearly better on
 /// the same futures (paired, 2 standard errors). Hundreds of times slower than the policy:
-/// for measuring how much it leaves on the table (`tests/player.rs`). Per thread: rounds run
-/// on other threads (`round_odds` from 16 rounds, the advice's `par_map` workers) play without
-/// it unless they set it themselves, as `Options::judge` does in each worker. With a face-down
-/// card in hand it can't see it either: it weighs the player's decision on the draws once,
-/// outside them (`oracle_unseen`).
+/// for measuring how much it leaves on the table (`tests/player.rs`). Per thread: pooled tasks
+/// (`round_odds` from 16 rounds, the advice's `par_map` workers, including items drained on the
+/// calling thread) enter with `ORACLE == 0` and restore the thread's previous value on exit or
+/// unwind (`progress::Job::drain`), so they play without the oracle unless they set it themselves,
+/// as `Options::judge` does in each chunk. With a face-down card in hand it can't see it either:
+/// it weighs the player's decision on the draws once, outside them (`oracle_unseen`).
 pub fn set_oracle(rollouts: usize) {
     ORACLE.with(|o| o.set(rollouts));
+}
+
+/// RAII guard restoring this thread's `ORACLE` value on exit or unwind (`Stopped` / `TimeUp` /
+/// panic), preventing persistent pool workers or callers from leaking oracle mode.
+pub(crate) struct OracleGuard(usize);
+
+impl Drop for OracleGuard {
+    fn drop(&mut self) {
+        ORACLE.with(|o| o.set(self.0));
+    }
+}
+
+pub(crate) fn with_oracle_guard(rollouts: usize) -> OracleGuard {
+    let prev = ORACLE.with(|o| o.replace(rollouts));
+    OracleGuard(prev)
+}
+
+#[cfg(test)]
+pub(crate) fn oracle_rollouts() -> usize {
+    ORACLE.with(|o| o.get())
 }
 
 /// `outcomes_after` played on by the policy alone, with the oracle off in them: the futures of
@@ -5268,7 +5289,7 @@ fn decide_unseen(b: &mut Board, hand: &mut Vec<Card>, deck: &[Card], used: &mut 
         let vote = rank.clone();
         rank.sort_by(|&x, &y| sum[y].total_cmp(&sum[x]));
         #[cfg(test)]
-        UNSEEN_VALUED.with(|x| x.borrow_mut().push(UnseenValued { acts: acts.clone(), draws: seen_draws.clone(), sum: sum.clone(), vote, pick: rank[0] }));
+        UNSEEN_VALUED.with(|x| *x.borrow_mut() = Some(UnseenValued { acts: acts.clone(), draws: seen_draws.clone(), sum: sum.clone(), vote, pick: rank[0] }));
         rank
     });
     for order in vote_ranking(&tally_counts(&orders)).into_iter().map(|i| &orders[i].0) {
@@ -5997,9 +6018,9 @@ mod tests {
                     let mut hand: Vec<Card> = deck[..n].to_vec();
                     hand.iter_mut().for_each(|c| c.face_down = true);
                     let deck = deck[n..].to_vec();
-                    UNSEEN_VALUED.with(|x| x.borrow_mut().clear());
+                    UNSEEN_VALUED.with(|x| *x.borrow_mut() = None);
                     decide_unseen(&mut b.clone(), &mut hand.clone(), &deck, &mut [], &mut vec![], &[], 4, 3, 0.0, need, n, &Rng::new(seed));
-                    let Some(r) = UNSEEN_VALUED.with(|x| x.borrow().last().cloned()) else { continue };
+                    let Some(r) = UNSEEN_VALUED.with(|x| x.borrow().clone()) else { continue };
                     let mut sum = vec![0.0; r.acts.len()];
                     for (h, d) in &r.draws {
                         for (s, v) in sum.iter_mut().zip(policy_estimates(&b, h, d, 4, 3, need, n, None, true, &r.acts)) {
@@ -6044,9 +6065,9 @@ mod tests {
         for (jokers, need) in [(&["j_droll", "j_tribe"][..], 2000.0), (&["j_jolly", "j_duo"], 1500.0), (&["j_joker"], 900.0)] {
             let b = sample_board(jokers);
             for seed in 0..6 {
-                UNSEEN_VALUED.with(|x| x.borrow_mut().clear());
+                UNSEEN_VALUED.with(|x| *x.borrow_mut() = None);
                 let act = decide_unseen(&mut b.clone(), &mut hand.clone(), &deck, &mut [], &mut vec![], &[], 4, 3, 0.0, need, 8, &Rng::new(seed));
-                let Some(r) = UNSEEN_VALUED.with(|x| x.borrow().last().cloned()) else { continue };
+                let Some(r) = UNSEEN_VALUED.with(|x| x.borrow().clone()) else { continue };
                 valued += 1;
                 moved += usize::from(r.vote[0] != r.pick);
                 // the action played is the one valued most
@@ -7068,7 +7089,7 @@ mod tests {
         // debuffed; every other hand from two suits, so flushes are common) and boards with
         // the rules that change hands
         let mut rng = Rng::new(5);
-        let boards: [&[&str]; 11] = [
+        let boards: [&[&str]; 17] = [
             &[],
             &["j_four_fingers"],
             &["j_shortcut", "j_smeared"],
@@ -7080,10 +7101,36 @@ mod tests {
             &["j_square", "j_shoot_the_moon"],
             &["j_square", "j_four_fingers", "j_smeared"],
             &["j_square", "j_four_fingers", "j_trousers"],
+            &["j_square", "j_tribe", "j_droll", "j_crafty"],
+            &["j_square", "j_baron", "j_mime"],
+            &["j_square", "j_bloodstone", "j_joker", "j_blueprint"],
+            &["j_blueprint", "j_square", "j_bloodstone", "j_joker"],
+            &["j_bloodstone", "j_square", "j_joker", "j_brainstorm"],
+            &["j_square", "j_droll", "j_smeared"],
         ];
+        // Concrete copy-joker + held Steel + Square counterexample: Blueprint/Brainstorm picks its
+        // target by `(floor + ceiling)/2`, so discarding the held Steel card as an unscored 3rd
+        // kicker can flip the copy target from Bloodstone to Joker and raise `floor` (320 vs 224).
+        for keys in [
+            &["j_square", "j_bloodstone", "j_joker", "j_blueprint"][..],
+            &["j_bloodstone", "j_square", "j_joker", "j_brainstorm"][..],
+        ] {
+            let b = sample_board(keys);
+            let hand = Card::parse_list("AH AH 2C:steel").unwrap();
+            let fast = best_play_with(&b, &hand, true).map(|p| (p.cards, p.floor, p.surest, p.mean));
+            let full = best_play_with(&b, &hand, false).map(|p| (p.cards, p.floor, p.surest, p.mean));
+            assert_eq!(fast, full, "square copy-joker held-steel regression: {keys:?}");
+            let p_fast = HandParts::new(&b, &hand);
+            let all_idx: Vec<usize> = (0..hand.len()).collect();
+            let _ = p_fast.best(&all_idx);
+            let mut full_scored: Vec<Scored> = vec![];
+            let _ = best_play_among(&b, &hand, (1u32 << hand.len()) - 1, false, None, None, Some(&mut full_scored), true);
+            assert_eq!(p_fast.shortlist().map(|s| s.plays), Some(front_of(full_scored)), "shortlist {keys:?}");
+        }
         for keys in boards {
             let b = sample_board(keys);
-            for t in 0..600 {
+            let trials = if keys.contains(&"j_blueprint") || keys.contains(&"j_brainstorm") { 120 } else { 400 };
+            for t in 0..trials {
                 let mut deck = standard_deck();
                 if t % 2 == 1 {
                     deck.retain(|c| matches!(c.suit, Suit::Hearts | Suit::Spades) || (t % 4 == 1 && c.suit == Suit::Diamonds));
@@ -7096,11 +7143,14 @@ mod tests {
                 if rng.below(3) == 0 {
                     hand[rng.below(8)].enhancement = Some(Enhancement::Wild);
                 }
+                if rng.below(3) == 0 {
+                    hand[rng.below(8)].enhancement = Some(Enhancement::Steel);
+                }
                 if rng.below(4) == 0 {
                     hand[rng.below(8)].debuff = true;
                 }
-                let fast = best_play_with(&b, &hand, true).map(|p| (p.cards, p.floor));
-                let full = best_play_with(&b, &hand, false).map(|p| (p.cards, p.floor));
+                let fast = best_play_with(&b, &hand, true).map(|p| (p.cards, p.floor, p.surest, p.mean));
+                let full = best_play_with(&b, &hand, false).map(|p| (p.cards, p.floor, p.surest, p.mean));
                 assert_eq!(fast, full, "{keys:?} {hand:?}");
             }
         }

@@ -486,9 +486,11 @@ impl Job {
             if i >= self.len {
                 break;
             }
+            let _oracle = crate::sim::with_oracle_guard(0);
             let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
                 (self.call)(self.ctx, i);
             }));
+            drop(_oracle);
             if let Err(err) = res {
                 self.errors.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(err);
                 // Stop claiming further tasks on any panic (in-flight workers still finish and
@@ -566,6 +568,7 @@ fn pool_for_each<F: Fn(usize) + Sync>(len: usize, f: &F) {
         return;
     }
     if len == 1 {
+        let _oracle = crate::sim::with_oracle_guard(0);
         f(0);
         return;
     }
@@ -577,6 +580,7 @@ fn pool_for_each<F: Fn(usize) + Sync>(len: usize, f: &F) {
     let p = pool();
     if p.n_threads <= 1 {
         for i in 0..len {
+            let _oracle = crate::sim::with_oracle_guard(0);
             f(i);
         }
         return;
@@ -907,5 +911,66 @@ mod tests {
 
         let after = par_chunks_split(32, 8, |i| i + 1);
         assert!(after.iter().enumerate().all(|(i, &v)| v == i + 1));
+    }
+
+    #[test]
+    fn pool_isolates_and_restores_oracle_across_caller_and_unwinds() {
+        // Caller has oracle enabled: pooled tasks (whether on persistent workers or drained by the
+        // calling thread) must enter with ORACLE == 0 and restore prior state on normal exit or
+        // unwind (Stopped / panic), never leaking ORACLE onto persistent workers or the caller.
+        let _caller = crate::sim::with_oracle_guard(8);
+        let items: Vec<usize> = (0..64).collect();
+        let seen = par_map(&items, |_| crate::sim::oracle_rollouts());
+        assert!(seen.iter().all(|&v| v == 0), "pooled tasks saw caller oracle: {seen:?}");
+        assert_eq!(crate::sim::oracle_rollouts(), 8);
+
+        // Simulate a task setting ORACLE = 24 (like advise::play::oracle_block) and unwinding via
+        // Stopped or panic without manual cleanup.
+        let p = Progress::new();
+        let _g = enter(Some(p.clone()));
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            par_map(&items, |&i| {
+                crate::sim::set_oracle(24);
+                if i == 0 {
+                    p.stop();
+                }
+                checkpoint();
+            });
+        }));
+        assert!(r.is_err_and(|e| is_stopped(&*e)));
+        drop(_g);
+        assert_eq!(crate::sim::oracle_rollouts(), 8, "caller oracle must be restored after unwind");
+
+        let rp = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            par_map(&items, |&i| {
+                crate::sim::set_oracle(24);
+                if i % 7 == 0 {
+                    panic!("simulated task panic");
+                }
+            });
+        }));
+        assert!(rp.is_err());
+        assert_eq!(crate::sim::oracle_rollouts(), 8);
+
+        // `len == 1` fast path must also isolate from caller oracle and restore on normal return or unwind.
+        let single_seen = par_map(&[0usize], |_| {
+            let entry = crate::sim::oracle_rollouts();
+            crate::sim::set_oracle(24);
+            entry
+        });
+        assert_eq!(single_seen, vec![0], "len == 1 pooled task saw caller oracle");
+        assert_eq!(crate::sim::oracle_rollouts(), 8, "caller oracle leaked from len == 1 task");
+        let single_unwind = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            par_map(&[0usize], |_| {
+                crate::sim::set_oracle(24);
+                panic!("len == 1 panic");
+            });
+        }));
+        assert!(single_unwind.is_err());
+        assert_eq!(crate::sim::oracle_rollouts(), 8, "caller oracle leaked after len == 1 unwind");
+
+        // Subsequent pooled tasks across all persistent workers must still start with ORACLE == 0.
+        let after = par_map(&items, |_| crate::sim::oracle_rollouts());
+        assert!(after.iter().all(|&v| v == 0), "persistent worker leaked oracle after unwind: {after:?}");
     }
 }

@@ -1992,9 +1992,10 @@ fn jokers_arranged<R: Rolls + ?Sized>(b: &Board, rolls: &mut R, trace: bool, han
 /// How unscored extra cards (kickers) in a played hand can affect scoring or board state on `b`:
 /// - `None`: only scoring cards matter
 /// - `ExactLen(n)`: unscored cards only matter for reaching `played.len() == n` (Square Joker's
-///   4-card trigger, without The Tooth charging per card)
+///   4-card trigger, without The Tooth charging per card and without copy jokers whose target
+///   choice uses `(floor + ceiling)/2` and can flip when a held card is discarded as a kicker)
 /// - `Any`: kicker count or identity can matter (The Psychic, Half Joker, Blackboard, Raised Fist,
-///   Splash, Hiker, or Square Joker under The Tooth)
+///   Splash, Hiker, or Square Joker under The Tooth or alongside copy jokers)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum KickerRule {
     None,
@@ -2016,7 +2017,8 @@ pub(crate) fn kicker_rule(b: &Board) -> KickerRule {
     if any {
         KickerRule::Any
     } else if b.has(Kind::Square) {
-        if b.blind.active("bl_tooth") { KickerRule::Any } else { KickerRule::ExactLen(4) }
+        let has_copy = b.jokers.iter().any(|j| !j.debuff && matches!(j.kind, Kind::Blueprint | Kind::Brainstorm));
+        if b.blind.active("bl_tooth") || has_copy { KickerRule::Any } else { KickerRule::ExactLen(4) }
     } else {
         KickerRule::None
     }
@@ -3229,7 +3231,7 @@ impl<'a, R: Rolls + ?Sized> Pass<'a, '_, R> {
         for j in self.asked_mask(self.meta.play_ind_mask) {
             if let Some(e) = self.calc(j, Ctx::PlayIndividual(ci), 0) {
                 self.answered_bit(self.meta.play_ind_mask, j);
-                debug_assert_eq!(e.x, 1.0);
+                assert_eq!(e.x, 1.0, "played_direct requires x == 1.0");
                 self.earned += e.dollars;
                 *chips += e.chips;
                 *mult += e.mult;
@@ -3250,7 +3252,7 @@ impl<'a, R: Rolls + ?Sized> Pass<'a, '_, R> {
                 for j in self.asked_mask(self.meta.held_ind_mask) {
                     if let Some(e) = self.calc(j, Ctx::HeldIndividual(hi), 0) {
                         self.answered_bit(self.meta.held_ind_mask, j);
-                        debug_assert_eq!(e.x, 1.0);
+                        assert_eq!(e.x, 1.0, "held_direct requires x == 1.0");
                         any_joker = true;
                         self.earned += e.dollars;
                         *mult += e.h_mult;

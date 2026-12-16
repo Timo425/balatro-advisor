@@ -421,22 +421,20 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             let chunks: Vec<usize> = (0..n.div_ceil(8)).collect();
             let parts = par_map(&chunks, |&k| {
                 let range = from + 8 * k..from + (8 * k + 8).min(n);
-                sim::set_oracle(JUDGE_ROLLOUTS);
-                let v: Vec<(f64, Option<Vec<String>>)> = if chain == 0 {
-                    sim::outcomes_after(b, st, m, range, seed, u).iter().map(|o| (utility(o), None)).collect()
+                let oracle_guard = sim::with_oracle_guard(JUDGE_ROLLOUTS);
+                if chain == 0 {
+                    sim::outcomes_after(b, st, m, range, seed, u).iter().map(|o| (utility(o), None)).collect::<Vec<_>>()
                 } else {
                     let played = sim::outcomes_and_boards_after(b, st, m, range.clone(), seed, u);
                     // the blinds ahead by the simulated player, as `value::Ahead` plays them
-                    sim::set_oracle(0);
+                    drop(oracle_guard);
                     let marks = |e: &Board| {
                         let mut v: Vec<String> = e.played_ante.iter().map(|c| format!("{c:?}")).collect();
                         v.sort();
                         v
                     };
                     played.iter().zip(range).map(|((o, end), i)| (through(o, end.as_ref(), i), end.as_ref().map(marks))).collect()
-                };
-                sim::set_oracle(0);
-                v
+                }
             });
             parts.into_iter().flatten().unzip()
         };
