@@ -460,7 +460,9 @@ def bot(args):
     # a commit marked "+" ran on a checkout with changes, not the commit itself)
     groups = collections.defaultdict(list)
     for r in valid:
-        groups[(r["_machine"], r.get("commit") or "?", (r.get("label") or "") + (" no skips" if r.get("never_skip") else ""))].append(r)
+        # an agent run (`--strategy agent`) is an LLM's play over the advice, not the bot's: named so in its row
+        agent = f" agent {r['agent'].get('model')}" if r.get("strategy") == "agent" and r.get("agent") else ""
+        groups[(r["_machine"], r.get("commit") or "?", (r.get("label") or "") + (" no skips" if r.get("never_skip") else "") + agent)].append(r)
     for (machine, c, label), rs in sorted(groups.items(), key=lambda kv: max(r["time"] for r in kv[1])):
         base = c.rstrip("+")
         behind = git("rev-list", "--count", f"{base}..HEAD") if base != "?" else ""

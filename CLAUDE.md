@@ -41,7 +41,10 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   fixtures. The bot's saved games (`~/.local/share/balatro-advisor/bot/shops/`) hold spots the
   owner never reached, where the advice took the bot (debt, rentals, eternal-filled boards):
   fixtures from them, and the history check pointed at them (`BAV_HISTORY`) when a change is about
-  such spots; since 2026-11-02 they also carry what the bot saw, for `tools/botcheck.py`.
+  such spots; since 2026-11-02 they also carry what the bot saw, for `tools/botcheck.py`. Agent runs
+  (`--strategy agent`, an LLM choosing between blinds over the advice) are kept there too, marked by
+  `strategy` and an `agent-` label: their spots are where the agent took the board, and its choices
+  against the advice (`bot/agent/<run>.jsonl`) are leads to look at, not a good player's picks.
   Fixtures, from either, are what must stay right, on every commit.
 - **Never commit real game files** to this public repo (`*.jkr`, snapshots of them, extracted game source; the private fixtures and data repos hold saves, never game source). Read them
   in place. Private fixtures go in `tests/fixtures/private/` ("Private fixtures").
