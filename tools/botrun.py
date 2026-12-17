@@ -728,7 +728,7 @@ def shop(sims, log):
             choices = [o for o in a.get("options", []) if not o.get("unaffordable") and not o["label"].startswith("pick ")
                        and o["kind"] != "leave" and (o["kind"], o.get("key"), o.get("sell_index")) not in failed]
             moves = ["leave the shop"] + [(o["label"] if o["label"].startswith(o["kind"]) else f"{o['kind']} {o['label']}")
-                                          + (f" (${o['cost']})" if o.get("cost") else "") for o in choices]
+                                          + (f" (${o['cost']})" if o.get("cost") else "") + sells(o, a) for o in choices]
             pick = AGENT.choose("shop", a, gs, moves, choices.index(top) + 1 if top in choices else 0)
             if pick == 0:
                 break
@@ -812,6 +812,14 @@ def arrange_jokers(a, log):
     if len(idx) == len(names):
         rpc("rearrange", jokers=idx)
         log.append("arrange " + ", ".join(order["order"]))
+
+
+def sells(o, a):
+    """For the agent's moves: the joker an option sells to make room (`sell_key`), which taking it does too."""
+    if o.get("sell_key") is None or o["kind"] == "sell":
+        return ""
+    name = next((j["name"] for j in a.get("jokers", []) if j.get("key") == o["sell_key"]), o["sell_key"])
+    return f", selling {name} to make room"
 
 
 def sell_for(o, gs):
@@ -989,7 +997,7 @@ def open_pack(sims, log):
                      and not (o["kind"] == "tarot" and why_not_pick(o, a, gs))]
             ahead = opts[:next((i for i, o in enumerate(opts) if o["kind"] == "skip"), len(opts))]
             first = next((o for o in ahead if o in picks), None)
-            pick = AGENT.choose("pack", a, gs, ["skip the pack"] + [o["label"] for o in picks],
+            pick = AGENT.choose("pack", a, gs, ["skip the pack"] + [o["label"] + sells(o, a) for o in picks],
                                 picks.index(first) + 1 if first else 0,
                                 "Moves lists only the picks the bot can carry out.")
             if pick:
@@ -1641,28 +1649,44 @@ def one_run(args, n, seed=None):
     TIME_LIMITED.clear()
     FOR_BLIND.clear()
     NAMED_LOGGED.clear()
-    rpc("menu")
-    seed = seed or f"BOT{int(time.time()) % 100000:05d}{n}"
-    # a seed played again (paired runs, --repeat) keeps its states in a folder of its own
-    KEEP_DIR = OUT / "shops" / seed
-    k = 1
-    while KEEP_DIR.exists():
-        k += 1
-        KEEP_DIR = OUT / "shops" / f"{seed}-{k}"
-    KEEP_DIR.mkdir(parents=True)
-    if AGENT:
-        AGENT.begin(seed if KEEP_DIR.name == seed else KEEP_DIR.name)
-    rpc("start", deck=args.deck, stake=args.stake, seed=seed)
+    resume = getattr(args, "resume", None)
+    if resume:
+        # an agent run the game crashed out of: its last kept state loaded, the same folder and agent log
+        KEEP_DIR = pathlib.Path(resume).expanduser().resolve()
+        seed = KEEP_DIR.name.split("-")[0]
+        state = sorted(KEEP_DIR.glob("*.jkr"))[-1]
+        AGENT.resume(KEEP_DIR.name, state.name)
+        rpc("load", path=str(state) if WINDOWS or NATIVE else "Z:" + str(state))
+    else:
+        rpc("menu")
+        seed = seed or f"BOT{int(time.time()) % 100000:05d}{n}"
+        # a seed played again (paired runs, --repeat) keeps its states in a folder of its own
+        KEEP_DIR = OUT / "shops" / seed
+        k = 1
+        while KEEP_DIR.exists():
+            k += 1
+            KEEP_DIR = OUT / "shops" / f"{seed}-{k}"
+        KEEP_DIR.mkdir(parents=True)
+        if AGENT:
+            AGENT.begin(seed if KEEP_DIR.name == seed else KEEP_DIR.name)
+        rpc("start", deck=args.deck, stake=args.stake, seed=seed)
     for _ in range(60):  # the last run's game-over screen can outlast the start
-        if rpc("gamestate")["state"] == "BLIND_SELECT":
+        if rpc("gamestate")["state"] in (("SHOP", "BLIND_SELECT", "SMODS_BOOSTER_OPENED") if resume else ("BLIND_SELECT",)):
             break
         time.sleep(0.5)
     # monotonic: a suspended PC pauses the clock, so a run that spans a suspend keeps its true time
     log, best_ante, t0, shop_money = [], 1, time.monotonic(), []
     checked, restarted, ante2_reach, skips = False, False, None, []
+    crashed, last_gs = None, None
     while True:
-        gs = rpc("gamestate")
-        st = gs["state"]
+        try:
+            gs = rpc("gamestate")
+        except (ConnectionError, urllib.error.URLError) as e:  # the game went away
+            if not AGENT:  # an advisor run is replayed from its start instead (the same choices)
+                raise
+            crashed = str(e)
+            break
+        last_gs, st = gs, gs["state"]
         best_ante = max(best_ante, gs.get("ante_num", 1))
         if st == "GAME_OVER" or won(gs):
             break
@@ -1696,6 +1720,11 @@ def one_run(args, n, seed=None):
                 open_pack(args.sims, log)
             else:
                 time.sleep(0.5)
+        except (ConnectionError, urllib.error.URLError) as e:
+            if not AGENT:
+                raise
+            crashed = str(e)
+            break
         except (RpcError, RuntimeError) as e:
             log.append(f"error in {st}: {e}")
             if isinstance(e, AnalysisTimeout):
@@ -1703,21 +1732,27 @@ def one_run(args, n, seed=None):
             time.sleep(1)
             if sum(1 for l in log if l.startswith("error")) > 20:
                 break
-    gs = rpc("gamestate")
+    if AGENT:
+        AGENT.end()
+    if crashed:
+        # an agent run plays differently each time: its record is kept, cut where the game went away
+        log.append(f"game crashed: {crashed}")
+        gs = last_gs or {"state": "?"}
+    else:
+        gs = rpc("gamestate")
     result = {
         "strategy": args.strategy, "deck": args.deck, "stake": args.stake, "seed": seed,
         "won": won(gs), "ante": best_ante, "restarted": restarted,
-        "ended": "won" if won(gs) else "game over" if gs["state"] == "GAME_OVER" else "errors" if not restarted else "restart",
+        "ended": "game crashed" if crashed else "won" if won(gs) else "game over" if gs["state"] == "GAME_OVER" else "errors" if not restarted else "restart",
         "errors": sum(1 for l in log if l.startswith("error")), "shop_money": shop_money, "ante2_reach": ante2_reach, "skips": skips, "never_skip": args.never_skip, "label": args.label, "advisor_seed": ADVISOR_SEED, "sims": args.sims, "commit": commit(), "game": GAME,
         "not_followed": NOT_FOLLOWED[:],
+        **({"resumed_from": str(KEEP_DIR / AGENT.resumed_from)} if resume else {}),
         **({"agent": {"model": args.agent_model, "thinking": args.agent_thinking, **AGENT.counts}} if AGENT else {}),
         **({"deadline_s": DEADLINE_S, "time_limited": TIME_LIMITED[:]} if DEADLINE_S else {}),
         **({"budget": BUDGET, "budget_decisions": budget_count(), "time_limited": TIME_LIMITED[:]} if BUDGET else {}),
         "jokers": [j.get("label") for j in cards(gs, "jokers")],
         "game_rss_mb": game_rss_mb(), "minutes": round((time.monotonic() - t0) / 60, 1), "analysis_minutes": round(ANALYSIS_S / 60, 1), "log": log, "states": str(KEEP_DIR), "time": int(time.time()),
     }
-    if AGENT:
-        AGENT.close()
     with open(OUT / "runs.jsonl", "a") as f:
         f.write(json.dumps(result) + "\n")
     print(f"run {n + 1}: {'restarted after Ante 1' if restarted else f'ante {best_ante}'}{' WON' if result['won'] else ''} · {result['minutes']} min · {', '.join(result['jokers'])}")
@@ -1752,6 +1787,9 @@ def main():
                    help="advisor: the advisor makes every choice; agent: an LLM agent (tools/agent_play.py, Mistral Vibe) "
                         "decides blinds, shops and packs from the advisor's analysis, the advisor plays the hands")
     p.add_argument("--agent-model", default="mistral-5-0-flash", help="--strategy agent: the Vibe model")
+    p.add_argument("--resume", metavar="KEPT_RUN_DIR",
+                   help="--strategy agent: go on with a run the game crashed out of, from the last state kept in its "
+                        "bot/shops/<run> folder, with the agent's moves so far from bot/agent/<run>.jsonl (one run)")
     p.add_argument("--agent-thinking", default="high", choices=["low", "high", "max"], help="--strategy agent: its thinking")
     p.add_argument("-v", "--verbose", action="store_true", help="print every hand")
     p.add_argument("--restart-game", choices=["each", "never"], default="each",

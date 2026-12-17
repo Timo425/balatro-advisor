@@ -144,7 +144,25 @@ class Agent:
         (self.state_dir / "1").mkdir(parents=True, exist_ok=True)
         self.log = self.out_dir / f"{seed}.jsonl"
         self.pending = ""
-        self.counts = {"decisions": 0, "overrides": 0, "fallbacks": 0, "tokens": 0, "minutes": 0.0}
+        self.counts = {"decisions": 0, "overrides": 0, "fallbacks": 0, "tokens": 0, "minutes": 0.0,
+                       "budget_used_eur": [self._budget()]}  # the month's Mistral spend at the start and the end
+
+    def resume(self, name, state):
+        """Goes on with run `name` after the game crashed: its earlier moves, from its log, open the new
+        conversation, and its counts carry on (the spend from here only)."""
+        self.begin(name)
+        self.resumed_from = state
+        for l in self.log.read_text().splitlines():
+            r = json.loads(l)
+            self.moves.append((f"a{r.get('ante')} {r['screen']}", r["moves"][r["pick"]], r.get("why", ""), r.get("plan", "")))
+            self.counts["decisions"] += 1
+            self.counts["overrides"] += bool(r.get("override"))
+            self.counts["fallbacks"] += bool(r.get("fallback"))
+            for t in r["turns"]:
+                self.counts["minutes"] += t["minutes"]
+                self.counts["tokens"] += (t["tokens"] or {}).get("totalTokens", 0)
+        self.restarts = 1
+        self.pending = "The game crashed after your last move and was reloaded at this point."
 
     def _start(self):
         self.session = self.Session(self.model, self.thinking, self.run_dir / f"vibe{self.restarts or ''}",
@@ -210,6 +228,19 @@ class Agent:
     def note(self, text):
         """Something the agent should hear in its next message (a move the game refused)."""
         self.pending = text
+
+    def _budget(self):
+        try:
+            from usage import mistral_budget  # beside vibe_run.py
+            return round(mistral_budget()["windows"][0]["used"], 3)
+        except Exception:
+            return None
+
+    def end(self):
+        """The run is over: its conversation closed and the month's spend read again (it lags a few seconds)."""
+        self.close()
+        time.sleep(15)
+        self.counts["budget_used_eur"].append(self._budget())
 
     def close(self):
         if self.session is not None:
