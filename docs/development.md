@@ -62,7 +62,10 @@ experiment the owner asked for): one Mistral Vibe conversation a run decides bli
 from the advisor's options, with `balatro-advisor whatif` to test a plan, while the advisor still plays
 every hand. Each decision, with the advisor's own pick beside it, goes to `bot/agent/<seed>.jsonl`;
 the run's `agent` field in runs.jsonl counts its overrides and fallbacks. It needs the owner's Vibe
-setup and the vault's `vibe_run.py` (`BAV_VIBE_RUN`), so it runs on the main PC only.
+setup and the vault's `vibe_run.py` (`BAV_VIBE_RUN`), so it runs on the main PC only, with
+`--game native` (the owner's choice after the game crashed under Proton in the first agent run,
+2026-12-18): no window; the agent's decisions show in its console output. A run the game crashes out
+of keeps its record ("game crashed") and goes on with `--resume bot/shops/<run>`.
 
 ## Working rules
 
