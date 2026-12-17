@@ -170,8 +170,8 @@ class Agent:
                 try:
                     intro = self._start()
                 except self.NotStarted as e:
-                    rec["error"] = f"not started: {e}"
-                    break
+                    # a run the agent can't take part in isn't this experiment: stop it rather than play the advisor's picks
+                    raise SystemExit(f"the agent's Vibe session didn't start: {e}")
                 msg = intro + "\n\n---\n\n" + text
             else:
                 msg = text if attempt == 0 else "Your answer had no valid MOVE line. End with MOVE: <number>, WHY: and PLAN: lines."
