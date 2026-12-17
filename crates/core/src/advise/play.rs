@@ -833,8 +833,9 @@ fn arranged(board: &Board, hand: &[Card], idx: &[usize], hand_order: &[usize], l
     // each of the board's jokers by its place in your row as it sits for the play (`after`): the
     // analysis's jokers by which each is (`Joker::id`, its place in the analysis's row, 1 =
     // leftmost; `JokerRow::places` maps it to yours), so after a sale your row without the joker
-    // sold, and a joker a consumable made (no place yet, or a copy of one already placed) at its
-    // right end, as the game adds one (`CardArea:emplace`)
+    // sold, and a joker the analysis's row doesn't hold (no place yet, or a copy of one already
+    // placed) at its right end, as the game adds one (`CardArea:emplace`; no consumable used
+    // first in a blind adds one today, `sim::Use`)
     let from: Vec<Option<usize>> = {
         let mut taken = vec![];
         board

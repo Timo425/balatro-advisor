@@ -2046,7 +2046,7 @@ fn seen_core_order<R: Rolls + ?Sized>(
     let mut base = pass_with_order(b, meta, jorder, permuted, played, held, info, &mut Unlucky, false, true, true);
     let (pp, ph) = std::mem::take(&mut base.proposed);
     let (fp, fh) = (base.played_order.clone(), base.held_order.clone());
-    let (p, h) = kept_order(b, meta, jorder, permuted, played, held, &base, pp, ph, &fp, &fh, true).map_or((fp, fh), |(_, p, h)| (p, h));
+    let (p, h) = kept_order(b, meta, jorder, permuted, played, held, &base, pp, ph, &fp, &fh, true, true).map_or((fp, fh), |(_, p, h)| (p, h));
     let (pl, hl) = (in_order(&p, played), in_order(&h, held));
     let info = if p.is_none() { info } else { seen_hand(&pl, meta.flags, hand::detect(&pl, meta.flags)) };
     let mut o = pass_with_order(b, meta, jorder, permuted, &pl, &hl, info, rolls, trace, false, true);
@@ -2738,7 +2738,7 @@ fn score_arranged_core_order<R: Rolls + ?Sized>(
         let (pp, ph) = std::mem::take(&mut base.proposed);
         let (fp, fh) = (base.played_order.clone(), base.held_order.clone());
         // none kept: as the masked pass arranged it where its maps are exact
-        let (p, h) = kept_order(b, meta, jorder, permuted, played, held, &base, pp, ph, &fp, &fh, true).map_or((fp, fh), |(_, p, h)| (p, h));
+        let (p, h) = kept_order(b, meta, jorder, permuted, played, held, &base, pp, ph, &fp, &fh, true, false).map_or((fp, fh), |(_, p, h)| (p, h));
         let info = p.is_none().then_some(info);
         return in_order_scored(b, meta, jorder, permuted, played, held, p, h, None, info, rolls, trace);
     }
@@ -2760,7 +2760,7 @@ fn score_arranged_core_order<R: Rolls + ?Sized>(
     };
     let (pp, ph) = if asked { std::mem::take(&mut base.proposed) } else { proposed };
     let (fp, fh) = (base.played_order.clone(), base.held_order.clone());
-    match kept_order(b, meta, jorder, permuted, played, held, &base, pp, ph, &fp, &fh, false) {
+    match kept_order(b, meta, jorder, permuted, played, held, &base, pp, ph, &fp, &fh, false, false) {
         // none kept: the order given, arranged where the maps are exact
         None => given,
         // the order chosen, with the real rolls (the same pass when no roll is asked for)
@@ -2777,9 +2777,10 @@ fn in_order(order: &Order, cards: &[Card]) -> Vec<Card> {
 
 /// Of the proposal (`pp`, `ph`) and each half of it alone (the other part as `base` arranges it
 /// anyway: `fp`, `fh`), the order that scores the whole hand most on a pass with every roll
-/// failing (`mask_down`: one where a face-down card does nothing), if any scores more than
-/// `base` with no less money and the jokers left the same (what a hand earns or grows isn't
-/// traded for points here); with that pass.
+/// failing (`mask_down`: one where a face-down card does nothing; `seen`: on the hand the
+/// face-up played cards make, `seen_hand`), if any scores more than `base` with no less money
+/// and the jokers left the same (what a hand earns or grows isn't traded for points here); with
+/// that pass.
 #[allow(clippy::too_many_arguments)]
 fn kept_order(
     b: &Board,
@@ -2794,6 +2795,7 @@ fn kept_order(
     fp: &Order,
     fh: &Order,
     mask_down: bool,
+    seen: bool,
 ) -> Option<(PassResult, Order, Order)> {
     let mut tries = vec![];
     if pp.is_some() || ph.is_some() {
@@ -2807,7 +2809,10 @@ fn kept_order(
     for (p, h) in tries {
         let (p, h) = (p.or_else(|| fp.clone()), h.or_else(|| fh.clone()));
         let (pl, hl) = (in_order(&p, played), in_order(&h, held));
-        let o = pass_with_order(b, meta, jorder, permuted, &pl, &hl, hand::detect(&pl, meta.flags), &mut Unlucky, false, false, mask_down);
+        // (`seen`: on the hand the face-up played cards make, as `base` was: `seen_core_order`)
+        let info = hand::detect(&pl, meta.flags);
+        let info = if seen { seen_hand(&pl, meta.flags, info) } else { info };
+        let o = pass_with_order(b, meta, jorder, permuted, &pl, &hl, info, &mut Unlucky, false, false, mask_down);
         let bar = best.as_ref().map_or(base.score, |x| x.0.score);
         if o.score > bar * (1.0 + 1e-9) && o.dollars >= base.dollars && o.js == base.js {
             best = Some((o, p, h));
@@ -4261,6 +4266,33 @@ mod copy_fast_tests {
         assert_eq!(o.score, real);
         // face up, the Flush keeps Blueprint on Droll
         assert_eq!(score(&b, &hearts(false), &held, &mut Unlucky, false).joker_order, None);
+    }
+
+    #[test]
+    fn a_copy_jokers_order_isnt_told_by_the_face_down_card_through_the_cards_order() {
+        // Blueprint, Hanging Chad (retriggers the first scoring card), Cavendish; a Glass King
+        // and a Mult King, two Hearts and a face-down card played. Which King goes first is
+        // tried on each order's measure (Hanging Chad reads the place): tried on the real hand,
+        // a face-down Heart (a Flush) or Club (a Pair) would steer it, and through it where
+        // Blueprint is set. The order is the same whichever the card is (gap 37's outside
+        // review, 2026-12-17: `kept_order` tried the cards' order on the real hand)
+        let mut b = Board::empty();
+        b.jokers = ["j_blueprint", "j_hanging_chad", "j_cavendish"].iter().map(|k| mk_joker(k)).collect();
+        let played = |suit: Suit| {
+            let king = |e: Enhancement| Card { enhancement: Some(e), ..Card::new(Rank(13), Suit::Hearts) };
+            vec![
+                king(Enhancement::Glass),
+                king(Enhancement::Mult),
+                Card::new(Rank(2), Suit::Hearts),
+                Card::new(Rank(5), Suit::Hearts),
+                Card { face_down: true, ..Card::new(Rank(7), suit) },
+            ]
+        };
+        // seen as a Pair, Blueprint stays on Hanging Chad, for either card
+        for s in [Suit::Hearts, Suit::Clubs] {
+            assert_eq!(score(&b, &played(s), &[], &mut Unlucky, false).joker_order, None, "{s:?}");
+            assert_eq!(joker_order_before_press(&b, &played(s), &[]), None, "{s:?}");
+        }
     }
 
     #[test]

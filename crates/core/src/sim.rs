@@ -1154,8 +1154,8 @@ fn set_seed(rng: &Rng) -> u64 {
 /// A play pressed and scored in the simulated round: the jokers' order set for it before Play is
 /// pressed (`score::joker_order_before_press`: on the hand before The Hook's discard, which comes
 /// after, blind.lua `Blind:press_play`), the boss's press-play step (`boss_takes_held`, its money
-/// added to `money`; the discard read on the row as it rests: gap 37's "What's left"), then the
-/// hand scored on what it leaves in that order (`score::score_pressed_in`). Without a press-play
+/// added to `money`), made with the jokers so set, then the hand scored on what it leaves in that
+/// order (`score::score_pressed_in`). Without a press-play
 /// discard, `score::score_pressed` (the order chosen on the hand as it is, which is what's seen).
 fn pressed_and_scored(b: &mut Board, played: &[Card], held: &mut Vec<Card>, seed: &Rng, rolls: &mut Rng, money: &mut f64) -> score::Outcome {
     if score::hook_takes(b, held.len()) == 0 {
@@ -1163,7 +1163,28 @@ fn pressed_and_scored(b: &mut Board, played: &[Card], held: &mut Vec<Card>, seed
         return score::score_pressed(b, played, held, rolls, false);
     }
     let order = score::joker_order_before_press(b, played, held);
-    let (cash, eaten) = boss_takes_held(b, held, seed);
+    debug_assert!(order.as_ref().is_none_or(|o| o.len() == b.jokers.len() && (0..o.len()).all(|i| o.contains(&i))), "{order:?}");
+    let (cash, eaten) = match &order {
+        None => boss_takes_held(b, held, seed),
+        // the discard with the jokers as set for the play, as Best play's `pressed` makes it (a
+        // copy copies what it's set beside then, not where it rests), the jokers left back in
+        // their places in the row
+        Some(o) => {
+            let mut set = Board { jokers: o.iter().map(|&i| b.jokers[i].clone()).collect(), ..b.clone() };
+            let (cash, gone) = boss_takes_held(&mut set, held, seed);
+            let mut left: Vec<Option<Joker>> = vec![None; b.jokers.len()];
+            let mut kept = std::mem::take(&mut set.jokers).into_iter();
+            for (k, &i) in o.iter().enumerate() {
+                if !gone.contains(&k) {
+                    left[i] = kept.next();
+                }
+            }
+            *b = Board { jokers: left.into_iter().flatten().collect(), ..set };
+            let mut eaten: Vec<usize> = gone.iter().map(|&k| o[k]).collect();
+            eaten.sort_unstable();
+            (cash, eaten)
+        }
+    };
     *money += cash;
     // the order by the jokers left (Ramen eaten by the discard gone from it)
     let order = order.map(|o| o.iter().filter(|i| !eaten.contains(i)).map(|&i| i - eaten.iter().filter(|&&e| e < i).count()).collect::<Vec<usize>>());
@@ -6810,6 +6831,49 @@ mod tests {
             after.insert(score::score_pressed(&bb, &played, &held, &mut Unlucky, false).joker_order);
         }
         assert!(after.len() > 1, "{after:?}");
+    }
+
+    #[test]
+    fn under_the_hook_the_discard_meets_the_jokers_as_set_for_the_play() {
+        // Blueprint resting on Mail-In Rebate (Kings, $5 each discarded), Golden Ticket ($4 a
+        // Gold card scored), Bull (+2 chips a dollar, $5 in debt); two Gold 2s played, a King
+        // and two low cards held. Before Play, Blueprint set on Golden Ticket earns $8 scored
+        // (Bull's chips on it, more than a copy of Bull) against the Mail-In copy's $5 on the 2
+        // in 3 discards that take the King: set there for the play. The Hook's discard comes with the jokers as set, so the King
+        // it takes pays Mail-In's $5 alone, as Best play counts it (`pressed` on the order), not
+        // the resting copy's $5 more on top of the Ticket's copy (gap 37's outside review,
+        // 2026-12-17)
+        let mut b = Board::empty();
+        b.jokers = ["j_blueprint", "j_mail", "j_ticket", "j_bull"].iter().map(|k| crate::engine::Joker::from_key(k, crate::data::GameData::bundled()).unwrap()).collect();
+        b.blind.key = "bl_hook".into();
+        b.mail_rank = Some(13);
+        b.dollars = -5.0;
+        let played = Card::parse_list("2S:gold 2H:gold").unwrap();
+        let held0 = Card::parse_list("KC 4D 5D").unwrap();
+        let pre = score::joker_order_before_press(&b, &played, &held0);
+        assert_eq!(pre, Some(vec![1, 0, 2, 3]));
+        let mut took_king = 0;
+        for seed in 0..24u64 {
+            let (mut bb, mut held, rng, mut money) = (b.clone(), held0.clone(), Rng::new(seed), 0.0);
+            let o = pressed_and_scored(&mut bb, &played, &mut held, &rng, &mut rng.clone(), &mut money);
+            assert_eq!(o.joker_order, pre);
+            assert_eq!(bb.jokers.iter().map(|j| j.key.as_str()).collect::<Vec<_>>(), ["j_blueprint", "j_mail", "j_ticket", "j_bull"]);
+            let king_gone = !held.iter().any(|c| c.rank.0 == 13);
+            took_king += usize::from(king_gone);
+            assert_eq!(money, if king_gone { 5.0 } else { 0.0 }, "seed {seed}: held {held:?}");
+        }
+        assert!(took_king > 0);
+        // with Ramen at its last ×0.01 at the right end, eaten by the discard: the jokers left
+        // back in their places, the order set for the play scored without it
+        let mut ramen = crate::engine::Joker::from_key("j_ramen", crate::data::GameData::bundled()).unwrap();
+        ramen.x_mult = 1.01;
+        b.jokers.push(ramen);
+        let pre = score::joker_order_before_press(&b, &played, &held0);
+        assert_eq!(pre, Some(vec![1, 0, 2, 3, 4]));
+        let (mut bb, mut held, rng, mut money) = (b.clone(), held0.clone(), Rng::new(0), 0.0);
+        let o = pressed_and_scored(&mut bb, &played, &mut held, &rng, &mut rng.clone(), &mut money);
+        assert_eq!(bb.jokers.iter().map(|j| j.key.as_str()).collect::<Vec<_>>(), ["j_blueprint", "j_mail", "j_ticket", "j_bull"]);
+        assert_eq!(o.joker_order, Some(vec![1, 0, 2, 3]));
     }
 
     #[test]
