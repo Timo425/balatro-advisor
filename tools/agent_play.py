@@ -44,7 +44,7 @@ current state, in about a second (e.g. `--add popcorn`, `--sell misprint`, `--jo
 list after the plan; `--help` for the rest).
 
 Moves happen only through your answer. End every answer with exactly these three lines:
-MOVE: <number>
+MOVE: <the move's number in [ ]>
 WHY: <one line>
 PLAN: <one line: what you're working toward over the next antes; = if unchanged>"""
 
@@ -89,7 +89,7 @@ def board(a, gs):
 
 def option(o, keep_label):
     """One advisor option with its numbers: this ante, the next, the long run, and against keeping the money."""
-    bits = [f"{o['kind']} {o['label']}" + (f" ${o['cost']}" if o.get("cost") else "")]
+    bits = [(o["label"] if o["label"].startswith(o["kind"]) else f"{o['kind']} {o['label']}") + (f" ${o['cost']}" if o.get("cost") else "")]
     if o.get("desc"):
         bits.append(o["desc"].strip())
     nums = f"rest of this ante {pct(o.get('survive'))}, next ante {pct(o.get('survive_next'))}"
@@ -111,7 +111,7 @@ def options(a):
     keep = next((o["label"] for o in opts if o["kind"] in ("leave", "skip")), "keeping the money")
     tie = (a.get("shop_tie") or {}).get("tie")
     head = "The advisor's options, in its order" + (f" (tie band {tie:.0%} of the top's value)" if tie else "") + ":"
-    return "\n".join([head] + [f"{i}. {option(o, keep)}" for i, o in enumerate(opts, 1)])
+    return "\n".join([head] + [f"- {option(o, keep)}" for o in opts])  # unnumbered: only the moves carry numbers
 
 
 def blind(a, b):
@@ -160,7 +160,7 @@ class Agent:
         shutil.copyfile(self.state_file, self.state_dir / "1" / "save.jkr")
         self.counts["decisions"] += 1
         text = "\n\n".join(x for x in (self.pending, board(a, gs), extra, options(a) if screen != "blind" else "",
-                                       "Moves:\n" + "\n".join(f"{i}. {m}" for i, m in enumerate(moves))) if x)
+                                       "Moves (answer with one of these numbers):\n" + "\n".join(f"[{i}] {m}" for i, m in enumerate(moves))) if x)
         self.pending = ""
         rec = {"time": int(time.time()), "screen": screen, "ante": gs.get("ante_num"), "round": gs.get("round_num"),
                "money": gs.get("money"), "moves": moves, "advisor": advisor_pick, "turns": []}

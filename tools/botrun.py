@@ -727,7 +727,8 @@ def shop(sims, log):
             # the agent's move among those the bot can try (leaving first); one a step refuses isn't offered again
             choices = [o for o in a.get("options", []) if not o.get("unaffordable") and not o["label"].startswith("pick ")
                        and o["kind"] != "leave" and (o["kind"], o.get("key"), o.get("sell_index")) not in failed]
-            moves = ["leave the shop"] + [f"{o['kind']} {o['label']}" + (f" (${o['cost']})" if o.get("cost") else "") for o in choices]
+            moves = ["leave the shop"] + [(o["label"] if o["label"].startswith(o["kind"]) else f"{o['kind']} {o['label']}")
+                                          + (f" (${o['cost']})" if o.get("cost") else "") for o in choices]
             pick = AGENT.choose("shop", a, gs, moves, choices.index(top) + 1 if top in choices else 0)
             if pick == 0:
                 break
