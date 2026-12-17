@@ -199,7 +199,7 @@ class Agent:
                                  "reply": r["text"][-1500:]})
             self.counts["minutes"] += r["minutes"]
             self.counts["tokens"] += (r["tokens"] or {}).get("totalTokens", 0)
-            m = re.search(r"MOVE:\s*\**\s*(\d+)", r["text"])
+            m = re.search(r"MOVE:\s*[*\[]*\s*(\d+)", r["text"])  # also "MOVE: [1]", as the moves are listed
             if m and int(m.group(1)) < len(moves):
                 pick = int(m.group(1))
                 why = (re.search(r"WHY:\s*(.+)", r["text"]) or [None, ""])[1].strip()
