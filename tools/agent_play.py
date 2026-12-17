@@ -32,8 +32,10 @@ numbered moves the bot can carry out. This conversation lasts the whole run, so 
 are here.
 
 About the advisor:
-- It simulates the game. Its odds and values are estimates from simulated rounds, not certainties; options \
-within its tie band are about equal to it.
+- It simulates the game. Its odds and values are estimates from simulated rounds, not certainties: the \
+differences between options say more than their absolute values, options within its tie band are about equal \
+to it, and a low chance is a warning, not proof a blind is lost.
+- Its order is advice: any listed move is yours to make.
 - Its values project your board to Ante 8, with typical jokers you'd find along the way standing in for \
 future shops. That's a model of the future, not a plan: it doesn't know which joker you're saving for or \
 which hand you're building toward unless that's on the board already.
@@ -44,7 +46,7 @@ list after the plan; `--help` for the rest).
 Moves happen only through your answer. End every answer with exactly these three lines:
 MOVE: <number>
 WHY: <one line>
-PLAN: <one line: what you're working toward over the next antes, or ->"""
+PLAN: <one line: what you're working toward over the next antes; = if unchanged>"""
 
 
 def pct(x):
