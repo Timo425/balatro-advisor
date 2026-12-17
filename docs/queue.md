@@ -391,6 +391,16 @@ Done = the table exists, and what follows from it is carded. Claim it by the que
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
 
+## A seed played twice: the second play in a history folder of its own
+
+Where: local (the live page's history; the owner's saved games)
+
+_Found 2026-12-18 by the owner's question in the chat that built the bot's agent runs ("when playing the same seed overwrites, i guess that only applied to the human player ones, like me replaying a golden seed"). The live page keeps every state it analyses in `history/<seed>/`, named by the millisecond (crates/cli/src/ui.rs `keep_history`), so a replayed seed overwrites nothing: its states land in the first play's folder, and every reader takes a folder as one run, oldest first (crates/core/src/choices.rs, handlog.rs, overrides.rs, tests/history_picks.rs, `tools/status.py`'s run count), so the first play's last state and the replay's first read as one choice, and the two plays count as one run. The bot already keeps a replay apart (`bot/shops/<seed>-<n>`)._
+
+Worth: not measured; none yet: 53 runs in the history, no seed played twice (BAVANG15, the one benchmark seed there, is one sitting). It comes up once the owner replays a seed, as the benchmark's owner comparisons do.
+
+What it changes: `keep_history` starts `history/<seed>-<n>/` when the state it keeps is a new run of a seed already there (a run's start, Ante 1's first blind select, after a later state in that folder); the readers that take the seed from the folder's name take it from the save. Test level: the history check and `overrides` on a seed's two plays kept apart, with the folders as they are unchanged.
+
 ## Copy-joker boards' analysis time: score a copy's moves only where they can change the hand
 
 Where: any (the timing set and the copy boards' saved states; no game needed)
