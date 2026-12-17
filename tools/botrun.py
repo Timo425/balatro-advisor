@@ -32,6 +32,10 @@ ranking's noise: the advisor's `beats_keep` on each option), else leave. A joker
 bought into full slots sells the one the advisor's option names by place and key
 (`sell_index`, `sell_key`).
 
+Strategy "agent" (tools/agent_play.py): an LLM agent decides blind selects, shops and packs from
+the advisor's analysis, among the moves the bot can carry out, and the advisor plays the hands. Its
+decisions, with the advisor's pick beside each, go to bot/agent/<seed>.jsonl.
+
 A run measures the advisor only where the bot follows it. Read runs.jsonl's `not_followed`
 (each time the advisor's top choice was one the bot can't take) before reading a run as a
 verdict on the advice. As of 2026-10-24 the bot:
@@ -197,6 +201,7 @@ VERBOSE = False
 ANALYSIS_S = 0.0  # the advisor's share of a run's time
 NOT_FOLLOWED = []  # the advisor's top choices the bot couldn't take, this run
 FOR_BLIND = []  # consumables bought in a shop to use at the next blind's start (`NEEDS_HAND`), this run
+AGENT = None  # `--strategy agent`: tools/agent_play.py's Agent, deciding blinds, shops and packs
 HOME = pathlib.Path.home()
 WINDOWS = sys.platform == "win32"
 # Linux without Steam (the WSL laptop; vault Arvutimängud/Balatro/advisor-second-machine.md): LÖVE's
@@ -718,6 +723,26 @@ def shop(sims, log):
         free = len(cards(gs, "jokers")) < (gs.get("jokers") or {}).get("limit", 5)
         acted, took = False, None
         top = next((o for o in a.get("options", []) if not o.get("unaffordable") and not o["label"].startswith("pick ") and worth(o, a)), None)
+        if AGENT:
+            # the agent's move among those the bot can try (leaving first); one a step refuses isn't offered again
+            choices = [o for o in a.get("options", []) if not o.get("unaffordable") and not o["label"].startswith("pick ")
+                       and o["kind"] != "leave" and (o["kind"], o.get("key"), o.get("sell_index")) not in failed]
+            moves = ["leave the shop"] + [f"{o['kind']} {o['label']}" + (f" (${o['cost']})" if o.get("cost") else "") for o in choices]
+            pick = AGENT.choose("shop", a, gs, moves, choices.index(top) + 1 if top in choices else 0)
+            if pick == 0:
+                break
+            o = choices[pick - 1]
+            try:
+                acted = take(o, a, gs, sims, log, force=True)
+            except RpcError as e:
+                log.append(f"shop {o['label']} failed: {e}")
+                acted = None
+                AGENT.note(f"Your last move ({moves[pick]}) failed in the game: {e}")
+            if not acted:
+                failed.add((o["kind"], o.get("key"), o.get("sell_index")))
+                if not AGENT.pending:
+                    AGENT.note(f"The bot can't carry out your last move ({moves[pick]}); it's not offered again this shop.")
+            continue
         if VERBOSE:
             print(f"  shop ${money} · now {now:.2f} reach {reach:.2f} free slot {free} · " + " | ".join(
                 f"{o['kind']} {o['label']} ${o['cost']} p{o['p_win']:.2f} r{o.get('reach') or 0:.2f} L{o.get('long_mult') or 0:.2f}" for o in a.get("options", [])))
@@ -797,10 +822,11 @@ def sell_for(o, gs):
     return True
 
 
-def take(o, a, gs, sims, log):
-    """Acts on one shop option if the bot can and it's worth it: what it did, or None."""
+def take(o, a, gs, sims, log, force=False):
+    """Acts on one shop option if the bot can and it's worth it (`force`: the agent chose it, worth it or
+    not): what it did, or None."""
     kind, key = o["kind"], o.get("key")
-    if not key and kind != "reroll" or not worth(o, a):
+    if not key and kind != "reroll" or not (force or worth(o, a)):
         return None
     if kind == "joker":
         i = index_of_key(gs, "shop", key)
@@ -955,6 +981,26 @@ def open_pack(sims, log):
                                                                  f"{' (unaffordable)' if o.get('unaffordable') else ''}" for o in a.get("options", [])))
         if VERBOSE:
             print(f"  pack screen {a.get('screen')} · " + " | ".join(f"{o['kind']} {o['label']} {o.get('key')}" for o in a.get("options", [])))
+        if AGENT:
+            # the picks the bot can make (the kinds and tarots it follows below), skipping first
+            opts = a.get("options", [])
+            picks = [o for o in opts if o["label"].startswith("pick ") and o["kind"] in ("joker", "planet", "card", "tarot")
+                     and not (o["kind"] == "tarot" and why_not_pick(o, a, gs))]
+            ahead = opts[:next((i for i, o in enumerate(opts) if o["kind"] == "skip"), len(opts))]
+            first = next((o for o in ahead if o in picks), None)
+            pick = AGENT.choose("pack", a, gs, ["skip the pack"] + [o["label"] for o in picks],
+                                picks.index(first) + 1 if first else 0,
+                                "Moves lists only the picks the bot can carry out.")
+            if pick:
+                o = picks[pick - 1]
+                why = pick_from_pack(o, gs, log, targets_of(a, o.get("key")) if o["kind"] == "tarot" else None)
+                if why:
+                    AGENT.note(f"Your last pick ({o['label']}) wasn't made: {why}.")
+                continue
+            if rpc("gamestate")["state"] == "SMODS_BOOSTER_OPENED":
+                log.append("skip the pack")
+                rpc("pack", skip=True)
+            return
         took, why_not = None, None
         for o in a.get("options", []):
             if o["kind"] == "skip":
@@ -1037,6 +1083,17 @@ def blind_select(args, log, skips, a=None):
     log.append(f"blind a{gs.get('ante_num')} {b.get('slot')} {tag.get('name')}: {s['verdict']} · play {s['play_survive']:.2f}"
                f"×{s['play_next']:.2f} long {s['play_long']:.3f}={pv:.3f} skip {s['skip_survive']:.2f}×{s['skip_next']:.2f}"
                f" long {s['skip_long']:.3f}{st}={sv:.3f}{err} · {s['tag']}")
+    if AGENT:
+        # the advisor bot's own move for comparison: skip on a skip verdict whose tag it follows
+        followed = s["verdict"] == "skip" and not (TAGS_NOT_FOLLOWED.get(tag.get("key")) or not s.get("valued", True))
+        pick = AGENT.choose("blind", a, gs, [f"play the {b.get('slot')} blind", f"skip it for the {tag.get('name')}"],
+                            1 if followed else 0, AGENT.blind_text(a, b))
+        if pick == 0:
+            rpc("select")
+            return
+        rpc("skip")
+        skips.append([gs.get("ante_num"), b.get("slot"), tag.get("key")])
+        return
     if s["verdict"] != "skip":
         rpc("select")
         return
@@ -1592,6 +1649,8 @@ def one_run(args, n, seed=None):
         k += 1
         KEEP_DIR = OUT / "shops" / f"{seed}-{k}"
     KEEP_DIR.mkdir(parents=True)
+    if AGENT:
+        AGENT.begin(seed if KEEP_DIR.name == seed else KEEP_DIR.name)
     rpc("start", deck=args.deck, stake=args.stake, seed=seed)
     for _ in range(60):  # the last run's game-over screen can outlast the start
         if rpc("gamestate")["state"] == "BLIND_SELECT":
@@ -1650,11 +1709,14 @@ def one_run(args, n, seed=None):
         "ended": "won" if won(gs) else "game over" if gs["state"] == "GAME_OVER" else "errors" if not restarted else "restart",
         "errors": sum(1 for l in log if l.startswith("error")), "shop_money": shop_money, "ante2_reach": ante2_reach, "skips": skips, "never_skip": args.never_skip, "label": args.label, "advisor_seed": ADVISOR_SEED, "sims": args.sims, "commit": commit(), "game": GAME,
         "not_followed": NOT_FOLLOWED[:],
+        **({"agent": {"model": args.agent_model, "thinking": args.agent_thinking, **AGENT.counts}} if AGENT else {}),
         **({"deadline_s": DEADLINE_S, "time_limited": TIME_LIMITED[:]} if DEADLINE_S else {}),
         **({"budget": BUDGET, "budget_decisions": budget_count(), "time_limited": TIME_LIMITED[:]} if BUDGET else {}),
         "jokers": [j.get("label") for j in cards(gs, "jokers")],
         "game_rss_mb": game_rss_mb(), "minutes": round((time.monotonic() - t0) / 60, 1), "analysis_minutes": round(ANALYSIS_S / 60, 1), "log": log, "states": str(KEEP_DIR), "time": int(time.time()),
     }
+    if AGENT:
+        AGENT.close()
     with open(OUT / "runs.jsonl", "a") as f:
         f.write(json.dumps(result) + "\n")
     print(f"run {n + 1}: {'restarted after Ante 1' if restarted else f'ante {best_ante}'}{' WON' if result['won'] else ''} · {result['minutes']} min · {', '.join(result['jokers'])}")
@@ -1685,7 +1747,11 @@ def main():
                    help="a measurement's baseline: play every blind, skip-or-play's verdict still logged (a skip passed up as "
                         "\"never-skip\"); with --bench, the series' label ends in -noskip. Paired with the same commit's runs "
                         "it measures what the skips gain")
-    p.add_argument("--strategy", default="advisor")
+    p.add_argument("--strategy", choices=["advisor", "agent"], default="advisor",
+                   help="advisor: the advisor makes every choice; agent: an LLM agent (tools/agent_play.py, Mistral Vibe) "
+                        "decides blinds, shops and packs from the advisor's analysis, the advisor plays the hands")
+    p.add_argument("--agent-model", default="mistral-5-0-flash", help="--strategy agent: the Vibe model")
+    p.add_argument("--agent-thinking", default="high", choices=["low", "high", "max"], help="--strategy agent: its thinking")
     p.add_argument("-v", "--verbose", action="store_true", help="print every hand")
     p.add_argument("--restart-game", choices=["each", "never"], default="each",
                    help="each: restart the game before a run once it holds more than a fresh one (it grows as it plays; Linux with Steam, Windows, native)")
@@ -1715,6 +1781,10 @@ def main():
         p.error("--budget takes small, large or a number of simulated decisions")
     BUDGET = args.budget
     OUT.mkdir(parents=True, exist_ok=True)
+    if args.strategy == "agent":
+        global AGENT
+        import agent_play  # only here: tools/botcheck.py loads this file alone at a past commit
+        AGENT = agent_play.Agent(args.agent_model, args.agent_thinking, args.deck, args.stake, OUT / "agent", STATE)
     started_from = None  # Windows, native: the profile settings.jkr had before botrun started the game
     if NATIVE:
         check_native_luajit()
