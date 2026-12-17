@@ -89,13 +89,20 @@ fn replayed_states_give_the_expected_advice() {
             check_targets(format!("use {}", o["use_first"]), &o["use_targets"]);
         }
         // Best play's jokers for its play (`jokers`) are your jokers at the places it gives
-        // (`joker_indices`, your row as it sits)
+        // (`joker_indices`, your row as it sits for the play: without the joker its move sells
+        // first, `sell_index`), each place once; after a consumable used first (`use_first`, which
+        // can also destroy jokers: Ankh, Hex) only each place once, the row it leaves not told here
         {
             let (names, places) = (&a["best_play"]["jokers"], &a["best_play"]["joker_indices"]);
-            let row: Vec<&Value> = a["jokers"].as_array().map_or(vec![], |v| v.iter().map(|j| &j["name"]).collect());
+            let sold = a["best_play"]["sell_index"].as_u64().map(|i| i as usize);
+            let used = !a["best_play"]["use_first"].is_null();
+            let row: Vec<&Value> = a["jokers"].as_array().map_or(vec![], |v| v.iter().enumerate().filter(|(i, _)| Some(*i) != sold).map(|(_, j)| &j["name"]).collect());
             let (names, places) = (names.as_array().cloned().unwrap_or_default(), places.as_array().cloned().unwrap_or_default());
-            if names.len() != places.len() || names.iter().zip(&places).any(|(n, p)| p.as_u64().and_then(|p| row.get(p as usize)).is_none_or(|r| *r != n)) {
-                failures.push(format!("{name}: Best play's jokers {names:?} aren't your row's at {places:?}"));
+            let mut at: Vec<usize> = places.iter().filter_map(|p| p.as_u64().map(|p| p as usize)).collect();
+            at.sort_unstable();
+            let each_once = places.is_empty() || (at.len() == places.len() && at.iter().enumerate().all(|(k, &p)| k == p) && (used || at.len() == row.len()));
+            if names.len() != places.len() || !each_once || (!used && names.iter().zip(&places).any(|(n, p)| p.as_u64().and_then(|p| row.get(p as usize)).is_none_or(|r| *r != n))) {
+                failures.push(format!("{name}: Best play's jokers {names:?} aren't your row's at {places:?} (sold {sold:?})"));
             }
         }
         let bp = &a["best_play"];

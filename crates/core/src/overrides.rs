@@ -61,8 +61,9 @@ pub enum Grade {
     Other,
     /// The jokers put in another order than the order advice's (`gain`: what the advice's
     /// order adds over the one before the move, on a typical best hand; 0 when it said to keep
-    /// it)
-    OrderOther { gain: f64 },
+    /// it; `as_they_rest`: counted as the jokers rest between hands, a copy left where it sits,
+    /// where moving it before each hand scores the same, `advise::OrderAdvice::as_they_rest`)
+    OrderOther { gain: f64, as_they_rest: bool },
 }
 
 /// The owner's move against the pick, by the search's tie margin (`advise::TIE_MARGIN`), as the
@@ -131,8 +132,12 @@ impl Grade {
             Grade::Close => "skip or play called close".into(),
             Grade::NoVerdict => "skip or play gave no verdict (the tag isn't valued: not modelled)".into(),
             Grade::Other => "the other way from skip or play's call".into(),
-            Grade::OrderOther { gain } if *gain == 0.0 => "another order, where the advice kept the order as it was".into(),
-            Grade::OrderOther { gain } => format!("another order than the advice's (its order +{:.1}% on a typical best hand over the one before)", 100.0 * gain),
+            Grade::OrderOther { gain, .. } if *gain == 0.0 => "another order, where the advice kept the order as it was".into(),
+            Grade::OrderOther { gain, as_they_rest } => format!(
+                "another order than the advice's (its order +{:.1}% on a typical best hand over the one before{})",
+                100.0 * gain,
+                if *as_they_rest { ", as the jokers rest: moving a copy before each hand scores the same" } else { "" }
+            ),
         }
     }
 }
@@ -272,7 +277,7 @@ fn order_grade(run: &save::RunState, order: &[String], data: &GameData) -> (Stri
     let movable: Vec<String> = (0..board.jokers.len()).filter(|&i| advise::place_matters(&board.jokers, i)).map(|i| data.name(&board.jokers[i].key).to_string()).collect();
     let only_movable = |v: &[String]| v.iter().filter(|n| movable.contains(n)).cloned().collect::<Vec<_>>();
     let shown = if adv.is_current { "keep the order".to_string() } else { adv.order.join(", ") };
-    let grade = if only_movable(order) == only_movable(&adv.order) { Grade::Same } else { Grade::OrderOther { gain: if adv.is_current { 0.0 } else { adv.gain } } };
+    let grade = if only_movable(order) == only_movable(&adv.order) { Grade::Same } else { Grade::OrderOther { gain: if adv.is_current { 0.0 } else { adv.gain }, as_they_rest: adv.as_they_rest } };
     (shown, None, grade)
 }
 

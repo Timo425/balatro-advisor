@@ -24,7 +24,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
     }
     // your jokers as the analysis holds them (arranged as you'd arrange them: `analyze`), each
     // by its name and its place in your row
-    let row = JokerRow { names: run.jokers.iter().map(|j| data.name(&j.key).to_string()).collect(), places: places.map_or_else(|| (0..run.jokers.len()).collect(), <[usize]>::to_vec), advised: advised.map(<[usize]>::to_vec), need: run.blind_in_play().map(|c| c.target - c.scored) };
+    let row = JokerRow { data, names: run.jokers.iter().map(|j| data.name(&j.key).to_string()).collect(), places: places.map_or_else(|| (0..run.jokers.len()).collect(), <[usize]>::to_vec), advised: advised.map(<[usize]>::to_vec), need: run.blind_in_play().map(|c| c.target - c.scored) };
     let row = &row;
     let mut b = ctx.base.clone();
     // each card of your hand by what you can see of it (a face-down one by its place and the
@@ -758,7 +758,9 @@ fn leaf_sales(bb: &Board, start: &RoundStart, data: &crate::data::GameData, row:
 
 /// Your jokers as the analysis holds them: each one's name, and its place in your row (the
 /// analysis runs on them as you'd arrange them: `analyze`)
-pub(super) struct JokerRow {
+pub(super) struct JokerRow<'a> {
+    /// (a joker's name, for one a consumable made)
+    data: &'a crate::data::GameData,
     names: Vec<String>,
     places: Vec<usize>,
     /// The order advice's order (places in your row), where it moves them
@@ -776,13 +778,14 @@ pub(super) struct JokerRow {
 /// else none; your jokers left to right as they should sit for it, as names and as their places
 /// in your row (`row`), when your row as it sits scores it less by over `ORDER_GAIN`, or only the order reaches the chips still needed (the game scores the jokers in
 /// the order they sit, state_events.lua `G.FUNCS.evaluate_play`, and you can move them for free
-/// before playing: `engine::score`'s order for the hand, gap 37), else none (and none on a
-/// board whose jokers aren't your row's: a sale before the move); and the play's outcome. The
+/// before playing: `engine::score`'s order for the hand, gap 37), else none (on a board whose
+/// jokers aren't your row's, a sale or a consumable before the move, by your row as it then
+/// sits: each joker by which it is, `Joker::id`); and the play's outcome. The
 /// engine arranges the cards (`engine::score`), from the cards in a fixed order, so how your
 /// hand is sorted never changes the score.
 #[allow(clippy::type_complexity)]
 fn arranged(board: &Board, hand: &[Card], idx: &[usize], hand_order: &[usize], label: &dyn Fn(usize) -> String, row: &JokerRow) -> (Vec<usize>, (Vec<String>, Vec<usize>), (Vec<String>, Vec<usize>), crate::engine::Outcome) {
-    use crate::engine::{score, score_as_played, score_jokers_as_they_sit, Lucky, Unlucky};
+    use crate::engine::{score, score_as_played, score_seen_as_they_sit, Lucky, Unlucky};
     let rest: Vec<usize> = (0..hand.len()).filter(|i| !idx.contains(i)).collect();
     let cards = |v: &[usize]| v.iter().map(|&i| hand[i]).collect::<Vec<Card>>();
     let o = score(board, &cards(idx), &cards(&rest), &mut Unlucky, false);
@@ -810,20 +813,54 @@ fn arranged(board: &Board, hand: &[Card], idx: &[usize], hand_order: &[usize], l
     // than the order advice's bar (`ORDER_GAIN`, so the two never disagree on a hair), on the
     // measure the engine chooses the jokers' order on (the floor and the ceiling averaged:
     // `engine::score`'s `jokers_arranged`), or where your row's floor falls short of the chips
-    // still needed and the order's reaches them (the play wins on that order alone)
+    // still needed and the order's reaches them (the play wins on that order alone); each on
+    // what you see before playing (`score_seen_as_they_sit`: a face-down card held doing
+    // nothing, as the order is chosen, `engine::score`'s `copy_order`), so whether an order is
+    // named reads no card you can't see either
     let (pl, kp) = (cards(&play), cards(&keep));
-    let measure = |b: &Board, moved: bool| -> f64 {
-        if moved {
-            (score(b, &pl, &kp, &mut Unlucky, false).score + score(b, &pl, &kp, &mut Lucky, false).score) / 2.0
-        } else {
-            (score_jokers_as_they_sit(b, &pl, &kp, &mut Unlucky).score + score_jokers_as_they_sit(b, &pl, &kp, &mut Lucky).score) / 2.0
+    let sit = |b: &Board, rolls: &mut dyn crate::engine::Rolls| score_seen_as_they_sit(b, &pl, &kp, rolls).score;
+    // `b` in the order the engine sets for the play (as it sits with none)
+    let set = |b: &Board| -> Board {
+        match score(b, &pl, &kp, &mut Unlucky, false).joker_order {
+            Some(o) => Board { jokers: o.iter().map(|&k| b.jokers[k].clone()).collect(), ..b.clone() },
+            None => b.clone(),
         }
     };
-    // a board of your jokers in `order` (places in your row)
+    let measure = |b: &Board, moved: bool| -> f64 {
+        let b = if moved { set(b) } else { b.clone() };
+        (sit(&b, &mut Unlucky) + sit(&b, &mut Lucky)) / 2.0
+    };
+    // each of the board's jokers by its place in your row as it sits for the play (`after`): the
+    // analysis's jokers by which each is (`Joker::id`, its place in the analysis's row, 1 =
+    // leftmost; `JokerRow::places` maps it to yours), so after a sale your row without the joker
+    // sold, and a joker a consumable made (no place yet, or a copy of one already placed) at its
+    // right end, as the game adds one (`CardArea:emplace`)
+    let from: Vec<Option<usize>> = {
+        let mut taken = vec![];
+        board
+            .jokers
+            .iter()
+            .map(|j| {
+                let a = (j.id as usize).checked_sub(1).filter(|a| *a < row.places.len() && !taken.contains(a))?;
+                taken.push(a);
+                Some(a)
+            })
+            .collect()
+    };
+    let after: Vec<usize> = {
+        let mut by: Vec<usize> = (0..n).collect();
+        by.sort_by_key(|&k| (from[k].is_none(), from[k].map_or(k, |a| row.places[a])));
+        let mut at = vec![0; n];
+        for (p, &k) in by.iter().enumerate() {
+            at[k] = p;
+        }
+        at
+    };
+    // a board of your jokers in `order` (places in your row as it sits for the play)
     let in_row = |order: &[usize]| -> Board {
         let mut at: Vec<Option<&crate::engine::Joker>> = vec![None; n];
         for (k, jk) in board.jokers.iter().enumerate() {
-            at[row.places[k]] = Some(jk);
+            at[after[k]] = Some(jk);
         }
         Board { jokers: order.iter().filter_map(|&p| at[p].cloned()).collect(), ..board.clone() }
     };
@@ -831,23 +868,29 @@ fn arranged(board: &Board, hand: &[Card], idx: &[usize], hand_order: &[usize], l
     let target = measure(board, true);
     // the chips still needed, where only the order's floor reaches them: the order named must
     // reach them on its floor too
-    let need = row.need.filter(|&need| o.score >= need && score_jokers_as_they_sit(&mine, &pl, &kp, &mut Unlucky).score < need);
-    let jokers = if n == row.places.len() && n > 1 && (need.is_some() || target > measure(&mine, false) * (1.0 + ORDER_GAIN)) {
+    let need = row.need.filter(|&need| sit(&set(board), &mut Unlucky) >= need && sit(&mine, &mut Unlucky) < need);
+    let jokers = if n > 1 && (need.is_some() || target > measure(&mine, false) * (1.0 + ORDER_GAIN)) {
         let mut name_at = vec![String::new(); n];
-        for (k, &p) in row.places.iter().enumerate() {
-            name_at[p] = row.names.get(k).cloned().unwrap_or_default();
+        for (k, jk) in board.jokers.iter().enumerate() {
+            name_at[after[k]] = from[k].and_then(|a| row.names.get(a).cloned()).unwrap_or_else(|| row.data.name(&jk.key).to_string());
         }
+        // the order advice's (places in your row now) in your row as it sits for the play, where
+        // it names every joker there
+        let advised: Option<Vec<usize>> = row.advised.as_ref().and_then(|a| {
+            let v: Vec<usize> = a.iter().filter_map(|&p| (0..n).find(|&k| from[k].is_some_and(|f| row.places[f] == p)).map(|k| after[k])).collect();
+            (v.len() == n).then_some(v)
+        });
         // the fewest moves from your row that score the play as much (and reach the chips still
         // needed on the floor where they decided it): your row with its copy moves, then the
         // order advice's (`JokerRow::advised`) with them, else the analysis's
         let tried = |from: Vec<usize>| -> Option<Vec<usize>> {
             let b = in_row(&from);
             let o = score(&b, &pl, &kp, &mut Unlucky, false);
-            (measure(&b, true) >= target * (1.0 - 1e-9) && need.is_none_or(|need| o.score >= need)).then(|| o.joker_order.map_or(from.clone(), |m| m.iter().map(|&k| from[k]).collect()))
+            (measure(&b, true) >= target * (1.0 - 1e-9) && need.is_none_or(|need| sit(&set(&b), &mut Unlucky) >= need)).then(|| o.joker_order.map_or(from.clone(), |m| m.iter().map(|&k| from[k]).collect()))
         };
         let places = tried((0..n).collect())
-            .or_else(|| row.advised.clone().filter(|a| a.len() == n).and_then(tried))
-            .unwrap_or_else(|| jokers_now.iter().map(|&k| row.places[k]).collect());
+            .or_else(|| advised.and_then(tried))
+            .unwrap_or_else(|| jokers_now.iter().map(|&k| after[k]).collect());
         // (your row as it sits named as no move: the ceiling's pass alone moved a copy there)
         if places.iter().enumerate().all(|(k, &p)| k == p) {
             (vec![], vec![])
@@ -943,7 +986,69 @@ fn shown(hand: &[Card], i: usize, hand_order: &[usize], names: &[String]) -> Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data::GameData;
     use crate::engine::consumable::CardEffect;
+    use crate::engine::Joker;
+
+    /// The analysis's row of `names` (your row in the same places), with the chips still needed
+    fn row_of(names: &[&str], need: Option<f64>) -> JokerRow<'static> {
+        JokerRow { data: GameData::bundled(), names: names.iter().map(|n| n.to_string()).collect(), places: (0..names.len()).collect(), advised: None, need }
+    }
+
+    /// A joker of the analysis's row at `id` (1 = leftmost; 0: one it doesn't hold)
+    fn jk(key: &str, id: u32) -> Joker {
+        Joker { id, ..Joker::from_key(key, GameData::bundled()).unwrap() }
+    }
+
+    #[test]
+    fn best_plays_joker_order_after_a_sale_or_a_new_joker_is_your_rows() {
+        // The analysis's row Joker, Cavendish, Blueprint. A move that sells Cavendish first
+        // (Verdant Leaf) plays on Joker and Blueprint, which copies nothing at the right end:
+        // Blueprint is set before Joker for the play, named in your row as it then sits (Joker
+        // at 0, Blueprint at 1); with a joker a consumable made (Greedy Joker, nothing on a
+        // Pair of Aces) at its right end, the same move in a row of three. Fails while Best
+        // play names no order on a board whose jokers aren't your row's (gap 37's review, R5)
+        let row = row_of(&["Joker", "Cavendish", "Blueprint"], None);
+        let hand = Card::parse_list("AS AH 5C").unwrap();
+        let named = |jokers: Vec<Joker>| {
+            let b = Board { jokers, ..Board::empty() };
+            let (_, _, jokers, _) = arranged(&b, &hand, &[0, 1], &[0, 1, 2], &|i| hand[i].label(), &row);
+            jokers
+        };
+        assert_eq!(named(vec![jk("j_joker", 1), jk("j_blueprint", 3)]), (vec!["Blueprint".to_string(), "Joker".to_string()], vec![1, 0]));
+        assert_eq!(
+            named(vec![jk("j_blueprint", 3), jk("j_greedy_joker", 0), jk("j_joker", 1)]),
+            (vec!["Blueprint".to_string(), "Joker".to_string(), "Greedy Joker".to_string()], vec![1, 0, 2])
+        );
+        // The analysis's row in another order than yours: your row Cavendish, Joker, Blueprint,
+        // the analysis's Joker, Blueprint, Cavendish (places 1, 2, 0). Selling Cavendish leaves
+        // your row Joker, Blueprint: the same move, by your places after the sale (f65e826
+        // indexed its two jokers by your row's places before it and panicked, 2BTAA2XK a8-r22)
+        let mut row = row_of(&["Joker", "Blueprint", "Cavendish"], None);
+        row.places = vec![1, 2, 0];
+        let b = Board { jokers: vec![jk("j_joker", 1), jk("j_blueprint", 2)], ..Board::empty() };
+        let (_, _, jokers, _) = arranged(&b, &hand, &[0, 1], &[0, 1, 2], &|i| hand[i].label(), &row);
+        assert_eq!(jokers, (vec!["Blueprint".to_string(), "Joker".to_string()], vec![1, 0]));
+    }
+
+    #[test]
+    fn best_play_names_an_order_where_only_it_reaches_the_chips_still_needed() {
+        // Joker (+4) and Blueprint at the right end, a Pair at 2,000 Mult: Blueprint moved before
+        // Joker scores the Pair of Aces 32 x 2,008 = 64,256 against the row's 32 x 2,004 =
+        // 64,128, 0.2%, under the 0.5% bar (`ORDER_GAIN`): no order named, but with 64,200 chips
+        // still needed only the move wins the hand, and it's named; with 64,000 needed the row
+        // wins too and none is (gap 37's "What's left" (k): no saved state reaches it)
+        let hand = Card::parse_list("AS AH 5C").unwrap();
+        let mut b = Board { jokers: vec![jk("j_joker", 1), jk("j_blueprint", 2)], ..Board::empty() };
+        b.levels[crate::engine::HandType::Pair as usize].mult = 2000.0;
+        let named = |need: Option<f64>| arranged(&b, &hand, &[0, 1], &[0, 1, 2], &|i| hand[i].label(), &row_of(&["Joker", "Blueprint"], need));
+        let (_, _, jokers, o) = named(Some(64_200.0));
+        assert_eq!(o.score, 32.0 * 2008.0);
+        assert_eq!(jokers, (vec!["Blueprint".to_string(), "Joker".to_string()], vec![1, 0]));
+        for need in [None, Some(64_000.0)] {
+            assert!(named(need).2 .0.is_empty(), "{need:?}");
+        }
+    }
 
     #[test]
     fn copies_of_a_face_down_card_are_drawn_and_cryptids_dealt_face_up_and_tied_by_place() {

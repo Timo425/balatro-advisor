@@ -326,7 +326,11 @@ function render(d) {
     // (Best play's own order for this hand, gap 37: the order here is the one between hands)
     const perHand = a.best_play && a.best_play.jokers && a.best_play.jokers.length && !(a.order && a.order.order.join("\n") === a.best_play.jokers.join("\n")) ? ` <span class="muted" title="Best play scores its play with a different order for this hand only: set it before playing (Best play's “Before playing, set jokers”), then back to your order now">· this hand: see Best play</span>` : "";
     if (a.order && !a.order.is_current) {
-      left += `<div class="order">Better order: <b>${a.order.order.map(esc).join(" → ")}</b> <span class="up">+${Math.round(a.order.gain * 100)}%</span>${perHand}</div>`;
+      // (gap 37: the gain as the jokers rest, where moving a copy joker before each hand scores
+      // your order's hands as much)
+      const copies = [...new Set(a.order.order.filter((n) => n === "Blueprint" || n === "Brainstorm"))];
+      const rest = a.order.as_they_rest ? ` <span class="muted" title="If you move ${esc(copies.join(" and ") || "your copy joker")} before each hand to copy the joker best for that hand, your order scores as much; left where it sits between hands, this order scores this much more">if ${esc(copies.join(" and ") || "your copy joker")} ${copies.length > 1 ? "aren't" : "isn't"} moved each hand</span>` : "";
+      left += `<div class="order">Better order: <b>${a.order.order.map(esc).join(" → ")}</b> <span class="up">+${Math.round(a.order.gain * 100)}%</span>${rest}${perHand}</div>`;
     } else if (a.order) {
       left += `<div class="order muted"><span class="up">✓</span> ${perHand ? "Your order now is best between hands" : "Order is already the best found."}${perHand}</div>`;
     }

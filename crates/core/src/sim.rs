@@ -1078,8 +1078,8 @@ fn round_after(b: &Board, start: &RoundStart, first: Option<&Move>, i: usize, se
             let played: Vec<Card> = idx.iter().filter_map(|&k| hand.get(k).copied()).collect();
             let mut held: Vec<Card> = (0..hand.len()).filter(|k| !idx.contains(k)).map(|k| hand[k]).collect();
             let was = jokers_now(&bb);
-            o.cash += boss_takes_held(&mut bb, &mut held, &rng);
-            let s = score::score_pressed(&bb, &played, &held, &mut rng, false);
+            let seed = rng.clone();
+            let s = pressed_and_scored(&mut bb, &played, &mut held, &seed, &mut rng, &mut o.cash);
             o.cash += s.dollars;
             let total = start.scored + s.score;
             let _ = bb.after_hand(&s);
@@ -1151,9 +1151,29 @@ fn set_seed(rng: &Rng) -> u64 {
     rng.clone().next_u64() ^ 0x626c_696e_6400
 }
 
-fn boss_takes_held(b: &mut Board, held: &mut Vec<Card>, rng: &Rng) -> f64 {
+/// A play pressed and scored in the simulated round: the jokers' order set for it before Play is
+/// pressed (`score::joker_order_before_press`: on the hand before The Hook's discard, which comes
+/// after, blind.lua `Blind:press_play`), the boss's press-play step (`boss_takes_held`, its money
+/// added to `money`; the discard read on the row as it rests: gap 37's "What's left"), then the
+/// hand scored on what it leaves in that order (`score::score_pressed_in`). Without a press-play
+/// discard, `score::score_pressed` (the order chosen on the hand as it is, which is what's seen).
+fn pressed_and_scored(b: &mut Board, played: &[Card], held: &mut Vec<Card>, seed: &Rng, rolls: &mut Rng, money: &mut f64) -> score::Outcome {
+    if score::hook_takes(b, held.len()) == 0 {
+        *money += boss_takes_held(b, held, seed).0;
+        return score::score_pressed(b, played, held, rolls, false);
+    }
+    let order = score::joker_order_before_press(b, played, held);
+    let (cash, eaten) = boss_takes_held(b, held, seed);
+    *money += cash;
+    // the order by the jokers left (Ramen eaten by the discard gone from it)
+    let order = order.map(|o| o.iter().filter(|i| !eaten.contains(i)).map(|&i| i - eaten.iter().filter(|&&e| e < i).count()).collect::<Vec<usize>>());
+    score::score_pressed_in(b, order.as_deref(), played, held, rolls, false)
+}
+
+/// The Hook's discard (`hook_pick`), its money and the places of the jokers it ate (Ramen)
+fn boss_takes_held(b: &mut Board, held: &mut Vec<Card>, rng: &Rng) -> (f64, Vec<usize>) {
     if !b.blind.active("bl_hook") {
-        return 0.0;
+        return (0.0, vec![]);
     }
     let seed = rng.clone().next_u64() ^ 0x484f_4f4b ^ (b.hands_left as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
     // a card's key: the seed, the card (`order_key`: every field) and which copy of it this is
@@ -1173,11 +1193,11 @@ fn boss_takes_held(b: &mut Board, held: &mut Vec<Card>, rng: &Rng) -> f64 {
     keyed.sort_unstable();
     let mut gone: Vec<usize> = keyed.iter().take(2).map(|k| k.1).collect();
     if gone.is_empty() {
-        return 0.0;
+        return (0.0, vec![]);
     }
     gone.sort_unstable();
     let out: Vec<Card> = gone.iter().rev().map(|&i| held.remove(i)).collect();
-    b.discard_by(&out, true)
+    b.discard_eating(&out, true)
 }
 
 /// Planets the Blue Seal cards still in hand at the end of a won round make: one each while
@@ -3899,13 +3919,30 @@ fn held_value(b: &Board, hand: &[Card], play: &[usize], pile: &[Card]) -> Vec<us
         }
     }
     // the play's score with the held cards but those of `gone` (by place in `rest`; a hand holds
-    // fewer than 64), and a card of the pile when given: each scored once
-    let mut seen: std::collections::HashMap<(u64, Option<usize>), f64> = std::collections::HashMap::new();
-    let mut score = |gone: u64, drawn: Option<usize>| -> f64 {
-        *seen.entry((gone, drawn)).or_insert_with(|| {
+    // fewer than 64), and, where the card at place k was thrown for a card of the pile (`swap`:
+    // k and the pile's kind), that card: each scored once on the jokers' order set before Play
+    // on the hand the step picked from (`score::joker_order_before_press`: the full hand, or
+    // with k's card swapped), as the simulated round sets it (`pressed_and_scored`)
+    type Order = Option<Vec<usize>>;
+    let mut orders: std::collections::HashMap<Option<(usize, usize)>, Order> = std::collections::HashMap::new();
+    let mut seen: std::collections::HashMap<(u64, Option<usize>, Order), f64> = std::collections::HashMap::new();
+    let mut score = |gone: u64, swap: Option<(usize, usize)>| -> f64 {
+        let order = orders
+            .entry(swap)
+            .or_insert_with(|| {
+                let mut before = full.clone();
+                if let Some((k, d)) = swap {
+                    before.remove(k);
+                    before.push(kinds[d].0);
+                }
+                score::joker_order_before_press(b, &played, &before)
+            })
+            .clone();
+        let drawn = swap.map(|s| s.1);
+        *seen.entry((gone, drawn, order.clone())).or_insert_with(|| {
             let mut held: Vec<Card> = (0..n).filter(|j| gone & (1 << j) == 0).map(|j| full[j]).collect();
             held.extend(drawn.map(|d| kinds[d].0));
-            of(&held)
+            score::score_pressed_in(b, order.as_deref(), &played, &held, &mut Unlucky, false).score
         })
     };
     let sets = score::hook_sets(b, n);
@@ -3919,7 +3956,7 @@ fn held_value(b: &Board, hand: &[Card], play: &[usize], pile: &[Card]) -> Vec<us
             let gone = g.iter().fold(0u64, |m, &j| m | (1 << j));
             let own = score(gone, None);
             for (d, (_, w)) in kinds.iter().enumerate() {
-                gain += w * (score(gone | (1 << k), Some(d)) - own);
+                gain += w * (score(gone | (1 << k), Some((k, d))) - own);
             }
         }
         if gain < 0.0 {
@@ -5520,8 +5557,8 @@ pub(crate) fn play_round(board: &Board, start: &RoundStart, rng: &mut Rng, uses:
                 let mut held: Vec<Card> = (0..hand.len()).filter(|i| !idx.contains(i)).map(|i| hand[i]).collect();
                 played_ante.extend(played.iter().filter(|c| !c.played_this_ante).map(|c| Card { played_this_ante: true, debuff: false, ..*c }));
                 let was = jokers_now(&b);
-                money += boss_takes_held(&mut b, &mut held, rng);
-                let o = score::score_pressed(&b, &played, &held, rng, false);
+                let seed = rng.clone();
+                let o = pressed_and_scored(&mut b, &played, &mut held, &seed, rng, &mut money);
                 total += o.score;
                 money += o.dollars;
                 best_hand = best_hand.max(o.score);
@@ -6747,6 +6784,35 @@ mod tests {
     }
 
     #[test]
+    fn under_the_hook_a_copys_order_is_set_before_the_discard() {
+        // Blueprint, Baron (x1.5 a King held), Shoot the Moon (+13 a Queen held); a Pair of 2s
+        // played, a King, two Queens and a 3 held. Before Play, Blueprint copying Shoot the Moon
+        // scores most (54 x 1.5 against 28 x 2.25, and on The Hook's discard averaged no
+        // less); where The Hook then takes both Queens, the order chosen on what's left would
+        // copy Baron, reading which cards it took. The order is set before pressing Play (the
+        // discard comes right after, queued ahead of the scoring, blind.lua `Blind:press_play`;
+        // moving jokers in between not modelled): the simulated round scores every discard on
+        // the order set before it (gap 37's review, R3). Fails while the order is chosen after
+        // the discard.
+        let mut b = Board::empty();
+        b.jokers = ["j_blueprint", "j_baron", "j_shoot_the_moon"].iter().map(|k| crate::engine::Joker::from_key(k, crate::data::GameData::bundled()).unwrap()).collect();
+        b.blind.key = "bl_hook".into();
+        let played = Card::parse_list("2S 2H").unwrap();
+        let held0 = Card::parse_list("KC QC QD 3S").unwrap();
+        let pre = score::joker_order_before_press(&b, &played, &held0);
+        assert_eq!(pre, Some(vec![1, 0, 2]));
+        let mut after = std::collections::BTreeSet::new();
+        for seed in 0..48u64 {
+            let (mut bb, mut held, rng, mut money) = (b.clone(), held0.clone(), Rng::new(seed), 0.0);
+            let o = pressed_and_scored(&mut bb, &played, &mut held, &rng, &mut rng.clone(), &mut money);
+            assert_eq!(held.len(), 2);
+            assert_eq!(o.joker_order, pre, "seed {seed}: held {held:?}");
+            after.insert(score::score_pressed(&bb, &played, &held, &mut Unlucky, false).joker_order);
+        }
+        assert!(after.len() > 1, "{after:?}");
+    }
+
+    #[test]
     fn under_the_hook_a_play_is_chosen_by_its_average_and_wins_surely_by_its_worst() {
         // gap 15: Baron (×1.5 a King held), a Steel King. Played, the Kings score once; held, the
         // Hook takes 2 of the 6 cards held, so they stay most of the time: the player holds them.
@@ -6833,7 +6899,7 @@ mod tests {
         let held = Card::parse_list("AS KH QD JC 9S 7H 5D").unwrap();
         let taken = |cards: &[Card], seed: u64| {
             let mut left = cards.to_vec();
-            boss_takes_held(&mut b.clone(), &mut left, &Rng::new(seed));
+            let _ = boss_takes_held(&mut b.clone(), &mut left, &Rng::new(seed));
             let mut gone: Vec<String> = cards.iter().filter(|c| !left.contains(c)).map(Card::label).collect();
             gone.sort();
             gone
