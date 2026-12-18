@@ -148,6 +148,9 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   Windows laptop). A card or the owner naming one ("native mode", "headless") means that flag;
   everything else (`--deadline`, `--restart-game`, `BALATROBOT_MINIMIZED`) is a setting on one of
   them. Its docstring has the rest; runs.jsonl's `game` says which ran (since 2026-12-03).
+  A run can also go to a rented Colab machine, native there: `tools/colab_run.py -- <botrun's
+  arguments>` sets it up, plays, pulls the runs into `bot-colab/` and stops the machine (its
+  docstring; at most two machines at once; vault `AI/Agentic/colab.md`).
 - **Normal play runs Lovely with only `Mods/advisor-live`.** Never put Steamodded back (it turns
   achievements off); `balatro-agent/tools/mods.sh bot|play` switches.
 - **A cloud session's PR** (one outside the data environment, "Cloud sessions") is reviewed and its

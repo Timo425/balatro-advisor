@@ -1,0 +1,281 @@
+#!/usr/bin/env python3
+"""Plays `tools/botrun.py` on a rented Google Colab machine instead of this one, and brings the runs home.
+
+    tools/colab_run.py -- --seeds BAVANG02 --deck ANAGLYPH --stake GOLD -v
+    tools/colab_run.py -- --seeds BAVANG02 --deck ANAGLYPH --stake GOLD --strategy agent --agent-model mistral-5-0-nano -v
+    tools/colab_run.py --attach            # after a suspend or in a new chat: watch the running one, pull, stop
+    tools/colab_run.py --stop              # pull what's there and stop the machine, whatever state the run is in
+
+Everything after `--` goes to botrun as it is; `--game native` is added. The machine is a TPU v5e one by
+default (24 cores, about 2x the main PC on CPU work, 3.43 compute units/h; its TPU unused), `--machine cpu`
+the high-RAM CPU one (8 cores, 0.26 units/h); at most two machines run at once on the owner's plan
+(vault AI/Agentic/colab.md has the measurements). It needs the official Colab CLI signed in
+(`uv tool install google-colab-cli`, then any `colab` command signs in) and this machine's native setup
+(`--game native` working here: vault Arvutimängud/Balatro/advisor-second-machine.md §9).
+
+What it does: packs the native game (LÖVE, Lovely, the bot's mods with their patch folders but not
+Lovely's own logs), the bot's save folder (profile 3), the game file and, for `--strategy agent`, Mistral
+Vibe's config with the owner's Vibe key and the Vibe runner (BAV_VIBE_RUN's folder); uploads them
+straight to the machine (never Drive or a repo); builds the advisor there from this checkout's commit
+(pushed first: the machine clones it from GitHub); runs botrun detached; polls every 3 minutes; when it
+ends, pulls the machine's run folder into ~/.local/share/balatro-advisor/bot-colab/ (a machine's own
+bot-<machine>/ folder, read by botcheck and status.py like the laptops') and stops the machine. The run
+folder is uploaded first, so a run's number and runs.jsonl go on from the last Colab run.
+
+The machine's disk is gone once Colab takes it back, and on the owner's plan nothing keeps a machine
+alive for long without a client: pull before suspending this PC for long (`--stop`), or `--attach` after.
+
+Vibe's sandbox (bwrap, vibe_run.py) needs namespaces Colab doesn't allow. On the machine a stand-in
+`bwrap` runs Vibe as the unprivileged user `agent`, which can read the machine but write only its Vibe
+home, its working folder and /tmp: the read-only part of the sandbox. The hidden folders don't exist
+there (no saved runs, fixtures or history are uploaded but the Colab run folder, which holds only
+finished runs). The run's label says `colab`.
+
+Never `pkill -f` on the machine: it matched the notebook cell's own shell once and Colab reset the
+machine (2026-12-18).
+"""
+import argparse
+import os
+import pathlib
+import shlex
+import shutil
+import subprocess
+import sys
+import tarfile
+import time
+
+REPO = pathlib.Path(__file__).resolve().parent.parent
+HOME = pathlib.Path.home()
+DATA = HOME / ".local/share/balatro-advisor"
+NATIVE = DATA / "native"
+SAVE = HOME / ".local/share/love/BalatroBot"
+DEST = DATA / "bot-colab"
+STAGE = HOME / ".cache/balatro-advisor-colab"
+VIBE_RUN = pathlib.Path(os.environ.get("BAV_VIBE_RUN") or "/media/timo/Storage/Proton Drive/Obsidian/Obsidian hoidla/AI/Agentic/skills/fan-out-review/vibe_run.py")
+VIBE_VERSION = "3.2.4"  # the version the main PC's T3 Code ships (~/.t3/tools/mistral-vibe/)
+SESSION = "bavrun"
+POLL_S = 180
+
+SETUP = r"""#!/bin/bash
+# The machine's setup, run detached; its log is /root/setup.log, its last line SETUP-DONE or SETUP-FAILED.
+set -x
+fail() { echo SETUP-FAILED; exit 1; }
+apt-get update -qq; apt-get install -y -qq libegl1 libgl1-mesa-dri libgles2 libopenal1 >/dev/null
+chmod 755 /root
+curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal || fail
+cd /root && git clone -q https://github.com/Timo425/balatro-advisor.git && cd balatro-advisor && git checkout -q {commit} || fail
+/root/.cargo/bin/cargo install -q --path crates/cli || fail
+if [ -d /root/.vibe ]; then
+  uv tool install mistral-vibe=={vibe} || fail
+  mkdir -p /root/.t3/tools/mistral-vibe/{vibe}/linux-x86_64
+  ln -sf /root/.local/share/uv/tools/mistral-vibe/bin/vibe-acp /root/.t3/tools/mistral-vibe/{vibe}/linux-x86_64/vibe-acp
+  id agent >/dev/null 2>&1 || useradd -m -s /bin/bash agent
+  chmod 644 /root/.vibe/.env; chmod -R o+rX /root/.vibe /root/.cargo/bin /root/.rustup /root/.local/share/uv
+  install -m 755 /root/bwrap-standin.py /usr/local/bin/bwrap
+  su agent -s /bin/bash -c 'touch /root/balatro-advisor/x 2>/dev/null' && fail
+fi
+echo SETUP-DONE
+"""
+
+RUN = r"""#!/bin/bash
+export PYTHONUNBUFFERED=1 PATH=/root/.cargo/bin:/root/.local/bin:$PATH BALATRO_EXE=/root/game/Balatro.exe
+export BAV_BOT_DIR=/root/bot-colab BAV_VIBE_RUN=/root/vibe-run/vibe_run.py
+cd /root/balatro-advisor
+python3 tools/botrun.py --game native {args}
+echo "botrun-exit $?"
+"""
+
+STANDIN = r'''#!/usr/bin/env python3
+# Stand-in for bwrap on Colab (tools/colab_run.py; no namespaces there). Not a sandbox of the same
+# strength: the command runs as the unprivileged user `agent`, which can read the machine but write only
+# VIBE_HOME (chowned to it here), the working folder and /tmp. Honors --setenv, --chdir, --dir.
+import os, pwd, subprocess, sys
+a = sys.argv[1:]; env = dict(os.environ); cwd = None; i = 0; dirs = []
+Z = {"--unshare-pid", "--die-with-parent", "--new-session"}
+ONE = {"--dev", "--proc", "--tmpfs", "--dir", "--chdir", "--size"}
+TWO = {"--ro-bind", "--bind", "--setenv"}
+while i < len(a) and a[i].startswith("--"):
+    o = a[i]
+    if o in Z: i += 1
+    elif o in ONE:
+        if o == "--chdir": cwd = a[i + 1]
+        if o == "--dir": dirs.append(a[i + 1])
+        i += 2
+    elif o in TWO:
+        if o == "--setenv": env[a[i + 1]] = a[i + 2]
+        i += 3
+    else: sys.exit(f"bwrap stand-in: unknown option {o}")
+u = pwd.getpwnam("agent")
+for d in dirs: os.makedirs(d, exist_ok=True)
+for d in dirs + ([env["VIBE_HOME"]] if "VIBE_HOME" in env else []): subprocess.run(["chown", "-R", "agent:agent", d])
+env.update(HOME=u.pw_dir, USER="agent", LOGNAME="agent")
+os.setgroups([]); os.setgid(u.pw_gid); os.setuid(u.pw_uid)
+if cwd: os.chdir(cwd)
+os.execvpe(a[i], a[i:], env)
+'''
+
+
+def colab(*args, timeout=600, stdin=None):
+    r = subprocess.run(["colab", *args], input=stdin, capture_output=True, text=True, timeout=timeout)
+    return r.returncode, (r.stdout + r.stderr).strip()
+
+
+def sh(session, script, timeout=120):
+    """A shell script run in the machine's notebook kernel; its output. Long work goes detached (setsid)."""
+    code, out = colab("exec", "-s", session, "--timeout", str(timeout), stdin="%%bash\n" + script + "\ntrue\n",
+                      timeout=timeout + 60)
+    return out
+
+
+def upload(session, local, remote, tries=3):
+    for _ in range(tries):
+        code, out = colab("upload", "-s", session, str(local), remote, timeout=600)
+        if "Uploaded" in out:
+            return
+        time.sleep(10)
+    sys.exit(f"upload of {local.name} failed: {out[-300:]}")
+
+
+def game_exe():
+    exe = pathlib.Path(os.environ.get("BALATRO_EXE") or HOME / ".steam/debian-installation/steamapps/common/Balatro/Balatro.exe")
+    if not exe.is_file():
+        sys.exit(f"no Balatro.exe at {exe} (BALATRO_EXE)")
+    return exe
+
+
+def pack(agent, commit, args):
+    """The files for the machine, in parts small enough for one upload each (~70 MB fails at times)."""
+    if not (NATIVE / "love/bin/love").exists() or not (NATIVE / "liblovely.so").exists():
+        sys.exit(f"no native setup in {NATIVE} (vault Arvutimängud/Balatro/advisor-second-machine.md §9)")
+    if STAGE.exists():
+        shutil.rmtree(STAGE)
+    root = STAGE / "root"
+    nat = root / ".local/share/balatro-advisor/native"
+    nat.mkdir(parents=True)
+    shutil.copytree(NATIVE / "love", nat / "love", symlinks=True)
+    shutil.copy2(NATIVE / "liblovely.so", nat)
+    mods = (NATIVE / "BotMods").resolve()  # on the main PC a link to Proton's BotMods
+    # the mods' own lovely/ folders are their patches; only Lovely's top-level lovely/ (logs, dumps) stays home
+    shutil.copytree(mods, nat / "BotMods", ignore=lambda d, names: [n for n in names if (n == "lovely" and pathlib.Path(d) == mods) or n == ".stfolder"])
+    shutil.copytree(SAVE, root / ".local/share/love/BalatroBot")
+    if DEST.exists():
+        shutil.copytree(DEST, root / "bot-colab")
+    (root / "game").mkdir()
+    shutil.copy2(game_exe(), root / "game/Balatro.exe")
+    (root / "setup.sh").write_text(SETUP.replace("{commit}", commit).replace("{vibe}", VIBE_VERSION))
+    (root / "run.sh").write_text(RUN.replace("{args}", shlex.join(args)))
+    if agent:
+        vibe = HOME / ".vibe"
+        (root / ".vibe").mkdir()
+        for name in (".env", "config.toml", "AGENTS.md", "skills", "prompts", "agents"):
+            p = vibe / name
+            if p.is_dir():
+                shutil.copytree(p, root / ".vibe" / name)
+            elif p.exists():
+                shutil.copy2(p, root / ".vibe" / name)
+        (root / "vibe-run").mkdir()
+        for name in ("vibe_run.py", "usage.py"):
+            shutil.copy2(VIBE_RUN.parent / name, root / "vibe-run" / name)
+        (root / "bwrap-standin.py").write_text(STANDIN)
+    for f in ("setup.sh", "run.sh", "bwrap-standin.py"):
+        if (root / f).exists():
+            (root / f).chmod(0o755)
+    parts = []
+    for name, members in (("game", ["game"]), ("rest", [p.name for p in root.iterdir() if p.name != "game"])):
+        t = STAGE / f"{name}.tgz"
+        with tarfile.open(t, "w:gz") as tar:
+            for m in members:
+                tar.add(root / m, arcname=m)
+        parts.append(t)
+    return parts
+
+
+def pull_and_stop(session):
+    out = sh(session, "cp /root/run.log /root/setup.log /root/bot-colab/ 2>/dev/null; cd /root && tar czf bot.tgz bot-colab && ls -la bot.tgz")
+    if "bot.tgz" not in out:
+        print(f"nothing to pull: {out[-300:]}")
+    else:
+        got = STAGE / "pulled"
+        shutil.rmtree(got, ignore_errors=True)
+        got.mkdir(parents=True)
+        for _ in range(3):
+            colab("download", "-s", session, "/root/bot.tgz", str(got / "bot.tgz"), timeout=600)
+            if (got / "bot.tgz").is_file() and (got / "bot.tgz").stat().st_size:
+                break
+        else:
+            sys.exit(f"pull failed: the machine is left running ({session}); retry with --stop")
+        with tarfile.open(got / "bot.tgz") as tar:
+            tar.extractall(got, filter="data")
+        DEST.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(got / "bot-colab", DEST, dirs_exist_ok=True)
+        print(f"runs pulled into {DEST}")
+    print(colab("stop", "-s", session)[1].splitlines()[-1])
+    print(colab("sessions")[1])
+
+
+def watch(session):
+    while True:
+        code, listed = colab("sessions")
+        if f"[{session}]" not in listed:
+            sys.exit(f"no Colab session {session}: the machine is gone, and with it what it hadn't sent")
+        tail = sh(session, "tail -2 /root/run.log")
+        print(time.strftime("%H:%M"), tail.splitlines()[-1][:160] if tail else "", flush=True)
+        if "botrun-exit" in tail:
+            break
+        time.sleep(POLL_S)
+    pull_and_stop(session)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--machine", choices=["v5e", "cpu"], default="v5e", help="v5e (fast) or cpu (high-RAM, cheap)")
+    p.add_argument("--session", default=SESSION, help="the Colab session's name")
+    p.add_argument("--attach", action="store_true", help="watch the running session, then pull and stop")
+    p.add_argument("--stop", action="store_true", help="pull what's there now and stop the machine")
+    p.add_argument("botrun", nargs=argparse.REMAINDER, help="-- then botrun's arguments")
+    a = p.parse_args()
+    if a.stop:
+        return pull_and_stop(a.session)
+    if a.attach:
+        return watch(a.session)
+    args = [x for x in a.botrun if x != "--"]
+    if not args:
+        sys.exit("botrun's arguments after --")
+    if "--game" in args:
+        sys.exit("--game is set here (native)")
+    agent = any(x == "--strategy=agent" or (x == "--strategy" and args[i + 1:i + 2] == ["agent"]) for i, x in enumerate(args))
+    commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    if subprocess.run(["git", "-C", str(REPO), "branch", "-r", "--contains", commit], capture_output=True, text=True).stdout.strip() == "":
+        sys.exit(f"{commit[:7]} isn't on GitHub: the machine clones it, so push it first")
+    if "--label" not in args:
+        args += ["--label", f"colab-{a.machine}-{commit[:7]}"]
+    parts = pack(agent, commit, args)
+    code, listed = colab("sessions")
+    if f"[{a.session}]" in listed:
+        sys.exit(f"a Colab session {a.session} is running: --attach to it, --stop it, or name another (--session)")
+    kind = ["--tpu", "v5e1"] if a.machine == "v5e" else ["--high-mem"]
+    code, out = colab("new", "-s", a.session, *kind, timeout=300)
+    if "READY" not in out:
+        sys.exit(f"no {a.machine} machine: {out.splitlines()[-1] if out else out} (at most two run at once; try --machine cpu)")
+    print(f"machine ready ({a.machine}), uploading", flush=True)
+    for t in parts:
+        upload(a.session, t, f"/root/{t.name}")
+    shutil.rmtree(STAGE)  # the local copy holds the Vibe key too
+    sh(a.session, "cd /root && for t in game.tgz rest.tgz; do tar xzf $t --no-same-owner && rm $t; done; "
+       "(setsid nohup /root/setup.sh > /root/setup.log 2>&1 < /dev/null &)")
+    while True:  # Rust and the advisor's build: about 4 minutes on v5e
+        time.sleep(30)
+        out = sh(a.session, "tail -1 /root/setup.log")
+        if "SETUP-DONE" in out:
+            break
+        if "SETUP-FAILED" in out:
+            print(sh(a.session, "grep -v '^+' /root/setup.log | tail -20"))
+            print(colab("stop", "-s", a.session)[1].splitlines()[-1])
+            sys.exit("setup failed: the machine is stopped")
+    sh(a.session, "(setsid nohup /root/run.sh > /root/run.log 2>&1 < /dev/null &)")
+    print(f"botrun started on {a.session}: {' '.join(args)}", flush=True)
+    watch(a.session)
+
+
+if __name__ == "__main__":
+    main()
