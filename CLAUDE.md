@@ -45,6 +45,9 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   (`--strategy agent`, an LLM choosing between blinds over the advice) are kept there too, marked by
   `strategy` and an `agent-` label: their spots are where the agent took the board, and its choices
   against the advice (`bot/agent/<run>.jsonl`) are leads to look at, not a good player's picks.
+  Every LLM run outside a 25-seed batch (a pilot, a one-seed try of a model, with the advice's
+  numbers or the game view) gets a row in the vault note `Arvutimängud/Balatro/advisor-bot-benchmark.md`,
+  "LLM runs outside the benchmark", in the commit or chat that ran it.
   Fixtures, from either, are what must stay right, on every commit.
 - **Never commit real game files** to this public repo (`*.jkr`, snapshots of them, extracted game source; the private fixtures and data repos hold saves, never game source). Read them
   in place. Private fixtures go in `tests/fixtures/private/` ("Private fixtures").
