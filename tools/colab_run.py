@@ -32,6 +32,9 @@ home, its working folder and /tmp: the read-only part of the sandbox. The hidden
 there (no saved runs, fixtures or history are uploaded but the Colab run folder, which holds only
 finished runs). The run's label says `colab`.
 
+An LLM run (`--strategy agent`) gets a row in the vault note `Arvutimängud/Balatro/advisor-bot-benchmark.md`,
+"LLM runs outside the benchmark", by the chat that ran it (the repo CLAUDE.md's rule); the tool says so at the end.
+
 Never `pkill -f` on the machine: it matched the notebook cell's own shell once and Colab reset the
 machine (2026-12-18).
 """
@@ -211,6 +214,9 @@ def pull_and_stop(session):
         DEST.mkdir(parents=True, exist_ok=True)
         shutil.copytree(got / "bot-colab", DEST, dirs_exist_ok=True)
         print(f"runs pulled into {DEST}")
+        if '"strategy": "agent"' in (DEST / "runs.jsonl").read_text() if (DEST / "runs.jsonl").is_file() else False:
+            print("An LLM run: record it as a row in the vault note Arvutimängud/Balatro/advisor-bot-benchmark.md, "
+                  "\"LLM runs outside the benchmark\" (the repo CLAUDE.md's rule).")
     print(colab("stop", "-s", session)[1].splitlines()[-1])
     print(colab("sessions")[1])
 
