@@ -60,7 +60,7 @@ setup isn't packaged in this repo.
 `--strategy agent` puts an LLM agent over the advisor (`tools/agent_play.py`, since 2026-12-18, an
 experiment the owner asked for): one Mistral Vibe conversation a run decides blinds, shops and packs
 from the advisor's options, with `balatro-advisor whatif` to test a plan, while the advisor still plays
-every hand. Each decision, with the advisor's own pick beside it, goes to `bot/agent/<seed>.jsonl`;
+every hand. `--agent-view game` shows the agent only what the game shows, its moves in a neutral order and no advisor to run, to measure what the advice's reading adds. Each decision, with the advisor's own pick beside it, goes to `bot/agent/<seed>.jsonl`;
 the run's `agent` field in runs.jsonl counts its overrides and fallbacks. It needs the owner's Vibe
 setup and the vault's `vibe_run.py` (`BAV_VIBE_RUN`), so it runs on the main PC only, with
 `--game native` (the owner's choice after the game crashed under Proton in the first agent run,

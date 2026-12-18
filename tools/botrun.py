@@ -729,13 +729,16 @@ def shop(sims, log):
             choices = [o for o in a.get("options", []) if not o.get("unaffordable") and not o["label"].startswith("pick ")
                        and o["kind"] != "leave" and (o["kind"], o.get("key"), o.get("sell_index")) not in failed
                        and not (o["kind"] == "tarot" and why_not_tarot(o, gs))]
+            if not AGENT.numbers:
+                choices.sort(key=neutral)  # the game view: the advisor's order would be its ranking
             moves = ["leave the shop"] + [(o["label"] if o["label"].startswith(o["kind"]) else f"{o['kind']} {o['label']}")
                                           + (f" (${o['cost']})" if o.get("cost") else "") + sells(o, a) for o in choices]
             # the advisor's pick among the same moves: what the bot alone would take next, its top or,
             # where that can't be made, the next one `worth` takes (else leaving)
             first = next((o for o in choices if worth(o, a)), None)
             pick = AGENT.choose("shop", a, gs, moves, choices.index(first) + 1 if first else 0,
-                                "Moves lists only the moves the bot can carry out." if top is not None and top not in choices else "")
+                                "Moves lists only the moves the bot can carry out."
+                                if not AGENT.numbers or (top is not None and top not in choices) else "")
             if pick == 0:
                 break
             o = choices[pick - 1]
@@ -818,6 +821,13 @@ def arrange_jokers(a, log):
     if len(idx) == len(names):
         rpc("rearrange", jokers=idx)
         log.append("arrange " + ", ".join(order["order"]))
+
+
+def neutral(o):
+    """For the agent's game view (`--agent-view game`): its moves in an order that isn't the advisor's
+    ranking, by kind as a shop shows them, then by name."""
+    kinds = ["joker", "tarot", "planet", "spectral", "card", "voucher", "pack", "reroll", "sell"]
+    return (kinds.index(o["kind"]) if o["kind"] in kinds else len(kinds), o["label"])
 
 
 def sells(o, a):
@@ -1001,6 +1011,8 @@ def open_pack(sims, log):
             opts = a.get("options", [])
             picks = [o for o in opts if o["label"].startswith("pick ") and o["kind"] in ("joker", "planet", "card", "tarot")
                      and not (o["kind"] == "tarot" and why_not_pick(o, a, gs))]
+            if not AGENT.numbers:
+                picks.sort(key=neutral)
             ahead = opts[:next((i for i, o in enumerate(opts) if o["kind"] == "skip"), len(opts))]
             first = next((o for o in ahead if o in picks), None)
             pick = AGENT.choose("pack", a, gs, ["skip the pack"] + [o["label"] + sells(o, a) for o in picks],
@@ -1753,7 +1765,7 @@ def one_run(args, n, seed=None):
         "errors": sum(1 for l in log if l.startswith("error")), "shop_money": shop_money, "ante2_reach": ante2_reach, "skips": skips, "never_skip": args.never_skip, "label": args.label, "advisor_seed": ADVISOR_SEED, "sims": args.sims, "commit": commit(), "game": GAME,
         "not_followed": NOT_FOLLOWED[:],
         **({"resumed_from": str(KEEP_DIR / AGENT.resumed_from)} if resume else {}),
-        **({"agent": {"model": args.agent_model, "thinking": args.agent_thinking, **AGENT.counts}} if AGENT else {}),
+        **({"agent": {"model": args.agent_model, "thinking": args.agent_thinking, "view": args.agent_view, **AGENT.counts}} if AGENT else {}),
         **({"deadline_s": DEADLINE_S, "time_limited": TIME_LIMITED[:]} if DEADLINE_S else {}),
         **({"budget": BUDGET, "budget_decisions": budget_count(), "time_limited": TIME_LIMITED[:]} if BUDGET else {}),
         "jokers": [j.get("label") for j in cards(gs, "jokers")],
@@ -1797,6 +1809,10 @@ def main():
                    help="--strategy agent: go on with a run the game crashed out of, from the last state kept in its "
                         "bot/shops/<run> folder, with the agent's moves so far from bot/agent/<run>.jsonl (one run)")
     p.add_argument("--agent-thinking", default="high", choices=["low", "high", "max"], help="--strategy agent: its thinking")
+    p.add_argument("--agent-view", default="advisor", choices=["advisor", "game"],
+                   help="--strategy agent: what the agent sees; advisor: the advisor's options with its numbers, "
+                        "and `whatif`; game: only what the game shows, its moves in a neutral order, no advisor to "
+                        "run (does the advice's reading help it, or only its list of moves)")
     p.add_argument("-v", "--verbose", action="store_true", help="print every hand")
     p.add_argument("--restart-game", choices=["each", "never"], default="each",
                    help="each: restart the game before a run once it holds more than a fresh one (it grows as it plays; Linux with Steam, Windows, native)")
@@ -1829,7 +1845,8 @@ def main():
     if args.strategy == "agent":
         global AGENT
         import agent_play  # only here: tools/botcheck.py loads this file alone at a past commit
-        AGENT = agent_play.Agent(args.agent_model, args.agent_thinking, args.deck, args.stake, OUT / "agent", STATE)
+        AGENT = agent_play.Agent(args.agent_model, args.agent_thinking, args.deck, args.stake, OUT / "agent", STATE,
+                                 numbers=args.agent_view == "advisor")
     started_from = None  # Windows, native: the profile settings.jkr had before botrun started the game
     if NATIVE:
         check_native_luajit()

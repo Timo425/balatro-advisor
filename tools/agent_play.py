@@ -11,6 +11,11 @@ A decision the agent doesn't answer (a timeout, a reply with no valid MOVE after
 takes the advisor's pick, counted as a fallback; a session that died starts again with the run's moves
 so far. Every decision goes to <bot dir>/agent/<seed>.jsonl: the options, the advisor's pick, the agent's
 move, why, its plan, time and tokens. Where to find vibe_run.py: BAV_VIBE_RUN, else the vault's copy.
+
+With `numbers=False` (botrun's `--agent-view game`) the agent sees only what the game shows (the state, the
+shop's and packs' items with their texts, the blinds with their effects and tags), its moves in an order
+that isn't the advisor's (botrun's `neutral`), and has no advisor to run: the comparison of what the advice's
+reading adds to an agent that is given only its list of moves. The advisor still plays the hands.
 """
 import json, os, re, shutil, sys, time
 from pathlib import Path
@@ -22,6 +27,8 @@ HOME = Path.home()
 HIDE = [HOME / ".local/share/balatro-advisor",
         Path("/media/timo/Storage/Proton Drive/Obsidian/Obsidian hoidla/Arvutimängud/Balatro"),
         Path(__file__).resolve().parent.parent / "tests/fixtures"]
+# The game view also has no advisor to run: the installed one and every build of it in the repos.
+HIDE_ADVISOR = [HOME / ".cargo/bin", Path(__file__).resolve().parent.parent.parent]
 
 GUIDE = """You're playing one run of Balatro ({deck}, {stake} Stake) together with an advisor program. You decide \
 the moves between blinds: whether to play or skip a blind, what to buy, sell, reroll or use in the shop, and \
@@ -47,6 +54,83 @@ Moves happen only through your answer. End every answer with exactly these three
 MOVE: <the move's number in [ ]>
 WHY: <one line>
 PLAN: <one line: what you're working toward over the next antes; = if unchanged>"""
+
+GUIDE_GAME = """You're playing one run of Balatro ({deck}, {stake} Stake) together with a program that plays the hands. \
+You decide the moves between blinds: whether to play or skip a blind, what to buy, sell, reroll or use in the \
+shop, and what to take from packs. The program plays the hands inside each blind on its own, as well as it \
+can with the jokers and cards you give it.
+
+Each message is one decision: the run's state as the game shows it, and the numbered moves the bot can carry \
+out, in no particular order. This conversation lasts the whole run, so your earlier reasons and plans are here.
+
+Moves happen only through your answer. End every answer with exactly these three lines:
+MOVE: <the move's number in [ ]>
+WHY: <one line>
+PLAN: <one line: what you're working toward over the next antes; = if unchanged>"""
+
+SUITS = {"S": "♠", "H": "♥", "C": "♣", "D": "♦"}
+
+
+def item(c):
+    """A card as the game shows it: its name, edition and stickers, its text and price."""
+    m = c.get("modifier") or {}
+    tags = [str(v).lower() for k, v in m.items() if k == "edition"] + [k for k in ("eternal", "rental", "perishable") if m.get(k)]
+    if m.get("enhancement") and c.get("set") in ("DEFAULT", "ENHANCED"):
+        tags.append(str(m["enhancement"]).lower())
+    if m.get("seal"):
+        tags.append(f"{str(m['seal']).lower()} seal")
+    v = c.get("value") or {}
+    name = (f"{v['rank']}{SUITS.get(v.get('suit'), v.get('suit'))}" if c.get("set") in ("DEFAULT", "ENHANCED") and v.get("rank")
+            else c.get("label"))
+    return f"{name}{' (' + ', '.join(tags) + ')' if tags else ''}: {v.get('effect', '')}".rstrip(": ")
+
+
+def game_view(gs):
+    """The run's state from the game alone: money, jokers, held cards, vouchers, hand levels, the deck, the
+    blinds of this ante and what's on offer."""
+    cs = lambda k: (gs.get(k) or {}).get("cards") or []
+    j = gs.get("jokers") or {}
+    lines = [f"Ante {gs.get('ante_num')}, round {gs.get('round_num')}, ${gs.get('money')}. Jokers {j.get('count', 0)}/{j.get('limit')}:"]
+    lines += [f"- {item(c)} (sells for ${(c.get('cost') or {}).get('sell')})" for c in cs("jokers")]
+    c = gs.get("consumables") or {}
+    lines.append(f"Consumables {c.get('count', 0)}/{c.get('limit')}" + (": " + "; ".join(item(x) for x in cs("consumables")) if cs("consumables") else "."))
+    if gs.get("used_vouchers"):
+        lines.append("Vouchers redeemed: " + ", ".join(k.removeprefix("v_").replace("_", " ") for k in gs["used_vouchers"]))
+    hands = sorted((gs.get("hands") or {}).items(), key=lambda h: h[1].get("order", 99))
+    lines.append("Poker hands (level, chips x mult, times played): " + "; ".join(
+        f"{n} {h.get('level')}, {h.get('chips')}x{h.get('mult')}, {h.get('played')}" for n, h in hands
+        if h.get("level", 1) > 1 or h.get("played")))
+    deck = cs("cards")
+    suits = {}
+    extras = {}
+    for d in deck:
+        s = SUITS.get((d.get("value") or {}).get("suit"), "?")
+        suits[s] = suits.get(s, 0) + 1
+        m = d.get("modifier") or {}
+        for k in ("enhancement", "edition", "seal"):
+            if m.get(k):
+                extras[str(m[k]).lower()] = extras.get(str(m[k]).lower(), 0) + 1
+    lines.append(f"Deck: {len(deck)} cards, " + " ".join(f"{s}{n}" for s, n in sorted(suits.items()))
+                 + (", with " + ", ".join(f"{k} {n}" for k, n in sorted(extras.items())) if extras else ""))
+    if cs("hand"):
+        lines.append("Cards in hand: " + "; ".join(item(x) for x in cs("hand")))
+    r = gs.get("round") or {}
+    lines.append(f"Hand size {(gs.get('hand') or {}).get('limit')}; reroll costs ${r.get('reroll_cost')}.")
+    bl = gs.get("blinds") or {}
+    rows = []
+    for k in ("small", "big", "boss"):
+        b = bl.get(k) or {}
+        if b:
+            rows.append(f"{b.get('name')} ({str(b.get('status', '')).lower()}), score {b.get('score')}"
+                        + (f", {b['effect']}" if b.get("effect") else "")
+                        + (f"; skipping it gives the {b['tag_name']}: {b.get('tag_effect')}" if b.get("tag_name") else ""))
+    if rows:
+        lines.append("This ante's blinds:\n" + "\n".join(f"- {x}" for x in rows))
+    for k, head in (("shop", "In the shop"), ("vouchers", "Voucher on offer"), ("packs", "Packs on offer"), ("pack", "In the open pack")):
+        if cs(k):
+            lines.append(f"{head}:\n" + "\n".join(f"- {item(x)} (${(x.get('cost') or {}).get('buy')})" if k != "pack" else f"- {item(x)}"
+                                                for x in cs(k)))
+    return "\n".join(lines)
 
 
 def pct(x):
@@ -126,11 +210,11 @@ def blind(a, b):
 
 
 class Agent:
-    def __init__(self, model, thinking, deck, stake, out_dir, state_file):
+    def __init__(self, model, thinking, deck, stake, out_dir, state_file, numbers=True):
         sys.path.insert(0, str(VIBE_RUN.parent))
         from vibe_run import Session, NotStarted  # noqa: E402 (the vault's runner, found at run time)
         self.Session, self.NotStarted = Session, NotStarted
-        self.model, self.thinking, self.deck, self.stake = model, thinking, deck, stake
+        self.model, self.thinking, self.deck, self.stake, self.numbers = model, thinking, deck, stake, numbers
         self.out_dir, self.state_file = Path(out_dir), Path(state_file)
         self.session, self.restarts, self.seed = None, 0, None
         self.moves = []  # (screen, move, why, plan) this run: a new session's memory
@@ -166,8 +250,9 @@ class Agent:
 
     def _start(self):
         self.session = self.Session(self.model, self.thinking, self.run_dir / f"vibe{self.restarts or ''}",
-                                    read=[self.state_dir], hide=HIDE, user_instructions=False).start()
-        intro = GUIDE.format(deck=self.deck.title(), stake=self.stake.title(), state=self.state_dir)
+                                    read=[self.state_dir], hide=HIDE + ([] if self.numbers else HIDE_ADVISOR),
+                                    user_instructions=False).start()
+        intro = (GUIDE if self.numbers else GUIDE_GAME).format(deck=self.deck.title(), stake=self.stake.title(), state=self.state_dir)
         if self.moves:
             intro += "\n\nThe conversation restarted mid-run. Your moves so far, with your reasons and plans:\n" + "\n".join(
                 f"- {s}: {m} · {w} · plan: {p}" for s, m, w, p in self.moves)
@@ -177,7 +262,8 @@ class Agent:
         """The agent's move: an index into `moves` (labels), or `advisor_pick` on a fallback."""
         shutil.copyfile(self.state_file, self.state_dir / "1" / "save.jkr")
         self.counts["decisions"] += 1
-        text = "\n\n".join(x for x in (self.pending, board(a, gs), extra, options(a) if screen != "blind" else "",
+        view = (board(a, gs), extra, options(a) if screen != "blind" else "") if self.numbers else (game_view(gs), extra)
+        text = "\n\n".join(x for x in (self.pending, *view,
                                        "Moves (answer with one of these numbers):\n" + "\n".join(f"[{i}] {m}" for i, m in enumerate(moves))) if x)
         self.pending = ""
         rec = {"time": int(time.time()), "screen": screen, "ante": gs.get("ante_num"), "round": gs.get("round_num"),
@@ -223,7 +309,10 @@ class Agent:
               f"\n    why: {why}\n    plan: {plan}", flush=True)
         return pick
 
-    blind_text = staticmethod(blind)
+    def blind_text(self, a, b):
+        """The blind on deck: with the advisor's skip-or-play, or in the game view only which one it is (its
+        effect and tag are in the state)."""
+        return blind(a, b) if self.numbers else f"The {b.get('slot')} blind is on deck: {b.get('name')}."
 
     def note(self, text):
         """Something the agent should hear in its next message (a move the game refused)."""
