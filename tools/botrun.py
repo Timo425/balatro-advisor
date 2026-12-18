@@ -724,12 +724,18 @@ def shop(sims, log):
         acted, took = False, None
         top = next((o for o in a.get("options", []) if not o.get("unaffordable") and not o["label"].startswith("pick ") and worth(o, a)), None)
         if AGENT:
-            # the agent's move among those the bot can try (leaving first); one a step refuses isn't offered again
+            # the agent's move among those the bot can try (leaving first): not a tarot the bot won't take
+            # (`why_not_tarot`, the bot's limit, not the agent's), and one a step refuses isn't offered again
             choices = [o for o in a.get("options", []) if not o.get("unaffordable") and not o["label"].startswith("pick ")
-                       and o["kind"] != "leave" and (o["kind"], o.get("key"), o.get("sell_index")) not in failed]
+                       and o["kind"] != "leave" and (o["kind"], o.get("key"), o.get("sell_index")) not in failed
+                       and not (o["kind"] == "tarot" and why_not_tarot(o, gs))]
             moves = ["leave the shop"] + [(o["label"] if o["label"].startswith(o["kind"]) else f"{o['kind']} {o['label']}")
                                           + (f" (${o['cost']})" if o.get("cost") else "") + sells(o, a) for o in choices]
-            pick = AGENT.choose("shop", a, gs, moves, choices.index(top) + 1 if top in choices else 0)
+            # the advisor's pick among the same moves: what the bot alone would take next, its top or,
+            # where that can't be made, the next one `worth` takes (else leaving)
+            first = next((o for o in choices if worth(o, a)), None)
+            pick = AGENT.choose("shop", a, gs, moves, choices.index(first) + 1 if first else 0,
+                                "Moves lists only the moves the bot can carry out." if top is not None and top not in choices else "")
             if pick == 0:
                 break
             o = choices[pick - 1]
