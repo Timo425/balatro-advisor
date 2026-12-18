@@ -201,7 +201,9 @@ def pull_and_stop(session):
         print(f"nothing to pull: {out[-300:]}")
     else:
         got = STAGE / "pulled"
-        shutil.rmtree(got, ignore_errors=True)
+        if got.exists():  # Vibe unpacks its plugin packages read-only (in a run's Vibe home)
+            subprocess.run(["chmod", "-R", "u+w", str(got)])
+            shutil.rmtree(got)
         got.mkdir(parents=True)
         for _ in range(3):
             colab("download", "-s", session, "/root/bot.tgz", str(got / "bot.tgz"), timeout=600)
