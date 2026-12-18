@@ -409,6 +409,16 @@ Done = the table exists, and what follows from it is carded. Claim it by the que
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
 
+## Bot runs off the main PC: the native game on rented Colab machines, a batch split across them
+
+Where: local (the owner's Colab sign-in and the game file are on the main PC)
+
+_Asked 2026-12-18 in a vault chat about the owner's Google AI Pro plan ("i'd love to be able to do that in cloud and/or colab, because it just takes soo long, maybe we should add that support?"). The plan includes Colab; the official Colab CLI (`colab`, 0.8.1, `uv tool install google-colab-cli`) is installed and signed in on the main PC (vault note `AI/Agentic/colab.md`). Measured that day: a CPU-only Colab machine has 2 cores and 12 GB, the high-RAM one (`colab new --high-mem`) 8 cores (AMD EPYC 7B12) and 50 GB; the balance was 600 compute units. Not measured: what a CPU machine costs an hour (`colab usage` while one runs), how many machines can run at once, how long one lives without a browser tab (the CLI says activity keeps it alive), and how many cores the GPU machines bring (the GPU itself is no use here: 91-97% of a run is the advice's CPU work)._
+
+Worth: a batch is 11-15 hours of the main PC (the vault note's rows), the LLM-over-advice batch about 25; the seeds are independent, so N machines cut the wall time by about N, if one machine plays a seed at a speed near the main PC's (8 cores against 12 threads: not measured).
+
+What it changes: neither the advice nor the bot; where `tools/botrun.py --game native` runs. The game file goes from the main PC straight to the machine each time (`colab upload`), never into Drive, a repo or the cloud's data mirror (the game stays off GitHub; a Claude cloud session would need it stored somewhere it can fetch, and its VM stops a few minutes after a turn ends, so it isn't the runner). Steps: (1) a pilot on one high-RAM CPU machine: the native setup as on the WSL laptop (vault note `Arvutimängud/Balatro/advisor-second-machine.md`: LÖVE, Lovely, the BotMods, the release build), one short benchmark seed played, its time against the main PC's row for that seed, the units it used, the machine stopped (`colab sessions` empty). (2) If it holds: a runner that splits a batch's seeds across machines, pulls each seed's run back into `bot/` as the main PC's own, and stops every machine at the end or on an error. (3) The LLM-over-advice runs, later: they need the owner's Mistral Vibe sign-in on the machine (Vibe's own CLI, never its key handed to other software), so they stay on the main PC until the owner decides that.
+
 ## A seed played twice: the second play in a history folder of its own
 
 Where: local (the live page's history; the owner's saved games)
