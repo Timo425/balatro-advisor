@@ -18,9 +18,10 @@ Lovely's own logs), the bot's save folder (profile 3), the game file and, for `-
 Vibe's config with the owner's Vibe key and the Vibe runner (BAV_VIBE_RUN's folder); uploads them
 straight to the machine (never Drive or a repo); builds the advisor there from this checkout's commit
 (pushed first: the machine clones it from GitHub); runs botrun detached; polls every 3 minutes; when it
-ends, pulls the machine's run folder into ~/.local/share/balatro-advisor/bot-colab/ (a machine's own
-bot-<machine>/ folder, read by botcheck and status.py like the laptops') and stops the machine. The run
-folder is uploaded first, so a run's number and runs.jsonl go on from the last Colab run.
+ends, pulls the machine's run folder into ~/.local/share/balatro-advisor/bot-colab-<session>/ (a
+machine's own bot-<machine>/ folder, read by botcheck and status.py like the laptops') and stops the
+machine. That folder is uploaded first, so a run's number and runs.jsonl go on from the session name's
+last run; two machines at once need two session names (`--session`), so their runs never collide.
 
 The machine's disk is gone once Colab takes it back, and on the owner's plan nothing keeps a machine
 alive for long without a client: pull before suspending this PC for long (`--stop`), or `--attach` after.
@@ -49,7 +50,7 @@ HOME = pathlib.Path.home()
 DATA = HOME / ".local/share/balatro-advisor"
 NATIVE = DATA / "native"
 SAVE = HOME / ".local/share/love/BalatroBot"
-DEST = DATA / "bot-colab"
+DEST = None  # DATA / bot-colab-<session>: set in main()
 STAGE = HOME / ".cache/balatro-advisor-colab"
 VIBE_RUN = pathlib.Path(os.environ.get("BAV_VIBE_RUN") or "/media/timo/Storage/Proton Drive/Obsidian/Obsidian hoidla/AI/Agentic/skills/fan-out-review/vibe_run.py")
 VIBE_VERSION = "3.2.4"  # the version the main PC's T3 Code ships (~/.t3/tools/mistral-vibe/)
@@ -219,9 +220,9 @@ def watch(session):
         code, listed = colab("sessions")
         if f"[{session}]" not in listed:
             sys.exit(f"no Colab session {session}: the machine is gone, and with it what it hadn't sent")
-        tail = sh(session, "tail -2 /root/run.log")
-        print(time.strftime("%H:%M"), tail.splitlines()[-1][:160] if tail else "", flush=True)
-        if "botrun-exit" in tail:
+        tail = [l for l in sh(session, "tail -2 /root/run.log").splitlines() if l != "step-done"]
+        print(time.strftime("%H:%M"), tail[-1][:160] if tail else "", flush=True)
+        if any("botrun-exit" in l for l in tail):
             break
         time.sleep(POLL_S)
     pull_and_stop(session)
@@ -235,6 +236,8 @@ def main():
     p.add_argument("--stop", action="store_true", help="pull what's there now and stop the machine")
     p.add_argument("botrun", nargs=argparse.REMAINDER, help="-- then botrun's arguments")
     a = p.parse_args()
+    global DEST
+    DEST = DATA / f"bot-colab-{a.session}"
     if a.stop:
         return pull_and_stop(a.session)
     if a.attach:
