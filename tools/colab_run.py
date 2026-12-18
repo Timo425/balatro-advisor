@@ -122,7 +122,8 @@ def colab(*args, timeout=600, stdin=None):
 
 def sh(session, script, timeout=120):
     """A shell script run in the machine's notebook kernel; its output. Long work goes detached (setsid)."""
-    code, out = colab("exec", "-s", session, "--timeout", str(timeout), stdin="%%bash\n" + script + "\ntrue\n",
+    # a step that prints nothing for --timeout seconds counts as hung, so each ends with a line
+    code, out = colab("exec", "-s", session, "--timeout", str(timeout), stdin="%%bash\n" + script + "\necho step-done\n",
                       timeout=timeout + 60)
     return out
 
@@ -262,7 +263,7 @@ def main():
         upload(a.session, t, f"/root/{t.name}")
     shutil.rmtree(STAGE)  # the local copy holds the Vibe key too
     sh(a.session, "cd /root && for t in game.tgz rest.tgz; do tar xzf $t --no-same-owner && rm $t; done; "
-       "(setsid nohup /root/setup.sh > /root/setup.log 2>&1 < /dev/null &)")
+       "(setsid nohup /root/setup.sh > /root/setup.log 2>&1 < /dev/null &)", timeout=600)
     while True:  # Rust and the advisor's build: about 4 minutes on v5e
         time.sleep(30)
         out = sh(a.session, "tail -1 /root/setup.log")
