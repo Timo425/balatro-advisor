@@ -2,7 +2,8 @@
 blinds (skip or play, the shop, packs) from the advisor's analysis; the advisor still plays every hand.
 
 One Mistral Vibe conversation lasts the whole run (the vault's skills/fan-out-review/vibe_run.py `Session`:
-Vibe's own vibe-acp, sandboxed read-only, under nice -n 19, gated on the Mistral budget), so the agent keeps
+Vibe's own vibe-acp, sandboxed read-only, under nice -n 19, gated on the Mistral budget; or, with botrun's
+`--agent-cli claude|agy|codex`, that CLI headless through tools/cli_session.py), so the agent keeps
 its own reasons and plans from move to move. Each decision is one message: the run's state, the advisor's
 options as it ranks them with its numbers, and the moves the bot can carry out. The agent can test a plan
 with `balatro-advisor whatif` on a copy of the current state. Its answer ends with MOVE / WHY / PLAN lines.

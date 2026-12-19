@@ -152,7 +152,9 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   arguments>` sets it up, plays, pulls the runs into `bot-colab-<session>/` and stops the machine
   (its docstring; at most two machines at once; vault `AI/Agentic/colab.md`). A model's one-seed try
   with the advice: the command and Vibe's model ids are in the vault note above, "LLM runs outside
-  the benchmark" (`tools/colab_run.py --stop` before the PC suspends).
+  the benchmark" (`tools/colab_run.py --stop` before the PC suspends). The agent runs on Mistral Vibe
+  by default; `--agent-cli claude|agy|codex` runs Claude Code, Antigravity or Codex headless instead
+  (`tools/cli_session.py`: each CLI's own sign-in, the same sandbox and guide), on the main PC.
 - **Normal play runs Lovely with only `Mods/advisor-live`.** Never put Steamodded back (it turns
   achievements off); `balatro-agent/tools/mods.sh bot|play` switches.
 - **A cloud session's PR** (one outside the data environment, "Cloud sessions") is reviewed and its
