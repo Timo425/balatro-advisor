@@ -1013,6 +1013,8 @@ Worth: no bot run has reached Ante 8 (the bot's runs end at Antes 2-6), so none 
 
 _Found 2026-11-30 by "Gap 15's Verdant Leaf half": Best play's pick carries `sell_first` / `sell_index` / `sell_key`, which `tools/botrun.py` `play_hand` doesn't read (it reads `use_first` only). Changes the bot; level 2 needs a seed reaching Verdant Leaf._
 
+_Amended 2026-12-19: the first run to reach it, Sonnet 5.5 as the agent on BAVANG02 (`agent-sonnet-high-9df7a29`, vault note's LLM table): two hands played at 0% (18,190 of 400,000), then the third hand's analysis passed 300 s and ended the run (`errors`). Whether Best play named a sale there isn't known (hand analyses aren't saved). Its Verdant Leaf state is saved for step 3: `~/.local/share/balatro-advisor/bot/shops/BAVANG02-11/a8-r18-108-error.jkr` (after two hands; that state's analysis took over 300 s on the main PC under the run's load)._
+
 Prompt:
 ```
 1. Read tools/botrun.py's docstring, `play_hand`, `sell_joker` / `sell_for`.
