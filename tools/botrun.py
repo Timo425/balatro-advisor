@@ -1770,7 +1770,8 @@ def one_run(args, n, seed=None):
         "errors": sum(1 for l in log if l.startswith("error")), "shop_money": shop_money, "ante2_reach": ante2_reach, "skips": skips, "never_skip": args.never_skip, "label": args.label, "advisor_seed": ADVISOR_SEED, "sims": args.sims, "commit": commit(), "game": GAME,
         "not_followed": NOT_FOLLOWED[:],
         **({"resumed_from": str(KEEP_DIR / AGENT.resumed_from)} if resume else {}),
-        **({"agent": {"model": args.agent_model, "thinking": args.agent_thinking, "view": args.agent_view, **AGENT.counts}} if AGENT else {}),
+        **({"agent": {"model": args.agent_model, "thinking": args.agent_thinking, "view": args.agent_view,
+                      **({"cli": args.agent_cli} if args.agent_cli != "vibe" else {}), **AGENT.counts}} if AGENT else {}),
         **({"deadline_s": DEADLINE_S, "time_limited": TIME_LIMITED[:]} if DEADLINE_S else {}),
         **({"budget": BUDGET, "budget_decisions": budget_count(), "time_limited": TIME_LIMITED[:]} if BUDGET else {}),
         "jokers": [j.get("label") for j in cards(gs, "jokers")],
@@ -1813,7 +1814,11 @@ def main():
     p.add_argument("--resume", metavar="KEPT_RUN_DIR",
                    help="--strategy agent: go on with a run the game crashed out of, from the last state kept in its "
                         "bot/shops/<run> folder, with the agent's moves so far from bot/agent/<run>.jsonl (one run)")
-    p.add_argument("--agent-thinking", default="high", choices=["low", "high", "max"], help="--strategy agent: its thinking")
+    p.add_argument("--agent-thinking", default="high", choices=["low", "medium", "high", "xhigh", "max"],
+                   help="--strategy agent: its thinking (Vibe takes low, high, max)")
+    p.add_argument("--agent-cli", default="vibe", choices=["vibe", "claude", "agy", "codex"],
+                   help="--strategy agent: whose CLI runs the model (vibe: Mistral Vibe; the others: tools/cli_session.py, "
+                        "the owner's own sign-in on this machine), with --agent-model its model id")
     p.add_argument("--agent-view", default="advisor", choices=["advisor", "game"],
                    help="--strategy agent: what the agent sees; advisor: the advisor's options with its numbers, "
                         "and `whatif`; game: only what the game shows, its moves in a neutral order, no advisor to "
@@ -1851,7 +1856,7 @@ def main():
         global AGENT
         import agent_play  # only here: tools/botcheck.py loads this file alone at a past commit
         AGENT = agent_play.Agent(args.agent_model, args.agent_thinking, args.deck, args.stake, OUT / "agent", STATE,
-                                 numbers=args.agent_view == "advisor")
+                                 numbers=args.agent_view == "advisor", cli=args.agent_cli)
     started_from = None  # Windows, native: the profile settings.jkr had before botrun started the game
     if NATIVE:
         check_native_luajit()

@@ -210,10 +210,16 @@ def blind(a, b):
 
 
 class Agent:
-    def __init__(self, model, thinking, deck, stake, out_dir, state_file, numbers=True):
-        sys.path.insert(0, str(VIBE_RUN.parent))
-        from vibe_run import Session, NotStarted  # noqa: E402 (the vault's runner, found at run time)
-        self.Session, self.NotStarted = Session, NotStarted
+    def __init__(self, model, thinking, deck, stake, out_dir, state_file, numbers=True, cli="vibe"):
+        if cli == "vibe":
+            sys.path.insert(0, str(VIBE_RUN.parent))
+            from vibe_run import Session, NotStarted  # noqa: E402 (the vault's runner, found at run time)
+        else:  # another vendor's CLI (tools/cli_session.py), the same sandbox and contract
+            import functools
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            import cli_session
+            Session, NotStarted = functools.partial(cli_session.Session, cli), cli_session.NotStarted
+        self.Session, self.NotStarted, self.cli = Session, NotStarted, cli
         self.model, self.thinking, self.deck, self.stake, self.numbers = model, thinking, deck, stake, numbers
         self.out_dir, self.state_file = Path(out_dir), Path(state_file)
         self.session, self.restarts, self.seed = None, 0, None
@@ -230,6 +236,8 @@ class Agent:
         self.pending = ""
         self.counts = {"decisions": 0, "overrides": 0, "fallbacks": 0, "tokens": 0, "minutes": 0.0,
                        "budget_used_eur": [self._budget()]}  # the month's Mistral spend at the start and the end
+        if self.cli != "vibe":  # what the CLI reports a turn cost (Claude Code's notional USD; none from the others)
+            self.counts["usd"] = 0.0
 
     def resume(self, name, state):
         """Goes on with run `name` after the game crashed: its earlier moves, from its log, open the new
@@ -249,7 +257,7 @@ class Agent:
         self.pending = "The game crashed after your last move and was reloaded at this point."
 
     def _start(self):
-        self.session = self.Session(self.model, self.thinking, self.run_dir / f"vibe{self.restarts or ''}",
+        self.session = self.Session(self.model, self.thinking, self.run_dir / f"{self.cli}{self.restarts or ''}",
                                     read=[self.state_dir], hide=HIDE + ([] if self.numbers else HIDE_ADVISOR),
                                     user_instructions=False).start()
         intro = (GUIDE if self.numbers else GUIDE_GAME).format(deck=self.deck.title(), stake=self.stake.title(), state=self.state_dir)
@@ -275,7 +283,7 @@ class Agent:
                     intro = self._start()
                 except self.NotStarted as e:
                     # a run the agent can't take part in isn't this experiment: stop it rather than play the advisor's picks
-                    raise SystemExit(f"the agent's Vibe session didn't start: {e}")
+                    raise SystemExit(f"the agent's {self.cli} session didn't start: {e}")
                 msg = intro + "\n\n---\n\n" + text
             else:
                 msg = text if attempt == 0 else "Your answer had no valid MOVE line. End with MOVE: <number>, WHY: and PLAN: lines."
@@ -285,6 +293,8 @@ class Agent:
                                  "reply": r["text"][-1500:]})
             self.counts["minutes"] += r["minutes"]
             self.counts["tokens"] += (r["tokens"] or {}).get("totalTokens", 0)
+            if r.get("usd") is not None and "usd" in self.counts:
+                self.counts["usd"] = round(self.counts["usd"] + r["usd"], 4)
             m = re.search(r"MOVE:\s*[*\[]*\s*(\d+)", r["text"])  # also "MOVE: [1]", as the moves are listed
             if m and int(m.group(1)) < len(moves):
                 pick = int(m.group(1))
@@ -319,6 +329,8 @@ class Agent:
         self.pending = text
 
     def _budget(self):
+        if self.cli != "vibe":
+            return None
         try:
             from usage import mistral_budget  # beside vibe_run.py
             return round(mistral_budget()["windows"][0]["used"], 3)
