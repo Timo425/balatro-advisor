@@ -3,6 +3,8 @@
 
     tools/colab_run.py -- --seeds BAVANG02 --deck ANAGLYPH --stake GOLD -v
     tools/colab_run.py -- --seeds BAVANG02 --deck ANAGLYPH --stake GOLD --strategy agent --agent-model mistral-5-0-nano -v
+    tools/colab_run.py -- --seeds BAVANG02 --deck ANAGLYPH --stake GOLD --strategy agent --agent-cli claude --agent-model claude-haiku-5-5 -v
+    tools/colab_run.py --check-claude      # a plain CPU machine: is the Claude token accepted? (`claude -p ok`), then stopped
     tools/colab_run.py --attach            # after a suspend or in a new chat: watch the running one, pull, stop
     tools/colab_run.py --stop              # pull what's there and stop the machine, whatever state the run is in
 
@@ -22,6 +24,17 @@ ends, pulls the machine's run folder into ~/.local/share/balatro-advisor/bot-col
 machine's own bot-<machine>/ folder, read by botcheck and status.py like the laptops') and stops the
 machine. That folder is uploaded first, so a run's number and runs.jsonl go on from the session name's
 last run; two machines at once need two session names (`--session`), so their runs never collide.
+
+Claude Code as the agent (`--agent-cli claude`): the machine gets the CLI at this PC's version and the
+token `claude setup-token` made (one year, the owner's claude_main account; the documented sign-in for a
+machine with no browser), kept in this PC's keyring (`secret-tool lookup service balatro-advisor key
+claude-code-oauth-token`; to replace it, `secret-tool store` with the same attributes). The token never
+goes into a command: the Colab CLI logs every exec cell's code and output on this PC
+(~/.config/colab-cli/history/), so it travels as an uploaded file from RAM to RAM (/dev/shm on both ends;
+an upload logs only its paths), and the run script reads it into botrun's environment as
+CLAUDE_CODE_OAUTH_TOKEN and deletes it before botrun starts (ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN
+unset; cli_session never passes --bare, which ignores the token). A pull holding the token is refused.
+Antigravity and Codex sign in per machine: not wired here.
 
 The machine's disk is gone once Colab takes it back, and on the owner's plan nothing keeps a machine
 alive for long without a client: pull before suspending this PC for long (`--stop`), or `--attach` after.
@@ -46,6 +59,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
@@ -73,17 +87,33 @@ if [ -d /root/.vibe ]; then
   uv tool install mistral-vibe=={vibe} || fail
   mkdir -p /root/.t3/tools/mistral-vibe/{vibe}/linux-x86_64
   ln -sf /root/.local/share/uv/tools/mistral-vibe/bin/vibe-acp /root/.t3/tools/mistral-vibe/{vibe}/linux-x86_64/vibe-acp
+  chmod 644 /root/.vibe/.env; chmod -R o+rX /root/.vibe /root/.local/share/uv
+fi
+if [ -f /root/want-claude ]; then
+{claude_install}
+fi
+if [ -f /root/bwrap-standin.py ]; then  # an agent run: the sandbox's stand-in and its user
   id agent >/dev/null 2>&1 || useradd -m -s /bin/bash agent
-  chmod 644 /root/.vibe/.env; chmod -R o+rX /root/.vibe /root/.cargo/bin /root/.rustup /root/.local/share/uv
+  chmod -R o+rX /root/.cargo/bin /root/.rustup
   install -m 755 /root/bwrap-standin.py /usr/local/bin/bwrap
   su agent -s /bin/bash -c 'touch /root/balatro-advisor/x 2>/dev/null' && fail
 fi
 echo SETUP-DONE
 """
 
+# Claude Code at this PC's version, as one binary every user can run (the native installer puts it in root's home)
+CLAUDE_INSTALL = r"""  curl -fsSL https://claude.ai/install.sh | bash -s {claude} >/dev/null || fail
+  install -m 755 "$(readlink -f /root/.local/bin/claude)" /usr/local/bin/claude || fail"""
+TOKEN_REMOTE = "/dev/shm/bav-claude-token"
+# The token, read from RAM into this shell's environment and deleted: never in a command, a file on disk or a log
+TOKEN_ENV = r"""unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
+export DISABLE_AUTOUPDATER=1
+if [ -f {remote} ]; then CLAUDE_CODE_OAUTH_TOKEN="$(cat {remote})"; export CLAUDE_CODE_OAUTH_TOKEN; rm -f {remote}; fi""".replace("{remote}", TOKEN_REMOTE)
+
 RUN = r"""#!/bin/bash
 export PYTHONUNBUFFERED=1 PATH=/root/.cargo/bin:/root/.local/bin:$PATH BALATRO_EXE=/root/game/Balatro.exe
 export BAV_BOT_DIR=/root/bot-colab BAV_VIBE_RUN=/root/vibe-run/vibe_run.py
+{token_env}
 cd /root/balatro-advisor
 python3 tools/botrun.py --game native {args}
 echo "botrun-exit $?"
@@ -157,6 +187,34 @@ def upload(session, local, remote, tries=3):
     sys.exit(f"upload of {local.name} failed: {out[-300:]}")
 
 
+def claude_token():
+    """The token from this PC's keyring, or exit with how to make one."""
+    r = subprocess.run(["secret-tool", "lookup", "service", "balatro-advisor", "key", "claude-code-oauth-token"],
+                       capture_output=True, text=True)
+    if r.returncode or not r.stdout.strip():
+        sys.exit("no Claude token in the keyring: run `claude setup-token`, then store its output with "
+                 "`secret-tool store --label='Claude Code OAuth token' service balatro-advisor key claude-code-oauth-token`")
+    return r.stdout.strip()
+
+
+def claude_version():
+    out = subprocess.run(["claude", "--version"], capture_output=True, text=True).stdout.split()
+    if not out:
+        sys.exit("no `claude` on this PC to take the version from")
+    return out[0]
+
+
+def send_token(session):
+    """The token to the machine's RAM (/dev/shm), from a file in this PC's RAM that's gone right after."""
+    fd, local = tempfile.mkstemp(dir="/dev/shm", prefix="bav-")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(claude_token())
+        upload(session, pathlib.Path(local), TOKEN_REMOTE)
+    finally:
+        os.unlink(local)
+
+
 def game_exe():
     exe = pathlib.Path(os.environ.get("BALATRO_EXE") or HOME / ".steam/debian-installation/steamapps/common/Balatro/Balatro.exe")
     if not exe.is_file():
@@ -164,7 +222,7 @@ def game_exe():
     return exe
 
 
-def pack(agent, commit, args):
+def pack(cli, commit, args):
     """The files for the machine, in parts small enough for one upload each (~70 MB fails at times)."""
     if not (NATIVE / "love/bin/love").exists() or not (NATIVE / "liblovely.so").exists():
         sys.exit(f"no native setup in {NATIVE} (vault Arvutimängud/Balatro/advisor-second-machine.md §9)")
@@ -183,9 +241,14 @@ def pack(agent, commit, args):
         shutil.copytree(DEST, root / "bot-colab")
     (root / "game").mkdir()
     shutil.copy2(game_exe(), root / "game/Balatro.exe")
-    (root / "setup.sh").write_text(SETUP.replace("{commit}", commit).replace("{vibe}", VIBE_VERSION))
-    (root / "run.sh").write_text(RUN.replace("{args}", shlex.join(args)))
-    if agent:
+    (root / "setup.sh").write_text(SETUP.replace("{commit}", commit).replace("{vibe}", VIBE_VERSION)
+                                   .replace("{claude_install}", CLAUDE_INSTALL.replace("{claude}", claude_version() if cli == "claude" else "")))
+    (root / "run.sh").write_text(RUN.replace("{args}", shlex.join(args)).replace("{token_env}", TOKEN_ENV))
+    if cli:
+        (root / "bwrap-standin.py").write_text(STANDIN)
+    if cli == "claude":
+        (root / "want-claude").write_text("")
+    if cli == "vibe":
         vibe = HOME / ".vibe"
         (root / ".vibe").mkdir()
         for name in (".env", "config.toml", "AGENTS.md", "skills", "prompts", "agents"):
@@ -197,7 +260,6 @@ def pack(agent, commit, args):
         (root / "vibe-run").mkdir()
         for name in ("vibe_run.py", "usage.py"):
             shutil.copy2(VIBE_RUN.parent / name, root / "vibe-run" / name)
-        (root / "bwrap-standin.py").write_text(STANDIN)
     for f in ("setup.sh", "run.sh", "bwrap-standin.py"):
         if (root / f).exists():
             (root / f).chmod(0o755)
@@ -232,6 +294,11 @@ def pull_and_stop(session):
             # those links mean nothing here and are left out
             tar.extractall(got, filter=lambda m, path: None if (m.issym() or m.islnk()) and m.linkname.startswith("/")
                            else tarfile.data_filter(m, path))
+        leaked = token_in(got)
+        if leaked:
+            shutil.rmtree(got)
+            print(colab("stop", "-s", session)[1].splitlines()[-1])
+            sys.exit(f"the pull holds the Claude token ({', '.join(leaked[:5])}): nothing kept, the machine stopped")
         DEST.mkdir(parents=True, exist_ok=True)
         shutil.copytree(got / "bot-colab", DEST, dirs_exist_ok=True)
         print(f"runs pulled into {DEST}")
@@ -240,6 +307,41 @@ def pull_and_stop(session):
                   "\"LLM runs outside the benchmark\" (the repo CLAUDE.md's rule).")
     print(colab("stop", "-s", session)[1].splitlines()[-1])
     print(colab("sessions")[1])
+
+
+def token_in(folder):
+    """The files under `folder` holding the keyring's Claude token, if there is one."""
+    r = subprocess.run(["secret-tool", "lookup", "service", "balatro-advisor", "key", "claude-code-oauth-token"],
+                       capture_output=True, text=True)
+    token = r.stdout.strip().encode()
+    if not token:
+        return []
+    return [str(f.relative_to(folder)) for f in folder.rglob("*") if f.is_file() and not f.is_symlink()
+            and token in f.read_bytes()]
+
+
+def check_claude(session):
+    """A plain CPU machine with Claude Code and the token, one `claude -p ok`, then stopped."""
+    token = claude_token()  # fails before a machine is taken
+    code, out = colab("new", "-s", session, timeout=300)
+    if "READY" not in out:
+        sys.exit(f"no CPU machine: {out.splitlines()[-1] if out else out}")
+    try:
+        print("machine ready (CPU), installing Claude Code", flush=True)
+        out = sh_retried(session, "fail() { echo INSTALL-FAILED; }\n" + CLAUDE_INSTALL.replace("{claude}", claude_version())
+                         + "\nclaude --version", timeout=300)
+        print("\n".join(l for l in out.splitlines() if l != "step-done")[-300:])
+        send_token(session)
+        out = sh(session, TOKEN_ENV + '\n[ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] && echo "token in the environment, file gone: $([ -f '
+                 + TOKEN_REMOTE + ' ] && echo no || echo yes)"\nclaude -p ok --model claude-haiku-5-5 < /dev/null 2>&1 | tail -5; echo "claude-exit ${PIPESTATUS[0]}"',
+                 timeout=180)
+        out = "\n".join(l for l in out.splitlines() if l != "step-done")
+        if token in out:
+            out = out.replace(token, "<token>")
+        print(out)
+    finally:
+        print(colab("stop", "-s", session)[1].splitlines()[-1])
+        print(colab("sessions")[1])
 
 
 def watch(session):
@@ -264,6 +366,7 @@ def main():
     p.add_argument("--session", default=SESSION, help="the Colab session's name")
     p.add_argument("--attach", action="store_true", help="watch the running session, then pull and stop")
     p.add_argument("--stop", action="store_true", help="pull what's there now and stop the machine")
+    p.add_argument("--check-claude", action="store_true", help="a CPU machine: is the Claude token accepted? then stopped")
     p.add_argument("botrun", nargs=argparse.REMAINDER, help="-- then botrun's arguments")
     a = p.parse_args()
     global DEST
@@ -272,18 +375,26 @@ def main():
         return pull_and_stop(a.session)
     if a.attach:
         return watch(a.session)
+    if a.check_claude:
+        return check_claude(a.session if a.session != SESSION else "bavcheck")
     args = [x for x in a.botrun if x != "--"]
     if not args:
         sys.exit("botrun's arguments after --")
     if "--game" in args:
         sys.exit("--game is set here (native)")
     agent = any(x == "--strategy=agent" or (x == "--strategy" and args[i + 1:i + 2] == ["agent"]) for i, x in enumerate(args))
+    cli = next((args[i + 1] for i, x in enumerate(args[:-1]) if x == "--agent-cli"), None) \
+        or next((x.split("=", 1)[1] for x in args if x.startswith("--agent-cli=")), "vibe")
+    if cli not in ("vibe", "claude"):
+        sys.exit(f"--agent-cli {cli} isn't wired for Colab (it signs in per machine): run it on this PC")
+    if cli == "claude":
+        claude_token()  # fails before a machine is taken
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     if subprocess.run(["git", "-C", str(REPO), "branch", "-r", "--contains", commit], capture_output=True, text=True).stdout.strip() == "":
         sys.exit(f"{commit[:7]} isn't on GitHub: the machine clones it, so push it first")
     if "--label" not in args:
         args += ["--label", f"colab-{a.machine}-{commit[:7]}"]
-    parts = pack(agent, commit, args)
+    parts = pack(cli if agent else None, commit, args)
     code, listed = colab("sessions")
     if f"[{a.session}]" in listed:
         sys.exit(f"a Colab session {a.session} is running: --attach to it, --stop it, or name another (--session)")
@@ -294,7 +405,7 @@ def main():
     print(f"machine ready ({a.machine}), uploading", flush=True)
     for t in parts:
         upload(a.session, t, f"/root/{t.name}")
-    shutil.rmtree(STAGE)  # the local copy holds the Vibe key too
+    shutil.rmtree(STAGE)  # the local copy holds the Vibe key too (a Vibe run's)
     sh_retried(a.session, "cd /root && for t in game.tgz rest.tgz; do [ ! -f $t ] || { tar xzf $t --no-same-owner && rm $t; }; done; "
                "[ -f /root/setup.log ] || (setsid nohup /root/setup.sh > /root/setup.log 2>&1 < /dev/null &)", timeout=600)
     while True:  # Rust and the advisor's build: about 4 minutes on v5e
@@ -306,6 +417,8 @@ def main():
             print(sh(a.session, "grep -v '^+' /root/setup.log | tail -20"))
             print(colab("stop", "-s", a.session)[1].splitlines()[-1])
             sys.exit("setup failed: the machine is stopped")
+    if agent and cli == "claude":
+        send_token(a.session)
     sh_retried(a.session, "[ -f /root/run.log ] || (setsid nohup /root/run.sh > /root/run.log 2>&1 < /dev/null &)")
     print(f"botrun started on {a.session}: {' '.join(args)}", flush=True)
     watch(a.session)

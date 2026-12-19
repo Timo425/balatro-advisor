@@ -59,6 +59,7 @@ Where: the game (bot runs)
 _Asked 2026-12-18 ("having a means for claude code to ... even play with haiku or something sounds fun too"). Split from the Colab card the same day._
 
 What it changes: `tools/agent_play.py` gets a backend running Claude Code's own CLI headless (`claude -p`, a model such as Haiku, the owner's sign-in where it runs: never its key or token handed to other software), beside the Vibe runner, with the same sandbox and guide; on the main PC and in a cloud session. One run on BAVANG02 with the advice's view, recorded in the vault note's "LLM runs outside the benchmark" like the Vibe runs.
+_Done 2026-12-19 on the main PC (9df7a29, `--agent-cli claude`, with Antigravity and Codex beside it: `tools/cli_session.py`): Haiku 5.5 and Sonnet 5.5 at high on BAVANG02, rows in the vault note. On Colab too, on the owner's word: the owner's `claude setup-token` token (claude_main, in the keyring) goes to the machine through RAM only (`tools/colab_run.py` docstring); `--check-claude` passed (2.1.353, no 401). Left: the cloud session, with the card above._
 
 ## The bot moves its jokers for each play (Best play's `joker_indices`)
 
