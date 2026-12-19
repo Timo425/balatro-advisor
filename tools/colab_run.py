@@ -26,9 +26,11 @@ machine. That folder is uploaded first, so a run's number and runs.jsonl go on f
 last run; two machines at once need two session names (`--session`), so their runs never collide.
 
 Claude Code as the agent (`--agent-cli claude`): the machine gets the CLI at this PC's version and the
-token `claude setup-token` made (one year, the owner's claude_main account; the documented sign-in for a
-machine with no browser), kept in this PC's keyring (`secret-tool lookup service balatro-advisor key
-claude-code-oauth-token`; to replace it, `secret-tool store` with the same attributes). The token never
+token `claude setup-token` made (one year; the documented sign-in for a machine with no browser), one per
+account in this PC's keyring (`secret-tool lookup service balatro-advisor key claude-code-oauth-token
+account main|secondary`; to replace one, `secret-tool store` with the same attributes). `--claude-account`
+picks it, main by default (claude_main, ~/.claude-main), secondary the other (~/.claude): chosen before a
+run starts, by which has its quota left, and never changed for a run or a batch underway. The token never
 goes into a command: the Colab CLI logs every exec cell's code and output on this PC
 (~/.config/colab-cli/history/), so it travels as an uploaded file from RAM to RAM (/dev/shm on both ends;
 an upload logs only its paths), and the run script reads it into botrun's environment as
@@ -187,14 +189,23 @@ def upload(session, local, remote, tries=3):
     sys.exit(f"upload of {local.name} failed: {out[-300:]}")
 
 
-def claude_token():
-    """The token from this PC's keyring, or exit with how to make one."""
-    r = subprocess.run(["secret-tool", "lookup", "service", "balatro-advisor", "key", "claude-code-oauth-token"],
-                       capture_output=True, text=True)
-    if r.returncode or not r.stdout.strip():
-        sys.exit("no Claude token in the keyring: run `claude setup-token`, then store its output with "
-                 "`secret-tool store --label='Claude Code OAuth token' service balatro-advisor key claude-code-oauth-token`")
+CLAUDE_ACCOUNTS = ("main", "secondary")
+
+
+def keyring_token(account):
+    r = subprocess.run(["secret-tool", "lookup", "service", "balatro-advisor", "key", "claude-code-oauth-token",
+                        "account", account], capture_output=True, text=True)
     return r.stdout.strip()
+
+
+def claude_token(account):
+    """The account's token from this PC's keyring, or exit with how to make one."""
+    token = keyring_token(account)
+    if not token:
+        sys.exit(f"no Claude token for {account} in the keyring: run `claude setup-token` signed in as that account, "
+                 f"then store its output with `secret-tool store --label='Claude Code OAuth token ({account})' "
+                 f"service balatro-advisor key claude-code-oauth-token account {account}`")
+    return token
 
 
 def claude_version():
@@ -204,12 +215,12 @@ def claude_version():
     return out[0]
 
 
-def send_token(session):
+def send_token(session, account):
     """The token to the machine's RAM (/dev/shm), from a file in this PC's RAM that's gone right after."""
     fd, local = tempfile.mkstemp(dir="/dev/shm", prefix="bav-")
     try:
         with os.fdopen(fd, "w") as f:
-            f.write(claude_token())
+            f.write(claude_token(account))
         upload(session, pathlib.Path(local), TOKEN_REMOTE)
     finally:
         os.unlink(local)
@@ -310,19 +321,15 @@ def pull_and_stop(session):
 
 
 def token_in(folder):
-    """The files under `folder` holding the keyring's Claude token, if there is one."""
-    r = subprocess.run(["secret-tool", "lookup", "service", "balatro-advisor", "key", "claude-code-oauth-token"],
-                       capture_output=True, text=True)
-    token = r.stdout.strip().encode()
-    if not token:
-        return []
+    """The files under `folder` holding any of the keyring's Claude tokens."""
+    tokens = [t.encode() for t in map(keyring_token, CLAUDE_ACCOUNTS) if t]
     return [str(f.relative_to(folder)) for f in folder.rglob("*") if f.is_file() and not f.is_symlink()
-            and token in f.read_bytes()]
+            and any(t in f.read_bytes() for t in tokens)]
 
 
-def check_claude(session):
-    """A plain CPU machine with Claude Code and the token, one `claude -p ok`, then stopped."""
-    token = claude_token()  # fails before a machine is taken
+def check_claude(session, account):
+    """A plain CPU machine with Claude Code and the account's token, one `claude -p ok`, then stopped."""
+    token = claude_token(account)  # fails before a machine is taken
     code, out = colab("new", "-s", session, timeout=300)
     if "READY" not in out:
         sys.exit(f"no CPU machine: {out.splitlines()[-1] if out else out}")
@@ -331,7 +338,7 @@ def check_claude(session):
         out = sh_retried(session, "fail() { echo INSTALL-FAILED; }\n" + CLAUDE_INSTALL.replace("{claude}", claude_version())
                          + "\nclaude --version", timeout=300)
         print("\n".join(l for l in out.splitlines() if l != "step-done")[-300:])
-        send_token(session)
+        send_token(session, account)
         out = sh(session, TOKEN_ENV + '\n[ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] && echo "token in the environment, file gone: $([ -f '
                  + TOKEN_REMOTE + ' ] && echo no || echo yes)"\nclaude -p ok --model claude-haiku-5-5 < /dev/null 2>&1 | tail -5; echo "claude-exit ${PIPESTATUS[0]}"',
                  timeout=180)
@@ -367,6 +374,8 @@ def main():
     p.add_argument("--attach", action="store_true", help="watch the running session, then pull and stop")
     p.add_argument("--stop", action="store_true", help="pull what's there now and stop the machine")
     p.add_argument("--check-claude", action="store_true", help="a CPU machine: is the Claude token accepted? then stopped")
+    p.add_argument("--claude-account", choices=CLAUDE_ACCOUNTS, default="main",
+                   help="whose Claude token an --agent-cli claude run (or --check-claude) uses; chosen before the run")
     p.add_argument("botrun", nargs=argparse.REMAINDER, help="-- then botrun's arguments")
     a = p.parse_args()
     global DEST
@@ -376,7 +385,7 @@ def main():
     if a.attach:
         return watch(a.session)
     if a.check_claude:
-        return check_claude(a.session if a.session != SESSION else "bavcheck")
+        return check_claude(a.session if a.session != SESSION else "bavcheck", a.claude_account)
     args = [x for x in a.botrun if x != "--"]
     if not args:
         sys.exit("botrun's arguments after --")
@@ -388,7 +397,7 @@ def main():
     if cli not in ("vibe", "claude"):
         sys.exit(f"--agent-cli {cli} isn't wired for Colab (it signs in per machine): run it on this PC")
     if cli == "claude":
-        claude_token()  # fails before a machine is taken
+        claude_token(a.claude_account)  # fails before a machine is taken
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     if subprocess.run(["git", "-C", str(REPO), "branch", "-r", "--contains", commit], capture_output=True, text=True).stdout.strip() == "":
         sys.exit(f"{commit[:7]} isn't on GitHub: the machine clones it, so push it first")
@@ -418,7 +427,7 @@ def main():
             print(colab("stop", "-s", a.session)[1].splitlines()[-1])
             sys.exit("setup failed: the machine is stopped")
     if agent and cli == "claude":
-        send_token(a.session)
+        send_token(a.session, a.claude_account)
     sh_retried(a.session, "[ -f /root/run.log ] || (setsid nohup /root/run.sh > /root/run.log 2>&1 < /dev/null &)")
     print(f"botrun started on {a.session}: {' '.join(args)}", flush=True)
     watch(a.session)
