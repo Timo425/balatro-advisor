@@ -73,6 +73,16 @@ _Found 2026-12-13 by gap 37's card: Best play now names the jokers' order for it
 
 Changes the bot only: before a play whose `joker_indices` is set, rearrange the jokers to it once its sale or consumable is done (the game's own joker move, as `arrange_jokers` does), play, and leave them for the next move's advice (the next analysis reads the row as it then sits). Test: level 1 (`tools/botcheck.py` on the copy-board moments a bot run kept) and level 2 (one run of about 20 minutes on a seed where a Blueprint or Brainstorm shows early: BAVANG23 or BAVANG09 by the runs above), the game's refusals and the score each moved play gets against the advice's.
 
+## Find relevant saves across player history, local bots and Colab before ruling a case out
+
+Where: any (uses existing saves, no live game needed)
+
+A review of The Hook found no board with Blueprint or Brainstorm in the default bot folder, but several Colab runs had examples on the same seed. A saved board can exercise a decision even when the bot's choice tells us little about good play.
+
+Add one shared way to search `history/`, `bot/shops/` and `bot-*/shops/` (including other PCs and Colab). Link it from “Which saved data serves what” in CLAUDE.md and the evidence and review instructions. Before claiming no saved example exists, name the sources searched and any missing or unreadable data. Keep player choices, advisor bot runs and LLM runs separate. Report matching states and distinct seeds per source. Keep the default player history check unchanged.
+
+Done when a test finds a case present only in a Colab folder and distinguishes repeated saves on one seed. Demonstrate the search on The Hook with a copy joker in the owned row, and show how to pass representative matches to the appropriate history or shop check. Search broadly without making every save part of every expensive check. Tooling and documentation only. Test discovery and selection on saved data, no new bot runs.
+
 ## The bot sells at Verdant Leaf when Best play says to
 
 Where: the game (bot runs)
