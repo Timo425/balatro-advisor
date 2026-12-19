@@ -120,8 +120,24 @@ os.execvpe(a[i], a[i:], env)
 
 
 def colab(*args, timeout=600, stdin=None):
-    r = subprocess.run(["colab", *args], input=stdin, capture_output=True, text=True, timeout=timeout)
+    """A `colab` command: (exit code, output). A call that hangs (seen 2026-12-19: an exec that never
+    started on the machine) comes back as code 124 and "colab timed out", for the caller to retry."""
+    try:
+        r = subprocess.run(["colab", *args], input=stdin, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return 124, f"colab {args[0]} timed out"
     return r.returncode, (r.stdout + r.stderr).strip()
+
+
+def sh_retried(session, script, timeout=120, tries=3):
+    """`sh` for a step that must run: tried again while it doesn't finish (the script must be safe to repeat)."""
+    for _ in range(tries):
+        out = sh(session, script, timeout)
+        if "step-done" in out:
+            return out
+        print(f"  (a step on the machine didn't finish: {out[-120:]}; trying again)", flush=True)
+        time.sleep(20)
+    return out
 
 
 def sh(session, script, timeout=120):
@@ -196,9 +212,9 @@ def pack(agent, commit, args):
 
 
 def pull_and_stop(session):
-    out = sh(session, "cp /root/run.log /root/setup.log /root/bot-colab/ 2>/dev/null; cd /root && tar czf bot.tgz bot-colab && ls -la bot.tgz")
+    out = sh_retried(session, "cp /root/run.log /root/setup.log /root/bot-colab/ 2>/dev/null; cd /root && tar czf bot.tgz bot-colab && ls -la bot.tgz")
     if "bot.tgz" not in out:
-        print(f"nothing to pull: {out[-300:]}")
+        sys.exit(f"nothing to pull ({out[-200:]}): the machine is left running ({session}); retry with --stop")
     else:
         got = STAGE / "pulled"
         if got.exists():  # Vibe unpacks its plugin packages read-only (in a run's Vibe home)
@@ -226,6 +242,9 @@ def pull_and_stop(session):
 def watch(session):
     while True:
         code, listed = colab("sessions")
+        if code == 124:  # the CLI hung, not the machine: ask again next time
+            time.sleep(POLL_S)
+            continue
         if f"[{session}]" not in listed:
             sys.exit(f"no Colab session {session}: the machine is gone, and with it what it hadn't sent")
         tail = [l for l in sh(session, "tail -2 /root/run.log").splitlines() if l != "step-done"]
@@ -273,8 +292,8 @@ def main():
     for t in parts:
         upload(a.session, t, f"/root/{t.name}")
     shutil.rmtree(STAGE)  # the local copy holds the Vibe key too
-    sh(a.session, "cd /root && for t in game.tgz rest.tgz; do tar xzf $t --no-same-owner && rm $t; done; "
-       "(setsid nohup /root/setup.sh > /root/setup.log 2>&1 < /dev/null &)", timeout=600)
+    sh_retried(a.session, "cd /root && for t in game.tgz rest.tgz; do [ ! -f $t ] || { tar xzf $t --no-same-owner && rm $t; }; done; "
+               "[ -f /root/setup.log ] || (setsid nohup /root/setup.sh > /root/setup.log 2>&1 < /dev/null &)", timeout=600)
     while True:  # Rust and the advisor's build: about 4 minutes on v5e
         time.sleep(30)
         out = sh(a.session, "tail -1 /root/setup.log")
@@ -284,7 +303,7 @@ def main():
             print(sh(a.session, "grep -v '^+' /root/setup.log | tail -20"))
             print(colab("stop", "-s", a.session)[1].splitlines()[-1])
             sys.exit("setup failed: the machine is stopped")
-    sh(a.session, "(setsid nohup /root/run.sh > /root/run.log 2>&1 < /dev/null &)")
+    sh_retried(a.session, "[ -f /root/run.log ] || (setsid nohup /root/run.sh > /root/run.log 2>&1 < /dev/null &)")
     print(f"botrun started on {a.session}: {' '.join(args)}", flush=True)
     watch(a.session)
 
