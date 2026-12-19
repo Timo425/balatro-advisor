@@ -92,7 +92,8 @@ use shop_picks::stamp;
 
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use balatro_advisor::engine::consumable::GUARANTEED_EDITION;
 use balatro_advisor::model::{Card, Edition};
@@ -163,9 +164,23 @@ struct Rest {
     discards: i64,
 }
 
-/// (this ante's boss, the next ante's plain boss, a round's money before rent) memoised by (the
-/// jokers, the hands levelled up, the deck changed, the round: hand size, hands, discards)
-type Memo = Mutex<HashMap<(Vec<String>, Vec<String>, u64, (i64, i64, i64)), (f64, f64, f64)>>;
+/// Key for a branch's board besides its jokers: (sorted hand levels, deck hash, (size, hands, discards))
+type RestKey = (Vec<String>, u64, (i64, i64, i64));
+
+/// Key for a branch's board: (joker specs, sorted hand levels, deck hash, (size, hands, discards))
+type BoardKey = (Vec<String>, Vec<String>, u64, (i64, i64, i64));
+
+/// Lazily populated simulation results for one board at a fixed `(sims, seed)`:
+/// this ante's boss, the next ante's boss (or last upcoming blind at the win ante), and round money
+/// before rent. Each is computed only when requested.
+#[derive(Default, Clone, Copy)]
+struct MemoVals {
+    this_boss: Option<f64>,
+    next_boss: Option<f64>,
+    round_money: Option<f64>,
+}
+
+type Memo = Mutex<HashMap<BoardKey, MemoVals>>;
 
 /// (this ante's boss, the next ante's) on the rounds played one after another, memoised by (the
 /// jokers at each round, the hands levelled up, the deck changed, the round: hand size, hands,
@@ -179,53 +194,66 @@ fn alone() -> bool {
     std::env::var_os("BAV_PLAYON_ALONE").is_some_and(|v| !v.is_empty() && v != "0")
 }
 
-struct Judge<'a> {
-    run: &'a save::RunState,
-    data: &'a GameData,
+struct Judge {
+    run: save::RunState,
+    data: &'static GameData,
     sims: usize,
-    /// the chances the policy picks by, and the ones a branch's boards are scored on (another
-    /// seed, more rounds: a pick's own noise isn't counted as its gain)
+    /// reusable `whatif::Session` per unique `Rest` (caches current-board setup, arrangement, and
+    /// plain-round money baseline across all candidate plans on that `Rest`)
+    sessions: Mutex<HashMap<RestKey, Arc<whatif::Session<'static>>>>,
+    /// prepared plans (jokers resolved and arranged once per unique board)
+    plans: Mutex<HashMap<BoardKey, Arc<whatif::PreparedPlan>>>,
+    /// the chances and round money the policy picks by, and the ones a branch's boards are scored
+    /// on (another seed, more rounds: a pick's own noise isn't counted as its gain)
     memo: Memo,
     scored: Memo,
     chained: ChainMemo,
+    /// cached initial board boss chances `(b0, n0)` for this state
+    b0_n0: OnceLock<(f64, f64)>,
+    /// cached leaving branches `(policy_name, trial) -> Branch` shared across options on this state
+    leave_cache: Mutex<HashMap<(&'static str, usize), Branch>>,
     /// the shop pool by rarity (1 Common, 2 Uncommon, 3 Rare): key, price
     pool: [Vec<(String, i64)>; 4],
     boss: String,
+    boss_reward: i64,
     /// your joker slots without the Negatives you hold (each of them adds one: card.lua
     /// `Card:add_to_deck`)
     base_slots: i64,
-    /// how the advice values each tarot and spectral on this shop (`analyze`'s `tarots`), when an
-    /// option uses one
-    tarots: Vec<advise::TarotValue>,
+    /// how the advice values each tarot and spectral on this shop (`analyze`'s `tarots`), computed
+    /// lazily only when an option reads tarot values
+    tarots: OnceLock<Vec<advise::TarotValue>>,
     /// the deck those values changed (`advise`'s fresh deck: the full deck in its fixed order)
     fresh: Vec<Card>,
     /// the hands a random planet levels (a secret hand's once played)
     planets: Vec<String>,
 }
 
-impl Judge<'_> {
-    /// (this ante's boss, the next ante's plain boss) on a board of these jokers, as the
-    /// policy sees them
-    fn chances(&self, js: &[Held], r: &Rest) -> (f64, f64) {
-        let (b, n, _) = self.on(&self.memo, js, r, self.sims, 42);
-        (b, n)
-    }
-
+impl Judge {
     /// The same, on rounds of their own: what a branch's board is scored on
     fn score(&self, js: &[Held], r: &Rest) -> (f64, f64) {
-        let (b, n, _) = self.on(&self.scored, js, r, SCORE_SIMS, 0x5c0e);
+        let b = self.this_boss_on(&self.scored, js, r, SCORE_SIMS, 0x5c0e);
+        let n = self.next_boss_on(&self.scored, js, r, SCORE_SIMS, 0x5c0e);
         (b, n)
     }
 
     /// What a round won pays on a board of these jokers besides its reward and interest, before
     /// rent (the module's doc), on the policy's rounds
     fn round_money(&self, js: &[Held], r: &Rest) -> f64 {
-        self.on(&self.memo, js, r, self.sims, 42).2
+        let (key, rk) = Self::board_key(js, r);
+        if let Some(m) = self.memo.lock().unwrap().get(&key).and_then(|v| v.round_money) {
+            return m;
+        }
+        let session = self.session_for(r, &rk);
+        let plan = self.prepared_for(&key, &session);
+        let o = session.plan_money(&plan, self.sims, 42);
+        let m = o.per_round_after + o.rent_after;
+        self.memo.lock().unwrap().entry(key).or_default().round_money = Some(m);
+        m
     }
 
     /// What a memo keys a branch's board besides its jokers: the hands levelled up, the deck
     /// changed (a hash; 0 for yours), the round (hand size, hands, discards)
-    fn rest_key(r: &Rest) -> (Vec<String>, u64, (i64, i64, i64)) {
+    fn rest_key(r: &Rest) -> RestKey {
         let mut levels = r.lv.clone();
         levels.sort();
         let deck = r.deck.as_ref().map_or(0, |d| {
@@ -236,19 +264,64 @@ impl Judge<'_> {
         (levels, deck, (r.size, r.hands, r.discards))
     }
 
-    fn on(&self, memo: &Memo, js: &[Held], r: &Rest, sims: usize, seed: u64) -> (f64, f64, f64) {
+    fn board_key(js: &[Held], r: &Rest) -> (BoardKey, RestKey) {
         let keys: Vec<String> = js.iter().map(Held::spec).collect();
-        let (levels, deck, size) = Self::rest_key(r);
-        let key = (keys, levels, deck, size);
-        if let Some(v) = memo.lock().unwrap().get(&key) {
-            return *v;
+        let rk = Self::rest_key(r);
+        let key = (keys, rk.0.clone(), rk.1, rk.2);
+        (key, rk)
+    }
+
+    fn session_for(&self, r: &Rest, rk: &RestKey) -> Arc<whatif::Session<'static>> {
+        if let Some(s) = self.sessions.lock().unwrap().get(rk) {
+            return Arc::clone(s);
         }
-        let run = self.run_for(r);
+        let s = Arc::new(whatif::Session::owned(self.run_for(r), self.data));
+        let mut map = self.sessions.lock().unwrap();
+        Arc::clone(map.entry(rk.clone()).or_insert(s))
+    }
+
+    fn prepared_for(&self, key: &BoardKey, session: &whatif::Session<'static>) -> Arc<whatif::PreparedPlan> {
+        if let Some(p) = self.plans.lock().unwrap().get(key) {
+            return Arc::clone(p);
+        }
         let plan = whatif::Plan { jokers: Some(key.0.clone()), ..Default::default() };
-        let o = whatif::run(&run, self.data, &plan, sims, seed).expect("whatif");
-        let v = (o.plan.iter().find(|b| b.label == self.boss).map_or(1.0, |b| b.p_win), o.plan.last().map_or(0.0, |b| b.p_win), o.money.per_round_after + o.money.rent_after);
-        memo.lock().unwrap().insert(key, v);
-        v
+        let p = Arc::new(session.prepare(&plan).expect("whatif"));
+        let mut map = self.plans.lock().unwrap();
+        Arc::clone(map.entry(key.clone()).or_insert(p))
+    }
+
+    fn this_boss_on(&self, memo: &Memo, js: &[Held], r: &Rest, sims: usize, seed: u64) -> f64 {
+        let (key, rk) = Self::board_key(js, r);
+        if let Some(b) = memo.lock().unwrap().get(&key).and_then(|v| v.this_boss) {
+            return b;
+        }
+        let session = self.session_for(r, &rk);
+        let plan = self.prepared_for(&key, &session);
+        let b = session.plan_blind_odds(&plan, &self.boss, sims, seed).map_or(1.0, |o| o.p_win);
+        let mut map = memo.lock().unwrap();
+        let entry = map.entry(key).or_default();
+        entry.this_boss = Some(b);
+        if session.blind_is_last(&self.boss) {
+            entry.next_boss = Some(b);
+        }
+        b
+    }
+
+    fn next_boss_on(&self, memo: &Memo, js: &[Held], r: &Rest, sims: usize, seed: u64) -> f64 {
+        let (key, rk) = Self::board_key(js, r);
+        if let Some(n) = memo.lock().unwrap().get(&key).and_then(|v| v.next_boss) {
+            return n;
+        }
+        let session = self.session_for(r, &rk);
+        let plan = self.prepared_for(&key, &session);
+        let n = session.plan_last_odds(&plan, sims, seed).map_or(0.0, |o| o.p_win);
+        let mut map = memo.lock().unwrap();
+        let entry = map.entry(key).or_default();
+        entry.next_boss = Some(n);
+        if session.blind_is_last(&self.boss) {
+            entry.this_boss = Some(n);
+        }
+        n
     }
 
     /// A branch's two bosses, as its boards are scored (`score`'s rounds and seed): `legs` the
@@ -300,12 +373,42 @@ impl Judge<'_> {
         run
     }
 
+    fn max_aim(&self, boss_done: bool) -> f64 {
+        if boss_done {
+            1.0
+        } else if self.sims == 0 {
+            f64::INFINITY
+        } else {
+            (3.0 / self.sims as f64).max(1.0)
+        }
+    }
+
     /// What the policy plays for: both bosses before this ante's, then the next ante's
     /// (a next ante hopeless on every board, under 3 wins in the policy's rounds, counts that
     /// much, as the shop ranking's floor does: else no joker would be bought for this boss)
     fn aim(&self, js: &[Held], r: &Rest, boss_done: bool) -> f64 {
-        let (b, n) = self.chances(js, r);
-        if boss_done { n } else { b * n.max(3.0 / self.sims as f64) }
+        self.aim_if(js, r, boss_done, |_| true).expect("unbounded aim")
+    }
+
+    /// Exact branch-and-bound `aim`: evaluates `this_boss` first when `!boss_done` and skips the
+    /// slower `next_boss` simulation whenever `this_boss == 0.0` (exact result `0.0`) or `this_boss`
+    /// alone (an exact upper bound on `aim` for `sims >= 3`) cannot satisfy the monotone predicate
+    /// `can_win`.
+    fn aim_if(&self, js: &[Held], r: &Rest, boss_done: bool, can_win: impl Fn(f64) -> bool) -> Option<f64> {
+        if boss_done {
+            let n = self.next_boss_on(&self.memo, js, r, self.sims, 42);
+            return can_win(n).then_some(n);
+        }
+        let b = self.this_boss_on(&self.memo, js, r, self.sims, 42);
+        if b == 0.0 && self.sims > 0 {
+            return can_win(0.0).then_some(0.0);
+        }
+        if self.sims >= 3 && !can_win(b) {
+            return None;
+        }
+        let n = self.next_boss_on(&self.memo, js, r, self.sims, 42);
+        let a = b * n.max(3.0 / self.sims as f64);
+        can_win(a).then_some(a)
     }
 
     fn slots(&self, js: &[Held]) -> i64 {
@@ -315,23 +418,32 @@ impl Judge<'_> {
     /// The board with `c` added (in a free slot, else for the joker whose sale leaves the
     /// most), the money that sale gives, and what it aims at
     fn with(&self, js: &[Held], r: &Rest, c: &Held, boss_done: bool) -> (Vec<Held>, i64, f64) {
+        self.with_if(js, r, c, boss_done, |_| true).unwrap_or_else(|| (js.to_vec(), 0, self.aim(js, r, boss_done)))
+    }
+
+    /// Like `with`, pruning any swap whose exact upper bound cannot satisfy `can_win` or beat the
+    /// best swap already found. Returns `None` if no valid swap satisfies `can_win`.
+    fn with_if(&self, js: &[Held], r: &Rest, c: &Held, boss_done: bool, can_win: impl Fn(f64) -> bool) -> Option<(Vec<Held>, i64, f64)> {
+        if !can_win(self.max_aim(boss_done)) {
+            return None;
+        }
         if (js.len() as i64) < self.slots(js) || c.ed == Some("negative") {
             let mut v = js.to_vec();
             v.push(c.clone());
-            let a = self.aim(&v, r, boss_done);
-            return (v, 0, a);
+            let a = self.aim_if(&v, r, boss_done, &can_win)?;
+            return Some((v, 0, a));
         }
         let mut best: Option<(Vec<Held>, i64, f64)> = None;
         for i in (0..js.len()).filter(|&i| !js[i].eternal) {
             let mut v = js.to_vec();
             let sold = v.remove(i).sell;
             v.push(c.clone());
-            let a = self.aim(&v, r, boss_done);
-            if best.as_ref().is_none_or(|b| a > b.2) {
+            let best_a = best.as_ref().map(|b| b.2);
+            if let Some(a) = self.aim_if(&v, r, boss_done, |a| can_win(a) && best_a.is_none_or(|ba| a > ba)) {
                 best = Some((v, sold, a));
             }
         }
-        best.unwrap_or_else(|| (js.to_vec(), 0, self.aim(js, r, boss_done)))
+        best
     }
 
     /// One shop card: a joker with the shop's joker share, by rarity 70/25/5 as the advice's
@@ -374,21 +486,22 @@ impl Judge<'_> {
             b.js.push(c);
             return;
         }
-        let (v, sold, a) = self.with(&b.js, &b.rest, &c, false);
-        if a > self.aim(&b.js, &b.rest, false) {
+        let cur = self.aim(&b.js, &b.rest, false);
+        if let Some((v, sold, _)) = self.with_if(&b.js, &b.rest, &c, false, |a| a > cur) {
             b.js = v;
             b.money += sold as f64;
         }
     }
 
     fn tarot(&self, key: &str) -> Option<&advise::TarotValue> {
-        self.tarots.iter().find(|t| t.key == key)
+        let tarots = self.tarots.get_or_init(|| advise::analyze(&self.run, self.data, None, &advise::Options::default()).tarots);
+        tarots.iter().find(|t| t.key == key)
     }
 
     /// A tarot or spectral used on branch `b` at once, as the module's doc says; `s` draws its
     /// random outcomes (paired: the same trial draws the same). Err: what it can't play.
     fn use_card(&self, b: &mut Branch, key: &str, s: &mut Stream, depth: usize) -> Result<(), String> {
-        let run = self.run;
+        let run = &self.run;
         // the consumable slots free once this one is used (yours stay held)
         let free = (run.consumable_slots - run.consumables.len() as i64).max(0) as usize;
         let mut side = Stream::new(s.0 ^ SIDE);
@@ -542,6 +655,7 @@ struct Policy {
     rerolls: usize,
 }
 
+#[derive(Clone)]
 struct Branch {
     js: Vec<Held>,
     rest: Rest,
@@ -602,79 +716,97 @@ struct Trials {
     leave: Vec<f64>,
 }
 
-/// `judge`'s text, and its trials, or why it can't play the option
-fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String, Result<Vec<Trials>, String>) {
-    let data = GameData::bundled();
-    let run = save::load(std::path::Path::new(path), data).expect("load");
-    let mut pool: [Vec<(String, i64)>; 4] = Default::default();
-    for k in advise::shop_pool(&run, data) {
-        if let Some(c) = data.center(&k) {
-            pool[c.rarity.unwrap_or(1).min(3) as usize].push((k.clone(), c.cost));
+/// Result of loading a state into a reusable [`Judge`], or `(printable_text, error_reason)`
+type OpenedState = Result<Judge, (String, String)>;
+
+impl Judge {
+    /// Load a shop state once so multiple options on it share sessions, prepared plans, memoized
+    /// odds/money, chained scores, tarot values, and leaving branches.
+    fn open(path: &str, sims: usize) -> OpenedState {
+        let data = GameData::bundled();
+        let run = save::load(std::path::Path::new(path), data).expect("load");
+        let mut pool: [Vec<(String, i64)>; 4] = Default::default();
+        for k in advise::shop_pool(&run, data) {
+            if let Some(c) = data.center(&k) {
+                pool[c.rarity.unwrap_or(1).min(3) as usize].push((k.clone(), c.cost));
+            }
         }
-    }
-    let Some(boss) = run.blinds.iter().find(|b| b.slot == "Boss") else { return (format!("{path}: no boss"), Err("no boss".into())) };
-    // the chained rounds' boss is the judge's (`Judge::bosses`): a state they can't start from (a
-    // blind in play) or whose boss is elsewhere isn't judged
-    if !alone() {
-        let ahead = run.blinds.iter().filter(|b| b.slot != "Boss" && matches!(b.state.as_str(), "Select" | "Upcoming")).count();
-        match whatif::chained_rounds(&run, data) {
-            Ok(r) if r.iter().position(|r| r.boss) == Some(ahead) => {}
-            Ok(_) => return (format!("{path}: can't judge: the rounds ahead don't reach this ante's boss\n"), Err("the rounds ahead don't reach this ante's boss".into())),
-            Err(e) => return (format!("{path}: can't judge: {e}\n"), Err(e)),
+        let Some(boss) = run.blinds.iter().find(|b| b.slot == "Boss") else {
+            return Err((format!("{path}: no boss"), "no boss".into()));
+        };
+        let (boss_name, boss_reward) = (boss.name.clone(), boss.reward);
+        // the chained rounds' boss is the judge's (`Judge::bosses`): a state they can't start from (a
+        // blind in play) or whose boss is elsewhere isn't judged
+        if !alone() {
+            let ahead = run.blinds.iter().filter(|b| b.slot != "Boss" && matches!(b.state.as_str(), "Select" | "Upcoming")).count();
+            match whatif::chained_rounds(&run, data) {
+                Ok(r) if r.iter().position(|r| r.boss) == Some(ahead) => {}
+                Ok(_) => return Err((format!("{path}: can't judge: the rounds ahead don't reach this ante's boss\n"), "the rounds ahead don't reach this ante's boss".into())),
+                Err(e) => return Err((format!("{path}: can't judge: {e}\n"), e)),
+            }
         }
+        let negatives = run.jokers.iter().filter(|sj| sj.edition == Some(Edition::Negative)).count() as i64;
+        // the hands a Celestial pack's planets level: every planet's, a secret hand's once played
+        let planets: Vec<String> = data
+            .centers
+            .iter()
+            .filter(|c| c.set == "Planet")
+            .filter_map(|c| c.config.get("hand_type")?.as_str().map(str::to_string))
+            .filter(|h| run.hand_levels.get(h).is_some_and(|l| l.played > 0 || !matches!(h.as_str(), "Five of a Kind" | "Flush House" | "Flush Five")))
+            .collect();
+        // (advise.rs `fresh_deck_of`)
+        let mut fresh = run.full_deck();
+        for c in &mut fresh {
+            c.face_down = false;
+            c.debuff = false;
+        }
+        fresh.sort_by_key(Card::order_key);
+        let base_slots = run.joker_slots - negatives;
+        Ok(Judge {
+            run,
+            data,
+            sims,
+            sessions: Mutex::new(HashMap::new()),
+            plans: Mutex::new(HashMap::new()),
+            memo: Mutex::new(HashMap::new()),
+            scored: Mutex::new(HashMap::new()),
+            chained: Mutex::new(HashMap::new()),
+            b0_n0: OnceLock::new(),
+            leave_cache: Mutex::new(HashMap::new()),
+            pool,
+            boss: boss_name,
+            boss_reward,
+            base_slots,
+            tarots: OnceLock::new(),
+            fresh,
+            planets,
+        })
     }
-    let held0: Vec<Held> = run.jokers.iter().map(|sj| Held { key: sj.key.clone(), ed: sj.edition.map(ed_name), sell: sj.sell_value, eternal: sj.eternal, rental: sj.rental }).collect();
-    let negatives = held0.iter().filter(|h| h.ed == Some("negative")).count() as i64;
-    // the shop's jokers on screen, at their prices (a rental costs $1 and sells for $1: card.lua
-    // `Card:set_cost`; an eternal one stays, its rent with it: `Card:can_sell_card`)
-    let screen: Vec<(Held, f64)> = run
-        .shop
-        .as_ref()
-        .map(|s| s.jokers.as_slice())
-        .unwrap_or_default()
-        .iter()
-        .map(|x| (Held { key: x.key.clone(), ed: x.edition.map(ed_name), sell: (x.cost / 2).max(1), eternal: x.eternal, rental: x.rental }, x.cost as f64))
-        .collect();
-    // the hands a Celestial pack's planets level: every planet's, a secret hand's once played
-    let planets: Vec<String> = data
-        .centers
-        .iter()
-        .filter(|c| c.set == "Planet")
-        .filter_map(|c| c.config.get("hand_type")?.as_str().map(str::to_string))
-        .filter(|h| run.hand_levels.get(h).is_some_and(|l| l.played > 0 || !matches!(h.as_str(), "Five of a Kind" | "Flush House" | "Flush Five")))
-        .collect();
-    // the advice's tarot values, only for an option that uses one
-    let uses_tarots = option.split('+').any(|o| ["tarot:", "arcana:", "spectral:"].iter().any(|p| o.trim().starts_with(p)));
-    let tarots = if uses_tarots { advise::analyze(&run, data, None, &advise::Options::default()).tarots } else { vec![] };
-    // (advise.rs `fresh_deck_of`)
-    let mut fresh = run.full_deck();
-    for c in &mut fresh {
-        c.face_down = false;
-        c.debuff = false;
-    }
-    fresh.sort_by_key(Card::order_key);
-    let j = Judge {
-        run: &run,
-        data,
-        sims,
-        memo: Mutex::new(HashMap::new()),
-        scored: Mutex::new(HashMap::new()),
-        chained: Mutex::new(HashMap::new()),
-        pool,
-        boss: boss.name.clone(),
-        base_slots: run.joker_slots - negatives,
-        tarots,
-        fresh,
-        planets: planets.clone(),
-    };
-    let share = run.shop_rates.joker_share();
-    let slots = run.shop_rates.slots.max(1) as usize;
-    // the blinds still to play this ante before its boss; the next ante's rewards as this one's
-    let ahead: Vec<i64> = run.blinds.iter().filter(|b| b.slot != "Boss" && matches!(b.state.as_str(), "Select" | "Upcoming")).map(|b| b.reward).collect();
-    let next_ante: Vec<i64> = run.blinds.iter().filter(|b| b.slot != "Boss").map(|b| b.reward).collect();
-    let reroll_now = run.shop.as_ref().map_or(run.base_reroll_cost, |s| s.reroll_cost) as f64;
-    // the free rerolls left in the shop you're in (`next_reroll`)
-    let free_now = run.shop.as_ref().map_or(0, |s| s.free_rerolls.max(0) as usize);
+
+    fn judge_option(&self, path: &str, option: &str, trials: usize) -> (String, Result<Vec<Trials>, String>) {
+        let j = self;
+        let run = &self.run;
+        let data = self.data;
+        let held0: Vec<Held> = run.jokers.iter().map(|sj| Held { key: sj.key.clone(), ed: sj.edition.map(ed_name), sell: sj.sell_value, eternal: sj.eternal, rental: sj.rental }).collect();
+        // the shop's jokers on screen, at their prices (a rental costs $1 and sells for $1: card.lua
+        // `Card:set_cost`; an eternal one stays, its rent with it: `Card:can_sell_card`)
+        let screen: Vec<(Held, f64)> = run
+            .shop
+            .as_ref()
+            .map(|s| s.jokers.as_slice())
+            .unwrap_or_default()
+            .iter()
+            .map(|x| (Held { key: x.key.clone(), ed: x.edition.map(ed_name), sell: (x.cost / 2).max(1), eternal: x.eternal, rental: x.rental }, x.cost as f64))
+            .collect();
+        let planets = &self.planets;
+        let share = run.shop_rates.joker_share();
+        let slots = run.shop_rates.slots.max(1) as usize;
+        // the blinds still to play this ante before its boss; the next ante's rewards as this one's
+        let ahead: Vec<i64> = run.blinds.iter().filter(|b| b.slot != "Boss" && matches!(b.state.as_str(), "Select" | "Upcoming")).map(|b| b.reward).collect();
+        let next_ante: Vec<i64> = run.blinds.iter().filter(|b| b.slot != "Boss").map(|b| b.reward).collect();
+        let reroll_now = run.shop.as_ref().map_or(run.base_reroll_cost, |s| s.reroll_cost) as f64;
+        // the free rerolls left in the shop you're in (`next_reroll`)
+        let free_now = run.shop.as_ref().map_or(0, |s| s.free_rerolls.max(0) as usize);
     // a round's reward, the interest on the money before it, and what the round pays on the
     // board that played it (the module's doc)
     // To the Moon's raise of the interest: the save's rate holds yours (card.lua
@@ -727,12 +859,18 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
         let paid0 = h.paid;
         loop {
             let now = j.aim(&b.js, &b.rest, boss_done);
+            let max_a = j.max_aim(boss_done);
             let mut best: Option<(usize, Vec<Held>, i64, f64)> = None;
-            for (i, (c, price)) in h.cards.iter().enumerate().filter(|(_, c)| c.1 <= b.money) {
-                let (v, sold, a) = j.with(&b.js, &b.rest, c, boss_done);
-                let gain = a - now;
-                if gain > 0.005 && (b.money - price >= pol.reserve || gain >= pol.big) && best.as_ref().is_none_or(|x| a > x.3) {
-                    best = Some((i, v, sold, a));
+            if max_a - now > 0.005 {
+                for (i, (c, price)) in h.cards.iter().enumerate().filter(|(_, c)| c.1 <= b.money) {
+                    let best_a = best.as_ref().map(|x| x.3);
+                    let ok = |a: f64| {
+                        let gain = a - now;
+                        gain > 0.005 && (b.money - price >= pol.reserve || gain >= pol.big) && best_a.is_none_or(|ba| a > ba)
+                    };
+                    if let Some((v, sold, a)) = j.with_if(&b.js, &b.rest, c, boss_done, ok) {
+                        best = Some((i, v, sold, a));
+                    }
                 }
             }
             if let Some((i, v, sold, _)) = best {
@@ -838,7 +976,7 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
             // `Card:apply_to_run`): the interest cap (Seed Money, Money Tree), a round's hand size,
             // hands and discards (Paint Brush, Grabber, Wasteful and their upgrades), in every round
             // the branch plays from here; one that changes anything else isn't played
-            let Some((cap, size, hands, discards)) = shop_picks::judged_voucher(j.run, k, j.data) else { return Err(format!("{k}: a voucher the judge doesn't play")) };
+            let Some((cap, size, hands, discards)) = shop_picks::judged_voucher(&j.run, k, j.data) else { return Err(format!("{k}: a voucher the judge doesn't play")) };
             pay(b, opt, shop_cost(k, Some(cost)))?;
             b.cap = b.cap.max(cap);
             b.rest.size += size;
@@ -873,12 +1011,19 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
             }
             for _ in 0..picks {
                 let now = j.aim(&b.js, &b.rest, false);
-                let pick = shown.iter().enumerate().map(|(i, h)| {
-                    let mut r = b.rest.clone();
-                    r.lv.push(h.clone());
-                    (j.aim(&b.js, &r, false), r, i)
-                }).max_by(|x, y| x.0.total_cmp(&y.0));
-                let Some((_, r, i)) = pick.filter(|p| p.0 > now) else { break };
+                let mut pick: Option<(f64, Rest, usize)> = None;
+                if j.max_aim(false) > now {
+                    for (i, h) in shown.iter().enumerate() {
+                        let mut r = b.rest.clone();
+                        r.lv.push(h.clone());
+                        let best_a = pick.as_ref().map(|p| p.0);
+                        // match `Iterator::max_by(total_cmp)`: ties prefer the later planet (`>=`)
+                        if let Some(a) = j.aim_if(&b.js, &r, false, |a| a > now && best_a.is_none_or(|ba| a.total_cmp(&ba) != std::cmp::Ordering::Less)) {
+                            pick = Some((a, r, i));
+                        }
+                    }
+                }
+                let Some((_, r, i)) = pick else { break };
                 b.rest = r;
                 shown.remove(i);
             }
@@ -903,13 +1048,15 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
             for _ in 0..picks {
                 let now = j.aim(&b.js, &b.rest, false);
                 let mut best: Option<(usize, Vec<Held>, i64, f64)> = None;
-                for (i, (c, price)) in cards.iter().enumerate() {
-                    if *price > b.money {
-                        continue;
-                    }
-                    let (v, sold, a) = j.with(&b.js, &b.rest, c, false);
-                    if a > now + 0.005 && best.as_ref().is_none_or(|x| a > x.3) {
-                        best = Some((i, v, sold, a));
+                if j.max_aim(false) > now + 0.005 {
+                    for (i, (c, price)) in cards.iter().enumerate() {
+                        if *price > b.money {
+                            continue;
+                        }
+                        let best_a = best.as_ref().map(|x| x.3);
+                        if let Some((v, sold, a)) = j.with_if(&b.js, &b.rest, c, false, |a| a > now + 0.005 && best_a.is_none_or(|ba| a > ba)) {
+                            best = Some((i, v, sold, a));
+                        }
                     }
                 }
                 let Some((i, v, sold, _)) = best else { break };
@@ -930,7 +1077,16 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
     if steps.len() > 1 && steps.iter().any(|s| matches!(*s, "leave" | "money")) {
         return (format!("{path} {option}: can't judge: leave and money only alone\n"), Err("leave and money only alone".into()));
     }
+    let show_legs = std::env::var_os("BAV_PLAYON_LEGS").is_some();
+    let show_tarot = std::env::var_os("BAV_PLAYON_SHOW").is_some();
+    let cache_leave = option != "money" && !show_legs;
+    let par_trials = !show_legs && !show_tarot;
     let play = |pol: Policy, take: bool, t: usize| -> Result<Branch, String> {
+        if !take && cache_leave
+            && let Some(b) = j.leave_cache.lock().unwrap().get(&(pol.name, t))
+        {
+            return Ok(b.clone());
+        }
         let mut b = Branch { js: held0.clone(), rest: Rest::default(), money: run.dollars, cap: run.interest_cap, boss: 0.0, next: 0.0, here: Here { cards: screen.clone(), ..Here::default() } };
         if take {
             for (i, s) in steps.iter().enumerate() {
@@ -956,21 +1112,24 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
             next_shop(&mut b, r, false);
         }
         legs.push(b.js.clone());
-        next_shop(&mut b, boss.reward, true);
+        next_shop(&mut b, j.boss_reward, true);
         for &r in &next_ante {
             legs.push(b.js.clone());
             next_shop(&mut b, r, true);
         }
         legs.push(b.js.clone());
-        if std::env::var_os("BAV_PLAYON_LEGS").is_some() {
+        if show_legs {
             let row = |l: &Vec<Held>| l.iter().map(|h| h.key.trim_start_matches("j_")).collect::<Vec<_>>().join(",");
             eprintln!("{} {} trial {t}: {}", pol.name, if take { "take" } else { "leave" }, legs.iter().map(row).collect::<Vec<_>>().join(" | "));
         }
         (b.boss, b.next) = j.bosses(&legs, &b.rest, ahead.len());
+        if !take && cache_leave {
+            j.leave_cache.lock().unwrap().insert((pol.name, t), b.clone());
+        }
         Ok(b)
     };
-    let (b0, n0) = j.bosses(&vec![held0.clone(); ahead.len() + 4], &Rest::default(), ahead.len());
-    let mut out = format!("{path} {option}: ante {} ${} · now {} {b0:.3}, next ante {n0:.3}\n", run.ante, run.dollars, boss.name);
+    let &(b0, n0) = j.b0_n0.get_or_init(|| j.bosses(&vec![held0.clone(); ahead.len() + 4], &Rest::default(), ahead.len()));
+    let mut out = format!("{path} {option}: ante {} ${} · now {} {b0:.3}, next ante {n0:.3}\n", run.ante, run.dollars, j.boss);
     let policies = [
         Policy { name: "spend", reserve: 0.0, big: 0.0, rerolls: 3 },
         Policy { name: "cap", reserve: run.interest_cap as f64, big: 0.05, rerolls: 3 },
@@ -982,7 +1141,7 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
     for pol in policies {
         if option == "leave" || option == "money" {
             // leaving alone: what the shops ahead add with the money you hold, played on
-            let res: Vec<Branch> = (0..trials).map(|t| play(pol, false, t).expect("leaving plays")).collect();
+            let res: Vec<Branch> = run_trials(trials, par_trials, |t| play(pol, false, t)).expect("leaving plays");
             let (db, seb) = mean_se(&res.iter().map(|b| b.boss - b0).collect::<Vec<_>>());
             let (dn, sen) = mean_se(&res.iter().map(|b| b.next - n0).collect::<Vec<_>>());
             let (m, _) = mean_se(&res.iter().map(|b| b.money).collect::<Vec<_>>());
@@ -991,7 +1150,7 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
             kept.push(Trials { policy: pol.name.into(), take: both.clone(), leave: both });
             continue;
         }
-        let res: Result<Vec<(Branch, Branch)>, String> = (0..trials).map(|t| Ok((play(pol, true, t)?, play(pol, false, t)?))).collect();
+        let res: Result<Vec<(Branch, Branch)>, String> = run_trials(trials, par_trials, |t| Ok((play(pol, true, t)?, play(pol, false, t)?)));
         let res = match res {
             Ok(r) => r,
             Err(e) => {
@@ -1018,6 +1177,51 @@ fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String
         kept.push(Trials { policy: pol.name.into(), take: res.iter().map(|(a, _)| a.boss * a.next).collect(), leave: res.iter().map(|(_, b)| b.boss * b.next).collect() });
     }
     (out, Ok(kept))
+    }
+}
+
+/// `judge`'s text, and its trials, or why it can't play the option
+fn judge_trials(path: &str, option: &str, trials: usize, sims: usize) -> (String, Result<Vec<Trials>, String>) {
+    match Judge::open(path, sims) {
+        Ok(j) => j.judge_option(path, option, trials),
+        Err((msg, err)) => (msg, Err(err)),
+    }
+}
+
+/// Run `0..trials` in deterministic order; when `parallel` is true, trial 0 runs first to fail
+/// fast and warm shared caches, and trials `1..trials` run across up to 4 scoped worker threads.
+fn run_trials<T: Send>(trials: usize, parallel: bool, f: impl Fn(usize) -> Result<T, String> + Sync) -> Result<Vec<T>, String> {
+    if trials == 0 {
+        return Ok(vec![]);
+    }
+    let first = f(0)?;
+    if trials == 1 || !parallel {
+        let mut out = Vec::with_capacity(trials);
+        out.push(first);
+        for t in 1..trials {
+            out.push(f(t)?);
+        }
+        return Ok(out);
+    }
+    let max_workers = std::thread::available_parallelism().map_or(4, usize::from).min(4);
+    let workers = (trials - 1).min(max_workers);
+    let next = AtomicUsize::new(1);
+    let slots: Vec<Mutex<Option<Result<T, String>>>> = (0..trials).map(|_| Mutex::new(None)).collect();
+    *slots[0].lock().unwrap() = Some(Ok(first));
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| {
+                loop {
+                    let t = next.fetch_add(1, Ordering::Relaxed);
+                    if t >= trials {
+                        break;
+                    }
+                    *slots[t].lock().unwrap() = Some(f(t));
+                }
+            });
+        }
+    });
+    slots.into_iter().map(|slot| slot.into_inner().unwrap().expect("trial slot filled")).collect()
 }
 
 /// The mean of `v` and its standard error
@@ -1034,9 +1238,21 @@ fn shop_playon() {
     let Some(list) = std::env::var_os("BAV_PLAYON") else { panic!("set BAV_PLAYON to a list of `<state.jkr> <option>` lines") };
     let num = |k: &str, d: usize| std::env::var(k).ok().and_then(|s| s.parse().ok()).unwrap_or(d);
     let (trials, sims) = (num("BAV_PLAYON_TRIALS", 24), num("BAV_PLAYON_SIMS", 150));
+    let mut last: Option<(String, OpenedState)> = None;
     for line in std::fs::read_to_string(list).unwrap().lines().filter(|l| !l.trim().is_empty()) {
         let (path, option) = line.trim().split_once(' ').expect("`<state.jkr> <option>`");
-        print!("{}", judge(path, option.trim(), trials, sims));
+        let state = match &last {
+            Some((p, j)) if p == path => j,
+            _ => {
+                last = Some((path.to_string(), Judge::open(path, sims)));
+                &last.as_ref().expect("just set").1
+            }
+        };
+        let out = match state {
+            Ok(j) => j.judge_option(path, option.trim(), trials).0,
+            Err((msg, _)) => msg.clone(),
+        };
+        print!("{out}");
     }
 }
 
@@ -1157,7 +1373,7 @@ fn shop_judge() {
     let mut cache = read_cache(&code);
     // (the state is keyed by its name and its file's hash: the same name from another history
     // folder, or a file saved again under it, is played again)
-    let mut play = |name: &str, path: &std::path::Path, option: &str| -> Played {
+    let mut play = |name: &str, path: &std::path::Path, option: &str, state: &mut Option<OpenedState>| -> Played {
         let fnv = |b: &[u8]| b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &x| (h ^ x as u64).wrapping_mul(0x100_0000_01b3));
         let name = &format!("{name}@{:016x}", fnv(&std::fs::read(path).unwrap_or_default()));
         let k = (name.to_string(), option.to_string(), trials, sims);
@@ -1165,7 +1381,12 @@ fn shop_judge() {
             return p.clone();
         }
         let t = std::time::Instant::now();
-        let played = judge_trials(&path.to_string_lossy(), option, trials, sims).1;
+        let path_str = path.to_string_lossy();
+        let j = state.get_or_insert_with(|| Judge::open(&path_str, sims));
+        let played = match j {
+            Ok(j) => j.judge_option(&path_str, option, trials).1,
+            Err((_, e)) => Err(e.clone()),
+        };
         eprintln!("{name} {option}: played in {:.0?}", t.elapsed());
         write_cache(&code, name, option, trials, sims, &played);
         cache.insert(k, played.clone());
@@ -1184,7 +1405,8 @@ fn shop_judge() {
             unjudged.push(format!("{line}: {} ({})", r.3, if r.4.is_empty() { "not played" } else { &r.4 }));
             continue;
         }
-        let (a, b) = (play(name, path, &old.2), play(name, path, &new.2));
+        let mut state = None;
+        let (a, b) = (play(name, path, &old.2, &mut state), play(name, path, &new.2, &mut state));
         let (a, b) = match (a, b) {
             (Ok(a), Ok(b)) => (a, b),
             (Err(e), _) | (_, Err(e)) => {
@@ -1259,10 +1481,14 @@ fn money_finds(path: &str, trials: usize, sims: usize) -> String {
     // the pool simulated again: each board as the screen built it
     let boss = a.rounds[key].blind.clone();
     let owned: Vec<String> = run.jokers.iter().map(|j| j.key.clone()).collect();
+    let session = whatif::Session::new(&run, data);
+    let boss_is_last = session.blind_is_last(&boss);
     let fresh = |keys: Vec<String>| {
         let plan = whatif::Plan { jokers: Some(keys), ..Default::default() };
-        let o = whatif::run(&run, data, &plan, FRESH, 0xf2e5).expect("whatif");
-        (o.plan.iter().find(|b| b.label == boss).map_or(1.0, |b| b.p_win), o.plan.last().map_or(0.0, |b| b.p_win))
+        let prep = session.prepare(&plan).expect("whatif");
+        let b = session.plan_blind_odds(&prep, &boss, FRESH, 0xf2e5).map_or(1.0, |o| o.p_win);
+        let n = if boss_is_last { b } else { session.plan_last_odds(&prep, FRESH, 0xf2e5).map_or(0.0, |o| o.p_win) };
+        (b, n)
     };
     let (fb, fnx) = fresh(owned.clone());
     let pool = &a.pool;
@@ -1356,4 +1582,55 @@ fn money_finds_test() {
             mean(&|e| e.1.abs())
         );
     }
+}
+
+#[test]
+fn run_trials_preserves_order_and_lowest_index_error() {
+    assert_eq!(run_trials(0, true, Ok::<_, String>).unwrap(), Vec::<usize>::new());
+    assert_eq!(run_trials(1, true, |t| Ok::<_, String>(t * 10)).unwrap(), vec![0]);
+    for parallel in [false, true] {
+        let got = run_trials(12, parallel, |t| Ok(t * t)).unwrap();
+        let want: Vec<usize> = (0..12).map(|t| t * t).collect();
+        assert_eq!(got, want);
+        // Errors at t = 3 and t = 7 must return t = 3's error deterministically
+        let err = run_trials(12, parallel, |t| {
+            if t == 3 || t == 7 {
+                Err(format!("fail-{t}"))
+            } else {
+                Ok(t)
+            }
+        })
+        .unwrap_err();
+        assert_eq!(err, "fail-3");
+        // Trial 0 failure fails fast without running t > 0
+        let ran = AtomicUsize::new(0);
+        let err0 = run_trials(8, parallel, |t| {
+            ran.fetch_add(1, Ordering::Relaxed);
+            if t == 0 { Err("fail-0".into()) } else { Ok(t) }
+        })
+        .unwrap_err();
+        assert_eq!(err0, "fail-0");
+        assert_eq!(ran.load(Ordering::Relaxed), 1);
+    }
+}
+
+#[test]
+fn celestial_tie_break_matches_iterator_max_by() {
+    let vals = [0.25_f64, 0.5, 0.5, 0.4];
+    let now = 0.2_f64;
+    let via_max_by = vals
+        .iter()
+        .enumerate()
+        .map(|(i, &a)| (a, i))
+        .max_by(|x, y| x.0.total_cmp(&y.0))
+        .filter(|p| p.0 > now);
+    let mut via_pruned: Option<(f64, usize)> = None;
+    for (i, &a) in vals.iter().enumerate() {
+        let best_a = via_pruned.map(|p| p.0);
+        if a > now && best_a.is_none_or(|ba| a.total_cmp(&ba) != std::cmp::Ordering::Less) {
+            via_pruned = Some((a, i));
+        }
+    }
+    assert_eq!(via_pruned, via_max_by);
+    assert_eq!(via_pruned, Some((0.5, 2)));
 }
