@@ -36,7 +36,14 @@ goes into a command: the Colab CLI logs every exec cell's code and output on thi
 an upload logs only its paths), and the run script reads it into botrun's environment as
 CLAUDE_CODE_OAUTH_TOKEN and deletes it before botrun starts (ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN
 unset; cli_session never passes --bare, which ignores the token). A pull holding the token is refused.
-Antigravity and Codex sign in per machine: not wired here.
+Antigravity (`--agent-cli agy`) and Codex (`--agent-cli codex`) sign in on each machine, with the owner's own
+account (the plan's quota, not API billing), as the user `agent` that runs them: after setup the tool starts
+`agy login --no-browser` or `codex login --device-auth` there and prints a line starting "SIGN-IN:" with the
+link (and Codex's one-time code, entered on OpenAI's page; device-code sign-in must be on in ChatGPT's
+Security settings). Antigravity then wants the code its page shows back: typed here when this runs in a
+terminal, else put in /dev/shm/bav-login-code on this PC (the tool waits 15 minutes; a chat writes it from
+the owner's private input). The code goes over like the Claude token. The CLI keeps its login in its own
+files on the machine (`~agent/.gemini`, `~agent/.codex`), gone with it and never pulled.
 
 The machine's disk is gone once Colab takes it back, and on the owner's plan nothing keeps a machine
 alive for long without a client: pull before suspending this PC for long (`--stop`), or `--attach` after.
@@ -91,11 +98,21 @@ if [ -d /root/.vibe ]; then
   ln -sf /root/.local/share/uv/tools/mistral-vibe/bin/vibe-acp /root/.t3/tools/mistral-vibe/{vibe}/linux-x86_64/vibe-acp
   chmod 644 /root/.vibe/.env; chmod -R o+rX /root/.vibe /root/.local/share/uv
 fi
+if [ -f /root/bwrap-standin.py ]; then
+  id agent >/dev/null 2>&1 || useradd -m -s /bin/bash agent
+fi
+if [ -f /root/want-agy ]; then  # installed as `agent`, who signs in and runs it
+  su - agent -c 'curl -fsSL https://antigravity.google/cli/install.sh | bash' >/dev/null || fail
+  ln -sf /home/agent/.local/bin/agy /usr/local/bin/agy; agy --version || fail
+fi
+if [ -f /root/want-codex ]; then
+  su - agent -c 'curl -fsSL https://chatgpt.com/codex/install.sh | sh' >/dev/null || fail
+  ln -sf "$(ls /home/agent/.codex/packages/standalone/releases/*/bin/codex | tail -1)" /usr/local/bin/codex; codex --version || fail
+fi
 if [ -f /root/want-claude ]; then
 {claude_install}
 fi
-if [ -f /root/bwrap-standin.py ]; then  # an agent run: the sandbox's stand-in and its user
-  id agent >/dev/null 2>&1 || useradd -m -s /bin/bash agent
+if [ -f /root/bwrap-standin.py ]; then  # an agent run: the sandbox's stand-in
   chmod -R o+rX /root/.cargo/bin /root/.rustup
   install -m 755 /root/bwrap-standin.py /usr/local/bin/bwrap
   su agent -s /bin/bash -c 'touch /root/balatro-advisor/x 2>/dev/null' && fail
@@ -257,8 +274,8 @@ def pack(cli, commit, args):
     (root / "run.sh").write_text(RUN.replace("{args}", shlex.join(args)).replace("{token_env}", TOKEN_ENV))
     if cli:
         (root / "bwrap-standin.py").write_text(STANDIN)
-    if cli == "claude":
-        (root / "want-claude").write_text("")
+    if cli in ("claude", "agy", "codex"):
+        (root / f"want-{cli}").write_text("")
     if cli == "vibe":
         vibe = HOME / ".vibe"
         (root / ".vibe").mkdir()
@@ -325,6 +342,61 @@ def token_in(folder):
     tokens = [t.encode() for t in map(keyring_token, CLAUDE_ACCOUNTS) if t]
     return [str(f.relative_to(folder)) for f in folder.rglob("*") if f.is_file() and not f.is_symlink()
             and any(t in f.read_bytes() for t in tokens)]
+
+
+LOGIN_CODE = pathlib.Path("/dev/shm/bav-login-code")
+LOGIN = {  # how each CLI signs in on the machine, as `agent`; its output goes to /root/login.log
+    "agy": "agy login --no-browser",
+    "codex": "codex login --device-auth",
+}
+STATUS = {"agy": "agy login --status", "codex": "codex login status"}
+
+
+def sign_in(session, cli):
+    """The CLI's own sign-in on the machine, the owner opening the link it prints: True once signed in."""
+    sh_retried(session, "rm -f /dev/shm/bav-login-in /root/login.log; mkfifo -m 600 /dev/shm/bav-login-in; "
+               "chown agent /dev/shm/bav-login-in; (setsid nohup su - agent -c "
+               + shlex.quote("exec 3<>/dev/shm/bav-login-in; " + LOGIN[cli] + " <&3")
+               + " > /root/login.log 2>&1 < /dev/null; echo \"login-exit $?\" >> /root/login.log) >/dev/null 2>&1 &")
+    time.sleep(10)
+    out = sh(session, "sed 's/\\x1b\\[[0-9;]*m//g' /root/login.log")
+    links = [w for w in out.split() if w.startswith("https://")]
+    codes = [w for w in out.split() if len(w) >= 9 and w.count("-") == 1 and w.replace("-", "").isalnum() and w.isupper()]
+    if not links:
+        print(out[-500:])
+        return False
+    if cli == "codex":
+        print(f"SIGN-IN: open {links[0]} and enter the code {codes[0] if codes else '(see above)'} (15 minutes)", flush=True)
+    else:
+        print(f"SIGN-IN: open {links[0]} and give back the code the page shows", flush=True)
+        LOGIN_CODE.unlink(missing_ok=True)
+        if sys.stdin.isatty():
+            import getpass
+            code = getpass.getpass("the code: ").strip()
+            fd = os.open(LOGIN_CODE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w") as f:
+                f.write(code)
+        else:
+            print(f"(waiting for {LOGIN_CODE} on this PC)", flush=True)
+            for _ in range(90):
+                if LOGIN_CODE.is_file() and LOGIN_CODE.stat().st_size:
+                    break
+                time.sleep(10)
+            else:
+                return False
+        try:
+            upload(session, LOGIN_CODE, "/dev/shm/bav-login-code")
+        finally:
+            LOGIN_CODE.unlink(missing_ok=True)
+        sh(session, "{ tr -d '\\r\\n ' < /dev/shm/bav-login-code; echo; } > /dev/shm/bav-login-in; rm -f /dev/shm/bav-login-code")
+    for _ in range(90):  # Codex waits for the page; Antigravity for its code to check out
+        out = sh(session, "grep -a login-exit /root/login.log")
+        if "login-exit" in out.replace("grep -a login-exit", ""):
+            break
+        time.sleep(10)
+    ok = "STATUS-0" in sh(session, f"su - agent -c {shlex.quote(STATUS[cli])}; echo STATUS-$?")
+    print(f"{cli} signed in on the machine" if ok else f"{cli} isn't signed in: {sh(session, 'tail -5 /root/login.log')[-300:]}", flush=True)
+    return ok
 
 
 def check_claude(session, account):
@@ -394,8 +466,8 @@ def main():
     agent = any(x == "--strategy=agent" or (x == "--strategy" and args[i + 1:i + 2] == ["agent"]) for i, x in enumerate(args))
     cli = next((args[i + 1] for i, x in enumerate(args[:-1]) if x == "--agent-cli"), None) \
         or next((x.split("=", 1)[1] for x in args if x.startswith("--agent-cli=")), "vibe")
-    if cli not in ("vibe", "claude"):
-        sys.exit(f"--agent-cli {cli} isn't wired for Colab (it signs in per machine): run it on this PC")
+    if cli not in ("vibe", "claude", "agy", "codex"):
+        sys.exit(f"--agent-cli {cli}: no such CLI")
     if cli == "claude":
         claude_token(a.claude_account)  # fails before a machine is taken
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
@@ -428,6 +500,9 @@ def main():
             sys.exit("setup failed: the machine is stopped")
     if agent and cli == "claude":
         send_token(a.session, a.claude_account)
+    if agent and cli in LOGIN and not sign_in(a.session, cli):
+        print(colab("stop", "-s", a.session)[1].splitlines()[-1])
+        sys.exit(f"{cli} didn't sign in on the machine: it is stopped")
     sh_retried(a.session, "[ -f /root/run.log ] || (setsid nohup /root/run.sh > /root/run.log 2>&1 < /dev/null &)")
     print(f"botrun started on {a.session}: {' '.join(args)}", flush=True)
     watch(a.session)
