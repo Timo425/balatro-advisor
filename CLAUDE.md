@@ -150,7 +150,8 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   them. Its docstring has the rest; runs.jsonl's `game` says which ran (since 2026-12-03).
   A run can also go to a rented Colab machine, native there: `tools/colab_run.py -- <botrun's
   arguments>` sets it up, plays, pulls the runs into `bot-colab-<session>/` and stops the machine
-  (its docstring; at most two machines at once; vault `AI/Agentic/colab.md`). A model's one-seed try
+  (its docstring; at most two machines at once; vault `AI/Agentic/colab.md`; `--models a,b,c` plays
+  several models in a row on one machine, one setup and one sign-in). A model's one-seed try
   with the advice: the command and Vibe's model ids are in the vault note above, "LLM runs outside
   the benchmark" (`tools/colab_run.py --stop` before the PC suspends). The agent runs on Mistral Vibe
   by default; `--agent-cli claude|agy|codex` runs Claude Code, Antigravity or Codex headless instead

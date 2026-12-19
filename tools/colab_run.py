@@ -4,11 +4,14 @@
     tools/colab_run.py -- --seeds BAVANG02 --deck ANAGLYPH --stake GOLD -v
     tools/colab_run.py -- --seeds BAVANG02 --deck ANAGLYPH --stake GOLD --strategy agent --agent-model mistral-5-0-nano -v
     tools/colab_run.py -- --seeds BAVANG02 --deck ANAGLYPH --stake GOLD --strategy agent --agent-cli claude --agent-model claude-haiku-5-5 -v
+    tools/colab_run.py --models gpt-6-luna,gpt-6.1-terra -- --seeds BAVANG02 --deck ANAGLYPH --stake GOLD --strategy agent --agent-cli codex -v
     tools/colab_run.py --check-claude      # a plain CPU machine: is the Claude token accepted? (`claude -p ok`), then stopped
     tools/colab_run.py --attach            # after a suspend or in a new chat: watch the running one, pull, stop
     tools/colab_run.py --stop              # pull what's there and stop the machine, whatever state the run is in
 
-Everything after `--` goes to botrun as it is; `--game native` is added. The machine is a TPU v5e one by
+Everything after `--` goes to botrun as it is; `--game native` is added. `--models a,b,c` plays one agent run
+per model in a row on the one machine (one setup, one sign-in: a CLI's sign-in is its account's, the model a
+flag), each with `--agent-model` set and the model added to the label; each run is pulled home as it ends. The machine is a TPU v5e one by
 default (24 cores, about 2x the main PC on CPU work, 3.43 compute units/h; its TPU unused), `--machine cpu`
 the high-RAM CPU one (8 cores, 0.26 units/h); at most two machines run at once on the owner's plan
 (vault AI/Agentic/colab.md has the measurements). It needs the official Colab CLI signed in
@@ -134,9 +137,7 @@ export PYTHONUNBUFFERED=1 PATH=/root/.cargo/bin:/root/.local/bin:$PATH BALATRO_E
 export BAV_BOT_DIR=/root/bot-colab BAV_VIBE_RUN=/root/vibe-run/vibe_run.py
 {token_env}
 cd /root/balatro-advisor
-python3 tools/botrun.py --game native {args}
-echo "botrun-exit $?"
-"""
+{runs}"""
 
 STANDIN = r'''#!/usr/bin/env python3
 # Stand-in for bwrap on Colab (tools/colab_run.py; no namespaces there). Not a sandbox of the same
@@ -250,7 +251,7 @@ def game_exe():
     return exe
 
 
-def pack(cli, commit, args):
+def pack(cli, commit, series):
     """The files for the machine, in parts small enough for one upload each (~70 MB fails at times)."""
     if not (NATIVE / "love/bin/love").exists() or not (NATIVE / "liblovely.so").exists():
         sys.exit(f"no native setup in {NATIVE} (vault Arvutimängud/Balatro/advisor-second-machine.md §9)")
@@ -271,7 +272,8 @@ def pack(cli, commit, args):
     shutil.copy2(game_exe(), root / "game/Balatro.exe")
     (root / "setup.sh").write_text(SETUP.replace("{commit}", commit).replace("{vibe}", VIBE_VERSION)
                                    .replace("{claude_install}", CLAUDE_INSTALL.replace("{claude}", claude_version() if cli == "claude" else "")))
-    (root / "run.sh").write_text(RUN.replace("{args}", shlex.join(args)).replace("{token_env}", TOKEN_ENV))
+    runs = "".join(f"python3 tools/botrun.py --game native {shlex.join(one)}\necho \"botrun-exit $?\"\n" for one in series)
+    (root / "run.sh").write_text(RUN.replace("{runs}", runs).replace("{token_env}", TOKEN_ENV))
     if cli:
         (root / "bwrap-standin.py").write_text(STANDIN)
     if cli in ("claude", "agy", "codex"):
@@ -302,6 +304,13 @@ def pack(cli, commit, args):
 
 
 def pull_and_stop(session):
+    pull(session)
+    print(colab("stop", "-s", session)[1].splitlines()[-1])
+    print(colab("sessions")[1])
+
+
+def pull(session):
+    """The machine's run folder into DEST (the runs so far); exits, leaving the machine running, if it can't."""
     out = sh_retried(session, "cp /root/run.log /root/setup.log /root/bot-colab/ 2>/dev/null; cd /root && tar czf bot.tgz --exclude=.env bot-colab && ls -la bot.tgz")
     if "bot.tgz" not in out:
         sys.exit(f"nothing to pull ({out[-200:]}): the machine is left running ({session}); retry with --stop")
@@ -333,8 +342,6 @@ def pull_and_stop(session):
         if '"strategy": "agent"' in (DEST / "runs.jsonl").read_text() if (DEST / "runs.jsonl").is_file() else False:
             print("An LLM run: record it as a row in the vault note Arvutimängud/Balatro/advisor-bot-benchmark.md, "
                   "\"LLM runs outside the benchmark\" (the repo CLAUDE.md's rule).")
-    print(colab("stop", "-s", session)[1].splitlines()[-1])
-    print(colab("sessions")[1])
 
 
 def token_in(folder):
@@ -434,6 +441,7 @@ def check_claude(session, account):
 
 
 def watch(session):
+    pulled = 0
     while True:
         code, listed = colab("sessions")
         if code == 124:  # the CLI hung, not the machine: ask again next time
@@ -441,10 +449,17 @@ def watch(session):
             continue
         if f"[{session}]" not in listed:
             sys.exit(f"no Colab session {session}: the machine is gone, and with it what it hadn't sent")
-        tail = [l for l in sh(session, "tail -2 /root/run.log").splitlines() if l != "step-done"]
-        print(time.strftime("%H:%M"), tail[-1][:160] if tail else "", flush=True)
-        if any("botrun-exit" in l for l in tail):
-            break
+        out = sh(session, "tail -1 /root/run.log; echo \"RUNS $(grep -c botrun-exit /root/run.log) OF $(grep -c '^python3 tools/botrun' /root/run.sh)\"")
+        lines = [l for l in out.splitlines() if l != "step-done"]
+        count = next((l.split() for l in lines if l.startswith("RUNS ")), None)
+        print(time.strftime("%H:%M"), next((l for l in lines if not l.startswith("RUNS ")), "")[:160], flush=True)
+        if count and len(count) == 4 and count[1].isdigit() and count[3].isdigit():
+            ended, runs = int(count[1]), int(count[3])
+            if runs and ended >= runs:
+                break
+            if ended > pulled:  # a run of the series ended: home now, not at the end
+                pull(session)
+                pulled = ended
         time.sleep(POLL_S)
     pull_and_stop(session)
 
@@ -455,6 +470,7 @@ def main():
     p.add_argument("--session", default=SESSION, help="the Colab session's name")
     p.add_argument("--attach", action="store_true", help="watch the running session, then pull and stop")
     p.add_argument("--stop", action="store_true", help="pull what's there now and stop the machine")
+    p.add_argument("--models", help="agent runs, one per model (comma-separated), in a row on one machine")
     p.add_argument("--check-claude", action="store_true", help="a CPU machine: is the Claude token accepted? then stopped")
     p.add_argument("--claude-account", choices=CLAUDE_ACCOUNTS, default="main",
                    help="whose Claude token an --agent-cli claude run (or --check-claude) uses; chosen before the run")
@@ -485,7 +501,13 @@ def main():
         sys.exit(f"{commit[:7]} isn't on GitHub: the machine clones it, so push it first")
     if "--label" not in args:
         args += ["--label", f"colab-{a.machine}-{commit[:7]}"]
-    parts = pack(cli if agent else None, commit, args)
+    models = [m for m in (a.models or "").split(",") if m]
+    if models and (not agent or "--agent-model" in args):
+        sys.exit("--models is for agent runs (--strategy agent) and sets --agent-model itself")
+    series = [args] if not models else [
+        [x if args[i - 1:i] != ["--label"] else f"{x}-{m}" for i, x in enumerate(args)] + ["--agent-model", m]
+        for m in models]
+    parts = pack(cli if agent else None, commit, series)
     code, listed = colab("sessions")
     if f"[{a.session}]" in listed:
         sys.exit(f"a Colab session {a.session} is running: --attach to it, --stop it, or name another (--session)")
@@ -514,7 +536,7 @@ def main():
         print(colab("stop", "-s", a.session)[1].splitlines()[-1])
         sys.exit(f"{cli} didn't sign in on the machine: it is stopped")
     sh_retried(a.session, "[ -f /root/run.log ] || (setsid nohup /root/run.sh > /root/run.log 2>&1 < /dev/null &)")
-    print(f"botrun started on {a.session}: {' '.join(args)}", flush=True)
+    print(f"botrun started on {a.session}: {' '.join(args)}" + (f", models {', '.join(models)}" if models else ""), flush=True)
     watch(a.session)
 
 
