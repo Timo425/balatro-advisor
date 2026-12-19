@@ -73,6 +73,27 @@ _Found 2026-12-13 by gap 37's card: Best play now names the jokers' order for it
 
 Changes the bot only: before a play whose `joker_indices` is set, rearrange the jokers to it once its sale or consumable is done (the game's own joker move, as `arrange_jokers` does), play, and leave them for the next move's advice (the next analysis reads the row as it then sits). Test: level 1 (`tools/botcheck.py` on the copy-board moments a bot run kept) and level 2 (one run of about 20 minutes on a seed where a Blueprint or Brainstorm shows early: BAVANG23 or BAVANG09 by the runs above), the game's refusals and the score each moved play gets against the advice's.
 
+## The bot sells at Verdant Leaf when Best play says to
+
+Where: the game (bot runs)
+
+_Moved up 2026-12-19 on the owner's word, after the joker-order card and before the LLM card's 25-seed batch ("yes move it after the joker card"), once a count showed at least two benchmark seeds end at Verdant Leaf._
+
+Worth: at least two of the 25 benchmark seeds have Verdant Leaf as their Ante 8 boss, BAVANG02 and BAVANG09 (seeds no run took to Ante 8 not known; counted 2026-12-19 from the saved states of the 16 runs that reached Ante 8: Violet Vessel 3, Crimson Heart 2, Cerulean Bell 1, 5 not read). The bot beat it three times on BAVANG09 (56b00e3, its no-skip run, 9578dc9 at small) without ever selling, and Sonnet's agent run lost to it on BAVANG02 (below). Where Best play's pick is "Sell X, then …", the bot plays the move debuffed without the sale, unlogged; how often it named one in those runs isn't known (hand analyses aren't saved). A win there is a run won, the benchmark's headline number.
+
+_Found 2026-11-30 by "Gap 15's Verdant Leaf half": Best play's pick carries `sell_first` / `sell_index` / `sell_key`, which `tools/botrun.py` `play_hand` doesn't read (it reads `use_first` only). Changes the bot; level 2 needs a seed reaching Verdant Leaf._
+
+_Amended 2026-12-19: the first run to reach it, Sonnet 5.5 as the agent on BAVANG02 (`agent-sonnet-high-9df7a29`, vault note's LLM table): two hands played at 0% (18,190 of 400,000), then the third hand's analysis passed 300 s and ended the run (`errors`). Whether Best play named a sale there isn't known (hand analyses aren't saved). Its Verdant Leaf state is saved for step 3: `~/.local/share/balatro-advisor/bot/shops/BAVANG02-11/a8-r18-108-error.jkr` (after two hands; that state's analysis took over 300 s on the main PC under the run's load)._
+
+Prompt:
+```
+1. Read tools/botrun.py's docstring, `play_hand`, `sell_joker` / `sell_for`.
+2. In `play_hand`, a pick with `sell_index` sells that joker first through `sell_for` (it checks the key), then re-analyses as after a use; a refused sale goes in `not_followed` ("blind: sell X first"), and the move then is Best play's best one without a sale.
+3. Test: a bot run on a seed whose Ante 8 boss is Verdant Leaf, if one reaches it; else on a saved Verdant Leaf state loaded in Profile 3.
+
+Done = the bot sells as Best play says at Verdant Leaf, or says it couldn't.
+```
+
 ## An LLM choosing over the advice, as a way to play this repo supports: the comparisons, the 25 seeds, the README
 
 Where: the game (bot runs on the benchmark seeds, natively; the agent runs through the owner's Mistral Vibe sign-in)
@@ -87,7 +108,7 @@ What it changes: neither the advice nor the bot's own picks; a second way to pla
 
 1. The comparisons, one run each per seed, on BAVANG02 and 3-4 more of the seeds where the bot dies early, with `-v` (every hand logged): the advice's view against the game view (one each done on BAVANG02); a session that starts afresh each ante with a summary of the run's moves and plans (a flag, default off), against one session per run, on time, allowance and play. The model alone (every decision its own, the hands too) is not this card's: the owner runs it as a one-seed curiosity in their balatro-agent repo (`tools/vibe_play.py`), recorded in the vault note, not benchmarked here. Pick the setup by allowance, time and whether the play reads sound to someone who knows the game, not by one seed's ante.
 2. Freeze the agent's guide (`agent_play.py` `GUIDE`, `GUIDE_GAME`) and the setup before the batch: one tuned on the 25 seeds' own runs reads better than it is. The seeds used in step 1 stay in the batch, their step 1 runs apart from it.
-3. The batch, after the card "The bot moves its jokers for each play" (the owner's word, 2026-12-19): `--bench` with `--strategy agent` (untested together: its skip of seeds already played, its label, `--resume` after a crash, which counts as part of the run, not a restart), in a worktree of one commit as the vault note gives, beside the bot's own batch at that commit (or its last batch, the advice commits since moving no pick). The owner says go before each batch: it holds the main PC's heavy-job slot for about a day and uses a share of the month's allowance. The first batch is 5 Flash at high thinking (the model the comparisons ran on); another model gets a batch only on the owner's word, after its one-seed try in the vault note.
+3. The batch, after the cards "The bot moves its jokers for each play" and "The bot sells at Verdant Leaf when Best play says to" (the owner's word, 2026-12-19): `--bench` with `--strategy agent` (untested together: its skip of seeds already played, its label, `--resume` after a crash, which counts as part of the run, not a restart), in a worktree of one commit as the vault note gives, beside the bot's own batch at that commit (or its last batch, the advice commits since moving no pick). The owner says go before each batch: it holds the main PC's heavy-job slot for about a day and uses a share of the month's allowance. The first batch is 5 Flash at high thinking (the model the comparisons ran on); another model gets a batch only on the owner's word, after its one-seed try in the vault note.
 4. A way to play anyone can set up: the Vibe runner moved into the repo (`tools/`, with its sandbox: read-only, the agent's own state copy, no MCP servers, the run's earlier data hidden), no path of the owner's vault left in the code (what to hide from the agent: the advisor's data folder and the repo's fixtures, plus a setting), the model and thinking settings, and the setup in docs/development.md: Mistral Vibe installed and signed in on the person's own account (Vibe's own CLI run headless, never its key or token handed to other software), the game run natively or with a window, one command. Other agents (Claude Code, Codex, Gemini) are not in this card: the owner asks for them if wanted.
 5. The README: a short section beside "Benchmark: the advice playing on its own", what the mode is (an LLM decides between blinds, the advice plays the hands, the LLM sees the advice's reading and can test a plan), the one command and what it needs, and one small table with a row per full batch (25 seeds; no pilots, no partial batches): the advice alone, the advice with each model that ran the batch (model and thinking named), and the game view once it has run; wins, runs past Ante 5, the median hours and the allowance per run; date and commit; the owner's own rate stays the context line. The vault note keeps every batch and pilot, with what the agent overrode and why. `tools/status.py --bench` gains the agent batches' rows (its series already name the model and the view).
 
@@ -1005,23 +1026,6 @@ Prompt:
 4. Prove it per CLAUDE.md step 4 (the history check on those states and the judge), gap 13 and gap 15 updated (the bend gone), commit with `valuation:` and push.
 
 Done = a win at the win ante's boss is worth the win alone, and gap 15's bend of rule 1 is gone.
-```
-
-## The bot sells at Verdant Leaf when Best play says to
-
-Worth: at least two of the 25 benchmark seeds have Verdant Leaf as their Ante 8 boss, BAVANG02 and BAVANG09 (seeds no run took to Ante 8 not known; counted 2026-12-19 from the saved states of the 16 runs that reached Ante 8: Violet Vessel 3, Crimson Heart 2, Cerulean Bell 1, 5 not read). The bot beat it three times on BAVANG09 (56b00e3, its no-skip run, 9578dc9 at small) without ever selling, and Sonnet's agent run lost to it on BAVANG02 (below). Where Best play's pick is "Sell X, then …", the bot plays the move debuffed without the sale, unlogged; how often it named one in those runs isn't known (hand analyses aren't saved). A win there is a run won, the benchmark's headline number.
-
-_Found 2026-11-30 by "Gap 15's Verdant Leaf half": Best play's pick carries `sell_first` / `sell_index` / `sell_key`, which `tools/botrun.py` `play_hand` doesn't read (it reads `use_first` only). Changes the bot; level 2 needs a seed reaching Verdant Leaf._
-
-_Amended 2026-12-19: the first run to reach it, Sonnet 5.5 as the agent on BAVANG02 (`agent-sonnet-high-9df7a29`, vault note's LLM table): two hands played at 0% (18,190 of 400,000), then the third hand's analysis passed 300 s and ended the run (`errors`). Whether Best play named a sale there isn't known (hand analyses aren't saved). Its Verdant Leaf state is saved for step 3: `~/.local/share/balatro-advisor/bot/shops/BAVANG02-11/a8-r18-108-error.jkr` (after two hands; that state's analysis took over 300 s on the main PC under the run's load)._
-
-Prompt:
-```
-1. Read tools/botrun.py's docstring, `play_hand`, `sell_joker` / `sell_for`.
-2. In `play_hand`, a pick with `sell_index` sells that joker first through `sell_for` (it checks the key), then re-analyses as after a use; a refused sale goes in `not_followed` ("blind: sell X first"), and the move then is Best play's best one without a sale.
-3. Test: a bot run on a seed whose Ante 8 boss is Verdant Leaf, if one reaches it; else on a saved Verdant Leaf state loaded in Profile 3.
-
-Done = the bot sells as Best play says at Verdant Leaf, or says it couldn't.
 ```
 
 ## Verdant Leaf: the simulated player's own sale raced, not picked by points
