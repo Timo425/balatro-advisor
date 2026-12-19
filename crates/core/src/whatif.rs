@@ -6,12 +6,17 @@
 //! Acorn, as they sit; `chained` arranges each
 //! round's jokers the same way, once a round (`chained`).
 
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+
 use serde::Serialize;
 
 use crate::data::GameData;
 use crate::engine::{Board, Joker, Rng, Rolls};
 use crate::model::{Card, Edition};
-use crate::save::RunState;
+use crate::save::{BlindSlot, RunState};
 use crate::sim::{self, RoundStart};
 
 /// A plan, as changes to the current run.
@@ -111,281 +116,429 @@ fn joker_key(spec: &str, data: &GameData) -> Result<(String, Option<Edition>), S
     Ok((key, edition))
 }
 
-pub fn run(run: &RunState, data: &GameData, plan: &Plan, sims: usize, seed: u64) -> Result<Outcome, String> {
-    let base = Board::from_run(run, data);
-    let mut notes = Vec::new();
+static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 
-    // Jokers after the plan
-    let owned: Vec<Joker> = base.jokers.clone();
-    let from_owned_or_new = |key: &str, edition: Option<Edition>, used: &mut Vec<bool>| -> Result<Joker, String> {
-        let mut j = match owned.iter().enumerate().find(|(i, j)| j.key == key && !used[*i]) {
-            Some((i, j)) => {
-                used[i] = true;
-                j.clone()
-            }
-            // named again: a copy of the one you own, else a fresh one
-            None => owned.iter().find(|j| j.key == key).cloned().map_or_else(|| Joker::from_key(key, data).ok_or(format!("no joker {key}")), Ok)?,
-        };
-        if edition.is_some() {
-            j.edition = edition;
-        }
-        Ok(j)
-    };
-    // the jokers the plan's sales copy into the row (a charged Invisible Joker's), each taking a slot
-    let mut copies = 0i64;
-    let jokers: Vec<Joker> = if let Some(list) = &plan.jokers {
-        let mut used = vec![false; owned.len()];
-        list.iter().map(|s| joker_key(s, data).and_then(|(k, e)| from_owned_or_new(&k, e, &mut used))).collect::<Result<_, _>>()?
-    } else {
-        let mut js = owned.clone();
-        for s in &plan.sell {
-            let (k, _) = joker_key(s, data)?;
-            let i = js.iter().position(|j| j.key == k).ok_or_else(|| format!("you don't have {}", data.name(&k)))?;
-            if run.jokers.iter().any(|sj| sj.key == k && sj.eternal) {
-                notes.push(format!("{} is eternal: the game won't let you sell it", data.name(&k)));
-            }
-            // (card.lua `Card:calculate_joker`, `selling_self`, on the row the plan's sales before
-            // it leave: `Board::sale_copies`)
-            let row = Board { jokers: js.clone(), ..base.clone() };
-            if row.sale_copies(i) {
-                copies += 1;
-                notes.push(format!("not modelled: {} is charged, so selling it copies one of your other jokers into the row", data.name(&k)));
-            }
-            js.remove(i);
-        }
-        for s in &plan.add {
-            let (k, e) = joker_key(s, data)?;
-            let mut j = Joker::from_key(&k, data).ok_or(format!("no joker {k}"))?;
-            j.edition = e;
-            js.push(j);
-        }
-        js
-    };
-    // The jokers the plan adds and takes away (by key; an owned one kept is neither): their hand
-    // size, hands and discards change every round not yet started (`advise::apply_mods`)
-    let (added, removed): (Vec<&Joker>, Vec<&Joker>) = {
-        let mut left: Vec<&Joker> = jokers.iter().collect();
-        let mut removed = vec![];
-        for o in &owned {
-            match left.iter().position(|j| j.key == o.key) {
-                Some(i) => {
-                    left.remove(i);
-                }
-                None => removed.push(o),
-            }
-        }
-        (left, removed)
-    };
-    // (a `--jokers` list that leaves out a charged Invisible Joker sells it, on your row as it is)
-    if plan.jokers.is_some() {
-        for (o, j) in owned.iter().enumerate() {
-            if removed.iter().any(|r| std::ptr::eq(*r, j)) && base.sale_copies(o) {
-                copies += 1;
-                notes.push(format!("not modelled: {} is charged, so selling it copies one of your other jokers into the row", data.name(&j.key)));
-            }
-        }
-    }
-    // (the save's slots already count the Negatives you own, card.lua `Card:add_to_deck`: only the
-    // plan's change in them moves the limit)
-    let negatives = |js: &[Joker]| js.iter().filter(|j| j.edition == Some(Edition::Negative)).count() as i64;
-    let slots = run.joker_slots + negatives(&jokers) - negatives(&owned);
-    if jokers.len() as i64 + copies > slots {
-        notes.push(format!("{} jokers but only {slots} slots", jokers.len() as i64 + copies));
+/// Cached `(now_cash, now_besides)` keyed by `(arranged, sims, seed)`
+type NowCashCache = Mutex<HashMap<(bool, usize, u64), (Vec<Option<f64>>, f64)>>;
+
+/// A reusable baseline for evaluating multiple plans against the same `RunState` without
+/// repeating current-board setup, joker arrangement, or plain-round money simulations.
+/// `whatif::run` delegates to this so both paths share one implementation.
+pub struct Session<'a> {
+    id: u64,
+    run: Cow<'a, RunState>,
+    data: &'a GameData,
+    base: Board,
+    full_now: Vec<Card>,
+    rentals_now: usize,
+    next_pool: Option<Arc<[(String, f64)]>>,
+    now_jokers_arranged: OnceLock<Vec<Joker>>,
+    now_cash: NowCashCache,
+}
+
+/// A resolved plan prepared against a [`Session`], with its jokers arranged once and ready for
+/// selective blind-odds or money evaluation.
+pub struct PreparedPlan {
+    session_id: u64,
+    plan_jokers: Vec<Joker>,
+    added: Vec<Joker>,
+    removed: Vec<Joker>,
+    notes: Vec<String>,
+    hand: Vec<Card>,
+    pile: Vec<Card>,
+    full_after: Vec<Card>,
+    sold: i64,
+    bought: i64,
+    rentals: usize,
+    arranged: bool,
+}
+
+impl<'a> Session<'a> {
+    pub fn new(run: &'a RunState, data: &'a GameData) -> Self {
+        Self::from_cow(Cow::Borrowed(run), data)
     }
 
-    // Cards after the plan: changes land on the hand first, then the draw pile
-    let mut hand = run.hand.clone();
-    let mut pile = run.draw_pile.clone();
-    let same = |a: &Card, b: &Card| a.same_kind(b);
-    for (from, to) in &plan.set_cards {
-        if let Some(c) = hand.iter_mut().find(|c| same(c, from)) {
-            *c = *to;
-        } else if let Some(c) = pile.iter_mut().find(|c| same(c, from)) {
-            *c = *to;
-        } else {
-            return Err(format!("no card {} in your hand or draw pile", from.label()));
-        }
+    pub fn owned(run: RunState, data: &'a GameData) -> Self {
+        Self::from_cow(Cow::Owned(run), data)
     }
-    for c in &plan.remove_cards {
-        if let Some(i) = hand.iter().position(|x| same(x, c)) {
-            hand.remove(i);
-        } else if let Some(i) = pile.iter().position(|x| same(x, c)) {
-            pile.remove(i);
-        } else {
-            return Err(format!("no card {} to remove", c.label()));
-        }
-    }
-    pile.extend(plan.add_cards.iter().copied());
-    let full_after: Vec<Card> = hand.iter().chain(pile.iter()).chain(run.discard_pile.iter()).copied().collect();
 
-    let board_with = |js: &[Joker], deck: &[Card]| {
-        let mut b = base.clone();
+    fn from_cow(run: Cow<'a, RunState>, data: &'a GameData) -> Self {
+        let id = NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed);
+        let base = Board::from_run(&run, data);
+        let full_now = run.full_deck();
+        let rentals_now = run.jokers.iter().filter(|j| j.rental).count();
+        let next_pool = crate::advise::next_boss_pool(&run, data);
+        Self { id, run, data, base, full_now, rentals_now, next_pool, now_jokers_arranged: OnceLock::new(), now_cash: Mutex::new(HashMap::new()) }
+    }
+
+    /// True when `Outcome::plan`'s last entry is the upcoming blind named `label` (i.e. at the win
+    /// ante with no next ante, and that blind is last in `upcoming`).
+    pub fn blind_is_last(&self, label: &str) -> bool {
+        self.next_pool.is_none() && self.upcoming().last().is_some_and(|(_, bl)| self.blind_label(bl).1 == label)
+    }
+
+    fn board_with(&self, js: &[Joker], deck: &[Card]) -> Board {
+        let mut b = self.base.clone();
         b.jokers = js.to_vec();
         b.count_deck(deck);
         b
-    };
-    // The jokers as you'd arrange them, yours and the plan's, on their decks
-    // (`advise::arranged_as_valued`: as the advice values every board, gap 26; in a blind too,
-    // gap 37), unless asked for as given (both then: like against like) or face down (Amber
-    // Acorn's blind, `RunState::jokers_seen`)
-    let arrange = run.jokers_seen() && !plan.as_listed;
-    let full_now = run.full_deck();
-    let arranged = |js: &[Joker], deck: &[Card]| crate::advise::arranged_as_valued(board_with(js, deck), run, deck).jokers;
-    let now_jokers = if arrange { arranged(&base.jokers, &full_now) } else { base.jokers.clone() };
-    let plan_jokers = if arrange { arranged(&jokers, &full_after) } else { jokers.clone() };
-    let odds = |js: &[Joker], hand: &[Card], pile: &[Card], full: &[Card], added: &[&Joker], removed: &[&Joker]| -> Vec<BlindOdds> {
-        let mut out = Vec::new();
-        let upcoming = run.blinds.iter().filter(|bl| matches!(bl.state.as_str(), "Select" | "Upcoming" | "Current"));
-        for (i, bl) in upcoming.enumerate() {
-            // the blind in play, its first cards dealt or not (DrawToHand): its blind was set
-            // when it started, as advise's round in progress
-            let current = bl.state == "Current" && run.blind_in_play().is_some();
-            let mut b = board_with(js, full);
-            let start = if current {
-                let cb = run.blind_in_play();
-                b.deck_remaining = pile.len() as i64;
-                // face-down cards drawn as you can tell them, anew each simulated round, as
-                // advise's round in progress (`advise::face_down_drawn`)
-                let order: Vec<usize> = (0..hand.len()).collect();
-                // The Mark's rule as the cards were turned down: under the jokers you hold now
-                let (hand, deck, hidden) = crate::advise::face_down_drawn(run, &base, hand, &order, pile, seed);
-                RoundStart {
-                    hand,
-                    deck,
-                    hidden,
-                    changes: vec![],
-                    hand_size: run.round_hand_size(),
-                    hands: run.hands_left,
-                    discards: run.discards_left,
-                    scored: cb.map_or(0.0, |c| c.scored),
-                    target: cb.map_or(bl.target, |c| c.target),
-                    fresh: false,
-                    blind: bl.key.clone(),
-                    disabled: cb.is_some_and(|c| c.disabled),
-                    juggle: 0,
-                    short: 0,
-                    keep_jokers: false,
-                    pool: None,
-                    ordered: false,
-                }
-                // a hand short since its last draw waits for the draw after its next move
-                .dealt()
-            } else {
-                let start = RoundStart {
-                    hand: vec![],
-                    deck: full.to_vec(),
-                    hand_size: run.hand_size,
-                    hands: run.round_hands,
-                    discards: run.round_discards,
-                    scored: 0.0,
-                    target: bl.target,
-                    fresh: true,
-                    blind: bl.key.clone(),
-                    disabled: false,
-                    // the next round played draws with the Juggle Tags held
-                    juggle: if i == 0 { run.round_start_tags() } else { 0 },
-                    hidden: None,
-                    changes: vec![],
-                    short: 0,
-                    keep_jokers: false,
-                    pool: None,
-                    ordered: false,
-                };
-                // the plan's jokers; all of blind.lua Blind:set_blind, then the jokers',
-                // come as it's set on the board, per round (sim::round_odds -> Board::at_blind_set_drawn)
-                crate::advise::apply_mods(&start, added, removed)
-            };
-            let (p, st) = sim::round_odds(&b, &start, sims, seed);
-            let bones = b.round_saves() > 0;
-            let name = if bl.slot == "Boss" { bl.name.clone() } else { format!("{} Blind", bl.slot) };
-            out.push(BlindOdds {
-                label: if current { format!("{name} (in progress)") } else { name },
-                target: start.target,
-                p_win: p,
-                p_with_bones: bones.then_some(st.p_saved),
-                reach: st.mean / start.target.max(1.0),
-                round_money: st.money + st.hands_left * run.money_per_hand + st.discards_left * run.money_per_discard,
-            });
+    }
+
+    fn arranged(&self, js: &[Joker], deck: &[Card]) -> Vec<Joker> {
+        crate::advise::arranged_as_valued(self.board_with(js, deck), &self.run, deck).jokers
+    }
+
+    fn now_jokers(&self, arrange: bool) -> &[Joker] {
+        if arrange {
+            self.now_jokers_arranged.get_or_init(|| self.arranged(&self.base.jokers, &self.full_now))
+        } else {
+            &self.base.jokers
         }
+    }
+
+    /// Resolve `plan` against this session's run state: jokers, deck edits, notes, costs and
+    /// arranged joker order. Does not run any blind or money simulations.
+    pub fn prepare(&self, plan: &Plan) -> Result<PreparedPlan, String> {
+        let run = self.run.as_ref();
+        let data = self.data;
+        let mut notes = Vec::new();
+
+        // Jokers after the plan
+        let owned: &[Joker] = &self.base.jokers;
+        let from_owned_or_new = |key: &str, edition: Option<Edition>, used: &mut Vec<bool>| -> Result<Joker, String> {
+            let mut j = match owned.iter().enumerate().find(|(i, j)| j.key == key && !used[*i]) {
+                Some((i, j)) => {
+                    used[i] = true;
+                    j.clone()
+                }
+                // named again: a copy of the one you own, else a fresh one
+                None => owned.iter().find(|j| j.key == key).cloned().map_or_else(|| Joker::from_key(key, data).ok_or(format!("no joker {key}")), Ok)?,
+            };
+            if edition.is_some() {
+                j.edition = edition;
+            }
+            Ok(j)
+        };
+        // the jokers the plan's sales copy into the row (a charged Invisible Joker's), each taking a slot
+        let mut copies = 0i64;
+        let jokers: Vec<Joker> = if let Some(list) = &plan.jokers {
+            let mut used = vec![false; owned.len()];
+            list.iter().map(|s| joker_key(s, data).and_then(|(k, e)| from_owned_or_new(&k, e, &mut used))).collect::<Result<_, _>>()?
+        } else {
+            let mut js = owned.to_vec();
+            for s in &plan.sell {
+                let (k, _) = joker_key(s, data)?;
+                let i = js.iter().position(|j| j.key == k).ok_or_else(|| format!("you don't have {}", data.name(&k)))?;
+                if run.jokers.iter().any(|sj| sj.key == k && sj.eternal) {
+                    notes.push(format!("{} is eternal: the game won't let you sell it", data.name(&k)));
+                }
+                // (card.lua `Card:calculate_joker`, `selling_self`, on the row the plan's sales before
+                // it leave: `Board::sale_copies`)
+                let row = Board { jokers: js.clone(), ..self.base.clone() };
+                if row.sale_copies(i) {
+                    copies += 1;
+                    notes.push(format!("not modelled: {} is charged, so selling it copies one of your other jokers into the row", data.name(&k)));
+                }
+                js.remove(i);
+            }
+            for s in &plan.add {
+                let (k, e) = joker_key(s, data)?;
+                let mut j = Joker::from_key(&k, data).ok_or(format!("no joker {k}"))?;
+                j.edition = e;
+                js.push(j);
+            }
+            js
+        };
+        // The jokers the plan adds and takes away (by key; an owned one kept is neither): their hand
+        // size, hands and discards change every round not yet started (`advise::apply_mods`)
+        let (added, removed): (Vec<Joker>, Vec<Joker>) = {
+            let mut left: Vec<&Joker> = jokers.iter().collect();
+            let mut removed_refs = vec![];
+            for o in owned {
+                match left.iter().position(|j| j.key == o.key) {
+                    Some(i) => {
+                        left.remove(i);
+                    }
+                    None => removed_refs.push(o),
+                }
+            }
+            // (a `--jokers` list that leaves out a charged Invisible Joker sells it, on your row as it is)
+            if plan.jokers.is_some() {
+                for (o, j) in owned.iter().enumerate() {
+                    if removed_refs.iter().any(|r| std::ptr::eq(*r, j)) && self.base.sale_copies(o) {
+                        copies += 1;
+                        notes.push(format!("not modelled: {} is charged, so selling it copies one of your other jokers into the row", data.name(&j.key)));
+                    }
+                }
+            }
+            (left.into_iter().cloned().collect(), removed_refs.into_iter().cloned().collect())
+        };
+        // (the save's slots already count the Negatives you own, card.lua `Card:add_to_deck`: only the
+        // plan's change in them moves the limit)
+        let negatives = |js: &[Joker]| js.iter().filter(|j| j.edition == Some(Edition::Negative)).count() as i64;
+        let slots = run.joker_slots + negatives(&jokers) - negatives(owned);
+        if jokers.len() as i64 + copies > slots {
+            notes.push(format!("{} jokers but only {slots} slots", jokers.len() as i64 + copies));
+        }
+
+        // Cards after the plan: changes land on the hand first, then the draw pile
+        let mut hand = run.hand.clone();
+        let mut pile = run.draw_pile.clone();
+        let same = |a: &Card, b: &Card| a.same_kind(b);
+        for (from, to) in &plan.set_cards {
+            if let Some(c) = hand.iter_mut().find(|c| same(c, from)) {
+                *c = *to;
+            } else if let Some(c) = pile.iter_mut().find(|c| same(c, from)) {
+                *c = *to;
+            } else {
+                return Err(format!("no card {} in your hand or draw pile", from.label()));
+            }
+        }
+        for c in &plan.remove_cards {
+            if let Some(i) = hand.iter().position(|x| same(x, c)) {
+                hand.remove(i);
+            } else if let Some(i) = pile.iter().position(|x| same(x, c)) {
+                pile.remove(i);
+            } else {
+                return Err(format!("no card {} to remove", c.label()));
+            }
+        }
+        pile.extend(plan.add_cards.iter().copied());
+        let full_after: Vec<Card> = hand.iter().chain(pile.iter()).chain(run.discard_pile.iter()).copied().collect();
+
+        // Money: the jokers sold and bought (by key, as above), and the rentals of the board you'd hold.
+        // Owned jokers are matched to the save's (their own counters, rental); one bought comes from
+        // the shop when it's there, else fresh at its base price.
+        let mut shop: Vec<&crate::save::JokerCard> = run.shop.as_ref().map(|s| s.jokers.iter().collect()).unwrap_or_default();
+        let mut owned_left: Vec<&crate::save::JokerCard> = run.jokers.iter().collect();
+        let sold: i64 = removed.iter().filter_map(|j| owned_left.iter().position(|sj| sj.key == j.key).map(|i| owned_left.remove(i).sell_value)).sum();
+        let mut bought = 0;
+        let mut rentals = 0usize;
+        for j in &jokers {
+            if let Some(i) = owned_left.iter().position(|sj| sj.key == j.key) {
+                rentals += owned_left.remove(i).rental as usize;
+            } else if let Some(i) = shop.iter().position(|sj| sj.key == j.key) {
+                let sj = shop.remove(i);
+                bought += sj.cost;
+                rentals += sj.rental as usize;
+            } else {
+                bought += data.center(&j.key).map_or(0, |c| c.cost);
+            }
+        }
+
+        // The jokers as you'd arrange them on their deck (`advise::arranged_as_valued`: as the
+        // advice values every board, gap 26; in a blind too, gap 37), unless asked for as given
+        // or face down (Amber Acorn's blind, `RunState::jokers_seen`)
+        let arranged = run.jokers_seen() && !plan.as_listed;
+        let plan_jokers = if arranged { self.arranged(&jokers, &full_after) } else { jokers };
+
+        Ok(PreparedPlan { session_id: self.id, plan_jokers, added, removed, notes, hand, pile, full_after, sold, bought, rentals, arranged })
+    }
+
+    fn upcoming(&self) -> impl Iterator<Item = (usize, &BlindSlot)> {
+        self.run.blinds.iter().filter(|bl| matches!(bl.state.as_str(), "Select" | "Upcoming" | "Current")).enumerate()
+    }
+
+    fn blind_label(&self, bl: &BlindSlot) -> (bool, String) {
+        let current = bl.state == "Current" && self.run.blind_in_play().is_some();
+        let name = if bl.slot == "Boss" { bl.name.clone() } else { format!("{} Blind", bl.slot) };
+        let label = if current { format!("{name} (in progress)") } else { name };
+        (current, label)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn blind_odds_at(&self, js: &[Joker], hand: &[Card], pile: &[Card], full: &[Card], added: &[&Joker], removed: &[&Joker], i: usize, bl: &BlindSlot, sims: usize, seed: u64) -> BlindOdds {
+        let run = self.run.as_ref();
+        // the blind in play, its first cards dealt or not (DrawToHand): its blind was set
+        // when it started, as advise's round in progress
+        let (current, label) = self.blind_label(bl);
+        let mut b = self.board_with(js, full);
+        let start = if current {
+            let cb = run.blind_in_play();
+            b.deck_remaining = pile.len() as i64;
+            // face-down cards drawn as you can tell them, anew each simulated round, as
+            // advise's round in progress (`advise::face_down_drawn`)
+            let order: Vec<usize> = (0..hand.len()).collect();
+            // The Mark's rule as the cards were turned down: under the jokers you hold now
+            let (hand, deck, hidden) = crate::advise::face_down_drawn(run, &self.base, hand, &order, pile, seed);
+            RoundStart {
+                hand,
+                deck,
+                hidden,
+                changes: vec![],
+                hand_size: run.round_hand_size(),
+                hands: run.hands_left,
+                discards: run.discards_left,
+                scored: cb.map_or(0.0, |c| c.scored),
+                target: cb.map_or(bl.target, |c| c.target),
+                fresh: false,
+                blind: bl.key.clone(),
+                disabled: cb.is_some_and(|c| c.disabled),
+                juggle: 0,
+                short: 0,
+                keep_jokers: false,
+                pool: None,
+                ordered: false,
+            }
+            // a hand short since its last draw waits for the draw after its next move
+            .dealt()
+        } else {
+            let start = RoundStart {
+                hand: vec![],
+                deck: full.to_vec(),
+                hand_size: run.hand_size,
+                hands: run.round_hands,
+                discards: run.round_discards,
+                scored: 0.0,
+                target: bl.target,
+                fresh: true,
+                blind: bl.key.clone(),
+                disabled: false,
+                // the next round played draws with the Juggle Tags held
+                juggle: if i == 0 { run.round_start_tags() } else { 0 },
+                hidden: None,
+                changes: vec![],
+                short: 0,
+                keep_jokers: false,
+                pool: None,
+                ordered: false,
+            };
+            // the plan's jokers; all of blind.lua Blind:set_blind, then the jokers',
+            // come as it's set on the board, per round (sim::round_odds -> Board::at_blind_set_drawn)
+            crate::advise::apply_mods(&start, added, removed)
+        };
+        let (p, st) = sim::round_odds(&b, &start, sims, seed);
+        let bones = b.round_saves() > 0;
+        BlindOdds {
+            label,
+            target: start.target,
+            p_win: p,
+            p_with_bones: bones.then_some(st.p_saved),
+            reach: st.mean / start.target.max(1.0),
+            round_money: st.money + st.hands_left * run.money_per_hand + st.discards_left * run.money_per_discard,
+        }
+    }
+
+    fn next_ante_odds_for(&self, js: &[Joker], full: &[Card], added: &[&Joker], removed: &[&Joker], sims: usize, seed: u64) -> Option<BlindOdds> {
+        let run = self.run.as_ref();
         // Next ante: its boss as the game draws it (any of the bosses allowed there, each
         // round one: `advise::next_boss_pool`), to see how far the board carries; its target and
         // reach a plain boss's (2× the base); none at the win ante, whose boss ends the run
-        let Some(pool) = crate::advise::next_boss_pool(run, data) else { return out };
+        let pool = self.next_pool.as_ref()?.clone();
         let ante = run.ante + 1;
         let target = crate::save::blind_amount(ante, run.blind_scaling) * 2.0 * run.ante_scaling;
         let n = pool.len();
         let not = crate::advise::pool_unmodelled(&pool).map_or(String::new(), |u| format!("; {u}"));
-        let b = board_with(js, full);
+        let b = self.board_with(js, full);
         let start = RoundStart { hand: vec![], deck: full.to_vec(), hand_size: run.hand_size, hands: run.round_hands, discards: run.round_discards, scored: 0.0, target, fresh: true, pool: Some(pool), ..Default::default() };
         let start = crate::advise::apply_mods(&start, added, removed);
         let (p, st) = sim::round_odds(&b, &start, sims, seed);
-        out.push(BlindOdds { label: format!("Ante {ante} boss (any of {n}; target and reach a plain one's{not})"), target, p_win: p, p_with_bones: None, reach: st.mean / target.max(1.0), round_money: st.money + st.hands_left * run.money_per_hand + st.discards_left * run.money_per_discard });
-        out
-    };
-    // Money: the jokers sold and bought (by key, as above), and the payouts and rent of the
-    // board you'd hold. Owned jokers are matched to the save's (their own counters, rental);
-    // one bought comes from the shop when it's there, else fresh at its base price.
-    let mut shop: Vec<&crate::save::JokerCard> = run.shop.as_ref().map(|s| s.jokers.iter().collect()).unwrap_or_default();
-    let mut owned_left: Vec<&crate::save::JokerCard> = run.jokers.iter().collect();
-    let sold: i64 = removed.iter().filter_map(|j| owned_left.iter().position(|sj| sj.key == j.key).map(|i| owned_left.remove(i).sell_value)).sum();
-    let fresh = |key: &str| data.center(key).map(|c| (crate::engine::joker::ability_from_config(&c.config), c.cost));
-    let mut bought = 0;
-    let mut rentals = 0usize;
-    for j in &jokers {
-        if let Some(i) = owned_left.iter().position(|sj| sj.key == j.key) {
-            rentals += owned_left.remove(i).rental as usize;
-        } else if let Some(i) = shop.iter().position(|sj| sj.key == j.key) {
-            let sj = shop.remove(i);
-            bought += sj.cost;
-            rentals += sj.rental as usize;
-        } else {
-            bought += fresh(&j.key).map_or(0, |c| c.1);
-        }
+        Some(BlindOdds { label: format!("Ante {ante} boss (any of {n}; target and reach a plain one's{not})"), target, p_win: p, p_with_bones: None, reach: st.mean / target.max(1.0), round_money: st.money + st.hands_left * run.money_per_hand + st.discards_left * run.money_per_discard })
     }
-    // on this ante's plain blinds, the same rounds now and with the plan, without the current
-    // blind's debuffs (a perished joker's stay: it scores and pays nothing), as
-    // `advise::plain_rounds_of`
-    let perished = |js: &mut [Joker]| {
+
+    #[allow(clippy::too_many_arguments)]
+    fn all_odds_for(&self, js: &[Joker], hand: &[Card], pile: &[Card], full: &[Card], added: &[&Joker], removed: &[&Joker], sims: usize, seed: u64) -> Vec<BlindOdds> {
+        let mut out: Vec<BlindOdds> = self.upcoming().map(|(i, bl)| self.blind_odds_at(js, hand, pile, full, added, removed, i, bl, sims, seed)).collect();
+        if let Some(next) = self.next_ante_odds_for(js, full, added, removed, sims, seed) {
+            out.push(next);
+        }
+        out
+    }
+
+    /// Simulate only the first upcoming blind whose label equals `label` (matching `Outcome::plan`).
+    pub fn plan_blind_odds(&self, p: &PreparedPlan, label: &str, sims: usize, seed: u64) -> Option<BlindOdds> {
+        assert_eq!(self.id, p.session_id, "PreparedPlan used with a different whatif::Session");
+        let (i, bl) = self.upcoming().find(|(_, bl)| self.blind_label(bl).1 == label)?;
+        let added: Vec<&Joker> = p.added.iter().collect();
+        let removed: Vec<&Joker> = p.removed.iter().collect();
+        Some(self.blind_odds_at(&p.plan_jokers, &p.hand, &p.pile, &p.full_after, &added, &removed, i, bl, sims, seed))
+    }
+
+    fn plan_next_ante_odds(&self, p: &PreparedPlan, sims: usize, seed: u64) -> Option<BlindOdds> {
+        let added: Vec<&Joker> = p.added.iter().collect();
+        let removed: Vec<&Joker> = p.removed.iter().collect();
+        self.next_ante_odds_for(&p.plan_jokers, &p.full_after, &added, &removed, sims, seed)
+    }
+
+    /// Simulate only the last entry `Outcome::plan` would contain (the next-ante boss if there is
+    /// one, else the last upcoming blind).
+    pub fn plan_last_odds(&self, p: &PreparedPlan, sims: usize, seed: u64) -> Option<BlindOdds> {
+        assert_eq!(self.id, p.session_id, "PreparedPlan used with a different whatif::Session");
+        if self.next_pool.is_some() {
+            return self.plan_next_ante_odds(p, sims, seed);
+        }
+        let (i, bl) = self.upcoming().last()?;
+        let added: Vec<&Joker> = p.added.iter().collect();
+        let removed: Vec<&Joker> = p.removed.iter().collect();
+        Some(self.blind_odds_at(&p.plan_jokers, &p.hand, &p.pile, &p.full_after, &added, &removed, i, bl, sims, seed))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn plain_rounds_cash(&self, js: &[Joker], deck: &[Card], added: &[&Joker], removed: &[&Joker], rentals: usize, sims: usize, seed: u64) -> (Vec<Option<f64>>, f64) {
+        let run = self.run.as_ref();
+        // on this ante's plain blinds, the same rounds now and with the plan, without the current
+        // blind's debuffs (a perished joker's stay: it scores and pays nothing), as
+        // `advise::plain_rounds_of`
+        let mut js = js.to_vec();
         for j in js.iter_mut() {
             j.debuff = run.jokers.iter().any(|sj| sj.key == j.key && sj.perishable == Some(0));
         }
-    };
-    let n = sims.div_ceil(3).max(1);
-    // each round's cash and what the jokers pay besides (`value::payout_besides` at this round's
-    // rate), less rent
-    let rounds = |js: &[Joker], deck: &[Card], added: &[&Joker], removed: &[&Joker], rentals: usize| -> (Vec<Option<f64>>, f64) {
-        let mut js = js.to_vec();
-        perished(&mut js);
+        let n = sims.div_ceil(3).max(1);
         let starts: Vec<RoundStart> = crate::advise::plain_rounds(run, deck).iter().map(|s| crate::advise::apply_mods(s, added, removed)).collect();
-        let b = board_with(&js, deck);
+        let b = self.board_with(&js, deck);
         let besides: f64 = js.iter().map(|j| crate::advise::payout_besides(j, &b, run, 0.0)).sum();
         (crate::advise::plain_round_cash(&b, &starts, n, seed, (run.money_per_hand, run.money_per_discard)), besides - rentals as f64 * 3.0)
-    };
-    let rentals_now = run.jokers.iter().filter(|j| j.rental).count();
-    let (now, now_besides) = rounds(&now_jokers, &full_now, &[], &[], rentals_now);
-    let (after, after_besides) = rounds(&plan_jokers, &full_after, &added, &removed, rentals);
-    // now: the mean over the rounds won; with the plan: that, and the difference on the rounds
-    // both win (`value::money_difference`, the advice's own measure)
-    let now_money = crate::advise::won_mean(&now);
-    let money = Money {
-        dollars: run.dollars,
-        dollars_after: run.dollars + (sold - bought) as f64,
-        per_round: now_money + now_besides,
-        per_round_after: now_money + crate::advise::money_difference(&after, &now) + after_besides,
-        rent: rentals_now as f64 * 3.0,
-        rent_after: rentals as f64 * 3.0,
-    };
-    if money.dollars_after < 0.0 {
-        notes.push(format!("the plan costs ${:.0} more than the ${:.0} you have", -money.dollars_after, run.dollars));
     }
 
+    /// Compute the plan's [`Money`] against the session's cached current-board plain rounds.
+    pub fn plan_money(&self, p: &PreparedPlan, sims: usize, seed: u64) -> Money {
+        assert_eq!(self.id, p.session_id, "PreparedPlan used with a different whatif::Session");
+        let run = self.run.as_ref();
+        let key = (p.arranged, sims, seed);
+        let (now, now_besides) = if let Some(cached) = self.now_cash.lock().unwrap().get(&key) {
+            cached.clone()
+        } else {
+            let now_js = self.now_jokers(p.arranged);
+            let computed = self.plain_rounds_cash(now_js, &self.full_now, &[], &[], self.rentals_now, sims, seed);
+            self.now_cash.lock().unwrap().insert(key, computed.clone());
+            computed
+        };
+        let added: Vec<&Joker> = p.added.iter().collect();
+        let removed: Vec<&Joker> = p.removed.iter().collect();
+        let (after, after_besides) = self.plain_rounds_cash(&p.plan_jokers, &p.full_after, &added, &removed, p.rentals, sims, seed);
+        // now: the mean over the rounds won; with the plan: that, and the difference on the rounds
+        // both win (`value::money_difference`, the advice's own measure)
+        let now_money = crate::advise::won_mean(&now);
+        Money {
+            dollars: run.dollars,
+            dollars_after: run.dollars + (p.sold - p.bought) as f64,
+            per_round: now_money + now_besides,
+            per_round_after: now_money + crate::advise::money_difference(&after, &now) + after_besides,
+            rent: self.rentals_now as f64 * 3.0,
+            rent_after: p.rentals as f64 * 3.0,
+        }
+    }
+}
+
+pub fn run(run: &RunState, data: &GameData, plan: &Plan, sims: usize, seed: u64) -> Result<Outcome, String> {
+    let session = Session::new(run, data);
+    let mut p = session.prepare(plan)?;
+    let money = session.plan_money(&p, sims, seed);
+    if money.dollars_after < 0.0 {
+        p.notes.push(format!("the plan costs ${:.0} more than the ${:.0} you have", -money.dollars_after, run.dollars));
+    }
+    let now_js = session.now_jokers(p.arranged);
+    let now = session.all_odds_for(now_js, &run.hand, &run.draw_pile, &session.full_now, &[], &[], sims, seed);
+    let added: Vec<&Joker> = p.added.iter().collect();
+    let removed: Vec<&Joker> = p.removed.iter().collect();
+    let plan_odds = session.all_odds_for(&p.plan_jokers, &p.hand, &p.pile, &p.full_after, &added, &removed, sims, seed);
     Ok(Outcome {
-        jokers: plan_jokers.iter().map(|j| format!("{}{}", data.name(&j.key), j.edition.map_or(String::new(), |e| format!(" ({e:?})").to_lowercase()))).collect(),
-        notes,
-        now: odds(&now_jokers, &run.hand, &run.draw_pile, &full_now, &[], &[]),
-        plan: odds(&plan_jokers, &hand, &pile, &full_after, &added, &removed),
+        jokers: p.plan_jokers.iter().map(|j| format!("{}{}", data.name(&j.key), j.edition.map_or(String::new(), |e| format!(" ({e:?})").to_lowercase()))).collect(),
+        notes: p.notes,
+        now,
+        plan: plan_odds,
         money,
-        arranged: arrange,
+        arranged: p.arranged,
     })
 }
 
@@ -725,5 +878,119 @@ mod tests {
         grown.mult = 5.0;
         let row = swapped(vec![grown], &[n("j_green_joker")], &[n("j_green_joker"), n("j_green_joker")], true, data);
         assert_eq!(row.iter().map(|j| j.mult).collect::<Vec<_>>(), [5.0, 5.0]);
+    }
+
+    #[test]
+    fn session_matches_whatif_run_bit_for_bit() {
+        let data = GameData::bundled();
+        let make_run = |ante: i64| -> RunState {
+            let mut r: RunState = serde_json::from_str(r#"{
+                "seed": "T", "won": false, "game_version": "", "screen": "shop", "stake": 1, "deck": "Red Deck",
+                "ante": 2, "win_ante": 8, "blind_scaling": 1, "ante_scaling": 1.0, "round": 4, "dollars": 30.0,
+                "interest_amount": 1, "interest_cap": 25, "money_per_hand": 1.0, "base_reroll_cost": 5, "skips": 0, "hands_played": 0,
+                "tarots_used": 0, "starting_deck_size": 52, "most_played_hand": "", "hands_left": 4, "discards_left": 3,
+                "round_hands": 4, "round_discards": 3, "hand_size": 8, "joker_slots": 5, "consumable_slots": 2, "probability_normal": 1.0,
+                "jokers": [], "consumables": [], "hand": [], "draw_pile": [], "discard_pile": [], "hand_levels": {},
+                "blinds": [
+                    {"slot": "Small", "key": "bl_small", "name": "Small Blind", "state": "Upcoming", "target": 800.0, "reward": 3},
+                    {"slot": "Big", "key": "bl_big", "name": "Big Blind", "state": "Upcoming", "target": 1200.0, "reward": 4},
+                    {"slot": "Boss", "key": "bl_hook", "name": "The Hook", "state": "Upcoming", "target": 1600.0, "reward": 5}
+                ],
+                "current_blind": null, "shop": null, "open_pack": [], "vouchers": [], "tags": ["tag_juggle"],
+                "round_targets": {"ancient_suit": null, "castle_suit": null, "idol": null, "mail_rank": null},
+                "used_jokers": [], "pool_flags": [], "banned_keys": [],
+                "shop_rates": {"joker": 20.0, "tarot": 4.0, "planet": 4.0, "spectral": 0.0, "playing_card": 0.0, "slots": 2},
+                "snapshot": {"path": "x", "live": false, "age_secs": null, "caveats": []}
+            }"#).unwrap();
+            r.ante = ante;
+            r.draw_pile = crate::bench::standard_deck();
+            r.jokers.push(crate::save::JokerCard {
+                key: "j_cavendish".into(),
+                name: "Cavendish".into(),
+                edition: None,
+                eternal: false,
+                perishable: None,
+                rental: true,
+                debuff: false,
+                sell_value: 2,
+                cost: 4,
+                ability: Default::default(),
+                pending_tag_edition: None,
+            });
+            r
+        };
+        for ante in [2, 8] {
+            let r = make_run(ante);
+            let session = Session::new(&r, data);
+            assert_eq!(session.blind_is_last("The Hook"), ante == 8);
+            assert!(!session.blind_is_last("Small Blind"));
+            for (idx, plan) in [
+                Plan { jokers: Some(vec!["j_cavendish".into(), "j_joker".into()]), ..Default::default() },
+                Plan { jokers: Some(vec!["j_cavendish".into(), "j_golden".into()]), as_listed: true, ..Default::default() },
+                Plan { jokers: Some(vec!["j_juggler".into()]), ..Default::default() },
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let full = run(&r, data, &plan, 30, 42).unwrap();
+                let prep = session.prepare(&plan).unwrap();
+                let boss = session.plan_blind_odds(&prep, "The Hook", 30, 42).unwrap();
+                let want_boss = full.plan.iter().find(|b| b.label == "The Hook").unwrap();
+                assert_eq!(boss.p_win.to_bits(), want_boss.p_win.to_bits());
+                assert_eq!(boss.reach.to_bits(), want_boss.reach.to_bits());
+                let last = session.plan_last_odds(&prep, 30, 42).unwrap();
+                let want_last = full.plan.last().unwrap();
+                assert_eq!(last.label, want_last.label);
+                assert_eq!(last.p_win.to_bits(), want_last.p_win.to_bits());
+                let money = session.plan_money(&prep, 30, 42);
+                assert_eq!(money.per_round.to_bits(), full.money.per_round.to_bits());
+                assert_eq!(money.per_round_after.to_bits(), full.money.per_round_after.to_bits());
+                assert_eq!(money.rent.to_bits(), full.money.rent.to_bits());
+                assert_eq!(money.rent_after.to_bits(), full.money.rent_after.to_bits());
+                // Independent accounting assertions (not just self-comparison against `run`)
+                assert_eq!(money.dollars, 30.0);
+                assert_eq!(money.rent, 3.0);
+                match idx {
+                    0 => {
+                        // kept rental Cavendish, bought Joker ($2 base cost)
+                        assert_eq!(money.rent_after, 3.0);
+                        assert_eq!(money.dollars_after, 28.0);
+                    }
+                    1 => {
+                        // kept rental Cavendish, bought Golden Joker ($6 base cost)
+                        assert_eq!(money.rent_after, 3.0);
+                        assert_eq!(money.dollars_after, 24.0);
+                    }
+                    _ => {
+                        // sold rental Cavendish (+$2), bought Juggler ($4 base cost)
+                        assert_eq!(money.rent_after, 0.0);
+                        assert_eq!(money.dollars_after, 28.0);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "different whatif::Session")]
+    fn prepared_plan_rejects_mismatched_session() {
+        let data = GameData::bundled();
+        let r: RunState = serde_json::from_str(r#"{
+            "seed": "T", "won": false, "game_version": "", "screen": "shop", "stake": 1, "deck": "Red Deck",
+            "ante": 2, "win_ante": 8, "blind_scaling": 1, "ante_scaling": 1.0, "round": 4, "dollars": 30.0,
+            "interest_amount": 1, "interest_cap": 25, "money_per_hand": 1.0, "base_reroll_cost": 5, "skips": 0, "hands_played": 0,
+            "tarots_used": 0, "starting_deck_size": 52, "most_played_hand": "", "hands_left": 4, "discards_left": 3,
+            "round_hands": 4, "round_discards": 3, "hand_size": 8, "joker_slots": 5, "consumable_slots": 2, "probability_normal": 1.0,
+            "jokers": [], "consumables": [], "hand": [], "draw_pile": [], "discard_pile": [], "hand_levels": {}, "blinds": [],
+            "current_blind": null, "shop": null, "open_pack": [], "vouchers": [], "tags": [],
+            "round_targets": {"ancient_suit": null, "castle_suit": null, "idol": null, "mail_rank": null},
+            "used_jokers": [], "pool_flags": [], "banned_keys": [],
+            "shop_rates": {"joker": 20.0, "tarot": 4.0, "planet": 4.0, "spectral": 0.0, "playing_card": 0.0, "slots": 2},
+            "snapshot": {"path": "x", "live": false, "age_secs": null, "caveats": []}
+        }"#).unwrap();
+        let s1 = Session::new(&r, data);
+        let s2 = Session::new(&r, data);
+        let p = s1.prepare(&Plan::default()).unwrap();
+        let _ = s2.plan_money(&p, 10, 42);
     }
 }
