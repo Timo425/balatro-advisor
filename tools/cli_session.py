@@ -50,7 +50,8 @@ class Session:
         self.cli, self.model, self.thinking, self.out = cli, model, thinking, Path(out)
         self.read, self.hide = list(read), list(hide)
         self.out.mkdir(parents=True, exist_ok=True)
-        self.proc, self.thread, self.usd, self.tokens_so_far, self.closed = None, None, 0.0, 0, False
+        self.proc, self.thread, self.usd, self.closed = None, None, 0.0, False
+        self.sent, self.inputs_seen = 0, 0  # agy: messages sent, and its user_input steps seen (which turn a line is)
 
     def _box(self):
         box = ["bwrap", "--unshare-pid", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
@@ -136,6 +137,7 @@ class Session:
             proc = self.proc
             if proc is None or proc.poll() is not None:
                 return {"status": "ended", "text": "", "minutes": 0, "tokens": None, "calls": {}, "usd": None}
+            self.sent += 1
             msg = ({"type": "user", "message": {"role": "user", "content": text}} if self.cli == "claude"
                    else {"event": "user", "message": {"content": text}})
             proc.stdin.write(json.dumps(msg) + "\n"); proc.stdin.flush()
@@ -168,7 +170,17 @@ class Session:
                     status = "complete" if not m.get("is_error") else "ended"
                     break
             elif self.cli == "agy":
+                # A turn closed on quiet can still send its late lines (its result, seen 2026-12-19): read as the
+                # next turn's they shifted every answer by one. Lines count only after this turn's own message
+                # (its user_input step) and a result only for this turn (num_turns, the conversation's so far).
                 s = m.get("step_update") or {}
+                if s.get("step_type") == "user_input" and s.get("state") == "DONE":
+                    self.inputs_seen += 1
+                    continue
+                if m.get("event") == "result" and (m["result"].get("num_turns") or 0) < self.sent:
+                    continue
+                if self.inputs_seen < self.sent:
+                    continue
                 if s.get("text_delta") and s.get("step_type") == "agent_response":
                     texts.append(s["text_delta"])
                 if s.get("step_type") == "agent_response" and s.get("state") == "DONE":
