@@ -1009,7 +1009,7 @@ Done = a win at the win ante's boss is worth the win alone, and gap 15's bend of
 
 ## The bot sells at Verdant Leaf when Best play says to
 
-Worth: no bot run has reached Ante 8 (the bot's runs end at Antes 2-6), so none yet; once one does, Best play's pick there is "Sell X, then …" and the bot plays the move debuffed without the sale, unlogged.
+Worth: two of the 25 benchmark seeds have Verdant Leaf as their Ante 8 boss, BAVANG02 and BAVANG09 (counted 2026-12-19 from the saved states of the 16 runs that reached Ante 8: Violet Vessel 3, Crimson Heart 2, Cerulean Bell 1, 5 not read). The bot beat it three times on BAVANG09 (56b00e3, its no-skip run, 9578dc9 at small) without ever selling, and Sonnet's agent run lost to it on BAVANG02 (below). Where Best play's pick is "Sell X, then …", the bot plays the move debuffed without the sale, unlogged; how often it named one in those runs isn't known (hand analyses aren't saved). A win there is a run won, the benchmark's headline number.
 
 _Found 2026-11-30 by "Gap 15's Verdant Leaf half": Best play's pick carries `sell_first` / `sell_index` / `sell_key`, which `tools/botrun.py` `play_hand` doesn't read (it reads `use_first` only). Changes the bot; level 2 needs a seed reaching Verdant Leaf._
 
