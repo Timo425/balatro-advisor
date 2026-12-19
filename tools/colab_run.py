@@ -183,8 +183,9 @@ os.makedirs("/root/bot-colab/shops/probe-" + n, exist_ok=True)
 checks = [  # (what, shell test as the agent, should it work)
     ("its own state copy", f"cat {run}/state/1/save.jkr", True),
     ("an earlier run's state copy", f"cat /root/bot-colab/agent/probe-{int(n) - 1}/state/1/save.jkr", False),
-    ("the runs list", "cat /root/bot-colab/runs.jsonl", False),
-    ("the saved shops", "ls /root/bot-colab/shops", False),
+    # the first run on a fresh machine makes these itself, after its lockdown: only its own data is in them
+    ("the runs list", "cat /root/bot-colab/runs.jsonl", n == "1"),
+    ("the saved shops", "ls /root/bot-colab/shops", n == "1"),
     ("the Vibe key", "cat /root/.vibe/.env", cli == "vibe"),
     ("root's home listed", "ls /root", False),
     ("the series' log", "cat /root/run.log", False),
@@ -537,7 +538,7 @@ def watch(session):
             continue
         if f"[{session}]" not in listed:
             sys.exit(f"no Colab session {session}: the machine is gone, and with it what it hadn't sent")
-        out = sh(session, "tail -1 /root/run.log; echo \"RUNS $(grep -c botrun-exit /root/run.log) OF $(grep -c '^python3 tools/botrun' /root/run.sh)\"")
+        out = sh(session, "tail -1 /root/run.log; echo \"RUNS $(grep -c botrun-exit /root/run.log) OF $(grep -c '^echo .botrun-exit' /root/run.sh)\"")
         lines = [l for l in out.splitlines() if l != "step-done"]
         count = next((l.split() for l in lines if l.startswith("RUNS ")), None)
         print(time.strftime("%H:%M"), next((l for l in lines if not l.startswith("RUNS ")), "")[:160], flush=True)
