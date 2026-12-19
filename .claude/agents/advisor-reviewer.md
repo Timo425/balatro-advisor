@@ -23,7 +23,7 @@ from, split by code area: game fidelity against the Lua, every caller or board t
 reach, determinism and paired draws, edge cases, tests that fail without the change, docs and
 labels. In the review after the checks, start checkers only for each count and verdict in the
 message against the raw outputs. Claude Code: the Agent tool, `subagent_type: advisor-checker`
-(its file sets Haiku); Antigravity: `invoke_subagent`, `TypeName: "self"`, `Model: "gemini-4-hydrogen-high"`,
+(its file sets Haiku); Antigravity: `invoke_subagent`, `TypeName: "self"`, `Model: "Gemini Helium (High)"`,
 told to read `.claude/agents/advisor-checker.md` and act as it. Codex uses native
 `spawn_agent` with `fork_turns="none"` and the same checker file, inheriting the host settings.
 Use 4–8 cheap checkers where supported, or 1–3 targeted checks with a high-effort host and
