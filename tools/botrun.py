@@ -1410,6 +1410,11 @@ def launch_game():
         env = dict(os.environ, LD_LIBRARY_PATH=str(NATIVE_DIR / "love/lib"),
                    LD_PRELOAD=str(NATIVE_DIR / "liblovely.so"), BALATROBOT_HEADLESS="1",
                    SDL_VIDEODRIVER="offscreen")
+        # OpenAL's silent device: a machine with no sound device (Colab, cloud sessions) gave the
+        # game none, its music then never "played", and each frame the game restarted every music
+        # track, reading and decoding them from Balatro.exe (MODULATE, functions/misc_functions.lua):
+        # ~10 of a run's 11 minutes on Colab, 2026-12-19. The bot plays muted anyway.
+        env.setdefault("ALSOFT_DRIVERS", "null")
         if pathlib.Path("/dev/dxg").exists():
             env["GALLIUM_DRIVER"] = "d3d12"  # WSL: the GPU through Direct3D 12, not llvmpipe on the CPU
         wait_port_free()
