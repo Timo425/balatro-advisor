@@ -352,8 +352,18 @@ LOGIN = {  # how each CLI signs in on the machine, as `agent`; its output goes t
 STATUS = {"agy": "agy login --status", "codex": "codex login status"}
 
 
-def sign_in(session, cli):
-    """The CLI's own sign-in on the machine, the owner opening the link it prints: True once signed in."""
+def sign_in(session, cli, tries=3):
+    """The CLI's own sign-in on the machine, the owner opening the link it prints: True once signed in. A link
+    or code left unused for 15 minutes gets a fresh one, `tries` times in all, before the machine is given up."""
+    for n in range(tries):
+        if n:
+            print(f"(sign-in {n + 1} of {tries}: a fresh link)", flush=True)
+        if sign_in_once(session, cli):
+            return True
+    return False
+
+
+def sign_in_once(session, cli):
     sh_retried(session, "rm -f /dev/shm/bav-login-in /root/login.log; mkfifo -m 600 /dev/shm/bav-login-in; "
                "chown agent /dev/shm/bav-login-in; (setsid nohup su - agent -c "
                + shlex.quote("exec 3<>/dev/shm/bav-login-in; " + LOGIN[cli] + " <&3")
