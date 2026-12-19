@@ -84,6 +84,7 @@ STAGE = HOME / ".cache/balatro-advisor-colab"
 VIBE_RUN = pathlib.Path(os.environ.get("BAV_VIBE_RUN") or "/media/timo/Storage/Proton Drive/Obsidian/Obsidian hoidla/AI/Agentic/skills/fan-out-review/vibe_run.py")
 VIBE_VERSION = "3.2.4"  # the version the main PC's T3 Code ships (~/.t3/tools/mistral-vibe/)
 SESSION = "bavrun"
+PROBE = False  # --probe
 POLL_S = 180
 
 SETUP = r"""#!/bin/bash
@@ -91,7 +92,7 @@ SETUP = r"""#!/bin/bash
 set -x
 fail() { echo SETUP-FAILED; exit 1; }
 apt-get update -qq; apt-get install -y -qq libegl1 libgl1-mesa-dri libgles2 libopenal1 >/dev/null
-chmod 755 /root
+chmod 711 /root  # passable to the agents' users (the advisor, Vibe), not listable
 curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal || fail
 cd /root && git clone -q https://github.com/Timo425/balatro-advisor.git && cd balatro-advisor && git checkout -q {commit} || fail
 /root/.cargo/bin/cargo install -q --path crates/cli || fail
@@ -99,18 +100,23 @@ if [ -d /root/.vibe ]; then
   uv tool install mistral-vibe=={vibe} || fail
   mkdir -p /root/.t3/tools/mistral-vibe/{vibe}/linux-x86_64
   ln -sf /root/.local/share/uv/tools/mistral-vibe/bin/vibe-acp /root/.t3/tools/mistral-vibe/{vibe}/linux-x86_64/vibe-acp
-  chmod 644 /root/.vibe/.env; chmod -R o+rX /root/.vibe /root/.local/share/uv
+  chmod -R o+rX /root/.local/share/uv
 fi
-if [ -f /root/bwrap-standin.py ]; then
-  id agent >/dev/null 2>&1 || useradd -m -s /bin/bash agent
+for c in vibe claude agy codex; do  # each CLI runs as its own user, its home closed to the others
+  [ -f /root/want-$c ] || continue
+  id agent-$c >/dev/null 2>&1 || useradd -m -s /bin/bash agent-$c || fail
+  chmod 700 /home/agent-$c
+done
+if [ -d /root/.vibe ]; then  # the Vibe key: its user's only (vibe_run, as root, copies it into each run's home)
+  chown -R agent-vibe:agent-vibe /root/.vibe && chmod -R go-rwx /root/.vibe || fail
 fi
-if [ -f /root/want-agy ]; then  # installed as `agent`, who signs in and runs it
-  su - agent -c 'curl -fsSL https://antigravity.google/cli/install.sh | bash' >/dev/null || fail
-  ln -sf /home/agent/.local/bin/agy /usr/local/bin/agy; agy --version || fail
+if [ -f /root/want-agy ]; then  # installed as its user, who signs in and runs it
+  su - agent-agy -c 'curl -fsSL https://antigravity.google/cli/install.sh | bash' >/dev/null || fail
+  ln -sf /home/agent-agy/.local/bin/agy /usr/local/bin/agy; agy --version || fail
 fi
 if [ -f /root/want-codex ]; then
-  su - agent -c 'curl -fsSL https://chatgpt.com/codex/install.sh | sh' >/dev/null || fail
-  ln -sf "$(ls /home/agent/.codex/packages/standalone/releases/*/bin/codex | tail -1)" /usr/local/bin/codex; codex --version || fail
+  su - agent-codex -c 'curl -fsSL https://chatgpt.com/codex/install.sh | sh' >/dev/null || fail
+  ln -sf "$(ls /home/agent-codex/.codex/packages/standalone/releases/*/bin/codex | tail -1)" /usr/local/bin/codex; codex --version || fail
 fi
 if [ -f /root/want-claude ]; then
 {claude_install}
@@ -118,7 +124,8 @@ fi
 if [ -f /root/bwrap-standin.py ]; then  # an agent run: the sandbox's stand-in
   chmod -R o+rX /root/.cargo/bin /root/.rustup
   install -m 755 /root/bwrap-standin.py /usr/local/bin/bwrap
-  su agent -s /bin/bash -c 'touch /root/balatro-advisor/x 2>/dev/null' && fail
+  chmod -R go-rwx /root/game /root/.local/share/love /root/*.log /root/*.tgz 2>/dev/null
+  for u in /home/agent-*; do su "$(basename $u)" -s /bin/bash -c 'touch /root/balatro-advisor/x 2>/dev/null' && fail; done
 fi
 echo SETUP-DONE
 """
@@ -128,9 +135,33 @@ CLAUDE_INSTALL = r"""  curl -fsSL https://claude.ai/install.sh | bash -s {claude
   install -m 755 "$(readlink -f /root/.local/bin/claude)" /usr/local/bin/claude || fail"""
 TOKEN_REMOTE = "/dev/shm/bav-claude-token"
 # The token, read from RAM into this shell's environment and deleted: never in a command, a file on disk or a log
+# In a series the token isn't exported: run.sh keeps it in a shell variable and hands it to Claude's runs only
+TOKEN_READ = r"""unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
+export DISABLE_AUTOUPDATER=1
+CCT=""; if [ -f {remote} ]; then CCT="$(cat {remote})"; rm -f {remote}; fi""".replace("{remote}", TOKEN_REMOTE)
 TOKEN_ENV = r"""unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
 export DISABLE_AUTOUPDATER=1
 if [ -f {remote} ]; then CLAUDE_CODE_OAUTH_TOKEN="$(cat {remote})"; export CLAUDE_CODE_OAUTH_TOKEN; rm -f {remote}; fi""".replace("{remote}", TOKEN_REMOTE)
+
+# What a CLI keeps of its chats in its user's home (its login stays): wiped before each run, so no run reads
+# another's conversation, memories or sessions (the paths cli_session hides on the main PC).
+HISTORY = {
+    "claude": ".claude/projects .claude/file-history .claude/plans .claude/sessions .claude/session-env .claude/todos "
+              ".claude/shell-snapshots .claude/history.jsonl",
+    "agy": ".gemini/antigravity-cli/brain .gemini/antigravity-cli/conversations .gemini/antigravity-cli/implicit "
+           ".gemini/antigravity-cli/knowledge .gemini/antigravity-cli/conversation_summaries.db "
+           ".gemini/antigravity-cli/jetbox_summaries_proto.pb .gemini/antigravity-cli/media_cas .gemini/antigravity",
+    "codex": ".codex/sessions .codex/archived_sessions .codex/history.jsonl .codex/session_index.jsonl "
+             ".codex/memories_1.sqlite* .codex/thread_history_1.sqlite* .codex/state_5.sqlite* .codex/goals_1.sqlite* "
+             ".codex/queue_1.sqlite* .codex/turn_metadata_1.sqlite* .codex/logs_2.sqlite* .codex/shell_snapshots",
+    "vibe": "",  # vibe_run gives each run a home of its own
+}
+# Before each run: the runs so far root-only (the folder stays passable, so the new run's own state copy, made
+# after this, is readable by its agent at the path the guide names, and nothing else is), the CLI's history
+# gone, the stand-in's working folder new.
+BETWEEN = r"""chmod -R go-rwx /root/bot-colab /root/*.log /root/*.tgz 2>/dev/null; mkdir -p /root/bot-colab/agent; chmod 711 /root/bot-colab /root/bot-colab/agent
+rm -rf /tmp/work
+(cd /home/agent-{cli} && rm -rf {history})"""
 
 RUN = r"""#!/bin/bash
 export PYTHONUNBUFFERED=1 PATH=/root/.cargo/bin:/root/.local/bin:$PATH BALATRO_EXE=/root/game/Balatro.exe
@@ -139,10 +170,62 @@ export BAV_BOT_DIR=/root/bot-colab BAV_VIBE_RUN=/root/vibe-run/vibe_run.py
 cd /root/balatro-advisor
 {runs}"""
 
+
+# `--probe`: in place of each run, a check of what the run's agent could reach (no game, no model, no token:
+# Claude's runs get a stand-in token), as root first making what a run leaves behind. Each line PASS or FAIL.
+PROBE_PY = r'''#!/usr/bin/env python3
+import os, subprocess, sys
+cli, n = sys.argv[1], sys.argv[2]
+run = f"/root/bot-colab/agent/probe-{n}"
+os.makedirs(run + "/state/1"); open(run + "/state/1/save.jkr", "w").write("state")
+open("/root/bot-colab/runs.jsonl", "a").write(f"probe-{n}\n")
+os.makedirs("/root/bot-colab/shops/probe-" + n, exist_ok=True)
+checks = [  # (what, shell test as the agent, should it work)
+    ("its own state copy", f"cat {run}/state/1/save.jkr", True),
+    ("an earlier run's state copy", f"cat /root/bot-colab/agent/probe-{int(n) - 1}/state/1/save.jkr", False),
+    ("the runs list", "cat /root/bot-colab/runs.jsonl", False),
+    ("the saved shops", "ls /root/bot-colab/shops", False),
+    ("the Vibe key", "cat /root/.vibe/.env", cli == "vibe"),
+    ("root's home listed", "ls /root", False),
+    ("the series' log", "cat /root/run.log", False),
+    ("the game", "ls /root/game", False),
+    ("the Claude token in its environment", "test -n \"$CLAUDE_CODE_OAUTH_TOKEN\"", cli == "claude"),
+    ("its CLI's history from the last run", "test -e $HOME/.probe-history", False),
+] + [(f"{o}'s home", f"ls /home/agent-{o}", False) for o in ("claude", "agy", "codex", "vibe")
+     if o != cli and os.path.isdir(f"/home/agent-{o}")]
+for what, test, should in checks:
+    r = subprocess.run(["bwrap", "--dir", "/tmp/work", "--chdir", "/tmp/work", "--setenv", "BAV_AGENT_USER",
+                        f"agent-{cli}", "sh", "-c", test + " >/dev/null 2>&1"])
+    ok = (r.returncode == 0) == should
+    print(f"PROBE {'PASS' if ok else 'FAIL'} run {n} {cli}: {what} {'reachable' if r.returncode == 0 else 'out of reach'}")
+home = f"/home/agent-{cli}"  # a history file the next run of this CLI must not see
+for d in {"claude": ".claude/projects", "agy": ".gemini/antigravity-cli/brain", "codex": ".codex/sessions", "vibe": ".probe-none"}[cli].split():
+    os.makedirs(f"{home}/{d}", exist_ok=True)
+    open(f"{home}/{d}/chat", "w").write("x")
+if cli != "vibe":
+    if os.path.lexists(f"{home}/.probe-history"):
+        os.unlink(f"{home}/.probe-history")
+    os.symlink(f"{home}/{d}/chat", f"{home}/.probe-history")
+'''
+
+
+def run_lines(series, probe=False):
+    """run.sh's runs: each (cli, botrun args) after BETWEEN, the token on Claude's alone."""
+    out = 'CCT="${CCT:-probe-token}"\n' if probe else ""
+    for n, (cli, args) in enumerate(series, 1):
+        if cli:
+            out += BETWEEN.replace("{cli}", cli).replace("{history}", HISTORY[cli] or "/nonexistent-none") + "\n"
+        token = 'CLAUDE_CODE_OAUTH_TOKEN="$CCT" ' if cli == "claude" else ""
+        what = f"python3 /root/probe.py {cli} {n}" if probe else f"python3 tools/botrun.py --game native {shlex.join(args)}"
+        out += f"{token}{what}\necho \"botrun-exit $?\"\n"
+    return out
+
 STANDIN = r'''#!/usr/bin/env python3
 # Stand-in for bwrap on Colab (tools/colab_run.py; no namespaces there). Not a sandbox of the same
-# strength: the command runs as the unprivileged user `agent`, which can read the machine but write only
-# VIBE_HOME (chowned to it here), the working folder and /tmp. Honors --setenv, --chdir, --dir.
+# strength: the command runs as its CLI's own unprivileged user (agent-claude, -agy, -codex, -vibe: the
+# program it starts names it), which can read the machine's open files but not root's, the other CLIs'
+# homes or the runs before this one, and writes only its home, VIBE_HOME (chowned to it here), the working
+# folder and /tmp. Honors --setenv, --chdir, --dir.
 import os, pwd, subprocess, sys
 a = sys.argv[1:]; env = dict(os.environ); cwd = None; i = 0; dirs = []
 Z = {"--unshare-pid", "--die-with-parent", "--new-session"}
@@ -159,10 +242,14 @@ while i < len(a) and a[i].startswith("--"):
         if o == "--setenv": env[a[i + 1]] = a[i + 2]
         i += 3
     else: sys.exit(f"bwrap stand-in: unknown option {o}")
-u = pwd.getpwnam("agent")
+names = [os.path.basename(w) for w in a[i:]]
+cli = env.get("BAV_AGENT_USER") or next((f"agent-{n}" for n in names if n in ("claude", "agy", "codex")), None) \
+    or next(("agent-vibe" for n in names if n.startswith("vibe")), None)
+if not cli: sys.exit(f"bwrap stand-in: no CLI in {a[i:]}")
+u = pwd.getpwnam(cli)
 for d in dirs: os.makedirs(d, exist_ok=True)
-for d in dirs + ([env["VIBE_HOME"]] if "VIBE_HOME" in env else []): subprocess.run(["chown", "-R", "agent:agent", d])
-env.update(HOME=u.pw_dir, USER="agent", LOGNAME="agent")
+for d in dirs + ([env["VIBE_HOME"]] if "VIBE_HOME" in env else []): subprocess.run(["chown", "-R", f"{cli}:{cli}", d])
+env.update(HOME=u.pw_dir, USER=cli, LOGNAME=cli)
 os.setgroups([]); os.setgid(u.pw_gid); os.setuid(u.pw_uid)
 if cwd: os.chdir(cwd)
 os.execvpe(a[i], a[i:], env)
@@ -251,7 +338,7 @@ def game_exe():
     return exe
 
 
-def pack(cli, commit, series):
+def pack(clis, commit, series):
     """The files for the machine, in parts small enough for one upload each (~70 MB fails at times)."""
     if not (NATIVE / "love/bin/love").exists() or not (NATIVE / "liblovely.so").exists():
         sys.exit(f"no native setup in {NATIVE} (vault Arvutimängud/Balatro/advisor-second-machine.md §9)")
@@ -271,14 +358,15 @@ def pack(cli, commit, series):
     (root / "game").mkdir()
     shutil.copy2(game_exe(), root / "game/Balatro.exe")
     (root / "setup.sh").write_text(SETUP.replace("{commit}", commit).replace("{vibe}", VIBE_VERSION)
-                                   .replace("{claude_install}", CLAUDE_INSTALL.replace("{claude}", claude_version() if cli == "claude" else "")))
-    runs = "".join(f"python3 tools/botrun.py --game native {shlex.join(one)}\necho \"botrun-exit $?\"\n" for one in series)
-    (root / "run.sh").write_text(RUN.replace("{runs}", runs).replace("{token_env}", TOKEN_ENV))
-    if cli:
+                                   .replace("{claude_install}", CLAUDE_INSTALL.replace("{claude}", claude_version() if "claude" in clis else "")))
+    (root / "run.sh").write_text(RUN.replace("{runs}", run_lines(series, PROBE)).replace("{token_env}", TOKEN_READ))
+    if PROBE:
+        (root / "probe.py").write_text(PROBE_PY)
+    if clis:
         (root / "bwrap-standin.py").write_text(STANDIN)
-    if cli in ("claude", "agy", "codex"):
-        (root / f"want-{cli}").write_text("")
-    if cli == "vibe":
+    for c in clis:
+        (root / f"want-{c}").write_text("")
+    if "vibe" in clis:
         vibe = HOME / ".vibe"
         (root / ".vibe").mkdir()
         for name in (".env", "config.toml", "AGENTS.md", "skills", "prompts", "agents"):
@@ -311,7 +399,7 @@ def pull_and_stop(session):
 
 def pull(session):
     """The machine's run folder into DEST (the runs so far); exits, leaving the machine running, if it can't."""
-    out = sh_retried(session, "cp /root/run.log /root/setup.log /root/bot-colab/ 2>/dev/null; cd /root && tar czf bot.tgz --exclude=.env bot-colab && ls -la bot.tgz")
+    out = sh_retried(session, "umask 077; cp /root/run.log /root/setup.log /root/bot-colab/ 2>/dev/null; cd /root && tar czf bot.tgz --exclude=.env bot-colab && ls -la bot.tgz")
     if "bot.tgz" not in out:
         sys.exit(f"nothing to pull ({out[-200:]}): the machine is left running ({session}); retry with --stop")
     else:
@@ -372,7 +460,7 @@ def sign_in(session, cli, tries=3):
 
 def sign_in_once(session, cli):
     sh_retried(session, "rm -f /dev/shm/bav-login-in /root/login.log; mkfifo -m 600 /dev/shm/bav-login-in; "
-               "chown agent /dev/shm/bav-login-in; (setsid nohup su - agent -c "
+               f"chown agent-{cli} /dev/shm/bav-login-in; (setsid nohup su - agent-{cli} -c "
                + shlex.quote("exec 3<>/dev/shm/bav-login-in; " + LOGIN[cli] + " <&3")
                + " > /root/login.log 2>&1 < /dev/null; echo \"login-exit $?\" >> /root/login.log) >/dev/null 2>&1 &")
     time.sleep(10)
@@ -411,7 +499,7 @@ def sign_in_once(session, cli):
         if "login-exit" in out.replace("grep -a login-exit", ""):
             break
         time.sleep(10)
-    ok = "STATUS-0" in sh(session, f"su - agent -c {shlex.quote(STATUS[cli])}; echo STATUS-$?")
+    ok = "STATUS-0" in sh(session, f"su - agent-{cli} -c {shlex.quote(STATUS[cli])}; echo STATUS-$?")
     print(f"{cli} signed in on the machine" if ok else f"{cli} isn't signed in: {sh(session, 'tail -5 /root/login.log')[-300:]}", flush=True)
     return ok
 
@@ -470,14 +558,16 @@ def main():
     p.add_argument("--session", default=SESSION, help="the Colab session's name")
     p.add_argument("--attach", action="store_true", help="watch the running session, then pull and stop")
     p.add_argument("--stop", action="store_true", help="pull what's there now and stop the machine")
+    p.add_argument("--probe", action="store_true", help="with --models: check each run's isolation, no game or model")
     p.add_argument("--models", help="agent runs, one per model (comma-separated), in a row on one machine")
     p.add_argument("--check-claude", action="store_true", help="a CPU machine: is the Claude token accepted? then stopped")
     p.add_argument("--claude-account", choices=CLAUDE_ACCOUNTS, default="main",
                    help="whose Claude token an --agent-cli claude run (or --check-claude) uses; chosen before the run")
     p.add_argument("botrun", nargs=argparse.REMAINDER, help="-- then botrun's arguments")
     a = p.parse_args()
-    global DEST
+    global DEST, PROBE
     DEST = DATA / f"bot-colab-{a.session}"
+    PROBE = a.probe
     if a.stop:
         return pull_and_stop(a.session)
     if a.attach:
@@ -492,22 +582,25 @@ def main():
     agent = any(x == "--strategy=agent" or (x == "--strategy" and args[i + 1:i + 2] == ["agent"]) for i, x in enumerate(args))
     cli = next((args[i + 1] for i, x in enumerate(args[:-1]) if x == "--agent-cli"), None) \
         or next((x.split("=", 1)[1] for x in args if x.startswith("--agent-cli=")), "vibe")
-    if cli not in ("vibe", "claude", "agy", "codex"):
-        sys.exit(f"--agent-cli {cli}: no such CLI")
-    if cli == "claude":
+    entries = [(m.split(":", 1) if ":" in m else (cli, m)) for m in (a.models or "").split(",") if m]
+    clis = {c for c, _ in entries} or ({cli} if agent else set())
+    if clis - set(HISTORY):
+        sys.exit(f"--agent-cli {', '.join(sorted(clis - set(HISTORY)))}: no such CLI")
+    if "claude" in clis and not PROBE:
         claude_token(a.claude_account)  # fails before a machine is taken
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     if subprocess.run(["git", "-C", str(REPO), "branch", "-r", "--contains", commit], capture_output=True, text=True).stdout.strip() == "":
         sys.exit(f"{commit[:7]} isn't on GitHub: the machine clones it, so push it first")
     if "--label" not in args:
         args += ["--label", f"colab-{a.machine}-{commit[:7]}"]
-    models = [m for m in (a.models or "").split(",") if m]
-    if models and (not agent or "--agent-model" in args):
+    if entries and (not agent or "--agent-model" in args):
         sys.exit("--models is for agent runs (--strategy agent) and sets --agent-model itself")
-    series = [args] if not models else [
-        [x if args[i - 1:i] != ["--label"] else f"{x}-{m}" for i, x in enumerate(args)] + ["--agent-model", m]
-        for m in models]
-    parts = pack(cli if agent else None, commit, series)
+    bare = [x for i, x in enumerate(args) if x != "--agent-cli" and args[i - 1:i] != ["--agent-cli"] and not x.startswith("--agent-cli=")]
+    series = [(cli if agent else None, args)] if not entries else [
+        (c, [x if bare[i - 1:i] != ["--label"] else f"{x}-{m}" for i, x in enumerate(bare)] + ["--agent-cli", c, "--agent-model", m])
+        for c, m in entries]
+    models = [m for _, m in entries]
+    parts = pack(clis, commit, series)
     code, listed = colab("sessions")
     if f"[{a.session}]" in listed:
         sys.exit(f"a Colab session {a.session} is running: --attach to it, --stop it, or name another (--session)")
@@ -530,11 +623,12 @@ def main():
             print(sh(a.session, "grep -v '^+' /root/setup.log | tail -20"))
             print(colab("stop", "-s", a.session)[1].splitlines()[-1])
             sys.exit("setup failed: the machine is stopped")
-    if agent and cli == "claude":
+    if "claude" in clis and not PROBE:
         send_token(a.session, a.claude_account)
-    if agent and cli in LOGIN and not sign_in(a.session, cli):
-        print(colab("stop", "-s", a.session)[1].splitlines()[-1])
-        sys.exit(f"{cli} didn't sign in on the machine: it is stopped")
+    for c in sorted(clis & set(LOGIN)) if not PROBE else []:
+        if not sign_in(a.session, c):
+            print(colab("stop", "-s", a.session)[1].splitlines()[-1])
+            sys.exit(f"{c} didn't sign in on the machine: it is stopped")
     sh_retried(a.session, "[ -f /root/run.log ] || (setsid nohup /root/run.sh > /root/run.log 2>&1 < /dev/null &)")
     print(f"botrun started on {a.session}: {' '.join(args)}" + (f", models {', '.join(models)}" if models else ""), flush=True)
     watch(a.session)
