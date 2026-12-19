@@ -212,7 +212,7 @@ def pack(agent, commit, args):
 
 
 def pull_and_stop(session):
-    out = sh_retried(session, "cp /root/run.log /root/setup.log /root/bot-colab/ 2>/dev/null; cd /root && tar czf bot.tgz bot-colab && ls -la bot.tgz")
+    out = sh_retried(session, "cp /root/run.log /root/setup.log /root/bot-colab/ 2>/dev/null; cd /root && tar czf bot.tgz --exclude=.env bot-colab && ls -la bot.tgz")
     if "bot.tgz" not in out:
         sys.exit(f"nothing to pull ({out[-200:]}): the machine is left running ({session}); retry with --stop")
     else:
@@ -228,7 +228,10 @@ def pull_and_stop(session):
         else:
             sys.exit(f"pull failed: the machine is left running ({session}); retry with --stop")
         with tarfile.open(got / "bot.tgz") as tar:
-            tar.extractall(got, filter="data")
+            # a run's Vibe home links to the machine's own files by absolute path (its skills, its .env):
+            # those links mean nothing here and are left out
+            tar.extractall(got, filter=lambda m, path: None if (m.issym() or m.islnk()) and m.linkname.startswith("/")
+                           else tarfile.data_filter(m, path))
         DEST.mkdir(parents=True, exist_ok=True)
         shutil.copytree(got / "bot-colab", DEST, dirs_exist_ok=True)
         print(f"runs pulled into {DEST}")
