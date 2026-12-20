@@ -3909,7 +3909,8 @@ fn reached(x: f64, last: Option<f64>) -> f64 {
 /// throwing it puts in its place, a card from `pile` (each of its cards as likely), over every
 /// set the step could take: a discard or a dig draws back to hand size, so the step picks from
 /// as many cards either way, and the card counts only when it stays, with the cards it may stay
-/// with (Raised Fist reads the lowest one left). Left out instead, every plain card beside a
+/// with (Raised Fist reads the lowest one left), and, where a copy joker's order set before Play
+/// reads which cards are held, also where the step takes it or its replacement. Left out instead, every plain card beside a
 /// Steel one looked worth holding, as a card the Hook might take in its place (4.7-7.7 points
 /// on the enhanced deck's Hook rounds, gap 15); against a card that adds nothing, any card Raised
 /// Fist could read. What the step's discard of the card itself does (Castle, Hit the Road)
@@ -3939,16 +3940,14 @@ fn held_value(b: &Board, hand: &[Card], play: &[usize], pile: &[Card]) -> Vec<us
             _ => kinds.push((c, 1.0)),
         }
     }
-    // the play's score with the held cards but those of `gone` (by place in `rest`; a hand holds
-    // fewer than 64), and, where the card at place k was thrown for a card of the pile (`swap`:
-    // k and the pile's kind), that card: each scored once on the jokers' order set before Play
-    // on the hand the step picked from (`score::joker_order_before_press`: the full hand, or
-    // with k's card swapped), as the simulated round sets it (`pressed_and_scored`)
+    // the jokers' order set before Play on the hand the step picked from
+    // (`score::joker_order_before_press`: the full hand, or, where the card at place k was
+    // thrown for a card of the pile (`swap`: k and the pile's kind), with that card in its
+    // place), as the simulated round sets it (`pressed_and_scored`)
     type Order = Option<Vec<usize>>;
     let mut orders: std::collections::HashMap<Option<(usize, usize)>, Order> = std::collections::HashMap::new();
-    let mut seen: std::collections::HashMap<(u64, Option<usize>, Order), f64> = std::collections::HashMap::new();
-    let mut score = |gone: u64, swap: Option<(usize, usize)>| -> f64 {
-        let order = orders
+    let mut order_of = |swap: Option<(usize, usize)>| -> Order {
+        orders
             .entry(swap)
             .or_insert_with(|| {
                 let mut before = full.clone();
@@ -3958,8 +3957,13 @@ fn held_value(b: &Board, hand: &[Card], play: &[usize], pile: &[Card]) -> Vec<us
                 }
                 score::joker_order_before_press(b, &played, &before)
             })
-            .clone();
-        let drawn = swap.map(|s| s.1);
+            .clone()
+    };
+    // the play's score on `order` with the held cards but those of `gone` (by place in `rest`; a
+    // hand holds fewer than 64) and the pile's card `drawn` (a card thrown for it still held),
+    // each scored once
+    let mut seen: std::collections::HashMap<(u64, Option<usize>, Order), f64> = std::collections::HashMap::new();
+    let mut score = |gone: u64, drawn: Option<usize>, order: &Order| -> f64 {
         *seen.entry((gone, drawn, order.clone())).or_insert_with(|| {
             let mut held: Vec<Card> = (0..n).filter(|j| gone & (1 << j) == 0).map(|j| full[j]).collect();
             held.extend(drawn.map(|d| kinds[d].0));
@@ -3968,16 +3972,26 @@ fn held_value(b: &Board, hand: &[Card], play: &[usize], pile: &[Card]) -> Vec<us
     };
     let sets = score::hook_sets(b, n);
     let mut keep = vec![];
+    let own_order = order_of(None);
     for (k, &i) in rest.iter().enumerate() {
-        // what a card drawn in its place scores over the card, on each set that leaves its place
-        // (a set that takes it, or what replaced it, scores the same either way): differences,
-        // so a card that adds no more than any drawn one comes to 0 exactly
+        // what a card drawn in its place scores over the card, on each set: differences, so a
+        // card that adds no more than any drawn one comes to 0 exactly. A set that takes its
+        // place (the card, or what replaced it) leaves the same cards held either way, so it
+        // counts only where the jokers' order set before Play differs with the card drawn there
+        // (a copy joker set to copy Shoot the Moon rather than Baron when a King is thrown)
+        // (summed set by set as before the sets that take its place counted, so where none
+        // does the sum is the same to the last bit)
         let mut gain = 0.0;
-        for g in sets.iter().filter(|g| !g.contains(&k)) {
+        for g in &sets {
             let gone = g.iter().fold(0u64, |m, &j| m | (1 << j));
-            let own = score(gone, None);
+            let takes = g.contains(&k);
             for (d, (_, w)) in kinds.iter().enumerate() {
-                gain += w * (score(gone | (1 << k), Some((k, d))) - own);
+                let order = order_of(Some((k, d)));
+                if takes && order == own_order {
+                    continue;
+                }
+                let own = score(gone, None, &own_order);
+                gain += w * (if takes { score(gone, None, &order) } else { score(gone | (1 << k), Some(d), &order) } - own);
             }
         }
         if gain < 0.0 {
@@ -6900,6 +6914,31 @@ mod tests {
         let held: Vec<Card> = (0..hand.len()).filter(|i| !idx.contains(i)).map(|i| hand[i]).collect();
         let o = score::score(&b, &played, &held, &mut Unlucky, false);
         assert!(o.sure >= 78.0, "{:?} surely {}", played.iter().map(Card::label).collect::<Vec<_>>(), o.sure);
+    }
+
+    #[test]
+    fn under_the_hook_a_held_card_counts_where_the_step_takes_its_place_and_a_copys_order_moves() {
+        // Blueprint, Baron, Shoot the Moon; a Pair of 2s played, K K Q held, a 3 left in the
+        // pile; The Hook takes 2 of the 3. Held as they are, Blueprint is set before Play to copy
+        // Baron: 112 on average over the three sets. With a King thrown for the 3, it's set to
+        // copy Shoot the Moon: 154, the most (392) where the step takes the 3 and the other
+        // King, a set that takes the King's place. Counted only on the set that spares it
+        // (63 to 28), the Kings looked worth holding. Fails while a set that takes a card's
+        // place is left out where the order set before Play moves with it
+        let mut b = sample_board(&["j_blueprint", "j_baron", "j_shoot_the_moon"]);
+        b.blind.key = "bl_hook".into();
+        let hand = Card::parse_list("2S 2H KH KD QS").unwrap();
+        let pile = Card::parse_list("3C").unwrap();
+        let (played, held) = (&hand[..2], &hand[2..]);
+        // the engine's own average over The Hook's sets (`score::score`)
+        let avg = |h: &[Card]| score::score(&b, played, h, &mut Unlucky, false).score;
+        let thrown = Card::parse_list("KD QS 3C").unwrap();
+        assert_eq!((avg(held), avg(&thrown)), (112.0, 154.0));
+        assert_eq!(held_value(&b, &hand, &[0, 1], &pile), [4]);
+        // with no copy joker the order never moves: both Kings and the Queen still held
+        let mut b = sample_board(&["j_baron", "j_shoot_the_moon"]);
+        b.blind.key = "bl_hook".into();
+        assert_eq!(held_value(&b, &hand, &[0, 1], &pile), [2, 3, 4]);
     }
 
     #[test]

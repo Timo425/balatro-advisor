@@ -2615,8 +2615,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    estimate: a card Trading Card destroys. What a held card adds (`held_value`), when the score
    reads held cards, is measured against a card drawn from the pile in its place, over every set
    the Hook could take (a discard draws back to hand size: the Hook picks from as many cards,
-   and the card counts only when it stays, with the cards it may stay with); none when it takes
-   every card held. A junk hand played to dig is a played hand: the chase goes on past one only
+   and the card counts only when it stays, with the cards it may stay with, and where a copy
+   joker's order set before Play moves with the card drawn in its place, also on the sets that
+   take its place, the same cards held on another order: Blueprint set to copy Shoot the Moon
+   rather than Baron with a King thrown, since 2026-12-19); none when it takes every card held. A junk hand played to dig is a played hand: the chase goes on past one only
    with the chance the Hook spares every card the plan keeps (`chase`, `ChaseRound::takes`).
    The averaged outcome takes its score, money and each
    joker's numbers from every pair; whether the round can be won surely now is the highest
