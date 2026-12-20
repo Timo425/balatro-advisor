@@ -1312,11 +1312,15 @@ fn cache_path() -> std::path::PathBuf {
     })
 }
 
-/// The code the judge plays on: the library's inputs and this file's text
+/// The code the judge plays on: the library's inputs and this file's text, both as this program
+/// was built from them (`BAV_SOURCE`, which `stamp::start` checked against the tree; the tree's
+/// hash only where the build gave none), so a change landing on the tree after the check keys no
+/// result the program played
 fn judge_code() -> String {
     let fnv = |s: &str| s.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
     let mode = if alone() { "-alone" } else { "" };
-    format!("{}-{:08x}{mode}", stamp::source_hash(std::path::Path::new(env!("CARGO_MANIFEST_DIR"))), fnv(include_str!("shop_playon.rs")) as u32)
+    let library = option_env!("BAV_SOURCE").map_or_else(|| stamp::source_hash(std::path::Path::new(env!("CARGO_MANIFEST_DIR"))), str::to_string);
+    format!("{library}-{:08x}{mode}", fnv(include_str!("shop_playon.rs")) as u32)
 }
 
 type Played = Result<Vec<Trials>, String>;
