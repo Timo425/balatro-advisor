@@ -725,6 +725,21 @@ impl Judge {
     fn open(path: &str, sims: usize) -> OpenedState {
         let data = GameData::bundled();
         let run = save::load(std::path::Path::new(path), data).expect("load");
+        Self::of_run(path, run, sims)
+    }
+
+    /// `open` on a save's bytes as read once (`path` names it): what's judged is what a cache
+    /// key hashed (`shop_judge`), even when the file is saved again in between
+    fn of_bytes(path: &str, bytes: &[u8], sims: usize) -> OpenedState {
+        match run_of_bytes(path, bytes) {
+            Ok(run) => Self::of_run(path, run, sims),
+            Err(e) => Err((format!("{path}: can't read: {e}\n"), format!("can't read: {e}"))),
+        }
+    }
+
+    /// `open` on a run already loaded
+    fn of_run(path: &str, run: save::RunState, sims: usize) -> OpenedState {
+        let data = GameData::bundled();
         let mut pool: [Vec<(String, i64)>; 4] = Default::default();
         for k in advise::shop_pool(&run, data) {
             if let Some(c) = data.center(&k) {
@@ -1256,6 +1271,34 @@ fn shop_playon() {
     }
 }
 
+/// A save's run from its bytes as read (`path` names it; its age reported as unknown, which the
+/// judge never reads): `save::load` without reading the file again
+fn run_of_bytes(path: &str, bytes: &[u8]) -> Result<save::RunState, String> {
+    let src = balatro_advisor::jkr::decode(bytes).map_err(|e| e.to_string())?;
+    let v = balatro_advisor::lua::parse(&src).map_err(|e| e.to_string())?;
+    save::from_value(&v, GameData::bundled(), std::path::Path::new(path), None).map_err(|e| e.to_string())
+}
+
+/// The shop judge's one read of a state (`Judge::of_bytes`, `run_of_bytes`) loads what
+/// `save::load` loads from the file: the first shop states on this machine
+/// (`shop_picks::states`), compared whole (`Debug`). Fails while the judge reads a state's
+/// bytes another way than the advice reads its file.
+/// `cargo test --release --test shop_playon -- --ignored one_read_loads_what_the_file_loads`
+#[test]
+#[ignore]
+fn one_read_loads_what_the_file_loads() {
+    let found: Vec<std::path::PathBuf> = shop_picks::states().into_iter().filter_map(|s| s.1).take(5).collect();
+    assert!(!found.is_empty(), "no shop state on this machine");
+    for p in &found {
+        let mut file = save::load(p, GameData::bundled()).unwrap();
+        let mut read = run_of_bytes(&p.to_string_lossy(), &std::fs::read(p).unwrap()).unwrap();
+        // (the file's age, which `save::load` reads from it and the judge never reads)
+        file.snapshot.age_secs = None;
+        read.snapshot.age_secs = None;
+        assert_eq!(format!("{read:?}"), format!("{file:?}"), "{}", p.display());
+    }
+}
+
 /// Where the judge pass keeps what it played (`BAV_SHOP_JUDGE_CACHE`, else
 /// `shop_judge_cache.tsv` in the live page's folder): a row per option played, keyed by the
 /// code it was played on (the library's inputs and this file), the state, the option, the
@@ -1372,17 +1415,18 @@ fn shop_judge() {
     let code = judge_code();
     let mut cache = read_cache(&code);
     // (the state is keyed by its name and its file's hash: the same name from another history
-    // folder, or a file saved again under it, is played again)
-    let mut play = |name: &str, path: &std::path::Path, option: &str, state: &mut Option<OpenedState>| -> Played {
+    // folder, or a file saved again under it, is played again; the file is read once for both
+    // its options, and the bytes hashed are the bytes judged)
+    let mut play = |name: &str, path: &std::path::Path, bytes: &[u8], option: &str, state: &mut Option<OpenedState>| -> Played {
         let fnv = |b: &[u8]| b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &x| (h ^ x as u64).wrapping_mul(0x100_0000_01b3));
-        let name = &format!("{name}@{:016x}", fnv(&std::fs::read(path).unwrap_or_default()));
+        let name = &format!("{name}@{:016x}", fnv(bytes));
         let k = (name.to_string(), option.to_string(), trials, sims);
         if let Some(p) = cache.get(&k) {
             return p.clone();
         }
         let t = std::time::Instant::now();
         let path_str = path.to_string_lossy();
-        let j = state.get_or_insert_with(|| Judge::open(&path_str, sims));
+        let j = state.get_or_insert_with(|| Judge::of_bytes(&path_str, bytes, sims));
         let played = match j {
             Ok(j) => j.judge_option(&path_str, option, trials).1,
             Err((_, e)) => Err(e.clone()),
@@ -1405,8 +1449,15 @@ fn shop_judge() {
             unjudged.push(format!("{line}: {} ({})", r.3, if r.4.is_empty() { "not played" } else { &r.4 }));
             continue;
         }
+        let bytes = match std::fs::read(path) {
+            Ok(b) => b,
+            Err(e) => {
+                unjudged.push(format!("{line}: {e}"));
+                continue;
+            }
+        };
         let mut state = None;
-        let (a, b) = (play(name, path, &old.2, &mut state), play(name, path, &new.2, &mut state));
+        let (a, b) = (play(name, path, &bytes, &old.2, &mut state), play(name, path, &bytes, &new.2, &mut state));
         let (a, b) = match (a, b) {
             (Ok(a), Ok(b)) => (a, b),
             (Err(e), _) | (_, Err(e)) => {
