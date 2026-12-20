@@ -628,8 +628,8 @@ the same retriggered ×Mult.
   ranked above the same first affordable pick. The cost is on boards with a
   copy joker, yours or one an option adds (on the owner's copy boards +88% a hand in a blind,
   +143% a shop; on the default set +1% and +7%): the queue's "Copy-joker boards' analysis
-  time". Left: the queue's "What's left of gap 37", and the bot following the order per play
-  (done 2026-12-20).
+  time". Left: the queue's "What's left of gap 37" (the bot follows the order per play since
+  2026-12-20).
 - **Done 2026-12-12:** money past the cap as the reviews of 2026-12-10's found it (gap 17, gap
   39): your jokers to swap read as a copy bought in their own place (`LongRun::swap_ratios`, not
   `l0` with its stand-in past the slots) and an option's joker not counted twice; no slot the
