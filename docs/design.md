@@ -2822,8 +2822,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    s and 46 → 46 s (racing every move after every step, before the screen: 26 s and 188 s, and 4
    rounds by the page's 30 s limit against the base's 144; screened, 112); the timing set's
    states, which hold no Leaf, the same. Not yet: no fixture holds an active Leaf (the unit test
-   `best_play_races_each_sale_under_verdant_leaf` builds one); the bot doesn't act on
-   `sell_first` (a parked card).
+   `best_play_races_each_sale_under_verdant_leaf` builds one). The bot acts on `sell_first` since
+   2026-12-20 (`tools/botrun.py` `play_hand`).
    Why the pace over deals, not the hand's best play: on the saved Verdant Leaf state P6TPNC3T
    (Swashbuckler, Shoot the Moon, Blueprint, Vampire, Card Sharp, Ante 8) the hand held's best
    play sold Shoot the Moon (no Queen in hand, five in the pile: 2.3% to win), its best play over

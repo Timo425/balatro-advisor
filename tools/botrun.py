@@ -109,7 +109,10 @@ verdict on the advice. As of 2026-10-24 the bot:
   analysis (`play_jokers`; the log's "jokers ... for this play" with the score against the
   advice's); before, the play went on the row as it sat. Where it can't (the row isn't the one
   the order names, as when Best play's sale wasn't made; the game refuses), `not_followed`
-  ("blind: jokers ...") says why.
+  ("blind: jokers ...") says why. Since 2026-12-20 it also sells a joker in a blind when Best
+  play names one (Verdant Leaf: `sell_index` / `sell_key`, checked through `sell_for`, before any
+  consumable use), then re-analyses the board it leaves; a refused sale goes in `not_followed`
+  ("blind: sell X first") and the bot plays Best play's best move without a sale instead.
 - needs: the bot profile (3) with every joker unlocked, as the owner's (the advisor's shop pool
   assumes every joker unlocked, gap 38); Steamodded's guard against saving in an open pack
   lifted in the bot's own copy (BotMods/Steamodded/lovely/fixes.toml), or the advisor never
@@ -531,10 +534,23 @@ def sell_joker(gs, o):
     so two copies or a label the game words differently can't sell the wrong one."""
     js = cards(gs, "jokers")
     i, key = o.get("sell_index"), o.get("sell_key")
-    if i is None or i >= len(js) or js[i].get("key") != key:
+    if not isinstance(i, int) or isinstance(i, bool) or i < 0 or i >= len(js) or not key or js[i].get("key") != key:
         return False
     rpc("sell", joker=i)
     return True
+
+
+def wants_sale(o):
+    """Whether a Best play move asks to sell a joker first (Verdant Leaf)."""
+    return o.get("sell_index") is not None or o.get("sell_first") is not None or o.get("sell_key") is not None
+
+
+def sale_label(o):
+    return o.get("sell_first") or o.get("sell_key") or f"joker #{o.get('sell_index')}"
+
+
+def held_planet(gs, label):
+    return any(c.get("label") == label and c.get("set") == "PLANET" for c in cards(gs, "consumables"))
 
 
 def use_held(gs, key=None, label=None):
@@ -586,20 +602,49 @@ def play_hand(sims, log):
                 gs = rpc("gamestate")
         except RpcError as e:
             log.append(f"use {key} failed: {e}")
-    # a tarot or spectral Best play says to use first (`tarot_to_use`): used, then the hand it
-    # changed analysed again; one the game refuses isn't tried again this move
+    # a Verdant Leaf sale (`sell_index` / `sell_key`, before any consumable use, as Best play
+    # simulates them) or a held tarot/spectral (`tarot_to_use`) Best play says to do first: done,
+    # then the state it changed analysed again. A sale is tried at most once per hand (selling
+    # disables Verdant Leaf; a refusal or a second sale request falls back without retrying). A
+    # consumable the game refuses isn't tried again this move.
     refused, counted = set(), set()  # keys refused; labels already counted in `not_followed`
-    for n in range(MOVE_USES + 1):
+    sale_tried, sale_refused, sale_name, uses = False, False, None, 0
+    while True:
         a = analyze(sims, quick=True)
         gs = rpc("gamestate")
+        bp = a.get("best_play") or {}
+        if wants_sale(bp):
+            sale_name = sale_label(bp)
+            if sale_tried:
+                NOT_FOLLOWED.append(f"blind: sell {sale_name} first (already sold a joker this move)")
+                if VERBOSE:
+                    print(f"  (not followed: {NOT_FOLLOWED[-1]})")
+                sale_refused = True
+                break
+            sale_tried = True
+            try:
+                if not sell_for(bp, gs):
+                    raise RpcError(f"no sell_key for place {bp.get('sell_index')}")
+                log.append(f"sell {sale_name} first")
+                if VERBOSE:
+                    print(f"  {log[-1]}")
+                continue
+            except RpcError as e:
+                log.append(f"sell {sale_name} first failed: {e}")
+                NOT_FOLLOWED.append(f"blind: sell {sale_name} first")
+                if VERBOSE:
+                    print(f"  (not followed: {NOT_FOLLOWED[-1]})")
+                sale_refused = True
+                break
         use = tarot_to_use(a, gs, refused)
         if use is None:
             break
         key, label, t = use
-        if n == MOVE_USES:
+        if uses == MOVE_USES:
             NOT_FOLLOWED.append(f"blind: use {label} first (more than {MOVE_USES} uses before one move)")
             counted.add(label)
             break
+        uses += 1
         try:
             i = next(i for i in reversed(range(len(cards(gs, "consumables")))) if cards(gs, "consumables")[i].get("key") == key)
             if t is None:
@@ -625,21 +670,41 @@ def play_hand(sims, log):
         if t is not None and c.get("label") != (bp or {}).get("use_first") and tag not in NAMED_LOGGED:
             NAMED_LOGGED.add(tag)
             log.append(f"hold {c.get('label')}: its value names {' '.join(t['cards'])}, Best play doesn't use it first")
-    if not bp or not bp.get("indices"):
+    if not bp or (not bp.get("indices") and not sale_refused):
         idx = list(range(min(5, len(hand))))
         rpc("play", cards=idx)
         return
     blind = next((b for b in (gs.get("blinds") or {}).values() if isinstance(b, dict) and b.get("status") == "CURRENT"), {})
     if VERBOSE:
+        prefix = f"sell {sale_label(bp)}, " if wants_sale(bp) else ""
         print(f"  ante {gs['ante_num']} {blind.get('name', '?')}: {gs['round'].get('chips')}/{blind.get('score', '?')} · "
-              f"hands {gs['round']['hands_left']} discards {gs['round']['discards_left']} · {bp['action']} {' '.join(bp['cards'])} "
+              f"hands {gs['round']['hands_left']} discards {gs['round']['discards_left']} · "
+              f"{prefix}{bp.get('action', '?')} {' '.join(bp.get('cards') or [])} "
               f"({bp.get('hand', '')} {bp.get('score', 0):.0f}, win {bp.get('p_win')})")
+    alts = bp.get("alternatives") or []
+    # a sale refused (or a second sale asked after one already went through): play Best play's
+    # best move without a sale (preferring one that needs no unmade tarot/spectral use)
+    if sale_refused:
+        alt = (next((o for o in alts if not wants_sale(o) and o.get("indices")
+                     and (not o.get("use_first") or held_planet(gs, o["use_first"]))), None)
+               or next((o for o in alts if not wants_sale(o) and o.get("indices")), None))
+        if alt is not None:
+            log.append(f"without selling {sale_name}: {alt['action']} {' '.join(alt.get('cards') or [])}")
+            if VERBOSE:
+                print(f"  {log[-1]}")
+            bp = alt
+        else:
+            NOT_FOLLOWED.append(f"blind: no move without selling {sale_name} listed")
+    if not bp.get("indices"):
+        idx = list(range(min(5, len(hand))))
+        rpc("play", cards=idx)
+        return
     if bp["action"] not in ("play", "discard"):
         NOT_FOLLOWED.append(f"blind: {bp['action']} {' '.join(bp.get('cards') or [])}")
     # "use X first" left after the uses above: a planet changes no card in hand, so the move's
     # places stand after it; a tarot still named wasn't used (refused, past the cap, no cards
-    # named, a held Aura: `USE_CANT_SELECT`), and the move was valued after it: the best move
-    # without a use is played instead
+    # named, a held Aura: `USE_CANT_SELECT`, or its paired sale wasn't made), and the move was
+    # valued after it: the best move without a use (or sale) is played instead
     u = bp.get("use_first")
     if u:
         c = next((c for c in cards(gs, "consumables") if c.get("label") == u), None)
@@ -651,11 +716,14 @@ def play_hand(sims, log):
                 log.append(f"use {u} first failed: {e}")
         else:
             if u not in counted:
-                why = "not held" if c is None else "BalatroBot's use can't select its card" if c.get("key") in USE_CANT_SELECT else "no cards named"
+                why = (f"{sale_name} not sold first" if sale_refused
+                       else "not held" if c is None
+                       else "BalatroBot's use can't select its card" if c.get("key") in USE_CANT_SELECT
+                       else "no cards named")
                 NOT_FOLLOWED.append(f"blind: use {u} first ({why})")
             # (Best play lists its 4 next moves, which can all use it: then its own move is
             # played, on the cards it would have played after the use)
-            alt = next((o for o in bp.get("alternatives") or [] if not o.get("use_first") and o.get("indices")), None)
+            alt = next((o for o in alts if not o.get("use_first") and not wants_sale(o) and o.get("indices")), None)
             if alt is not None:
                 log.append(f"without {u}: {alt['action']} {' '.join(alt.get('cards') or [])}")
                 bp = alt
@@ -688,9 +756,9 @@ def play_jokers(bp, gs, log):
     `joker_indices` in your row as it sits for the move: after its sale, `sell_first`), as a player
     drags them before playing (BalatroBot's `rearrange`, which the game allows in a blind), and
     leaves them so: the next analysis reads the row as it then sits. True when moved. Where the row
-    isn't the one the order names (a joker missing or another there, as when Best play's sale
-    wasn't made: the bot doesn't sell in a blind) or the game refuses or puts them otherwise, the
-    move goes on the row as it is, counted in `not_followed`."""
+    isn't the one the order names (a joker missing or another there, as when Best play's sale was
+    refused and no no-sale move was listed) or the game refuses or puts them otherwise, the move
+    goes on the row as it is, counted in `not_followed`."""
     want, places = bp.get("jokers") or [], bp.get("joker_indices") or []
     if not places:
         return False
@@ -702,7 +770,7 @@ def play_jokers(bp, gs, log):
             print(f"  (not followed: {NOT_FOLLOWED[-1]})")
         return False
     if sorted(places) != list(range(len(names))) or [names[i] for i in places] != want:
-        return not_followed(f"{bp['sell_first']} not sold first" if bp.get("sell_first") else f"your row is {', '.join(names)}")
+        return not_followed(f"{sale_label(bp)} not sold first" if wants_sale(bp) else f"your row is {', '.join(names)}")
     if places == sorted(places):
         return False
     try:
