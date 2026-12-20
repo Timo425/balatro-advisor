@@ -83,6 +83,16 @@ Add one shared way to search `history/`, `bot/shops/` and `bot-*/shops/` (includ
 
 Done when a test finds a case present only in a Colab folder and distinguishes repeated saves on one seed. Demonstrate the search on The Hook with a copy joker in the owned row, and show how to pass representative matches to the appropriate history or shop check. Search broadly without making every save part of every expensive check. Tooling and documentation only. Test discovery and selection on saved data, no new bot runs.
 
+## Explain the advice in plain English and separate closed history from active guidance
+
+Where: any (documentation only)
+
+A reader should be able to tell what the player sees, which choice the advisor makes, why it can go wrong and how to check a fix. Start with the overview and current gaps in `docs/design.md` and the instructions and leading active cards in `docs/queue.md`. Explain terms such as “the money’s walk”, “the let-go” and “the slot’s charge” at first use or replace them with the decision or cost they describe. Add a short glossary only for terms worth keeping.
+
+In a separate commit, move closed history that interrupts these sections into a linked archive. Leave the conclusion and a link beside each active rule. Preserve decision and gap IDs, formulas, evidence, unresolved work, card titles, order, claims and prerequisites. Keep the queue’s completion tracking intact. Avoid a whole-file rewrite.
+
+Done when a reader can follow a worked example from the player’s choice to the rule and its evidence, links and references still resolve, and a before/after check confirms the same active cards in the same order with the same dependencies. No changes to advice, bot behaviour or benchmarks.
+
 ## The bot sells at Verdant Leaf when Best play says to
 
 Where: the game (bot runs)
