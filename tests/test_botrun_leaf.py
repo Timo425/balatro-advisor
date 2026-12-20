@@ -347,6 +347,38 @@ class PlayHandVerdantLeafTest(unittest.TestCase):
             "blind: no move without The Hierophant listed",
         ])
 
+        # Only no-sale alternative needs a tarot/spectral: attributes fallback reason accurately
+        # and does not mask Aura / not-held causes as "<sale> not sold first"
+        for label, expected_why in (
+            ("The Hierophant", "fallback after refused sale"),
+            ("Aura", "BalatroBot's use can't select its card"),
+            ("The Hermit", "not held"),
+        ):
+            with self.subTest(fallback_use=label):
+                botrun.NOT_FOLLOWED.clear()
+                gs_fb = _gs(
+                    [("j_swashbuckler", "Swashbuckler"), ("j_vampire", "Vampire")],
+                    consumables=[
+                        {"key": "c_heirophant", "label": "The Hierophant", "set": "TAROT"},
+                        {"key": "c_aura", "label": "Aura", "set": "SPECTRAL"},
+                    ],
+                )
+                a_fb = {"best_play": _move(
+                    indices=[0, 1],
+                    sell_first="Swashbuckler",
+                    sell_index=0,
+                    sell_key="j_swashbuckler",
+                    alternatives=[_move(indices=[2, 3], use_first=label)],
+                )}
+                calls, _, n_analyze, _ = self._run(gs_fb, [a_fb], sell_error="refused")
+                self.assertEqual(n_analyze, 1)
+                self.assertEqual(calls, [("sell", {"joker": 0}), ("play", {"cards": [2, 3]})])
+                self.assertEqual(botrun.NOT_FOLLOWED, [
+                    "blind: sell Swashbuckler first",
+                    f"blind: use {label} first ({expected_why})",
+                    f"blind: no move without {label} listed",
+                ])
+
     def test_no_sale_unchanged_and_use_fallback_skips_sale_alternatives(self):
         gs = _gs(
             [("j_blueprint", "Blueprint"), ("j_vampire", "Vampire")],

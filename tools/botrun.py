@@ -716,9 +716,10 @@ def play_hand(sims, log):
                 log.append(f"use {u} first failed: {e}")
         else:
             if u not in counted:
-                why = (f"{sale_name} not sold first" if sale_refused
+                why = (f"{sale_name} not sold first" if sale_refused and wants_sale(bp)
                        else "not held" if c is None
                        else "BalatroBot's use can't select its card" if c.get("key") in USE_CANT_SELECT
+                       else "fallback after refused sale" if sale_refused
                        else "no cards named")
                 NOT_FOLLOWED.append(f"blind: use {u} first ({why})")
             # (Best play lists its 4 next moves, which can all use it: then its own move is
