@@ -1109,10 +1109,11 @@ mod tests {
         };
         assert_eq!(named(None).1, vec![3, 2, 1, 0]);
         assert_eq!(named(Some(1000.0)), (vec!["Joker".to_string(), "Blueprint".to_string(), "Cavendish".to_string(), "Misprint".to_string()], vec![0, 2, 1, 3]));
-        // Under The Hook (2 of K, 2, 3 held taken) with Baron (x1.5 a King held): your row Joker,
-        // Cavendish, Misprint, Baron floors 32 x 27 where the King stays (1 set in 3), else
-        // 32 x 18 = 576: 672 on average, 576 surely; the analysis's Misprint, Cavendish, Joker,
-        // Baron 480 or 320. With 600 needed your row's average reaches it but not surely: no
+        // Under The Hook (2 of K, 2, 3 held taken) with Baron (x1.5 a King held, before the
+        // jokers: state_events.lua `evaluate_play` scores held cards first): your row Joker,
+        // Cavendish, Misprint, Baron floors 32 x 21 = 672 where the King stays (1 set in 3), else
+        // 32 x 18 = 576: 608 on average, 576 surely; the analysis's Misprint, Cavendish, Joker,
+        // Baron 416 or 320. With 600 needed your row's average reaches it but not surely: no
         // sure win to keep, the average decides as with none needed (your row wins more often,
         // which the average doesn't weigh: (g) as above); with 500 your row wins on any set and
         // roll, and none is named
