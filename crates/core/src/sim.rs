@@ -3914,7 +3914,11 @@ fn reached(x: f64, last: Option<f64>) -> f64 {
 /// Steel one looked worth holding, as a card the Hook might take in its place (4.7-7.7 points
 /// on the enhanced deck's Hook rounds, gap 15); against a card that adds nothing, any card Raised
 /// Fist could read. What the step's discard of the card itself does (Castle, Hit the Road)
-/// isn't counted. When the step takes every card held, none is worth holding.
+/// isn't counted. When the step takes every card held, none is worth holding. On a copy joker's
+/// board the cards held count by the order the simulated round sets before Play on the hand
+/// without the step's discard (`score::joker_order_before_press`, queue gap 37 (d)): an order
+/// chosen on what the step leaves would move some of those counts, and make none count where
+/// it takes every card or no held card is read (the two shortcuts below).
 fn held_value(b: &Board, hand: &[Card], play: &[usize], pile: &[Card]) -> Vec<usize> {
     let played: Vec<Card> = play.iter().map(|&i| hand[i]).collect();
     let rest: Vec<usize> = (0..hand.len()).filter(|i| !play.contains(i)).collect();
@@ -3930,6 +3934,8 @@ fn held_value(b: &Board, hand: &[Card], play: &[usize], pile: &[Card]) -> Vec<us
         let all = of(&full);
         return (0..n).filter(|&k| of(&full.iter().enumerate().filter(|&(j, _)| j != k).map(|(_, c)| *c).collect::<Vec<_>>()) < all).map(|k| rest[k]).collect();
     }
+    // a copy joker's order set before Play reads the cards held (none without one)
+    let copy = score::BoardMeta::of(b).has_copy;
     // the pile's cards, each kind once with its copies, in a fixed order
     let mut sorted = pile.to_vec();
     sorted.sort_by(|x, y| x.order_cmp(y));
@@ -3947,6 +3953,9 @@ fn held_value(b: &Board, hand: &[Card], play: &[usize], pile: &[Card]) -> Vec<us
     type Order = Option<Vec<usize>>;
     let mut orders: std::collections::HashMap<Option<(usize, usize)>, Order> = std::collections::HashMap::new();
     let mut order_of = |swap: Option<(usize, usize)>| -> Order {
+        if !copy {
+            return None;
+        }
         orders
             .entry(swap)
             .or_insert_with(|| {
@@ -3983,14 +3992,19 @@ fn held_value(b: &Board, hand: &[Card], play: &[usize], pile: &[Card]) -> Vec<us
         // does the sum is the same to the last bit)
         let mut gain = 0.0;
         for g in &sets {
-            let gone = g.iter().fold(0u64, |m, &j| m | (1 << j));
             let takes = g.contains(&k);
+            if takes && !copy {
+                continue;
+            }
+            let gone = g.iter().fold(0u64, |m, &j| m | (1 << j));
+            // (the set's own score once, where a term needs it)
+            let mut own = None;
             for (d, (_, w)) in kinds.iter().enumerate() {
                 let order = order_of(Some((k, d)));
                 if takes && order == own_order {
                     continue;
                 }
-                let own = score(gone, None, &own_order);
+                let own = *own.get_or_insert_with(|| score(gone, None, &own_order));
                 gain += w * (if takes { score(gone, None, &order) } else { score(gone | (1 << k), Some(d), &order) } - own);
             }
         }
