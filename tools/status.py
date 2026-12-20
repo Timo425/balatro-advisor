@@ -41,6 +41,7 @@ import os
 import pathlib
 import re
 import shutil
+import statistics
 import subprocess
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
@@ -365,6 +366,43 @@ def hands_check(runs):
         print(f"{head}: no unexplained mismatch{rounding}")
 
 
+def live_timings(args):
+    """Live page observations across builds. Stopped passes are not completed waits."""
+    path = DATA / "timings.jsonl"
+    if not path.is_file():
+        print("Live timings: not available here")
+        return
+    outcomes = collections.defaultdict(collections.Counter)
+    waits = collections.defaultdict(list)
+    newest = skipped = 0
+    now = datetime.datetime.now().timestamp()
+    with path.open(encoding="utf-8", errors="replace") as log:
+        for line in log:
+            try:
+                row = json.loads(line)
+                ts, mode, end, ms = (row[k] for k in ("time", "pass", "ended", "total_ms"))
+                if not (type(ts) is int and 0 < ts <= now and type(ms) is int and 0 <= ms < 10**12
+                        and mode in ("full", "quick", "planned") and end in ("done", "stopped", "time limit", "crashed")):
+                    raise ValueError
+            except (TypeError, KeyError, ValueError):
+                skipped += 1
+                continue
+            newest = max(newest, ts)
+            if now - ts <= args.days * 86400:
+                outcomes[mode][end] += 1
+                if end == "done":
+                    waits[mode].append(ms / 1000)
+    latest = day(newest) + stale(days=age_days(newest), args=args) if newest else "unknown"
+    print(f"Live page (mixed versions, last {args.days} days): latest labelled pass {latest}, "
+          f"{skipped} unclassified rows in file")
+    if not outcomes:
+        print("  no recent labelled passes")
+    for mode, counts in sorted(outcomes.items()):
+        times = waits[mode]
+        summary = f", completed median {statistics.median(times):.1f}s, max {max(times):.1f}s" if times else ""
+        print(f"  {mode}: " + ", ".join(f"{n} {k}" for k, n in sorted(counts.items())) + summary)
+
+
 def bot_runs():
     """Every logged bot run, this machine's (bot/) and every other machine's (bot-<machine>/), each
     marked with its machine; (runs, how many files)."""
@@ -372,7 +410,10 @@ def bot_runs():
     runs = []
     for p in paths:
         machine = "this machine" if p.parent.name == "bot" else p.parent.name.removeprefix("bot-")
-        runs += [{**json.loads(l), "_machine": machine} for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
+        # colab_run.py writes probe-N markers to check the session survives between runs.
+        for line in p.read_text(encoding="utf-8").splitlines():
+            if line.strip() and not re.fullmatch(r"probe-[0-9]+", line.strip()):
+                runs.append({**json.loads(line), "_machine": machine})
     return runs, len(paths)
 
 
@@ -580,6 +621,7 @@ def main():
         bench_table()
         return
     code(args)
+    live_timings(args)
     claims()
     cards()
     owner(args)

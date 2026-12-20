@@ -109,6 +109,12 @@ decides or values things follows these steps, in order:
      names the machine (`hostname`), the load and each group's totals in seconds, and a card that
      crosses it says so. A change about states the set doesn't hold (face-down
      cards, a big hand) times those too, `--slow` or its own list (D21).
+     For performance work use the shared `optimize-performance` skill when available. Profile
+     before editing, preserve depth and outputs, and record measured costs and reproduction
+     steps on the relevant card. Use `--states tools/timing-hook.txt` or
+     `--states tools/timing-leaf.txt` for the affected path only. These unrestricted runs
+     can take minutes per save. The live page's deadline and stopped passes are separate
+     observations in `tools/status.py`.
 
    Where it applies:
    - Simulated player or simulated game (the engine, what a round simulates): `cargo test --release
