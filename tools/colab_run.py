@@ -32,8 +32,12 @@ Claude Code as the agent (`--agent-cli claude`): the machine gets the CLI at thi
 token `claude setup-token` made (one year; the documented sign-in for a machine with no browser), one per
 account in this PC's keyring (`secret-tool lookup service balatro-advisor key claude-code-oauth-token
 account main|secondary`; to replace one, `secret-tool store` with the same attributes). `--claude-account`
-picks it, main by default (claude_main, ~/.claude-main), secondary the other (~/.claude): chosen before a
-run starts, by which has its quota left, and never changed for a run or a batch underway. The token never
+picks it, main by default (claude_main, ~/.claude-main), secondary the other (~/.claude). One subscription
+per task: the account is chosen when the task starts (by which has its quota left), and every run of that
+task stays on it, a benchmark split over several calls of this tool included. When that account runs out,
+the task waits for its quota or stops; it never goes on with the other account (a second subscription used
+to get past one's limit is the pattern Anthropic's Usage Policy could read as bypassing a restriction). The
+next task may start on either. The token never
 goes into a command: the Colab CLI logs every exec cell's code and output on this PC
 (~/.config/colab-cli/history/), so it travels as an uploaded file from RAM to RAM (/dev/shm on both ends;
 an upload logs only its paths), and the run script reads it into botrun's environment as
@@ -563,7 +567,7 @@ def main():
     p.add_argument("--models", help="agent runs, one per model (comma-separated), in a row on one machine")
     p.add_argument("--check-claude", action="store_true", help="a CPU machine: is the Claude token accepted? then stopped")
     p.add_argument("--claude-account", choices=CLAUDE_ACCOUNTS, default="main",
-                   help="whose Claude token an --agent-cli claude run (or --check-claude) uses; chosen before the run")
+                   help="whose Claude token an --agent-cli claude run (or --check-claude) uses; one per task, chosen when the task starts, never changed for it")
     p.add_argument("botrun", nargs=argparse.REMAINDER, help="-- then botrun's arguments")
     a = p.parse_args()
     global DEST, PROBE

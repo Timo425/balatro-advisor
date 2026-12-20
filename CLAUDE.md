@@ -157,8 +157,8 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   by default; `--agent-cli claude|agy|codex` runs Claude Code, Antigravity or Codex headless instead
   (`tools/cli_session.py`: each CLI's own sign-in, the same sandbox and guide), on the main PC; Claude
   Code on Colab too (`tools/colab_run.py`, a `claude setup-token` token from the keyring, never in a
-  command or a file on disk: its docstring; `--claude-account main|secondary`, picked before a run by
-  which has quota left; `--check-claude` tests a token on a CPU machine).
+  command or a file on disk: its docstring; `--claude-account main|secondary`, one per task, chosen
+  when it starts and never changed for it; `--check-claude` tests a token on a CPU machine).
 - **Normal play runs Lovely with only `Mods/advisor-live`.** Never put Steamodded back (it turns
   achievements off); `balatro-agent/tools/mods.sh bot|play` switches.
 - **A cloud session's PR** (one outside the data environment, "Cloud sessions") is reviewed and its
