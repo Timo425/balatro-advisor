@@ -37,6 +37,7 @@ import copy
 import importlib.util
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -115,7 +116,10 @@ def series_runs(label):
         if not f.is_file():
             continue
         for line in f.read_text(encoding="utf-8").splitlines():
-            r = json.loads(line) if line.strip() else {}
+            # colab_run.py writes session probes alongside runs (as in status.py).
+            if not line.strip() or re.fullmatch(r"probe-[0-9]+", line.strip()):
+                continue
+            r = json.loads(line)
             if r.get("label") == label and not r.get("void"):
                 # (a run another machine logged names its own path: its folder sits in that machine's bot-<machine>/shops/)
                 name = (r.get("states") or "").replace("\\", "/").rsplit("/", 1)[-1]
