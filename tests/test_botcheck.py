@@ -1,3 +1,5 @@
+"""Run from the repository root with python3 -m unittest discover -s tests."""
+
 import json
 import tempfile
 import unittest
@@ -21,20 +23,20 @@ class SeriesRunsTest(unittest.TestCase):
         new = dict(old, time=2, states=r"C:\bot\shops\new")
         folder = self.remote / "shops/new"
         folder.mkdir(parents=True)
-        (self.local / "runs.jsonl").write_text(json.dumps(old))
+        (self.local / "runs.jsonl").write_text(json.dumps(old), encoding="utf-8")
         rows = ["probe-1", "  ", json.dumps(new), " probe-23 ",
                 json.dumps(dict(new, time=3, void=True)),
                 json.dumps(dict(new, time=4, label="other")), json.dumps(old)]
-        (self.remote / "runs.jsonl").write_text("\n".join(rows))
+        (self.remote / "runs.jsonl").write_text("\n".join(rows), encoding="utf-8")
         self.assertEqual(botcheck.series_runs("series"), [("A", new, folder)])
 
     def test_probes_only(self):
-        (self.remote / "runs.jsonl").write_text("probe-1\nprobe-2\n")
+        (self.remote / "runs.jsonl").write_text("probe-1\nprobe-2\n", encoding="utf-8")
         self.assertEqual(botcheck.series_runs("series"), [])
 
     def test_invalid_lines(self):
         for line in ("probe-", "probe-1 extra", "xprobe-1", "probe-１", '{"seed":'):
             with self.subTest(line=line):
-                (self.remote / "runs.jsonl").write_text(line)
+                (self.remote / "runs.jsonl").write_text(line, encoding="utf-8")
                 with self.assertRaises(json.JSONDecodeError):
                     botcheck.series_runs("series")
