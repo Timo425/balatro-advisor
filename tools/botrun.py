@@ -103,9 +103,13 @@ verdict on the advice. As of 2026-10-24 the bot:
   pack pick it couldn't make ("pack
   pick needing a sale", "pack pick refused", "pack pick not in the pack": the bot then takes the
   best pick it can above skipping; "pack pick refused after its sale": it skips the pack). Since 2026-10-25 it also sells a joker on its own when the
-  advisor's "sell X" option clears keeping the money (`worth`). Doesn't move its jokers for
-  a single play (Best play's `joker_indices`, since 2026-12-13: a Blueprint moved to copy what
-  scores most for that hand); counted in `not_followed` ("blind: jokers ...").
+  advisor's "sell X" option clears keeping the money (`worth`). Since 2026-12-20 it moves its
+  jokers for a single play (Best play's `joker_indices`: a Blueprint moved to copy what scores
+  most for that hand) right before it, after the move's uses, and leaves them so for the next
+  analysis (`play_jokers`; the log's "jokers ... for this play" with the score against the
+  advice's); before, the play went on the row as it sat. Where it can't (the row isn't the one
+  the order names, as when Best play's sale wasn't made; the game refuses), `not_followed`
+  ("blind: jokers ...") says why.
 - needs: the bot profile (3) with every joker unlocked, as the owner's (the advisor's shop pool
   assumes every joker unlocked, gap 38); Steamodded's guard against saving in an open pack
   lifted in the bot's own copy (BotMods/Steamodded/lovely/fixes.toml), or the advisor never
@@ -658,15 +662,58 @@ def play_hand(sims, log):
             else:
                 NOT_FOLLOWED.append(f"blind: no move without {u} listed")
     # the jokers' order Best play valued its play on (`joker_indices`: a Blueprint moved to copy
-    # what scores most for this hand, gap 37): the bot plays with them as they sit, its mod
-    # allowing a joker drag only at the blind select and the round's end (`rearrange`)
-    if bp.get("joker_indices"):
-        NOT_FOLLOWED.append(f"blind: jokers {' -> '.join(bp.get('jokers') or [])} for this {bp['action']}")
+    # what scores most for this hand, gap 37), set right before it, after the uses above
+    moved = play_jokers(bp, gs, log)
     idx = [i for i in bp["indices"] if i < len(hand)]
     if bp["action"] == "discard" and gs["round"]["discards_left"] > 0:
         rpc("discard", cards=idx)
     else:
-        rpc("play", cards=idx)
+        before = (gs.get("round") or {}).get("chips") or 0
+        after = rpc("play", cards=idx)
+        if moved:
+            # what the moved play scored against what Best play counted for it (the round's
+            # chips, which a won blind's answer still holds: BalatroBot's play.lua answers at the
+            # cash-out screen)
+            got = ((after or {}).get("round") or {}).get("chips")
+            rng = bp.get("score_range")
+            log.append(f"jokers {', '.join(bp['jokers'])} for this play: scored "
+                       f"{'?' if got is None else f'{got - before:.0f}'}, Best play's {bp.get('score', 0):.0f}"
+                       + (f" ({rng[0]:.0f}-{rng[1]:.0f})" if isinstance(rng, list) and len(rng) == 2 else ""))
+            if VERBOSE:
+                print(f"  {log[-1]}")
+
+
+def play_jokers(bp, gs, log):
+    """Puts the jokers in the order Best play valued its move on (`jokers`, its places
+    `joker_indices` in your row as it sits for the move: after its sale, `sell_first`), as a player
+    drags them before playing (BalatroBot's `rearrange`, which the game allows in a blind), and
+    leaves them so: the next analysis reads the row as it then sits. True when moved. Where the row
+    isn't the one the order names (a joker missing or another there, as when Best play's sale
+    wasn't made: the bot doesn't sell in a blind) or the game refuses or puts them otherwise, the
+    move goes on the row as it is, counted in `not_followed`."""
+    want, places = bp.get("jokers") or [], bp.get("joker_indices") or []
+    if not places:
+        return False
+    names = [j.get("label") for j in cards(gs, "jokers")]
+
+    def not_followed(why):
+        NOT_FOLLOWED.append(f"blind: jokers {' -> '.join(want)} for this {bp['action']} ({why})")
+        if VERBOSE:
+            print(f"  (not followed: {NOT_FOLLOWED[-1]})")
+        return False
+    if sorted(places) != list(range(len(names))) or [names[i] for i in places] != want:
+        return not_followed(f"{bp['sell_first']} not sold first" if bp.get("sell_first") else f"your row is {', '.join(names)}")
+    if places == sorted(places):
+        return False
+    try:
+        rpc("rearrange", jokers=places)
+    except RpcError as e:
+        log.append(f"jokers for this {bp['action']} refused: {e}")
+        return not_followed("refused")
+    got = [j.get("label") for j in cards(rpc("gamestate"), "jokers")]
+    if got != want:
+        return not_followed(f"the row came out {', '.join(got)}")
+    return True
 
 
 def worth(o, a):
@@ -805,8 +852,8 @@ def arrange_jokers(a, log):
     """Puts the jokers in the order the advisor scores best (its `order`), as a player drags them:
     on leaving the shop and at each blind select, so each blind is played on the order the advice
     valued (every analysis values the jokers as you'd arrange them, whatever order the game
-    holds them in, a blind's too; Best play's order for a single play, `joker_indices`, isn't
-    carried out: `not_followed`)."""
+    holds them in, a blind's too; Best play's order for a single play, `joker_indices`, is set
+    before that play: `play_jokers`)."""
     order = a.get("order") or {}
     if order.get("is_current", True) or not order.get("order"):
         return

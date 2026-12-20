@@ -628,7 +628,8 @@ the same retriggered ×Mult.
   ranked above the same first affordable pick. The cost is on boards with a
   copy joker, yours or one an option adds (on the owner's copy boards +88% a hand in a blind,
   +143% a shop; on the default set +1% and +7%): the queue's "Copy-joker boards' analysis
-  time". Left: the queue's "What's left of gap 37", and the bot following the order per play.
+  time". Left: the queue's "What's left of gap 37", and the bot following the order per play
+  (done 2026-12-20).
 - **Done 2026-12-12:** money past the cap as the reviews of 2026-12-10's found it (gap 17, gap
   39): your jokers to swap read as a copy bought in their own place (`LongRun::swap_ratios`, not
   `l0` with its stand-in past the slots) and an option's joker not counted twice; no slot the
@@ -5884,8 +5885,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    start gives it as the jokers rest (Blueprint resting beside Burglar for its +3 hands, moved
    to the joker worth copying each hand); orders of equal worth (a copy's resting places,
    where no moment besides a hand reads them) go to the one worth most as the jokers rest
-   (`score_jokers_as_they_sit`: what a player who doesn't move them plays, the bot until it
-   moves its jokers per play), and where your row's hands tie the order found that way, the
+   (`score_jokers_as_they_sit`: what a player who doesn't move them plays; the bot moves them
+   per play since 2026-12-20, `tools/botrun.py` `play_jokers`), and where your row's hands tie the order found that way, the
    order advice names it by its gain as the jokers rest, said so (the page's "if Blueprint
    isn't moved each hand", `OrderAdvice::as_they_rest`; since 2026-12-16: from 2026-12-13 the tie kept your row, so a
    Blueprint resting at the right end copying nothing was never moved, the bot's included:
