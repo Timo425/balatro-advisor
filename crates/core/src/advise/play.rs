@@ -776,7 +776,7 @@ pub(super) struct JokerRow<'a> {
 /// as the places they're in now, when the hand as it sits scores less (the game plays the
 /// selected cards in the order they sit: state_events.lua `G.FUNCS.play_cards_from_highlighted`),
 /// else none; your jokers left to right as they should sit for it, as names and as their places
-/// in your row (`row`), when your row as it sits scores it less by over `ORDER_GAIN`, or only the order reaches the chips still needed (the game scores the jokers in
+/// in your row (`row`), when your row as it sits scores it less by over `ORDER_GAIN`, or only the order reaches the chips still needed, or your row as it sits doesn't surely reach chips still needed that it surely reaches with its copy moves, but never one that doesn't surely reach chips still needed your row surely reaches, as it sits or with its copy moves (the game scores the jokers in
 /// the order they sit, state_events.lua `G.FUNCS.evaluate_play`, and you can move them for free
 /// before playing: `engine::score`'s order for the hand, gap 37), else none (on a board whose
 /// jokers aren't your row's, a sale or a consumable before the move, by your row as it then
@@ -818,7 +818,8 @@ fn arranged(board: &Board, hand: &[Card], idx: &[usize], hand_order: &[usize], l
     // nothing, as the order is chosen, `engine::score`'s `copy_order`), so whether an order is
     // named reads no card you can't see either
     let (pl, kp) = (cards(&play), cards(&keep));
-    let sit = |b: &Board, rolls: &mut dyn crate::engine::Rolls| score_seen_as_they_sit(b, &pl, &kp, rolls).score;
+    let seen = |b: &Board, rolls: &mut dyn crate::engine::Rolls| score_seen_as_they_sit(b, &pl, &kp, rolls);
+    let sit = |b: &Board, rolls: &mut dyn crate::engine::Rolls| seen(b, rolls).score;
     // `b` in the order the engine sets for the play (as it sits with none)
     let set = |b: &Board| -> Board {
         match score(b, &pl, &kp, &mut Unlucky, false).joker_order {
@@ -865,12 +866,28 @@ fn arranged(board: &Board, hand: &[Card], idx: &[usize], hand_order: &[usize], l
         }
         Board { jokers: order.iter().filter_map(|&p| at[p].cloned()).collect(), ..board.clone() }
     };
+    // (one joker or none: no order to name, none of what follows scored)
+    if n < 2 {
+        return (play, arrange, (vec![], vec![]), o);
+    }
     let mine = in_row(&(0..n).collect::<Vec<_>>());
     let target = measure(board, true);
+    // the floors of your row as it sits, of your row with its copy moves and of the analysis's
+    // row with its own: each its score with every roll failing (under The Hook averaged over the
+    // cards it could take) and what it surely scores (`Outcome::sure`: under The Hook the cards
+    // that cost most)
+    let (floor, moved_floor, valued_floor) = (seen(&mine, &mut Unlucky), seen(&set(&mine), &mut Unlucky), seen(&set(board), &mut Unlucky));
     // the chips still needed, where only the order's floor reaches them: the order named must
     // reach them on its floor too
-    let need = row.need.filter(|&need| sit(&set(board), &mut Unlucky) >= need && sit(&mine, &mut Unlucky) < need);
-    let jokers = if n > 1 && (need.is_some() || target > measure(&mine, false) * (1.0 + ORDER_GAIN)) {
+    let need = row.need.filter(|&need| valued_floor.score >= need && floor.score < need);
+    // the chips still needed, where your row surely reaches them, as it sits or with its copy
+    // moves: the order named must surely reach them too, so a sure win isn't traded for a
+    // likelier score (Misprint's ceiling: `copy_order`'s floor rule guards the analysis's row,
+    // which is the order the advice values over the run, not yours), and an order is named
+    // where your row as it sits doesn't
+    let sure = row.need.filter(|&need| floor.sure.max(moved_floor.sure) >= need);
+    let short = need.is_some() || sure.is_some_and(|need| floor.sure < need);
+    let jokers = if short || target > measure(&mine, false) * (1.0 + ORDER_GAIN) {
         let mut name_at = vec![String::new(); n];
         for (k, jk) in board.jokers.iter().enumerate() {
             name_at[after[k]] = from[k].and_then(|a| row.names.get(a).cloned()).unwrap_or_else(|| row.data.name(&jk.key).to_string());
@@ -881,17 +898,23 @@ fn arranged(board: &Board, hand: &[Card], idx: &[usize], hand_order: &[usize], l
             let v: Vec<usize> = a.iter().filter_map(|&p| (0..n).find(|&k| from[k].is_some_and(|f| row.places[f] == p)).map(|k| after[k])).collect();
             (v.len() == n).then_some(v)
         });
+        // `from` with the moves the engine sets for the play
+        let moved = |from: &[usize]| -> Vec<usize> { score(&in_row(from), &pl, &kp, &mut Unlucky, false).joker_order.map_or(from.to_vec(), |m| m.iter().map(|&k| from[k]).collect()) };
         // the fewest moves from your row that score the play as much (and reach the chips still
-        // needed on the floor where they decided it): your row with its copy moves, then the
-        // order advice's (`JokerRow::advised`) with them, else the analysis's
+        // needed where they decide it, on the floor or surely): your row with its copy moves,
+        // then the order advice's (`JokerRow::advised`) with them, else the analysis's, but
+        // where that doesn't surely reach chips your row surely reaches, your row as it sits
+        // where it does (no move), else your row with its copy moves
         let tried = |from: Vec<usize>| -> Option<Vec<usize>> {
             let b = in_row(&from);
-            let o = score(&b, &pl, &kp, &mut Unlucky, false);
-            (measure(&b, true) >= target * (1.0 - 1e-9) && need.is_none_or(|need| sit(&set(&b), &mut Unlucky) >= need)).then(|| o.joker_order.map_or(from.clone(), |m| m.iter().map(|&k| from[k]).collect()))
+            let o = seen(&set(&b), &mut Unlucky);
+            (measure(&b, true) >= target * (1.0 - 1e-9) && need.is_none_or(|need| o.score >= need) && sure.is_none_or(|need| o.sure >= need)).then(|| moved(&from))
         };
-        let places = tried((0..n).collect())
-            .or_else(|| advised.and_then(tried))
-            .unwrap_or_else(|| jokers_now.iter().map(|&k| after[k]).collect());
+        let places = tried((0..n).collect()).or_else(|| advised.and_then(tried)).unwrap_or_else(|| match sure {
+            Some(need) if valued_floor.sure < need && floor.sure >= need => (0..n).collect(),
+            Some(need) if valued_floor.sure < need => moved(&(0..n).collect::<Vec<_>>()),
+            _ => jokers_now.iter().map(|&k| after[k]).collect(),
+        });
         // (your row as it sits named as no move: the ceiling's pass alone moved a copy there)
         if places.iter().enumerate().all(|(k, &p)| k == p) {
             (vec![], vec![])
@@ -1049,6 +1072,61 @@ mod tests {
         for need in [None, Some(64_000.0)] {
             assert!(named(need).2 .0.is_empty(), "{need:?}");
         }
+    }
+
+    #[test]
+    fn best_play_names_no_order_that_drops_a_win_your_row_is_sure_of() {
+        // Your row Joker (+4), Cavendish (x3), Misprint (+0 to +23 Mult); the analysis's
+        // (the order the advice values, places 2, 1, 0) Misprint, Cavendish, Joker. A Pair of
+        // Aces (32 chips, 2 Mult): your row floors 32 x 18 = 576 and reaches 32 x 41; the
+        // analysis's floors 32 x 10 = 320 and reaches 32 x 79, so it averages more and is
+        // named with no chips still needed, but with 500 needed your row wins the hand on any
+        // roll and the analysis's only on Misprint's, so none is named. Fails while an order
+        // named trades a sure win for a likelier score (no copy joker to guard it in the
+        // engine: `copy_order`)
+        let hand = Card::parse_list("AS AH 5C").unwrap();
+        let b = Board { jokers: vec![jk("j_misprint", 1), jk("j_cavendish", 2), jk("j_joker", 3)], ..Board::empty() };
+        let named = |need: Option<f64>| {
+            let mut row = row_of(&["Misprint", "Cavendish", "Joker"], need);
+            row.places = vec![2, 1, 0];
+            arranged(&b, &hand, &[0, 1], &[0, 1, 2], &|i| hand[i].label(), &row).2
+        };
+        assert_eq!(named(None), (vec!["Misprint".to_string(), "Cavendish".to_string(), "Joker".to_string()], vec![2, 1, 0]));
+        assert!(named(Some(500.0)).0.is_empty());
+        // 600 needed: neither surely reaches it, the average decides as before (your row reaches
+        // it on 23 of Misprint's 24 rolls, the valued order on 21: a chance the average doesn't
+        // weigh, for the queue's "What's left of gap 37" (g) to settle)
+        assert_eq!(named(Some(600.0)).1, vec![2, 1, 0]);
+        // Your row Joker, Cavendish, Blueprint (copying Misprint), Misprint floors 32 x 18 = 576;
+        // with Blueprint moved to copy Cavendish 32 x 54 = 1,728; the analysis's Misprint,
+        // Blueprint, Cavendish, Joker 32 x 22 = 704, but averages most on Misprint's ceiling. With
+        // 1,000 needed only your row's copy move reaches it on the floor: that move is named
+        let b = Board { jokers: vec![jk("j_misprint", 1), jk("j_blueprint", 2), jk("j_cavendish", 3), jk("j_joker", 4)], ..Board::empty() };
+        let named = |need: Option<f64>| {
+            let mut row = row_of(&["Misprint", "Blueprint", "Cavendish", "Joker"], need);
+            row.places = vec![3, 2, 1, 0];
+            arranged(&b, &hand, &[0, 1], &[0, 1, 2], &|i| hand[i].label(), &row).2
+        };
+        assert_eq!(named(None).1, vec![3, 2, 1, 0]);
+        assert_eq!(named(Some(1000.0)), (vec!["Joker".to_string(), "Blueprint".to_string(), "Cavendish".to_string(), "Misprint".to_string()], vec![0, 2, 1, 3]));
+        // Under The Hook (2 of K, 2, 3 held taken) with Baron (x1.5 a King held): your row Joker,
+        // Cavendish, Misprint, Baron floors 32 x 27 where the King stays (1 set in 3), else
+        // 32 x 18 = 576: 672 on average, 576 surely; the analysis's Misprint, Cavendish, Joker,
+        // Baron 480 or 320. With 600 needed your row's average reaches it but not surely: no
+        // sure win to keep, the average decides as with none needed (your row wins more often,
+        // which the average doesn't weigh: (g) as above); with 500 your row wins on any set and
+        // roll, and none is named
+        let hand = Card::parse_list("AS AH KD 2C 3S").unwrap();
+        let mut b = Board { jokers: vec![jk("j_misprint", 1), jk("j_cavendish", 2), jk("j_joker", 3), jk("j_baron", 4)], ..Board::empty() };
+        b.blind.key = "bl_hook".into();
+        let named = |need: Option<f64>| {
+            let mut row = row_of(&["Misprint", "Cavendish", "Joker", "Baron"], need);
+            row.places = vec![2, 1, 0, 3];
+            arranged(&b, &hand, &[0, 1], &[0, 1, 2, 3, 4], &|i| hand[i].label(), &row).2
+        };
+        assert_eq!(named(None).1, vec![2, 1, 0, 3]);
+        assert_eq!(named(Some(600.0)).1, vec![2, 1, 0, 3]);
+        assert!(named(Some(500.0)).0.is_empty());
     }
 
     #[test]
