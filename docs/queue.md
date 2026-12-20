@@ -21,6 +21,7 @@ Finished since the last direction check (2026-12-12, cloud session: 10 newly par
 Money past the cap and skip-or-play as the reviews found them: a swap's unit, the tag's joker at the next ante, the slot that isn't there (gap 17)
 The jokers' order chosen per moment: copy jokers, the blind's start, each hand (gap 37)
 The jokers' order after 9aab97f: a copy's resting move named again, copy moves blind to face-down cards and The Hook's discard, no order under Amber Acorn (gap 37)
+The time Best play's sure-win order gate and The Hook's held cards with a copy joker add (gap 37, gap 15)
 
 ## Queue
 
@@ -547,16 +548,6 @@ _Found 2026-12-20 by the outside review (gpt-6.3-astra) of the Astra retrospecti
 What it changes: the engine's Hook scoring (one held order for every pair, chosen over them, each pair scored on it as played), so Best play's order shown, its score, `sure` and chance and the simulated round's Hook hands; or, narrower, Best play's shown order and its sure gates (`arranged`, `wins_now`) on that one order. Test: level 1 (a unit test from the case above, the snapshot, the history check on `BAV_HOLDS=bl_hook`; the player bench and the parity tier for an engine change).
 
 Done = under The Hook the card order shown is one the player holds for every pair and what Best play calls a sure win is one in that order, or measured and recorded in gap 15 as not worth it.
-
-## The time Best play's sure-win order gate and The Hook's held cards with a copy joker add (gap 37, gap 15)
-
-Where: local (`tools/timing.py` on a quiet PC)
-
-Worth: not measured: what 996fc88 and 72c7e96 add to the advice's time. 996fc88 scores, for Best play and each listed option on a board of two or more jokers inside a blind (`row.need` is always set there), three passes on what's seen and one more engine `score` (your row with its copy moves), where the base scored one or two; under The Hook each pass averages every pair. 72c7e96 adds the sets that take a held card's place on copy boards under The Hook (2BTAA2XK a7-r18 to r20: up to 131,072 more set terms in an analysis, the counter probe in its commit).
-
-_Found 2026-12-20 by the step-5 reviews of the Astra retrospective's fix-forward: both commits deferred their timing (the PC under load) and nothing tracked it. Run `tools/timing.py --old c71b6b2 --new <tip>` on the timing set and on 2BTAA2XK a7-r18 to r20's states (`--slow` or a list: the set holds none). If 996fc88's passes cost, score them lazily: your row's floor always, your row with its copy moves only where your row doesn't surely reach the chips needed, the analysis's only where your row's floor misses them or the fallback reads its sure (the same decisions; the snapshot unchanged)._
-
-Done = both timed against c71b6b2, the cost written in the commits' line format and, past the limit, cut or said what it buys.
 
 ## Does keeping a slot open repay the survival it costs? The eternal slot's charge over whole runs (gap 27)
 
