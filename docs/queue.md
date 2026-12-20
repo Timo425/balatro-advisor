@@ -101,7 +101,7 @@ Where: any (uses existing saves, no live game needed)
 
 A review of The Hook found no board with Blueprint or Brainstorm in the default bot folder, but several Colab runs had examples on the same seed. A saved board can exercise a decision even when the bot's choice tells us little about good play.
 
-The 2026-12-20 direction check also found that old run folders can disappear or be reused. Flag uncertain matches rather than attributing a later save to an earlier run. Include a Colab probe marker (a line like `probe-1` from `tools/colab_run.py`) alongside real JSON in the test. The status report skips those markers, but `tools/botcheck.py` still fails reading them in `series_runs`.
+The 2026-12-20 direction check also found that old run folders can disappear or be reused. Flag uncertain matches rather than attributing a later save to an earlier run. Include a Colab probe marker (a line like `probe-1` from `tools/colab_run.py`) alongside real JSON in the test. Both the status report and `tools/botcheck.py`’s `series_runs` skip those markers.
 
 Add one shared way to search `history/`, `bot/shops/` and `bot-*/shops/` (including other PCs and Colab). Link it from “Which saved data serves what” in CLAUDE.md and the evidence and review instructions. Before claiming no saved example exists, name the sources searched and any missing or unreadable data. Keep player choices, advisor bot runs and LLM runs separate. Report matching states and distinct seeds per source. Keep the default player history check unchanged.
 
