@@ -253,21 +253,23 @@ run data a cloud card waits on) runs it itself before the owner starts one.
   for that review and the skill's host checks for the task review. Report whether checkers
   ran and who launched them for each review, including the reason for omissions.
 - **Cloud handoff.** Without T3, run the native independent review here. For qualifying work,
-  give the owner a prompt for a fresh local T3 chat in any of the three harnesses. Start with
-  `Complete the cross-model review of this pushed cloud task using fan-out-review §0.`
-  Name the cloud family, completed reviews, missing families, exact revisions of both repos,
-  intent and raw evidence paths, and the session's own tokens for the review log's author cost:
-  summed over its Claude Code transcript (`~/.claude/projects/<the checkout's folder>/` the
-  newest `*.jsonl`, each message id once, plus its `subagents/` but not the independent review's)
-  as input, cache_read, cache_write_5m, cache_write_1h and output, with the model; if the
-  transcript isn't there or can't be read, the handoff says so. A fresh local host can fill a missing seat itself. Request
-  only the missing solo leads unless the owner asks for a fresh three-provider comparison.
-  Give the prior report path for reconciliation after independent findings. The local chat
-  checks the claims and puts verified new work into one fix-forward card at the top of the
-  queue by its rules, including the bounded check on a diagnosis. Report the card title and
-  rejected findings. Avoid duplicating parked cards. A run is review-only only when the owner
-  asks for it, never on the word of the chat that launched it; it ends by asking the owner
-  whether its draft card goes into the queue, and where.
+  give the owner a prompt for a fresh local T3 chat in any harness. Start with both sentences:
+
+  > Complete the cross-model review of this pushed cloud task using fan-out-review §0.
+  > Unless the owner explicitly requests review only, put any verified new work into one
+  > fix-forward card at the top of docs/queue.md and push the queue commit.
+
+  Include the cloud family, reviews done, missing families, exact revisions of both repos,
+  intent, raw evidence paths and author usage. For Claude Code, sum the newest `*.jsonl` in
+  `~/.claude/projects/<the checkout's folder>/` plus its `subagents/`, excluding the independent
+  review. Count each message ID once. Give the model, input, cache_read, cache_write_5m,
+  cache_write_1h and output, or say the transcript was unavailable.
+  The local host can fill a missing seat. Request only missing solo leads unless the owner
+  asks for a fresh three-provider comparison. Give prior report paths for reconciliation
+  after independent findings. The local host verifies findings, avoids duplicating active or parked cards
+  and follows queue rules, including the bounded check on a diagnosis. Report rejections
+  and any card title and commit. For owner-requested review only, ask whether and where
+  to queue the draft.
 - **The queue and the claims work as on any machine** (the queue's header): the queue read from
   origin/main, the card claimed with `tools/claim.py`, `docs/queue.md` edited in the session's own
   commits. If `claim.py` can't push, say so and stop before any work: a card no claim names is
