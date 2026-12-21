@@ -21,7 +21,7 @@ Older checks and finished steps: [queue-history.md](queue-history.md). Words lik
 
 **Bot runs and tests.** Each card says what it changes (the advice, the bot, or both) and which test level it needs, by the repo CLAUDE.md's "Test a card by what it changes"; the rules there aren't repeated here or in the cards.
 
-**Where a card runs (2026-12-04).** Each card has a line `Where:` under its title: `any` (a cloud session too), `the game` (bot runs, the parity tier, the live page or a game profile: a machine with Balatro), or `local` (the owner's vault or their global rules: one of the owner's PCs), with the reason in brackets. A cloud session takes only `any` cards. A chat writing or amending a card gives it the line; a chat picking work that meets a card without one decides from its text, and adds the line only in a queue commit it makes anyway (finishing its card, amending one), never in a commit of its own.
+**Where a card runs (2026-12-04).** Each card has a line `Where:` under its title: `any` (a cloud session too: since 2026-12-21 it has the game's source, the parity tier and native bot runs, `tools/cloud-setup.sh`), `the game` (the live page, the owner's own game or profile, timing on a quiet PC: one of the owner's PCs), or `local` (the owner's vault or their global rules: one of the owner's PCs), with the reason in brackets. A cloud session takes only `any` cards. A chat writing or amending a card gives it the line; a chat picking work that meets a card without one decides from its text, and adds the line only in a queue commit it makes anyway (finishing its card, amending one), never in a commit of its own.
 
 **Placing a card (2026-11-10; the repo's `docs/decisions.md` D21).** The file's order is the priority. A chat doesn't decide it by where it inserts; a direction check sets it (below), and the owner can change it by saying so. (1) A card the owner asks for isn't a follow-up and isn't parked: it goes where the owner says, and with no place said, the chat asks in one line (top, or below which card). A follow-up found while working a card is not put on top, nor next to the card that found it. It goes under "Found along the way" near the file's end, with a line `Worth:` under its title: how often its situation comes up in the saved games it is about (states, of how many of their kind) and how far it can move the pick, the chance or a run's money there; `not measured` when it isn't. (2) It moves up from there only at a direction check, on the owner's word, or as a prerequisite: a card above that can't be done without it names it in an `After:` line, and it then sits right above that card. (3) The chat's final report says in one line how many it parked and what the biggest is worth; the next direction check places them, not the owner card by card. (4) What is left of a gap once its main card is done (reads still wrong in the safe direction, ties, the cases the fix didn't reach) is one parked card, `What's left of gap N`, amended as more turns up, not a row of cards. (5) A chat picking work takes the first free card above "Found along the way"; a parked card only when nothing above is free. Cards placed before 2026-11-10 stay where the queue had them until a direction check moves them.
 
@@ -40,6 +40,7 @@ The bot sells at Verdant Leaf when Best play says to
 The bot makes room for Judgement and uses The Emperor
 Explain the advice in plain English and separate closed history from active guidance
 Find relevant saves across player history, local bots and Colab before ruling a case out
+Bot runs in Claude cloud sessions: the native game from the private game repo
 
 ## Queue
 
@@ -90,26 +91,14 @@ What it changes: neither the advice nor the bot; where `tools/botrun.py --game n
    _Done 2026-12-19 ([in full](queue-history.md#the-colab-pilot)): `tools/colab_run.py` sets a machine up, plays, pulls the runs and stops it. A run there matches the main PC's move for move (BAVANG02, `--budget small`: the same log, money, jokers, and all 18 saved analyses). The game was slow there because Colab has no sound device; fixed (2c172eb: 11.0 → 1.4 minutes on that probe). A machine left alone kept running for at least 117 minutes; longer is untried. v5e machines were twice not free. Units: 600 → 589.6 over all of it. Left of this card: step 2, the split batch._
 2. **The split batch.** The seeds shared between the main PC and two machines, TPU v5e by default (the owner's choice 2026-12-18: with two machines at most and the main PC awake while they run, the batch's hours matter more than the units, which lapse unused after 90 days; about 22 units a batch, so about 9 batches a month on the 200), high-RAM CPU machines when no v5e is free; every machine on the same commit and build, checked before it starts. Each finished seed's run leaves the machine as soon as it ends (pulled by the main PC, or pushed by the machine: what step 1 shows survives decides which; a push needs a credential on the machine, the owner's call), never kept there for later; a machine stops itself when its seeds are done (`google.colab.runtime.unassign()`) as well as the main PC stopping it. Until step 1 shows a machine survives the main PC's suspend with its results safe, a split batch runs while the main PC is awake. An LLM batch on Colab (the card "An LLM choosing over the advice…", step 3's amendment of 2026-12-19) runs on high-RAM CPU machines, the owner's word, and needs the per-seed pull and the resume written there.
 
-## Bot runs in Claude cloud sessions: the native game from the private game repo
-
-Where: any (the session sets itself up; the owner added `Timo425/balatro-game` to the cloud environment 2026-12-18)
-
-_Asked 2026-12-18 ("having a means for claude code to actually do botrun tasks"; the private game repo: "yes"). Split from the Colab card the same day._
-
-What there is: the private `Timo425/balatro-game` (`Balatro.exe` 1.0.1o-FULL and `VERSION.txt` with its SHA256, the main PC's Steam copy; its README: never public, a new game version a new commit), in the cloud environment's repositories. A cloud session has about 4 vCPUs and runs long checks within a turn, resuming after a cut (the repo CLAUDE.md, "Cloud sessions"); a bot batch replays a cut seed from its start, as on the main PC.
-
-What it changes: `tools/cloud-setup.sh` links the game clone as the WSL laptop's `game/` folder and installs the native setup (LÖVE, Lovely, the BotMods); the repo CLAUDE.md's "stays off GitHub" and "the session has no `Balatro.exe`" lines rewritten to the repo; bot runs and the parity tier become possible on `Where: any` cards (the queue header's "Where a card runs" updated). Test: one short benchmark seed in a cloud session matching the main PC's run move for move, its time, and the parity tier run there.
-
 ## A Claude model as the agent beside Mistral Vibe (`--strategy agent`)
 
-After: Bot runs in Claude cloud sessions: the native game from the private game repo
-
-Where: the game (bot runs)
+Where: any (what's left is the cloud session; the vault note's row: a local chat copies it from the run's commit)
 
 _Asked 2026-12-18 ("having a means for claude code to ... even play with haiku or something sounds fun too"). Split from the Colab card the same day._
 
 What it changes: `tools/agent_play.py` gets a backend running Claude Code's own CLI headless (`claude -p`, a model such as Haiku, the owner's sign-in where it runs: never its key or token handed to other software), beside the Vibe runner, with the same sandbox and guide; on the main PC and in a cloud session. One run on BAVANG02 with the advice's view, recorded in the vault note's "LLM runs outside the benchmark" like the Vibe runs.
-_Done 2026-12-19 on the main PC (9df7a29, `--agent-cli claude`, with Antigravity and Codex beside it: `tools/cli_session.py`): Haiku 5.5 and Sonnet 5.5 at high on BAVANG02, rows in the vault note. On Colab too, on the owner's word: the owner's `claude setup-token` token (claude_main, in the keyring) goes to the machine through RAM only (`tools/colab_run.py` docstring); `--check-claude` passed (2.1.353, no 401). Left: the cloud session, with the card above._
+_Done 2026-12-19 on the main PC (9df7a29, `--agent-cli claude`, with Antigravity and Codex beside it: `tools/cli_session.py`): Haiku 5.5 and Sonnet 5.5 at high on BAVANG02, rows in the vault note. On Colab too, on the owner's word: the owner's `claude setup-token` token (claude_main, in the keyring) goes to the machine through RAM only (`tools/colab_run.py` docstring); `--check-claude` passed (2.1.353, no 401). Left: the cloud session, where native bot runs work since 2026-12-21 (`tools/cloud-setup.sh`). Not there yet: `bwrap`, which `tools/cli_session.py` needs (`cloud-setup.sh` doesn't install it), and whether the CLI signs in inside that sandbox in a cloud session (not tried); docs/development.md's "runs on the main PC only" goes with it._
 
 ## An LLM choosing over the advice, as a way to play this repo supports: the comparisons, the 25 seeds, the README
 
@@ -179,7 +168,7 @@ Done = H1, M1-M5 and N2 fixed and proven across all reachable states (including 
 
 ## A joker's sale as a board step: Invisible Joker's copy in the row, its charge grown (gap 33's "Left", gap 36 (e))
 
-Where: the game (the parity tier: `Board::sell_joker`)
+Where: any (the parity tier: `Board::sell_joker`)
 
 _In play: sell a charged Invisible Joker and the game puts a copy of one of your other jokers in its slot. For the antes ahead the advice still counts on a new joker there, or an empty slot; and it plans to sell one that isn't charged yet for room it won't free once it is._
 
@@ -354,7 +343,7 @@ Done = the fresh reader says what each text on the screenshots tells it, and the
 
 ## Gap 8: Ceremonial Dagger and unprojected growers
 
-Where: the game (the parity tier: `Board::setting_blind`)
+Where: any (the parity tier: `Board::setting_blind`)
 
 _In play: Ceremonial Dagger eats the joker to its right at each blind and keeps growing. The advice values it, and a few others like it, at today's size, as if it never grew again._
 
@@ -408,7 +397,7 @@ Done = a play's hands' times played counts by Ante 8 through the projection, or 
 
 ## Glass cards break in the simulated round (card.lua `Card:shatter`)
 
-Where: the game (the parity tier: the engine's hand step)
+Where: any (the parity tier: the engine's hand step)
 
 _In play: a Glass card breaks 1 time in 4 when it scores. In the simulated rounds it never does (as found 2026-10-23)._
 
@@ -434,7 +423,7 @@ Done = Glass breaking simulated and read by the jokers that read it, or the desi
 
 ## Sampled hands that aren't the round's: Card Sharp's later hands, the hand size
 
-Where: the game (the parity tier, if it changes `Board::at_blind_set`)
+Where: any (the parity tier, if it changes `Board::at_blind_set`)
 
 _In play: some joker values come from sample hands dealt as the round's first hand. Card Sharp pays only from the second hand of a type, so there it reads as doing nothing (as found 2026-10-23)._
 
@@ -555,7 +544,7 @@ What it changes: the copy moves scored only where one can change the hand: a tar
 
 ## What's left of gap 37
 
-Where: the game (the Lua for each copy context; the parity tier if the engine's contexts change)
+Where: any (the Lua for each copy context; the parity tier if the engine's contexts change)
 
 Worth: not measured past what gap 37 records. None of the owner's copy boards in a blind held a joker a copy acts on outside a hand (2BTAA2XK a8-r21 held Mail-In Rebate beside Blueprint in a Tarot Pack, sold before the blind) (the bot's: Rocket on 100 copy-board states, Marble Joker on 64, both outside a hand or not copied: Rocket's raise is under `not context.blueprint`); two copies together on no owner board.
 
@@ -565,7 +554,7 @@ Left, each its own measurement first: (a) the order at the moments besides a han
 
 ## The Hook: one card order for every pair it could take (gap 15)
 
-Where: any (unit tests, the snapshot, the history and shop checks; the parity tier, which needs the game, only if the engine's scoring changes: then `Where: the game`)
+Where: any (unit tests, the snapshot, the history and shop checks; the parity tier only if the engine's scoring changes)
 
 Worth: not measured: how many of the owner's in-blind states under The Hook hold cards whose order changes the score (a +Mult and a ×Mult held effect: Shoot the Moon's Queens beside Baron's Kings or Steel cards), and how far the order shown falls short there over the pairs. Measure first: on those states, each play's fixed-order scores (`score_as_played` with `Given` for each pair, as the scratch test below) against the engine's.
 
@@ -577,9 +566,9 @@ Done = under The Hook the card order shown is one the player holds for every pai
 
 ## Does keeping a slot open repay the survival it costs? The eternal slot's charge over whole runs (gap 27)
 
-Where: the game (bot runs; step 1 needs only the code and the saved games)
+Where: any (bot runs; step 1 needs only the code and the saved games)
 
-_Replaces "The eternal slot's charge read over whole runs, and the game facts it rests on" (6bf73cf). From the three-provider review (Codex Astra host, Opus, Gemini Neon) of 4a5da82~1..6bf73cf, fixtures 2e674b0~1..932771c, kept in the fixtures repo at `reviews/2026-12-12-1023-an-eternal-s-slot-valued-as-what-the-run-gives-up-for-good-*.md` (e09a841; F1-F10 are its synthesis's findings, line numbers at 6bf73cf). Parked by the owner, 2026-12-12: the charge stays provisionally (the review found no high-severity fault in how it runs; F2 and F5 are medium errors in its calibration's description and its measurement's reach), and the next direction check weighs this against the other `Where: the game` work. F1: the old card's comparison against bench-gold-56b00e3 can't isolate the charge (a new batch also crosses 6b33058 and 4fa069a, and a voucher or money choice can fork a run first), and `tools/botcheck.py` stops after five changed seeds or before a seed past 50 minutes (BAVANG10 alone originally took about 69 analysis minutes). Its game-source questions are answered (functions/common_events.lua `create_card`, game.lua's stake modifiers, tag.lua, `copy_card`): from stake 4 a shop's or a pack's joker is dealt eternal when its roll is over 0.7 (30%, eternal-compatible jokers only), perishable from stake 7 in the 0.4-0.7 band of the same roll (never both), rental from stake 8 on a roll of its own; the Rare and Uncommon Tags make their joker in the shop's area, so it can be eternal, and the Buffoon Tag opens a pack, whose jokers roll too; a copy (Ankh, Invisible Joker) keeps the sticker. What follows for the pool, the tags and the copies is in "What's left of gap 27's eternal slot"._
+_Replaces "The eternal slot's charge read over whole runs, and the game facts it rests on" (6bf73cf). From the three-provider review (Codex Astra host, Opus, Gemini Neon) of 4a5da82~1..6bf73cf, fixtures 2e674b0~1..932771c, kept in the fixtures repo at `reviews/2026-12-12-1023-an-eternal-s-slot-valued-as-what-the-run-gives-up-for-good-*.md` (e09a841; F1-F10 are its synthesis's findings, line numbers at 6bf73cf). Parked by the owner, 2026-12-12: the charge stays provisionally (the review found no high-severity fault in how it runs; F2 and F5 are medium errors in its calibration's description and its measurement's reach), and the next direction check weighs this against the other bot-run work. F1: the old card's comparison against bench-gold-56b00e3 can't isolate the charge (a new batch also crosses 6b33058 and 4fa069a, and a voucher or money choice can fork a run first), and `tools/botcheck.py` stops after five changed seeds or before a seed past 50 minutes (BAVANG10 alone originally took about 69 analysis minutes). Its game-source questions are answered (functions/common_events.lua `create_card`, game.lua's stake modifiers, tag.lua, `copy_card`): from stake 4 a shop's or a pack's joker is dealt eternal when its roll is over 0.7 (30%, eternal-compatible jokers only), perishable from stake 7 in the 0.4-0.7 band of the same roll (never both), rental from stake 8 on a roll of its own; the Rare and Uncommon Tags make their joker in the shop's area, so it can be eternal, and the Buffoon Tag opens a pack, whose jokers roll too; a copy (Ankh, Invisible Joker) keeps the sticker. What follows for the pool, the tags and the copies is in "What's left of gap 27's eternal slot"._
 
 Worth: the shop judge (to the next ante's boss) on 7 moved picks: 0 better, 5 within two standard errors, 2 worse (RB51DNGQ a3-r6's pair → Green Joker alone −0.175 ± 0.060, BAVANG17 a1-r2's Joker Stencil → leaving −0.090 ± 0.022), −0.248 summed; 4 open-pack moves unjudged. In the 56b00e3 benchmark (25 runs) the bot took 45 eternals on 20 seeds, 42 ranked first, 9 of those estimated to fall from first on the charge; with the shop check's moved takes, 7 seeds: BAVANG10, 11, 13, 17, 18, 19, 22. (F7: two of the seven takes the original card cited at 0e95d7f, BAVANG04 a3-r6 Bootstraps and BAVANG25 a5-r10 Abstract Joker, were unaffordable; the 56b00e3 count stands.) Whether the charge wins or loses runs, and whether it is too strong (`ANTE8_SLOTS` 1.3, 1.8; the antes-left scale) or pays past the judge, is unmeasured.
 
@@ -629,7 +618,7 @@ Done = the bot's analyses leave out what it never reads, with the fields it read
 
 ## The bot at `large`: does a 30 s-sized budget everywhere play as well as no limit
 
-Where: the game (bot runs; step 1 needs no game)
+Where: local (the batch's command and its row are in the vault note; step 1 runs anywhere)
 
 _The rest of "The bot's deadline as a fixed amount of work" (finished 2026-12-07, 9578dc9; moved up 2026-12-03 on the owner's word, whose question this is: "was it found that the 30s mode is basically more or less as good as the unlimited one?"). That card's Done asked whether `small` or `large` plays as well as no limit: `small` doesn't (mean ante 4.24 against 4.96, past Ante 5 1 run against 11; the vault note's 9578dc9 row, docs/design.md's register row "The bot's work budgets"). 11 of 25 seeds parted inside the first blind's hands (Best play answering "not decided" with its best so far), 10 at a pack, 4 at a skip: no blind select at `small` reached skip-or-play, and a shop's first ranking leaves packs and rerolls unvalued. `large` wasn't run: a batch of roughly 11 hours (not measured: the kept unlimited states since 2026-12-05 spent 5.5 of their 19.7 hours past 30 s each, most of them in the 8faf446 batch beside WoW and swap, so it reads high; and a shop past the money cap isn't cut at any budget), held back on a misread of the owner's 2026-11-20 words as a rule against night runs; there is none, a batch carries on across a suspend (`docs/owner-view.md`, 2026-12-07). `large` isn't the page's 30 s mode: the page cuts only a blind's quick pass at 30 s and lets a shop's or pack's full pass run on (the register row "The live page's time limit"), so this measures the bot's setting, and the owner's question about the page is the blind hands' part of step 1._
 
@@ -658,7 +647,7 @@ What's wrong: gap 21's "Left". Value the kept copies through a `LongRun` from th
 
 ## The Double Tag facts a cloud session couldn't read in the Lua
 
-Where: the game (Balatro.exe's tag.lua)
+Where: any (Balatro.exe's tag.lua)
 
 _Found 2026-12-06 by "Skip-or-play weighs a Double Tag's copies against the Doubles playing keeps (gap 21)", made in a cloud session without the game source: (1) a Double Tag doesn't copy a Double Tag (its description; tag.lua `Tag:apply_to_run` 'tag_add', the check on the tag taken); (2) several Rare or Uncommon Tags against a shop's two joker slots (`store_joker_create`, one tag per card made?); (3) each copy of a pack tag opens its own pack (read for a289c0d on the main PC, and the owner's saves agree: about 10 PlanetPack saves after a Meteor x5 skip; a recheck only). Economy's copies doubling on each other is settled by the owner's saves ($16 with one Double became $64)._
 
@@ -698,7 +687,7 @@ What's wrong: gap 11. Move them out as Best play went to `advise/play.rs` (c7d5f
 
 ## Gap 19: the card order searched where an effect reads a place
 
-Where: the game (the parity tier)
+Where: any (the parity tier)
 
 _Carded 2026-12-05: docs/design.md gap 19 had no card since the queue began._
 
@@ -758,7 +747,7 @@ What's wrong: gap 3: Aura's random edition as a Best play move with weights, and
 
 ## Green Deck's no-interest rule read in the Lua
 
-Where: the game (Balatro.exe's Lua)
+Where: any (Balatro.exe's Lua)
 
 _Found 2026-12-05 by "Green Deck and the cash-out interest as the game pays them" (67ef701, cloud session, no Balatro.exe)._
 
@@ -770,7 +759,7 @@ Test level: the read; `cargo test` if the key changes.
 
 ## Gap 27: a future partner bought once seen, in the long run of a joker on offer
 
-Where: the game (bot runs: what it moves lies by Ante 8, past the next ante's boss the shop judge plays to)
+Where: any (bot runs: what it moves lies by Ante 8, past the next ante's boss the shop judge plays to)
 
 _Found 2026-12-05 (cloud session) by "Gap 27: a joker's future partner the stand-ins can't be, measured": docs/design.md gap 27's "Measured 2026-12-05", the diagnostic in the fixtures repo's `patches/gap27-partner-diag-2026-12-05.patch` (its outputs in `-results.tar.gz`). Whether to build it is the owner's call (gap 27 rated high, "very prone to heavy searching and overhead"): a few named combos against about a sixth more shop time._
 
@@ -801,7 +790,7 @@ Test level 1 (the snapshot, the shop check on the states each reaches, `shop_jud
 
 ## The bot buys both jokers of a pair
 
-Where: the game (a bot run)
+Where: any (a bot run)
 
 _Found 2026-12-05 by "Shop combos: jokers bought together and future partners" (e60f13a, cloud session)._
 
@@ -815,7 +804,7 @@ _Seen 2026-12-07 by the benchmark's 8faf446 batch (1 of 25 runs): at BAVANG09 a7
 
 ## The shop judge's new play checked with the game: Chaos the Clown's rerolls, I6XKKH65's pair, the untested paths, leaving against "then walk out"
 
-Where: the game (card.lua read from Balatro.exe; the rest runs anywhere but should follow the read)
+Where: any (card.lua read from Balatro.exe; the rest runs anywhere but should follow the read)
 
 _Found 2026-12-04 by "The shop judge plays a pair of jokers, and an option with the rest of its shop" (aad205f, cloud session) and its outside review's points, bundled on the owner's word._
 
@@ -833,7 +822,7 @@ Test level 1: `cargo test`, clippy; the readings above rerun at 12 trials once 1
 
 ## What's left of gap 5: rolled payouts, round targets
 
-Where: any (the parity tier only if the engine's rolled outcome changes; then that step on a machine with the game)
+Where: any (the parity tier only if the engine's rolled outcome changes)
 
 _Found 2026-12-03 by "The deck path's money on the round-money measure" (cloud). A deck change's money is now measured as a joker's (`LongRun::deck_income`: the round's money on this ante's plain blinds with the deck against yours, dealt card by card, `money_difference`), which counts a difference only past 2 standard errors of its mean. A payout the game rolls stays under that line: one Lucky card pays about $0.55 a round on a plain Ante 2 board (4 seeds of 96 rounds: $0.18-0.81, standard error $0.23-0.43), so it's mostly counted as nothing, and two only sometimes; a Gold card ($0.53-0.80 a round, standard error ~$0.13) always clears it. The projected rounds the deck path used before read it high instead (up to $7.50 an ante for one Lucky card), so The Magician and a Standard pack's Lucky cards now read their money low where they read it high. The joker path has the same noise on its rolled money (Business Card's 1 in 2, Reserved Parking's 1 in 2, a Lucky card's under Lucky Cat). A smaller one: a deck of another size is dealt paired with yours, but the round's targets (Idol's card, Mail-In Rebate's rank, Castle's suit: `Board::draw_round_targets`, drawn from the dealt order) land on other cards, so on those boards its money is partly unpaired (noise, not bias; the reviewer's finding, not measured). Valuation: (a) the engine's scoring pass adds what a roll pays at its chance beside the roll (`RoundResult` carrying it, `plain_round_cash` reading it; the rolls that steer play stay rolls); (b) the targets picked through the pairing (a place in your deck's order, the changed deck's card paired with it, an added card at its share)._
 
@@ -1363,7 +1352,7 @@ Done = By Ante 8 values getting through Ante 8's boss, or the card closed with t
 
 ## What's left of gap 16: rent and debt in the long run's money model, and the money cards held
 
-Where: the game (its bot runs on rent-heavy seeds; the rest any)
+Where: any (its bot runs on rent-heavy seeds; the rest any)
 
 _Seen again 2026-12-05 by the owner's BAVANG15 run: at The Arm with two rentals, the owner sold one during the blind to save its $3 ("whether the advisor should consider such a move too"); Best play's only sale is Verdant Leaf's (`play.rs` `leaf_sales`), so a sale for rent before a round's end isn't tried. Their question on a Negative perishable rental: the game charges rent at every round's end, perished or not (card.lua `Card:calculate_rental` checks no perish); whether the long run charges it past the perish: not checked._
 
@@ -1824,7 +1813,7 @@ Done = in a blind, a held tarot whose target wins it is offered as a move and va
 
 ## What's left of gap 31: the bot buys shop tarots that go on cards
 
-Where: the game (bot runs)
+Where: any (bot runs)
 
 After: Best play counts what a held tarot's use leaves for the run: the simulated round values the deck it ends with (gap 4, gap 2's general fix)
 
