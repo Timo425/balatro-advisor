@@ -25,11 +25,18 @@ VIBE_RUN = Path(os.environ.get("BAV_VIBE_RUN") or "/media/timo/Storage/Proton Dr
 HOME = Path.home()
 # What the agent mustn't read: earlier bot runs of the same seeds (their later shops), the owner's notes on
 # them, the saved moments in the fixtures. The agent's own state copy is bound back inside the first.
+REPO = Path(__file__).resolve().parent.parent
 HIDE = [HOME / ".local/share/balatro-advisor",
         Path("/media/timo/Storage/Proton Drive/Obsidian/Obsidian hoidla/Arvutimängud/Balatro"),
-        Path(__file__).resolve().parent.parent / "tests/fixtures"]
+        REPO / "tests/fixtures"]
+# The same data under its other paths, those this machine has (vibe_run's bwrap stops on a missing one): a
+# cloud session's clones (tools/cloud-setup.sh `find_clone`; the fixtures there are a link to one, which
+# hiding the link's folder doesn't hide) and claim.py's clone.
+HIDE += [p for p in dict.fromkeys([(REPO / "tests/fixtures/private").resolve(), HOME / ".cache/balatro-advisor-claims"]
+                                  + [d / n for d in (REPO.parent, HOME, Path("/workspace"))
+                                     for n in ("balatro-advisor-fixtures", "balatro-advisor-data")]) if p.is_dir()]
 # The game view also has no advisor to run: the installed one and every build of it in the repos.
-HIDE_ADVISOR = [HOME / ".cargo/bin", Path(__file__).resolve().parent.parent.parent]
+HIDE_ADVISOR = [HOME / ".cargo/bin", REPO.parent]
 
 GUIDE = """You're playing one run of Balatro ({deck}, {stake} Stake) together with an advisor program. You decide \
 the moves between blinds: whether to play or skip a blind, what to buy, sell, reroll or use in the shop, and \

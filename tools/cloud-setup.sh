@@ -31,6 +31,7 @@ say "this repo at $(git -C "$repo" log -1 --format='%h, %cr') on $(git -C "$repo
 # Toolchain (the environment's setup script runs as root: installs land in its cached snapshot)
 missing=""
 for t in unzip rsync python3; do command -v "$t" >/dev/null || missing="$missing $t"; done
+command -v bwrap >/dev/null || missing="$missing bubblewrap"  # the sandbox of an agent run (tools/cli_session.py)
 if [ -n "$missing" ] && [ "$(id -u)" = 0 ] && command -v apt-get >/dev/null; then
   apt-get update -qq && apt-get install -y -qq $missing >/dev/null && missing=""
 fi
