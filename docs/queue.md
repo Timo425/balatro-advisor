@@ -39,6 +39,7 @@ Finished since the last direction check:
 The bot sells at Verdant Leaf when Best play says to
 The bot makes room for Judgement and uses The Emperor
 Explain the advice in plain English and separate closed history from active guidance
+Find relevant saves across player history, local bots and Colab before ruling a case out
 
 ## Queue
 
@@ -109,18 +110,6 @@ _Asked 2026-12-18 ("having a means for claude code to ... even play with haiku o
 
 What it changes: `tools/agent_play.py` gets a backend running Claude Code's own CLI headless (`claude -p`, a model such as Haiku, the owner's sign-in where it runs: never its key or token handed to other software), beside the Vibe runner, with the same sandbox and guide; on the main PC and in a cloud session. One run on BAVANG02 with the advice's view, recorded in the vault note's "LLM runs outside the benchmark" like the Vibe runs.
 _Done 2026-12-19 on the main PC (9df7a29, `--agent-cli claude`, with Antigravity and Codex beside it: `tools/cli_session.py`): Haiku 5.5 and Sonnet 5.5 at high on BAVANG02, rows in the vault note. On Colab too, on the owner's word: the owner's `claude setup-token` token (claude_main, in the keyring) goes to the machine through RAM only (`tools/colab_run.py` docstring); `--check-claude` passed (2.1.353, no 401). Left: the cloud session, with the card above._
-
-## Find relevant saves across player history, local bots and Colab before ruling a case out
-
-Where: any (uses existing saves, no live game needed)
-
-A review of The Hook found no board with Blueprint or Brainstorm in the default bot folder, but several Colab runs had examples on the same seed. A saved board can exercise a decision even when the bot's choice tells us little about good play.
-
-The 2026-12-20 direction check also found that old run folders can disappear or be reused. Flag uncertain matches rather than attributing a later save to an earlier run. Include a Colab probe marker (a line like `probe-1` from `tools/colab_run.py`) alongside real JSON in the test. Both the status report and `tools/botcheck.py`’s `series_runs` skip those markers.
-
-Add one shared way to search `history/`, `bot/shops/` and `bot-*/shops/` (including other PCs and Colab). Link it from “Which saved data serves what” in CLAUDE.md and the evidence and review instructions. Before claiming no saved example exists, name the sources searched and any missing or unreadable data. Keep player choices, advisor bot runs and LLM runs separate. Report matching states and distinct seeds per source. Keep the default player history check unchanged.
-
-Done when a test finds a case present only in a Colab folder and distinguishes repeated saves on one seed. Demonstrate the search on The Hook with a copy joker in the owned row, and show how to pass representative matches to the appropriate history or shop check. Search broadly without making every save part of every expensive check. Tooling and documentation only. Test discovery and selection on saved data, no new bot runs.
 
 ## An LLM choosing over the advice, as a way to play this repo supports: the comparisons, the 25 seeds, the README
 
