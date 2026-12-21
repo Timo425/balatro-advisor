@@ -139,9 +139,9 @@ class FindSavesTest(unittest.TestCase):
         first = dict(strategy="advisor", seed="S", ante=2, label="bench", shop_money=[[1, 6], [2, 14]], states="/x/S")
         second = dict(first, strategy="agent", label="llm", shop_money=[[1, 6], [2, 9]])
         self.log("bot", first, second)
-        matches, _, gaps = self.found("tag_double")
+        matches, sources, _ = self.found("tag_double")
         self.assertEqual({m["kind"] for m in matches}, {find_saves.LLM})
-        self.assertIn("bot: 1 other record named S (bench), not borne out by the saves there now: what it saved can be gone", gaps)
+        self.assertEqual(sources[1]["unsure"], {"S": ["1 other record named it (bench), not borne out by the saves there now: what that run saved can be gone"]})
 
     def whose(self, records, *shops, unreadable=()):
         """`whose` on a folder of shops, each (ante, round, money): (each save's kind, the reasons and doubts as one text, the records not its run's)"""
@@ -248,6 +248,10 @@ class FindSavesTest(unittest.TestCase):
         self.assertEqual([k for k, _ in find_saves.whose([crashed, resumed], saves)[0]], [find_saves.LLM] * 3)
         for other in (dict(crashed, ended="game over"), dict(crashed, shop_money=[[1, 6], [2, 9], [2, 12]]), dict(crashed, shop_money=[[1, 7], [2, 9]])):
             self.assertEqual([k for k, _ in find_saves.whose([other, resumed], saves)[0]], [find_saves.UNKNOWN] * 2 + [find_saves.LLM])
+        # the last shop can have no save only if the run ended there: a blind select after it says it didn't
+        for screen, kind in (("blind_select", find_saves.UNKNOWN), ("selecting_hand", find_saves.LLM)):
+            after = (f"a2-r2-002-{screen}.jkr", find_saves.boil_down(state("S", ante=2, round=2, screen=screen)))
+            self.assertEqual({k for k, _ in find_saves.whose([crashed], saves[:2] + [after])[0]}, {kind})
 
     def test_what_cannot_be_searched_is_said(self):
         self.save("history/H", state("H"))
@@ -325,6 +329,22 @@ class FindSavesTest(unittest.TestCase):
         # T's record isn't one whose saves are gone: its folder is shut
         self.assertNotIn("their saves gone", text)
 
+    def test_links_that_lead_nowhere_stop_nothing(self):
+        self.save("bot/shops/S", state("S", jokers=["j_joker"]))
+        (self.data / "bot/shops/S/loop").symlink_to(self.data / "bot/shops/S/loop")
+        self.log("bot", dict(strategy="advisor", seed="loop", states="/x/loop"))
+        # a bot folder that is itself a link: searched, and its other saves named
+        self.save("../else/shops/X", state("X", jokers=["j_joker"]))
+        self.save("../else/capture", state("X"))
+        (self.data / "bot-x").symlink_to(self.dir / "else", target_is_directory=True)
+        # a fixtures repo with no fixture in it
+        self.save("../fixtures/bot-cloud/run", state("S"))
+        text = self.report("j_joker", fixtures="fixtures")
+        for said in ("bot: 1 folder not searched: S/loop (too many levels of symbolic links)", "bot: 1 run recorded, their saves gone", "bot-x/shops/X/",
+                     "not read: bot-x/capture/ (1 save)", "fixtures: none in", "no fixtures, not read: bot-cloud/run/ (1 save)"):
+            self.assertIn(said, text)
+        self.assertNotIn("bot-x (a link", text)
+
     def test_doubts_are_said_without_a_match(self):
         self.save("bot/shops/S", state("S", ante=2, screen="shop", dollars=9))
         self.save("bot/shops/T", state("T", ante=2, screen="shop", dollars=9))
@@ -332,7 +352,7 @@ class FindSavesTest(unittest.TestCase):
         self.log("bot", record, dict(record, strategy="agent", label="llm"), dict(record, seed="T", states="/x/T"), dict(record, seed="T", label="stale", shop_money=[[2, 4]], states="/x/T"))
         text = self.report("bl_hook")
         for said in ("none found in what was read", "bot: S: both an advisor and an LLM run's record fit them",
-                     "bot: 1 other record named T (stale), not borne out", "is inferred from the run record naming it"):
+                     "bot: T: 1 other record named it (stale), not borne out", "is inferred from the run record naming it"):
             self.assertIn(said, text)
         self.save("bot/shops/S", state("S", ante=2, screen="shop", dollars=4, blinds=["bl_hook"]))
         self.assertIn("bot: S*: both an advisor", self.report("bl_hook"))

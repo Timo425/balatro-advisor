@@ -198,8 +198,13 @@ def list_saves(root):
         if fs := [d / e.name for e in inside if e.name.endswith(".jkr")]:
             runs[entry.name] = fs
         for e in inside:
-            if e.is_symlink() and e.is_dir():
-                failed.append((d / e.name, "a link to a folder, not followed"))
+            if e.is_symlink():
+                try:
+                    if e.is_dir():
+                        failed.append((d / e.name, "a link to a folder, not followed"))
+                except OSError as err:  # (a link to itself, or into a closed folder; a save's own is read, or isn't, with the saves)
+                    if not e.name.endswith(".jkr"):
+                        failed.append((d / e.name, reason(err)))
             elif e.is_dir():
                 more, bad = saves_under(d / e.name)
                 stray += more
@@ -345,8 +350,10 @@ def misfit(record, part):
         if s["screen"] == "shop":
             entered.setdefault(s["round"], (s["ante"], s["dollars"]))
     logged = [tuple(x) for x in record.get("shop_money") or []]
-    # (logged before the shop's first save: a game that went away between the two leaves the last one unsaved)
-    if list(entered.values()) != logged and not (record.get("ended") == "game crashed" and logged and list(entered.values()) == logged[:-1]):
+    # (logged before the shop's first save: a game that went away between the two leaves the last one
+    # unsaved, and nothing after its round's hands)
+    unsaved = record.get("ended") == "game crashed" and logged and not any(s["round"] > max(entered, default=0) and s["screen"] not in (*IN_BLIND, "round_eval") for _, s in part)
+    if list(entered.values()) != logged and not (unsaved and list(entered.values()) == logged[:-1]):
         return "its shops aren't the saves'"
     if max(s["ante"] for _, s in part) > (record.get("ante") or 0):
         return f"the saves go past its Ante {record.get('ante')}"
@@ -524,7 +531,7 @@ def search(data, wanted, screens=(), cache_file=None, fixtures=None):
             if bad:
                 source["unread"] += bad
                 gaps.append(f"{name}: {plural(bad, 'line')} of runs.jsonl unreadable: a run's record can be among them")
-            unlisted = {d.name for d, _ in failed}
+            unlisted = {d.name for d, _ in failed if d.parent == root}
             gone = sum(len(rs) for folder, rs in records.items() if folder and folder not in by_run and folder not in unlisted)
             if gone:
                 gaps.append(f"{name}: {plural(gone, 'run')} recorded, their saves gone: not searched")
@@ -538,16 +545,19 @@ def search(data, wanted, screens=(), cache_file=None, fixtures=None):
                 kinds = [(PLAYER, None)] * len(read)
             else:
                 kinds, doubts, others = whose(records[run], [(f.name, s) for f, s in read], [f.name for f in fs if f in unreadable])
+                if others:
+                    doubts.append(f"{plural(len(others), 'other record')} named it ({', '.join(map(label, others))}), not borne out by the saves there now: what that run saved can be gone")
                 unsure = [w for w in dict.fromkeys(why for _, why in kinds) if w] + doubts
                 if unsure:
                     source["unsure"][run] = unsure
-                if others:
-                    gaps.append(f"{name}: {plural(len(others), 'other record')} named {run} ({', '.join(map(label, others))}), not borne out by the saves there now: what it saved can be gone")
             for (f, s), (kind, why) in zip(read, kinds):
                 if fits(s):
                     matches.append({"path": f, "source": name, "run": run, "kind": kind, "why": why, "state": s})
     # saves nobody asked the search to read: a test's captures and inputs, the state being analysed
-    more, failed = saves_under(data, skip=[root for _, root in roots]) if data.is_dir() else ([], [])
+    skip = [root for _, root in roots]
+    linked = [root.parent for name, root in roots if name != "history" and root.parent.is_symlink()]  # (searched, so looked into like the others)
+    walked = [saves_under(d, skip) for d in linked] + ([saves_under(data, [*skip, *linked])] if data.is_dir() else [])
+    more, failed = [f for fs, _ in walked for f in fs], [d for _, ds in walked for d in ds]
     if more or extra:
         gaps.append(f"saves outside the folders searched, not read: {'; '.join(elsewhere(more + extra, data))}")
     if failed:
@@ -561,7 +571,7 @@ def search(data, wanted, screens=(), cache_file=None, fixtures=None):
         elif not kept:
             gaps.append(f"fixtures: none in {fixtures}")
         sources.append({"name": "fixtures", "root": fixtures, "states": len(kept), "runs": len(kept), "could": sum(could(s) for _, s in kept), "unread": len(bad), "unsure": {}})
-        more, failed = saves_under(fixtures) if kept or bad and bad[0][0] != fixtures else ([], [])
+        more, failed = saves_under(fixtures) if not bad or bad[0][0] != fixtures else ([], [])
         if more:
             gaps.append(f"saves in the fixtures repo that are no fixtures, not read: {'; '.join(elsewhere(more, fixtures))}")
         if failed:
