@@ -78,7 +78,8 @@ owned:j_blueprint,owned:j_brainstorm` is The Hook this ante with a copy joker yo
 live page's history, every bot folder (`bot/shops/`, `bot-*/shops/`: other PCs, Colab) and the
 private fixtures, with the
 checks' own terms (`BAV_HOLDS`) plus where a key must be, and reports states and seeds for each
-folder, whose choices they are, and what it couldn't search. `--copy-to <new folder>` hands a few a
+folder, whose choices they are (a bot folder's inferred from its run records, the doubtful ones
+named) and, whatever it found, what it couldn't read or left out (a test's `capture/`, `state.jkr`). `--copy-to <new folder>` hands a few a
 seed to the history or shop check and prints the commands. The first search reads every save (20
 seconds on 4 cores for 15,600), later ones only what's new. Its docstring has the rest.
 

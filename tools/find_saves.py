@@ -19,29 +19,39 @@ anywhere the state holds it. That includes a joker only on offer and a blind onl
 a key can say where it must be:
 - `owned:`    your jokers, consumables, vouchers and tags
 - `offered:`  the shop and an open pack
-- `playing:`  the blind being played
+- `playing:`  the blind being played, in a hand of it
 - `ante:`     the ante's three blinds, and the tags they offer for a skip
 `--screen` keeps the states saved on these screens (shop, blind_select, selecting_hand, ..., `pack`
 for any open pack).
 
 What no term finds, so a "none found" says nothing about it: an open pack's own key and the tags a
 shop already applied (filter.rs says why), and what isn't a key (a joker's stickers, debuff or
-edition, a card's seal or enhancement): those need a search of their own. `playing:`, `boss` and
-`face_down` can only be found in a blind, and the bot keeps a moment in a blind only when its analysis
-failed; `hand:N` needs a hand, in a blind or dealt in an open pack. So the report counts the states
-that could hold what was asked, not all of them. `ante:bl_hook` finds the bot's saves before the blind.
+edition, a card's seal or enhancement): those need a search of their own. `playing:` is a hand of
+that blind; the terms without a place read as the checks do, so `boss` and `bl_hook` also find the
+few saves at a cash-out or blind select that still name the blind just played. The bot keeps a moment
+in a blind only when its analysis failed, so its folders hold few hands of one (its others are those
+dealt in open packs): `ante:bl_hook` finds its saves before the blind. The report counts the states
+that could hold what was asked, not all of them: a hand for `hand:N` and `face_down` (a pack's hand too:
+the X-ray Vision challenge turns down cards drawn there, cardarea.lua `draw_card_from`), a shop or an
+open pack for `offered:`, a shop (also one behind an open pack) for a pack's or voucher's key.
 
 Whose choices they are, counted apart: `player` (a good player's), `advisor bot` (the advice's own),
-`LLM run` (an agent choosing over the advice: leads to look at), `fixture`, and `unknown`. A bot folder is a
-run's only when that run's record in runs.jsonl says so and the saves bear it out: the same seed,
-the same shops one for one by the money the record logged on entering each, none past the ante it
-reached (a resumed run's record from the save it went on from). Folders vanish
-and get reused (BAVANG02-5: a benchmark run's, then an LLM run's), so a folder whose records don't
-fit is `unknown`, with why, never credited to the run that once had its name.
+`LLM run` (an agent choosing over the advice: leads to look at), `fixture`, and `unknown`. For a bot
+folder that is inferred, never proven: a record in runs.jsonl names the folder, and its saves bear it
+out (the same seed, the same shops one for one by the money logged on entering each, none past the
+ante it reached). Folders vanish and get reused, and two runs of a seed can log the same money
+(BAVANG02's advisor and LLM runs did), so a folder no record fits, or records of both kinds, is
+`unknown`, with why; what else leaves doubt (several records that fit, no shop to compare, saves
+missing or unreadable) is said beside the folder, whether or not it holds a match. A resumed run
+(botrun.py `--resume`) logs only what came after the save it went on from: that save must be there,
+and the records from the first one on must fit the saves in turn. The saves before it are the
+run's own only when the record of that part is there and is the same kind of run's, else `unknown`.
 
 States on one seed are mostly one situation seen again: read the seeds, not the states. The report
-ends with what wasn't searched (unreadable saves, records whose folder is gone): "none found" is a
-claim about the sources listed, to be written with them.
+names the folders it searched and ends with what it didn't (folders and files it couldn't read, saves
+missing from a run's numbering, records whose folder is gone, saves kept elsewhere: a test's
+`capture/`, the bot's `state.jkr`), matches or not: "none found" is a claim about the sources
+listed, to be written with them.
 
 `--copy-to DIR` copies some matches (`--per-seed`, 2 for each seed, kind and check, spread over the
 run; `--all`) to a new folder the checks read, and prints the commands: the history check
@@ -75,6 +85,9 @@ PLACES = {
     "playing": ("current_blind",),
     "ante": ("blinds",),
 }
+# the kinds of key each place holds: a term asking for another finds nothing anywhere
+HOLDS = {"owned": ("j_", "c_", "v_", "tag_"), "offered": ("j_", "c_", "v_", "p_"), "playing": ("bl_",), "ante": ("bl_", "tag_")}
+IN_BLIND = ("selecting_hand", "hand_played", "draw_to_hand")  # save.rs `Screen::in_blind`
 PLAYER, BOT, LLM, FIXTURE, UNKNOWN = KINDS = ("player", "advisor bot", "LLM run", "fixture", "unknown")
 # save.rs `Screen`, the ones a save is kept on; two packs by the names the game's keys give them
 SCREENS = ("shop", "blind_select", "selecting_hand", "round_eval", "pack", "tarot_pack", "planet_pack", "spectral_pack", "standard_pack", "buffoon_pack")
@@ -100,6 +113,7 @@ def boil_down(state):
     return {
         "seed": state["seed"], "ante": state["ante"], "round": state["round"], "dollars": state["dollars"], "screen": state["screen"],
         "hand": len(hand), "face_down": any(c.get("face_down") is True for c in hand), "boss": blind not in (None, "bl_small", "bl_big"),
+        "has_shop": bool(state.get("shop")),
         "keys": {place: sorted({s for f in fields for s in strings(state.get(f)) if s.startswith(PREFIXES)}) for place, fields in PLACES.items()},
     }
 
@@ -109,7 +123,10 @@ def read_state(path):
     p = subprocess.run([ADVISOR, "--json", "state", "--file", str(path)], capture_output=True, text=True, encoding="utf-8")
     if p.returncode:
         return (p.stderr.strip().splitlines() or ["no reason given"])[-1]
-    return boil_down(json.loads(p.stdout))
+    try:
+        return boil_down(json.loads(p.stdout))
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        return f"not a state: {e!r}"
 
 
 ADVISOR = shutil.which("balatro-advisor") or str(REPO / "target/release/balatro-advisor")
@@ -127,7 +144,13 @@ def read_all(files, cache_file=None):
             known = c["states"] if c["stamp"] == stamp else {}
         except (OSError, ValueError, KeyError, TypeError):
             pass
-    marks = {str(f): [f.stat().st_size, f.stat().st_mtime_ns] for f in files}
+    marks, lost = {}, {}
+    for f in files:
+        try:
+            s = f.stat()
+            marks[str(f)] = [s.st_size, s.st_mtime_ns]
+        except OSError as e:  # gone since it was listed, or a link to nothing
+            lost[str(f)] = reason(e)
     out = {f: known[f][1] for f, m in marks.items() if f in known and known[f][0] == m}
     todo = [f for f in marks if f not in out]
     if todo:
@@ -142,7 +165,53 @@ def read_all(files, cache_file=None):
             tmp = cache_file.with_suffix(f".{os.getpid()}.tmp")
             tmp.write_text(json.dumps({"stamp": stamp, "states": keep}), encoding="utf-8")
             tmp.replace(cache_file)
-    return out
+    return out | lost
+
+
+def reason(e):
+    """An OSError in a few words, without the path (the line it goes in names it)."""
+    return (e.strerror or str(e) or type(e).__name__).lower()
+
+
+def list_saves(root):
+    """The saves in `root`'s folders, one folder a run: ({run: files}, what couldn't be listed as
+    `(path, why)`, the saves in there that aren't in a run's folder: not searched). `Path.glob`
+    drops a folder it can't open without a word, so it isn't used."""
+    runs, failed, stray = {}, [], []
+    try:
+        entries = sorted(os.scandir(root), key=lambda e: e.name)
+    except OSError as e:
+        return {}, [(root, reason(e))], []
+    for entry in entries:
+        d = root / entry.name
+        try:
+            if not entry.is_dir():
+                if entry.name.endswith(".jkr"):
+                    stray.append(d)
+                elif entry.is_symlink() and not d.exists():
+                    failed.append((d, "a link to nothing"))
+                continue
+            inside = sorted(os.scandir(d), key=lambda e: e.name)
+        except OSError as e:
+            failed.append((d, reason(e)))
+            continue
+        if fs := [d / e.name for e in inside if e.name.endswith(".jkr")]:
+            runs[entry.name] = fs
+        for e in inside:
+            if e.is_dir(follow_symlinks=False):
+                more, bad = saves_under(d / e.name)
+                stray += more
+                failed += bad
+    return runs, failed, stray
+
+
+def saves_under(root, skip=()):
+    """The saves anywhere under `root` but in the `skip` folders, and what couldn't be listed."""
+    found, failed = [], []
+    for d, dirs, names in os.walk(root, onerror=lambda e: failed.append((pathlib.Path(e.filename), reason(e)))):
+        dirs[:] = [x for x in dirs if pathlib.Path(d, x) not in skip and x != ".git"]
+        found += [pathlib.Path(d, n) for n in names if n.endswith(".jkr")]
+    return found, failed
 
 
 def parse_term(text, known_keys):
@@ -172,24 +241,43 @@ def holds(state, term):
         return state["hand"] >= name
     if name in ("face_down", "boss"):
         return state[name]
+    if place == "playing" and state["screen"] not in IN_BLIND:
+        return False  # (a cash-out or a blind select can still name the blind before it)
     return any(k.startswith(name) for p in ([place] if place else PLACES) for k in state["keys"][p])
 
 
 def could_hold(state, term):
-    """Whether a state is of the kind a term reads: one with a hand, or in a blind, for those that
-    need it. Any state for a key elsewhere. (A drawn card stays face down only by the blind being
-    played, blind.lua `Blind:stay_flipped`, so never in a pack's hand.)"""
+    """Whether a state is of the kind a term reads (the docstring's list): a "none" counts no others."""
     place, name = term
-    if place == "hand":
+    if place == "hand" or name == "face_down":
         return state["hand"] > 0
-    if in_blind(term):
-        return bool(state["keys"]["playing"]) and (name != "face_down" or state["hand"] > 0)
+    if name == "boss":
+        return bool(state["keys"]["playing"])
+    return any(could_be(state, p, name) for p in ([place] if place else PLACES))
+
+
+def could_be(state, place, key):
+    """Whether a state has the place a key is looked for in, and that place such keys."""
+    if not key.startswith(HOLDS[place]):
+        return False
+    if place == "playing":
+        return state["screen"] in IN_BLIND
+    if place == "offered":
+        return state["has_shop"] or not key.startswith(("p_", "v_")) and state["screen"].endswith("_pack")
     return True
 
 
 def in_blind(term):
-    """Whether a term can only be found in a blind."""
+    """Whether a term is about a blind being played."""
     return term[0] == "playing" or term[1] in ("boss", "face_down")
+
+
+def left_over(state, term):
+    """Whether a state holds a term by the key of a blind already played (a bare term's, as the checks read it)."""
+    place, name = term
+    if place or state["screen"] in IN_BLIND:
+        return False
+    return state["boss"] if name == "boss" else any(k.startswith(name) for k in state["keys"]["playing"])
 
 
 def on_screen(state, screens):
@@ -202,10 +290,10 @@ def game_keys():
 
 
 def read_records(log):
-    """A runs.jsonl: (its runs, how many session probes, how many lines that are neither).
+    """A runs.jsonl: (its runs in the order they ended, how many session probes, how many lines that are neither).
     colab_run.py writes `probe-N` lines beside the runs, as status.py and botcheck.py know."""
     runs, probes, bad = [], 0, 0
-    for line in log.read_text(encoding="utf-8").splitlines() if log.is_file() else []:
+    for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
         line = line.strip()
         if not line:
             continue
@@ -234,78 +322,146 @@ def order(name):
     return (int(m[1]) if m else 0, name)
 
 
-def resumed_at(record):
-    """Where in its folder a run went on from (`--resume`), or none: a record that logs only what
-    came after that save, the saves before it being the same run's (botrun.py `resumed_from`)."""
-    name = (record.get("resumed_from") or "").replace("\\", "/").rsplit("/", 1)[-1]
-    return order(name) if name else None
+def resumed_from(record):
+    """The name of the save a run went on from (`--resume`), or none."""
+    return (record.get("resumed_from") or "").replace("\\", "/").rsplit("/", 1)[-1] or None
 
 
-def misfit(record, saves, until=None):
-    """Why these saves (`(name, state)`, in order) aren't the run the record tells of, or none when
-    they bear it out: the record's part of them, from where it resumed `until` where a later one did."""
-    since = resumed_at(record)
-    part = [s for name, s in saves if (since is None or order(name) >= since) and (until is None or order(name) <= until)]
-    if not part:
-        return "none of its part is saved"
-    if any(s["seed"] != record.get("seed") for _, s in saves):
+def label(record):
+    return str(record.get("label") or "no label")
+
+
+def misfit(record, part):
+    """Why these saves (`(name, state)`, in order) aren't what the record tells of, or none when they bear it out."""
+    if any(s["seed"] != record.get("seed") for _, s in part):
         return "another seed"
-    # botrun logs each shop's money on entering it, the money its first save there holds
+    # botrun logs each shop's money on entering it, the money its first save there holds. One shop
+    # a round: Hieroglyph and Petroglyph lower the ante inside it (card.lua `apply_to_run`)
     entered = {}
-    for s in part:
+    for _, s in part:
         if s["screen"] == "shop":
-            entered.setdefault((s["ante"], s["round"]), (s["ante"], s["dollars"]))
+            entered.setdefault(s["round"], (s["ante"], s["dollars"]))
     if list(entered.values()) != [tuple(x) for x in record.get("shop_money") or []]:
         return "its shops aren't the saves'"
-    if max(s["ante"] for s in part) > (record.get("ante") or 0):
+    if max(s["ante"] for _, s in part) > (record.get("ante") or 0):
         return f"the saves go past its Ante {record.get('ante')}"
     return None
 
 
-def whose(records, saves, unreadable=0):
-    """A bot folder's (kind, why it's unknown, the records that aren't its run), by the records
-    naming it that its saves (`(name, state)`, in order) bear out."""
-    if not records:
-        return UNKNOWN, "no run's record names it", []
+def explain(chain, saves):
+    """Whether records, each going on where the one before it stopped, account for the saves from the
+    first one's start to the end: (why not or none, where each one's part starts)."""
+    at = {name: i for i, (name, _) in enumerate(saves)}
+    starts = []
+    for i, r in enumerate(chain):
+        anchor = resumed_from(r)
+        if anchor and anchor not in at:
+            return f"the save it went on from ({anchor}) isn't among those read", starts
+        if anchor and folder_of({"states": r["resumed_from"].replace("\\", "/").rpartition("/")[0]}) != folder_of(r):
+            return "it went on from another folder's save", starts
+        starts.append(at[anchor] if anchor else 0)
+        if i and starts[i] < starts[i - 1]:
+            return "it went on from a save before the last run's start", starts
+    for i, r in enumerate(chain):
+        # (the save a run was resumed from ends one part and starts the next, whose first shop it can be)
+        why = misfit(r, saves[starts[i]:starts[i + 1] + 1] if i + 1 < len(chain) else saves[starts[i]:])
+        if why:
+            return (f"a run went on from {resumed_from(r)}, but " if resumed_from(r) else "") + why, starts
+    return None, starts
+
+
+def strategy(record):
+    return LLM if record.get("strategy") == "agent" else BOT
+
+
+def owners(chain, starts, n):
+    """Each of `n` saves' (kind, why it's unknown), by a chain that explains them. A save a run was
+    resumed from was there before it, so it's the earlier player's."""
+    first = resumed_from(chain[0])
+    out = [(UNKNOWN, f"saved up to {first}, where the record of the {strategy(chain[0])} that went on from it starts: no record says who played them")] * (starts[0] + 1) if first else []
+    for i, r in enumerate(chain):
+        end = starts[i + 1] + 1 if i + 1 < len(chain) else n
+        kind, after = strategy(r), {strategy(x) for x in chain[i + 1:]}
+        other = after - {kind}
+        out += [(UNKNOWN, f"the record that fits them is an {kind}'s, but an {other.pop()} went on from them") if other else (kind, None)] * (end - len(out))
+    return out
+
+
+def whose(records, saves, unreadable=()):
+    """Whose choices a bot folder's saves (`(name, state)`, in order) are, by the records naming it, in
+    the order logged: each save's (kind, why it's unknown), what leaves doubt about the folder in
+    words, and the records that aren't its run. Inferred: see the docstring."""
+    doubts = []
+    if unreadable:
+        doubts.append(f"{plural(len(unreadable), 'save')} of it unreadable ({', '.join(unreadable[:2])}{', ...' if len(unreadable) > 2 else ''}), so not compared")
+    numbers = {order(name)[0] for name in [*(name for name, _ in saves), *unreadable] if re.match(r"a-?\d+-r-?\d+-\d+-", name)}
+    missing = max(numbers) + 1 - len(numbers) if numbers else 0  # (botrun numbers a run's saves from 0, none left out)
+    if missing:
+        doubts.append(f"{plural(missing, 'save')} missing from its numbering")
     if not saves:
-        return UNKNOWN, "no save of it can be read", []
-
-    def check(r):
-        # a crashed run that was resumed (an agent's only): its record ends where the next one went
-        # on, and is this folder's only if that one is
-        later = [x for x in records if x is not r and x.get("strategy") == r.get("strategy") and resumed_at(x) and resumed_at(x) > (resumed_at(r) or (-1, ""))]
-        w = misfit(r, saves)
-        if w and later:
-            following = min(later, key=resumed_at)
-            w = check(following) or misfit(r, saves, resumed_at(following))
-        return w
-
-    why = [check(r) for r in records]
-    kinds = {LLM if r.get("strategy") == "agent" else BOT for r, w in zip(records, why) if w is None}
-    if len(kinds) == 1:
-        return kinds.pop(), None, [r for r, w in zip(records, why) if w]
-    if kinds:
-        return UNKNOWN, "both an advisor and an LLM run's record fit it", []
-    cut = f" ({plural(unreadable, 'save')} of it unreadable, which can be why)" if unreadable else ""
-    return UNKNOWN, f"{plural(len(records), 'record')} named it, not borne out: " + "; ".join(sorted(set(why))) + cut, []
+        return [], ["no save of it can be read"], []
+    if not records:
+        return [(UNKNOWN, "no run's record names it")] * len(saves), doubts, []
+    # A record that resumed the folder after another ended played on that one's saves, so a run is
+    # explained only together with every later resume: one that doesn't fit contradicts it. (A resume
+    # logged before it was another run's.)
+    tried = [(chain, *explain(chain, saves)) for i, r in enumerate(records) for chain in [[r] + [x for x in records[i + 1:] if resumed_from(x)]]]
+    fit = [(chain, starts) for chain, why, starts in tried if why is None]
+    # (the tail of a chain that fits fits too)
+    fit = [(c, s) for c, s in fit if not any(len(o) > len(c) and all(x is y for x, y in zip(o[-len(c):], c)) for o, _ in fit)]
+    if not fit:
+        whys = sorted({why for _, why, _ in tried})
+        return [(UNKNOWN, f"{plural(len(records), 'record')} named it, not borne out: " + "; ".join(whys))] * len(saves), doubts, []
+    kinds = []
+    for told in zip(*(owners(c, s, len(saves)) for c, s in fit)):
+        known = {kind for kind, _ in told}
+        kinds.append(told[0] if len(known) == 1 else (UNKNOWN, "both an advisor and an LLM run's record fit them" if UNKNOWN not in known else next(w for _, w in told if w)))
+    if len(fit) > 1:
+        doubts.append(f"{len(fit)} records fit it ({', '.join(label(c[0]) for c, _ in fit)}): which run's it is isn't known")
+    if not all(any(s["screen"] == "shop" for _, s in saves[a:b]) for _, starts in fit for a, b in zip(starts, [x + 1 for x in starts[1:]] + [len(saves)])):
+        doubts.append("no shop to compare in a part of it: only the seed and the ante fit")
+    return kinds, doubts, [r for r in records if not any(r is x for c, _ in fit for x in c)]
 
 
 def read_fixtures(folder):
-    """The private fixtures' states, `(file, state)`, and the files that can't be read."""
+    """The private fixtures' states, `(file, state)`, and what can't be read, `(path, why)`."""
     out, bad = [], []
-    for f in sorted(folder.glob("*.json")):
+    try:
+        files = sorted(folder / n for n in os.listdir(folder) if n.endswith(".json"))
+    except OSError as e:
+        return [], [(folder, reason(e))]
+    for f in files:
         try:
             out.append((f, boil_down(json.loads(f.read_text(encoding="utf-8"))["state"])))
+        except OSError as e:
+            bad.append((f, reason(e)))
         except (ValueError, KeyError, TypeError, AttributeError):
-            bad.append(f)
+            bad.append((f, "not a fixture, or cut short"))
     return out, bad
+
+
+def some(items, n=3):
+    items = list(items)
+    return ", ".join(map(str, items[:n])) + (f", ... ({len(items)} in all)" if len(items) > n else "")
+
+
+def elsewhere(saves, base):
+    """Saves outside the folders searched, counted by the folder under `base` that keeps them (one of its own named)."""
+    at = collections.Counter()
+    for f in saves:
+        parts = f.relative_to(base).parts
+        deep = 2 if parts[0].startswith("bot") else 1  # (a bot folder's, by what's in it)
+        at["/".join(parts[:deep]) + ("/" if len(parts) > deep else "")] += 1
+    return [f"{where} ({plural(n, 'save')})" if where.endswith("/") else where for where, n in sorted(at.items())]
 
 
 def search(data, wanted, screens=(), cache_file=None, fixtures=None):
     """Every save under `data` holding `wanted` (a list of lists of terms: all of them, any of each).
-    Returns (matches, sources, gaps): matches `{path, source, run, kind, state}`; sources
-    `{name, states, runs, could}` as searched, `could` the states of the kind asked for (`could_hold`,
-    the screen); gaps what wasn't searched, in words."""
+    Returns (matches, sources, gaps): matches `{path, source, run, kind, why, state}`; sources
+    `{name, root, states, runs, could, unread, unsure}` as searched, `could` the states of the kind asked
+    for (`could_hold`, the screen), `unread` how many folders and files couldn't be read, `unsure`
+    `{run: [doubts about whose it is]}`; gaps what wasn't searched, in words. The last two don't
+    depend on what matched."""
     matches, sources, gaps = [], [], []
 
     def fits(s):
@@ -314,54 +470,95 @@ def search(data, wanted, screens=(), cache_file=None, fixtures=None):
     def could(s):
         return on_screen(s, screens) and all(any(could_hold(s, t) for t in either) for either in wanted)
 
-    roots = [("history", data / "history")] + [(d.name, d / "shops") for d in [data / "bot", *sorted(data.glob("bot-*"))] if d.name == "bot" or d.is_dir()]
-    files = {name: sorted(root.glob("*/*.jkr")) for name, root in roots}
-    states = read_all([f for fs in files.values() for f in fs], cache_file)
+    def under(path, base):
+        return path.relative_to(base) if path != base else path
+
+    roots, extra = [("history", data / "history"), ("bot", data / "bot/shops")], []
+    try:
+        for name in sorted(n for n in os.listdir(data) if n.startswith("bot-")):
+            try:
+                os.stat(data / name)
+            except OSError as e:
+                gaps.append(f"{name}: not searched, {reason(e)}")
+                continue
+            if os.path.isdir(data / name):
+                roots.append((name, data / name / "shops"))
+    except OSError as e:
+        gaps.append(f"{data}: not searched, {reason(e)}")
+    listed = {name: list_saves(root) for name, root in roots}
+    states = read_all([f for runs, _, _ in listed.values() for fs in runs.values() for f in fs], cache_file)
     for name, root in roots:
-        by_run = collections.defaultdict(list)
-        for f in files[name]:
-            by_run[f.parent.name].append(f)
-        unreadable = [f for f in files[name] if not isinstance(states[str(f)], dict)]
-        readable = [s for f in files[name] if isinstance(s := states[str(f)], dict)]
-        sources.append({"name": name, "states": len(readable), "runs": len(by_run), "could": sum(map(could, readable))})
-        if not files[name]:
-            gaps.append(f"{name}: " + (f"no saves in {root}" if root.is_dir() else f"no folder {root}"))
+        by_run, failed, stray = listed[name]
+        extra += stray
+        files = [f for fs in by_run.values() for f in fs]
+        unreadable = [f for f in files if not isinstance(states[str(f)], dict)]
+        readable = [s for f in files if isinstance(s := states[str(f)], dict)]
+        source = {"name": name, "root": root, "states": len(readable), "runs": len(by_run), "could": sum(map(could, readable)), "unread": len(failed) + len(unreadable), "unsure": {}}
+        sources.append(source)
+        if failed and failed[0][0] == root:
+            gaps.append(f"{name}: " + (f"{root} not searched, {failed[0][1]}" if os.path.lexists(root) else f"no folder {root}"))
+        elif failed:
+            gaps.append(f"{name}: {plural(len(failed), 'folder')} not searched: {some(f'{under(d, root)} ({why})' for d, why in failed)}")
+        elif not files:
+            gaps.append(f"{name}: no saves in {root}")
         if unreadable:
-            some = ", ".join(f"{f.parent.name}/{f.name}" for f in unreadable[:3])
-            gaps.append(f"{name}: {len(unreadable)} unreadable (cut short?): {some}{', ...' if len(unreadable) > 3 else ''}")
+            gaps.append(f"{name}: {plural(len(unreadable), 'save')} unreadable: {some(f'{f.parent.name}/{f.name} ({states[str(f)]})' for f in unreadable)}")
         records = collections.defaultdict(list)
         if name != "history":
             log = root.parent / "runs.jsonl"
-            if not log.is_file():
-                gaps.append(f"{name}: no runs.jsonl, so whose runs these are isn't known")
-            runs, probes, bad = read_records(log)
+            try:
+                runs, probes, bad = read_records(log)
+            except OSError as e:
+                runs, probes, bad = [], 0, 0
+                source["unread"] += not isinstance(e, FileNotFoundError)
+                gaps.append(f"{name}: " + ("no runs.jsonl" if isinstance(e, FileNotFoundError) else f"runs.jsonl unreadable ({reason(e)})") + ", so whose runs these are isn't known")
             for r in runs:
                 records[folder_of(r)].append(r)
             if probes:
-                gaps.append(f"{name}: {probes} session probe{'s' * (probes > 1)} in runs.jsonl, no runs")
+                gaps.append(f"{name}: {plural(probes, 'session probe')} in runs.jsonl, no runs")
             if bad:
-                gaps.append(f"{name}: {bad} line{'s' * (bad > 1)} of runs.jsonl unreadable")
-            gone = sum(len(rs) for folder, rs in records.items() if folder and folder not in by_run)
+                source["unread"] += bad
+                gaps.append(f"{name}: {plural(bad, 'line')} of runs.jsonl unreadable: a run's record can be among them")
+            unlisted = {d.name for d, _ in failed}
+            gone = sum(len(rs) for folder, rs in records.items() if folder and folder not in by_run and folder not in unlisted)
             if gone:
-                gaps.append(f"{name}: {gone} runs recorded, their folder gone: not searched")
+                gaps.append(f"{name}: {plural(gone, 'run')} recorded, their saves gone: not searched")
             if records[None]:
-                gaps.append(f"{name}: {len(records[None])} runs recorded without a folder: not searched, unless a folder without a record is theirs")
+                gaps.append(f"{name}: {plural(len(records[None]), 'run')} recorded without a folder: not searched, unless a folder without a record is theirs")
         for run, fs in by_run.items():
-            read = [(f, states[str(f)]) for f in (fs if name == "history" else sorted(fs, key=lambda f: order(f.name))) if isinstance(states[str(f)], dict)]
-            kind, why, others = (PLAYER, None, []) if name == "history" else whose(records[run], [(f.name, s) for f, s in read], len(fs) - len(read))
-            if others:
-                gaps.append(f"{name}: {plural(len(others), 'earlier run')}'s saves replaced in {run} ({', '.join(str(r.get('label')) for r in others)}): not searched")
-            for f, s in read:
+            if name != "history":
+                fs = sorted(fs, key=lambda f: order(f.name))
+            read = [(f, states[str(f)]) for f in fs if isinstance(states[str(f)], dict)]
+            if name == "history":
+                kinds = [(PLAYER, None)] * len(read)
+            else:
+                kinds, doubts, others = whose(records[run], [(f.name, s) for f, s in read], [f.name for f in fs if f in unreadable])
+                unsure = [w for w in dict.fromkeys(why for _, why in kinds) if w] + doubts
+                if unsure:
+                    source["unsure"][run] = unsure
+                if others:
+                    gaps.append(f"{name}: {plural(len(others), 'other record')} named {run} ({', '.join(map(label, others))}), not borne out by the saves there now: that run's saves not searched")
+            for (f, s), (kind, why) in zip(read, kinds):
                 if fits(s):
                     matches.append({"path": f, "source": name, "run": run, "kind": kind, "why": why, "state": s})
-    kept, bad = read_fixtures(fixtures) if fixtures else ([], [])
-    if bad:
-        gaps.append(f"fixtures: {len(bad)} unreadable: {', '.join(f.name for f in bad[:3])}{', ...' if len(bad) > 3 else ''}")
+    # saves nobody asked the search to read: a test's captures and inputs, the state being analysed
+    more, failed = saves_under(data, skip=[root for _, root in roots]) if data.is_dir() else ([], [])
+    if more or extra:
+        gaps.append(f"saves outside the folders searched, not read: {'; '.join(elsewhere(more + extra, data))}")
+    if failed:
+        gaps.append(f"folders outside those searched that can't be opened, so what they keep isn't known: {some(f'{under(d, data)} ({why})' for d, why in failed)}")
     if fixtures:
-        sources.append({"name": "fixtures", "states": len(kept), "runs": len(kept), "could": sum(could(s) for _, s in kept)})
-        if not kept:
+        kept, bad = read_fixtures(fixtures)
+        if bad and bad[0][0] == fixtures:
+            gaps.append(f"fixtures: {fixtures} not searched, {bad[0][1]}")
+        elif bad:
+            gaps.append(f"fixtures: {len(bad)} unreadable: {some(f'{f.name} ({why})' for f, why in bad)}")
+        elif not kept:
             gaps.append(f"fixtures: none in {fixtures}")
-    matches += [{"path": f, "source": "fixtures", "run": f.stem, "kind": FIXTURE, "why": None, "state": s} for f, s in kept if fits(s)]
+        sources.append({"name": "fixtures", "root": fixtures, "states": len(kept), "runs": len(kept), "could": sum(could(s) for _, s in kept), "unread": len(bad), "unsure": {}})
+        if more := saves_under(fixtures)[0]:
+            gaps.append(f"saves in the fixtures repo that are no fixtures, not read: {'; '.join(elsewhere(more, fixtures))}")
+        matches += [{"path": f, "source": "fixtures", "run": f.stem, "kind": FIXTURE, "why": None, "state": s} for f, s in kept if fits(s)]
     return matches, sources, gaps
 
 
@@ -418,8 +615,8 @@ def plural(n, one):
 
 
 def searched(source):
-    n, could = source["states"], source["could"]
-    return plural(n, "state") if could == n else f"{could} of {plural(n, 'state')}"
+    n, could, unread = source["states"], source["could"], source["unread"]
+    return (plural(n, "state") if could == n else f"{could} of {plural(n, 'state')}") + (f", {unread} unreadable" if unread else "")
 
 
 def main():
@@ -451,36 +648,52 @@ def main():
     print(f"\n{'source':32}{'whose':14}{'states':>8}{'runs':>6}{'seeds':>7}   searched")
     for s in sources:
         mine = [m for m in matches if m["source"] == s["name"]]
-        where = f"{searched(s)} of {plural(s['runs'], 'run')}" if s["name"] != "fixtures" else searched(s)
+        where = f"{searched(s)} on {plural(s['runs'], 'run')}" if s["name"] != "fixtures" else searched(s)
         for kind in [k for k in KINDS if any(m["kind"] == k for m in mine)]:
             of = [m for m in mine if m["kind"] == kind]
             print(f"{s['name']:32}{kind:14}{len(of):8}{len({m['run'] for m in of}):6}{len({m['state']['seed'] for m in of}):7}   {where}")
             where = ""
-    empty = [f"{s['name']} ({searched(s)})" for s in sources if not any(m["source"] == s["name"] for m in matches)]
+    empty = [f"{s['name']} ({searched(s)})" for s in sources if s["states"] and not any(m["source"] == s["name"] for m in matches)]
     if empty:
         print(f"none in: {', '.join(empty)}")
     if any(s["could"] < s["states"] for s in sources):
         print("(\"n of m states\": only those n could hold it, the rest being on another screen or without the hand or blind in play it needs)")
-    if any(any(map(in_blind, either)) for either in wanted):
-        print("(the bot keeps a moment in a blind only when its analysis failed: ante:<blind> finds its saves before the blind)")
+    if nothing := [s["name"] for s in sources if not s["states"]]:
+        print(f"nothing read in: {', '.join(nothing)}")
+    asked = [t for either in wanted for t in either]
+    if any(in_blind(t) or t[0] == "hand" for t in asked) or set(screens) & set(IN_BLIND):
+        print("(the bot keeps a moment in a blind only when its analysis failed, so its folders hold few hands of one: ante:<blind> finds its saves before the blind)")
+    if after := sum(any(left_over(m["state"], t) for t in asked) for m in matches):
+        print(f"({after} of the matches, at a cash-out or blind select, still name the blind just played, as the checks read a bare term: playing:<blind> leaves them out)")
     print()
     for kind in KINDS:
         of = [m for m in matches if m["kind"] == kind]
         if of:
             print(f"{kind}: {plural(len(of), 'state')} on {plural(len({m['state']['seed'] for m in of}), 'seed')} ({', '.join(sorted({m['state']['seed'] for m in of}))})")
     if not matches:
-        print("none found in the sources above; what they leave out is below")
-    unsure = {(m["source"], m["run"]): m["why"] for m in matches if m["why"]}
+        short = [s["name"] for s in sources if s["unread"] or not s["states"]]
+        print("none found in what was read" + (f" (not all of {', '.join(short)} could be)" if short else "") + "; what that leaves out is below")
+    print(f"\nsearched, under {args.data}: " + ", ".join(s["root"].relative_to(args.data).as_posix() for s in sources if s["states"] and s["name"] != "fixtures"))
+    if any(s["states"] for s in sources if s["name"] == "fixtures"):
+        print(f"and {FIXTURES}/*.json")
+    if any(s["name"] not in ("history", "fixtures") and s["states"] for s in sources):
+        print("\nwhose a bot folder is, is inferred from the run record naming it (seed, each shop's money, ante), not proven: another run with the same would look the same")
+    where = {(m["source"], m["run"]) for m in matches}
+    unsure = collections.defaultdict(list)
+    for s in sources:
+        for run, doubts in s["unsure"].items():
+            unsure[s["name"], "; ".join(doubts)].append(run)
     if unsure:
-        print("\nwhose choices these are isn't known:")
-        for (source, run), why in sorted(unsure.items()):
-            print(f"  {source}/{run}: {why}")
-    print("\nnot searched, or not sure:")
+        print("not sure whose (* holds a match):")
+        for (source, why), runs in sorted(unsure.items()):
+            hit = [run + "*" for run in sorted(runs) if (source, run) in where]
+            print(f"  {source}: {', '.join(hit + [some([r for r in sorted(runs) if (source, r) not in where], 6)]).strip(', ')}: {why}")
+    print("\nnot searched:")
     for g in gaps or ["nothing missing in these folders"]:
         print(f"  {g}")
     print("  saves on another machine that hasn't synced here; the live page keeps only its newest runs, up to 500 MB")
 
-    print("  what no term finds: stickers, debuffs, editions, seals, enhancements, an open pack's own key (--help)")
+    print("  what no term finds: stickers, debuffs, editions, seals, enhancements, an open pack's own key, the tags a shop already applied (--help)")
 
     pool = matches if args.all or not args.copy_to else [m for m in matches if check_of(m["state"])]
     if args.copy_to:
@@ -489,9 +702,9 @@ def main():
     if args.copy_to and matches and not chosen:
         print("\nnothing to copy: no match is a hand, a shop or an open pack from a saved game")
     if chosen:
-        some = "" if args.all else f", up to {args.per_seed} for each seed, kind and check (--all: every one)"
+        limit = "" if args.all else f", up to {args.per_seed} for each seed, kind and check (--all: every one)"
         left = " (fixtures not copied" + ("" if args.all else ", nor screens neither check runs") + ")" if args.copy_to and len(pool) < len(matches) else ""
-        print("\n" + ("every match" if len(chosen) == len(matches) else f"{len(chosen)} of {len(matches)} matches{some}{left}") + ":")
+        print("\n" + ("every match" if len(chosen) == len(matches) else f"{len(chosen)} of {len(matches)} matches{limit}{left}") + ":")
         for m in chosen:
             s = m["state"]
             print(f"  {m['kind']:12} a{s['ante']}-r{s['round']} {s['screen']:15} {m['path']}")
