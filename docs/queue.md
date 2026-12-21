@@ -2,6 +2,17 @@
 
 The order to run the "Balatro advisor decision gaps" chat's work in. This file (`docs/queue.md` in the balatro-advisor repo) is the queue; nothing for it waits as a Desktop task card. To run a card, paste its Background and Prompt into a new Claude Code chat in the repo folder (drop step 0, the detach, outside the Desktop app). A chat puts its follow-ups here, as a new or amended card at the place "Placing a card" below gives it, instead of offering a task card. The file's order is the priority: cards have no numbers and refer to each other by title.
 
+**In short.** What a chat does with this file; the paragraphs below are the rules in full.
+
+1. *Pick:* read this file as on origin/main, run `tools/claim.py list`, take the first card above "Found along the way" that nobody has claimed, whose `After:` card is gone from here, whose `Where:` fits your machine and whose code no other claim touches.
+2. *Claim it* before starting (`tools/claim.py take`), and look at the list once more after pushing.
+3. *Do it* by the repo's CLAUDE.md. A card's `In play` line says what the player would notice; the rest is for the work.
+4. *Finish:* cut the card, add its title under `Finished since the last direction check`, release the claim.
+5. *Something new turned up?* It goes under "Found along the way" with what it's worth, not on top.
+6. *Five finished titles* call for a direction check: one chat puts the cards in order again.
+
+Words like "the money's walk" or "the let-go": `docs/design.md`, "Words used here".
+
 **Where it lived before (for digging).** Until 2026-12-04 the queue was the owner's Obsidian note `Arvutimängud/Balatro/advisor-queue.md` (started 2026-10-22; every edit is in the vault's git backup, vault note `Linux/Linux Mint/obsidian-git-setup.md`), with local chats' claims as files in the vault's `Arvutimängud/Balatro/advisor-active/` and cloud sessions' claims and finished-card results in the private fixtures repo's `cloud-outbox/` (its git log). A card cut before then, and the claims and results of that time, are found there, not in this repo's history. The Obsidian note is now a read-only copy of this file (`tools/queue-copy.sh`). Why it moved: docs/decisions.md D23.
 
 **Claims and queue edits (2026-12-04; docs/decisions.md D23).** Several chats can run at once, on any machine and in the cloud, when their cards don't overlap. A claim is a file in the private fixtures repo's `claims/`, made only with `tools/claim.py` (`--help`: the commands and the claim's text); every machine and cloud session reaches the same claims, at once, whether or not the main PC is on. To take a card: read the queue as on origin/main (`git fetch origin main && git show origin/main:docs/queue.md`: a checkout can be behind), run `claim.py list`, and take the first free card whose areas (the same functions, the same `docs/design.md` sections, the same fixtures) overlap no claim, with `python3 tools/claim.py take "<its title>" <file|->` (see `--help` for the claim text). If another chat wins, refresh both the queue and claims and pick again. After pushing, check an online `claim.py list` before starting. If two new claims overlap, the later chat in the list releases its claim and picks again. The card stays here while claimed. A claim `list` marks stale (no change for over a day): ask the owner in one line whether its chat still runs; never take it over silently. Claims are checked again before a proof's heavy runs and before committing (`claim.py list`, and the relay messages for your machine): when what you now touch overlaps another claim's code, `docs/design.md` section or fixtures (a fix that grew counts), widen yours (`take ... --replace`) and send that chat a relay saying what you touch. Before a proof's heavy runs and before committing, `git fetch`: when main moved under files your change touches or calls, rebase and rerun the checks whose inputs moved, so a proof is never of a base that's gone. Heavy jobs (cargo test, the history check, the bench, the shop judge) run one at a time per machine, across all chats on it. Every edit of this file is a small commit of its own (`docs: queue, ...`), made right before committing and pushed at once, holding only your edit (`git diff docs/queue.md` first: another chat's uncommitted edit there waits for that chat); a cloud session edits it the same way. Finishing a card: in the commit that lands its work or the one right after, the card cut, its follow-ups added (one exact-match edit each, placed as "Placing a card" says) and its title added to the list under `Finished since the last direction check`; then `claim.py release`. That commit's message carries a line `Check-time: <hours> h, claim <slug>`: the hours the card's heavy checks ran, both sides, on every machine, runs thrown away included (`tools/checks.py --total --since "<when you claimed>"` on each; `0 h` for none). `tools/status.py` shows it beside the card's wall time from claim to release: the clock counts sleep and waiting, the check hours count work, so a workflow that makes cards slower shows there. A chat that stops without committing amends its card here with what it learned, then releases. A claim whose card is gone from origin/main's queue is finished (`list` says so): its chat releases it. A claim names the fixtures it will change; fixtures go to the fixtures repo with the commit they belong to (the repo's CLAUDE.md, "Private fixtures").
@@ -142,6 +153,8 @@ What it changes: neither the advice nor the bot's own picks; a second way to pla
 
 Where: any (the code and the owner's saved games; no game needed)
 
+_In play: when you hold a lot (past the interest line + $30, so over $55 on a normal run), the advice counts what that money will still buy in later shops: mostly rerolls that turn up a joker to swap in. Some of those reads are wrong. Put an eternal joker or a pair in your last free slot, and it acts as if none of your other jokers could ever be swapped out, so the money reads as worth nothing. On a full row it can take a weaker joker for an upgrade over a stronger one. And a rental about to run out goes on costing rent. The player would see a buy, a sale or a reroll ranked in the wrong place in a rich shop. (Terms: `docs/design.md`, "Words used here".)_
+
 _Placed on top by the three-provider review (2026-12-14, Claude Opus 5.5 in cloud + Codex GPT-6.3 Astra High + Gemini 4 Neon High) of "Money past the cap and skip-or-play as the reviews found them" (`44191a0~1..25e5dac`, fixtures `e09a841~1..3738046`), reports in `~/.local/share/balatro-advisor/reviews/2026-12-14-money-past-cap-25e5dac-{gemini-4-neon,gpt-6.3-astra}.md` and fixtures `reviews/2026-12-13-1701-money-past-the-cap-and-skip-or-play-as-the-reviews-found-them-a-swap-s-unit-the.md`. Frame split for this card's agent (not the owner): Gemini challenged patching `swap_ratios`/`runs_out` further instead of retiring `swap_ratios` via the parked `l0` card ("Your board's baseline on a full row holds a typical find past the slots (`l0`)"), while Claude and Codex held the local frame; decide in step 2 by blast radius and cost. Leaves `(ae)` (Chaos the Clown's kept free reroll, pre-existing) and the parked `l0` card's other readers separate._
 
 Background:
@@ -181,6 +194,8 @@ Done = H1, M1-M5 and N2 fixed and proven across all reachable states (including 
 
 Where: the game (the parity tier: `Board::sell_joker`)
 
+_In play: sell a charged Invisible Joker and the game puts a copy of one of your other jokers in its slot. For the antes ahead the advice still counts on a new joker there, or an empty slot; and it plans to sell one that isn't charged yet for room it won't free once it is._
+
 _Found 2026-11-03 by "A charged Invisible Joker sold to make room makes none (gap 33)" and its review: a sale now counts the slots it frees as the game does (`Board::slots_freed_by_sale`: a Negative's slot gone, a charged Invisible Joker's copy takes one), but only as a count. The long run's let-go (`value.rs` `Fate`, `let_go_score`, `sold_now`) still puts a typical find in a charged Invisible's slot, or leaves it empty, where the game leaves a copy of one of your other jokers; and the engine never grows `invis_rounds` at a round's end (card.lua `Card:calculate_joker`, `end_of_round`), so the money's walk (`owned_in`, its shops ahead) and the let-go sell a 1/2 Invisible for room it won't free once charged. Labelled "not modelled" in the long run's assumptions. Rare (Invisible Joker on the board). Changes valuation (the long run, the money's walk) and the engine (`Board::sell_joker`, the round's end); slow checks._
 
 Background:
@@ -201,6 +216,8 @@ Done = no part of the advice gives a charged Invisible Joker's slot to anything 
 
 Where: any (the advice and the page, on saved states)
 
+_In play: a Stone card shows no rank or suit in the game, but the save still holds them, so the page can tell you to play a "2♦ [stone]" you have never seen as a 2♦ and can't find in your hand._
+
 _Moved up 2026-12-05 by the direction check: the owner reported it again in their BAVANG15 run, the third time ("its not the first or 2nd time i see this or report this"), and the comparison of their play with the advice's is the way they asked gaps to be found (docs/owner-view.md, 2026-12-05)._
 
 _Found 2026-12-05 by the owner's BAVANG15 run (Ante 4, The Pillar): the page named a "2♦ [stone]" (holo, Gold Seal) the owner never saw as a 2♦ ("at no point did i know its a 2 diamond so why does it tell me that? i thought that gap was already fixed?": face-down cards were, gap 25; Stone fronts weren't). docs/design.md gap 24 holds the fix: a front known only where the history saw the card before it turned Stone (`sort_id`), shown as "Stone (?)" otherwise, read nowhere it isn't known. Changes the page and the advice where a front is read (counts over the hand's and deck's suits and ranks, Best play's names and order) Why there was no card before: gap 24 was written up in full on 2026-10-11 (five commits that day: the `sort_id` rule, look-alike Stones, the order line naming a hidden front) and the owner rated it medium, but no version of the queue since 2026-10-23 held a card for it, and none of this PC's chats since 2026-12-02 offered one (older transcripts are gone). The owner: "its not the first or 2nd time i see this or report this"._
@@ -219,6 +236,8 @@ Done = no text or value uses a Stone's front the player never saw.
 ## Best play counts what a held tarot's use leaves for the run: the simulated round values the deck it ends with (gap 4, gap 2's general fix)
 
 Where: any (the owner's saved in-blind states)
+
+_In play: you hold The Magician. Using it won't help win this blind, but it leaves a better deck for the next ones. Best play names a use only when it helps this blind, so the tarot sits there unused, and the bot doesn't buy such tarots at all._
 
 _Moved up 2026-12-05 by the direction check: the advice the benchmark's 0e95d7f batch couldn't carry out is mostly tarots that go on cards (5 items in 2 runs its own, 5 more in 3 runs waiting on it through "What's left of gap 31"), and the owner's BAVANG15 run asked why a held Magician was never used; the bot buys no shop tarot that goes on cards until this is done._
 
@@ -248,6 +267,8 @@ Done = Best play names a held tarot's use where the deck it leaves pays later an
 
 Where: any (the owner's saved packs)
 
+_In play: in a run built on Full Houses, Death or Strength on the right cards may be worth more than the advice says. Count first how often a good player disagrees with it there._
+
 _Moved up 2026-12-05 by the direction check: three of the owner's picks in their BAVANG15 win (Death, Strength, Ouija) read worse by the advice ("The advisor seems to undervalue death a lot"); a count first, so cheap to settle._
 
 _Found 2026-12-05 by the owner's BAVANG15 run, won on Full Houses (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, its states in their history `BAVANG15/`): they took Death at a5-r10, which the advice read third of the pack's picks (0.503 against The Wheel of Fortune's 0.536: "The advisor seems to undervalue death a lot"), Strength on both 5s for a third Full House rank, where the advice read Strength (on K♥ 6♠, its own targets) at 0.693 under The Hierophant, The Wheel of Fortune and skipping the pack (a6-r12: "i think thats a bit stronger than just noise play?"), and Ouija (all 9s) over Ankh and skipping the pack (a8-r14), which the advice read as worse; they won with 9 9 7 7 7. One run, read after the fact. What it asks: whether the tarot estimates (gap 7's "a tarot's estimate") see a deck built toward its main hand's ranks. The next ante read lower than taking nothing for the advice's Strength there (0.774 against 0.795: "next ante reach 108% → 104%") and for Death at a5-r10 (0.509 against 0.512), higher for Death at a5-r9 and a7-r13: check a deck change's next-ante read against its noise first. Ouija's rank averaged over the 13 is the game's (card.lua, `pseudorandom_element` over 13 ranks): the 9s were one draw._
@@ -267,6 +288,8 @@ Done = the advice's deck-shaping picks match a good player's where the run's dec
 
 Where: any (the owner's saved shops)
 
+_In play: Paint Brush puts one more card in your hand every round. The owner buys it whenever they can pay for it; the advice reads it as worth next to nothing and never puts it first._
+
 _Moved up 2026-12-12 by the direction check: the owner bought Paint Brush in all 10 of their run-antes where they could afford it and the advice put it first in none; their picks against the advice's are the way they asked gaps to be found (docs/owner-view.md, 2026-12-05)._
 
 _Found 2026-12-10 by "Next-ante survival sees a voucher's hand, discard or hand size (gap 12): Grabber and Nacho Tong" (done, 6b33058), corrected 2026-12-11 by the outside review: the next ante's boss is now played with a round voucher's change, and Grabber leads 9 of the 14 owner shops and packs that offer it (3 before), but Paint Brush leads none of its 25. The owner bought Paint Brush in every one of the 10 run-antes (ante < 8) where they could afford it: in the visit itself in all 10 (1RVL49LQ a2-r5, 545MMUWQ a3-r7, 892GTHNB a3-r7, A7LD1T91 a5-r11, BLZMQ7NJ a3-r7, FIPKWV7K a2-r5, LK1JWUX3 a5-r10, MXW8ATQD a4-r8, P4NKP4S7 a2-r5, W3VJ9L1D a3-r6), after passing it in an earlier shop of the same ante in 6 of them; the other 3 run-antes it was offered in, it cost more than they had. On the first state of those 10 buying visits (6b33058, 2026-12-11, cloud) the advice ranks it 3rd to 9th, above leaving (`beats_keep`) in 5; its next-ante strength reads 0.97-1.13 (mean 1.03) and its By Ante 8 0.87-1.09 (mean 1.01), where Grabber's +1 hand reads about 1.2 at the next ante: a 9th card in hand comes out as nearly nothing, below 1 in 6 of the 10 at the next ante. Candidates, none tested: the simulated player's use of the extra card (and whether the rounds stay paired when the deck draws one card more: readings under 1.0 say the pairing or the player loses it); the projection's stand-in jokers (`LongRun::stand_in`) that play nothing off held cards; a pack's hand drawn at `run.hand_size` without the gain. Wasteful is a different case: the owner bought it in 3 of the 7 run-antes they could afford it, and the advice leads with it in none of its 16 states; it isn't in this card._
@@ -279,6 +302,8 @@ What's wrong: a hand size more reads as about nothing in the simulated rounds an
 
 Where: any (the owner's saved open packs)
 
+_In play: with a pack open you pick a card first and can still buy from the shop afterwards. The advice lists the shop's items among the picks, as if you could have only one, and the judge compares them the same way._
+
 _Moved up 2026-12-12 by the direction check: the shop judge plays a shop item behind an open pack as if instead of the pick, so every shop check that includes open packs judges these moves wrongly (4a5da82 left 4 open-pack moves unjudged); fixing the judge makes those checks readable for every later card._
 
 _Found 2026-12-11 by the outside review of "Next-ante survival sees a voucher's hand, discard or hand size (gap 12)" (6b33058): on an open pack's screen, the shop behind it (bought once the pack closes) is ranked in one list with the pack's picks and "skip the pack" (`rank_options`). On BAVANG15 1796484074749-a3-r5-TarotPack, Grabber ($10) leads above "pick The Magician" ($0). The owner took both: the Magician first, then Grabber. Two faults follow. (a) The judge: shop_picks' `judge_option` guards a joker and a playing card picked from the pack, but not a tarot or a planet picked from it, and plays any shop item behind the pack (a joker, a pack, a voucher) as if instead of the pick: it plays `voucher:v_grabber:10` (no pick taken) against `tarot:c_magician:0` (Grabber never bought: `shop_playon`'s `Rest` buys no vouchers), an either-or the screen doesn't offer. That was 1 of 6b33058's 7 judged moves (+0.070 ± 0.052, within). A manual play of pick-then-Grabber read -0.016 ± 0.092 and +0.058 ± 0.085. (b) The ranking: a shop item next to the picks can split the page's tie mark between tied picks (ui.html's `tiedAbove` reads neighbours in `options`). With Red Card, "skip the pack" carries the skip's growth and a shop item doesn't. On d97c19b, 5 open-pack screens already had a shop item first (Z1I5TR1A a1-r2 and a2-r3, BLZMQ7NJ a3-r7, G7I6T9AB a2-r3, 2BTAA2XK a5-r12)._
@@ -290,6 +315,8 @@ What's wrong: on an open pack, the shop items behind it are ranked and judged as
 ## Blind odds at risk read low: shown 10-90%, 63% shown and 74% won
 
 Where: any (the bot's and the owner's saved states; the calibration log)
+
+_In play: a blind the page calls risky is won more often than it says. This card finds out why; it doesn't change the advice._
 
 _Moved up 2026-12-12 by the direction check: a bias measured in both data sets (about 11 points low on 69 of the bot's 283 boss selects and 44 of the owner's 263 blinds) in the range where the odds decide shop survival, skip-or-play and the quick pass's goals._
 
@@ -342,6 +369,8 @@ Done = the fresh reader says what each text on the screenshots tells it, and the
 
 Where: the game (the parity tier: `Board::setting_blind`)
 
+_In play: Ceremonial Dagger eats the joker to its right at each blind and keeps growing. The advice values it, and a few others like it, at today's size, as if it never grew again._
+
 _Amended 2026-10-27 by the round's-start card (laptop, commit "engine: the round's start…"): Ceremonial Dagger's and Madness's `setting_blind` (a joker destroyed, their growth) are still not modelled in `Board::setting_blind`, and belong here. Modelling them as the game does was tried and not kept: a joker the advice adds goes at the right end (gap 26: the shop's quick screen, "replace … put it rightmost", `fill_long`'s finds, the option in the long run), so a rightmost Dagger ate every buy (on a fixture with its Dagger moved last, every shop option's measure fell ~15×); and `sim::grown_over` read a grower destroyed as used up while a joker that doesn't grow lasted. Needs first: one placement step for every joker added (gap 26), and a joker's loss priced as an event for every joker; then the engine step itself (Dagger: the joker to its right if not Eternal, +2× its sell value as Mult, `joker_buffer` −1; Madness: +`extra` ×Mult and a random non-Eternal joker on a Small or Big Blind; the victim's `remove_from_deck` through `Joker::round_mods` and `Board::round_resets`), which wasn't committed. The parity tier's `SETTING_BLIND` group holds their 18 setups._
 
 _Amended 2026-11-02 by gap 26's fix (laptop): the placement step exists (`order_search`, `Ctx::placed`, `Ctx::arranged`: every joker added is placed where it scores most), but it holds Ceremonial Dagger and the joker to its right where they sit (`engine::PLACE_UNMODELLED`), as the eat isn't modelled; modelling it lifts that hold, and the order search should then score each order on the board `Board::at_blind_set` returns (it reads only that board's hands today)._
@@ -372,6 +401,8 @@ Where: any
 
 After: Gap 8: Ceremonial Dagger and unprojected growers
 
+_In play: Supernova and Obelisk look at how often you've played each hand this run. Best play doesn't count that playing a hand now changes what they give you later._
+
 Worth: Obelisk owned on 63 of the owner's 6,298 saved states (2 runs of 52, a lead of at most 1 play), Supernova on 277 (6 runs), none of the bot's 5,333 saved states; how far a pick moves: not measured (no per-play worth exists until the projection carries the counts).
 
 _The rest of "Counts a round moves that jokers read, valued (gap 18)" (cloud, 62f19d3, 7668358), put back behind its prerequisite. Yorick's count was built; this half was measured and not built (docs/design.md gap 18, "The deck isn't counted"). The growth runs carry the hands' times played, so Obelisk's worth by Ante 8 moves with the lead its board starts from (×2.4 at none, ×3.2 plain / ×5.9 played for at 14 plays), but every projected round starts from today's counts: read through the projection, a play's +1 is a lead every projected round starts from (lead 0 to 1 moves the value of losing Obelisk by 0.29 on one state, against about 0.07-0.12 for its ×0.4 reset), which would build leads at any price; read through the growth runs, one play is within their noise and costs a growth pass per candidate. Supernova's growth isn't projected at all (gap 8). The scratch measurement: the fixtures repo's `patches/gap18-counts-lead-2026-12-03.patch`._
@@ -391,6 +422,8 @@ Done = a play's hands' times played counts by Ante 8 through the projection, or 
 ## Glass cards break in the simulated round (card.lua `Card:shatter`)
 
 Where: the game (the parity tier: the engine's hand step)
+
+_In play: a Glass card breaks 1 time in 4 when it scores. In the simulated rounds it never does (as found 2026-10-23)._
 
 _Found by the parity harness (2026-10-23). Small; changes the engine's hand step._
 
@@ -415,6 +448,8 @@ Done = Glass breaking simulated and read by the jokers that read it, or the desi
 ## Sampled hands that aren't the round's: Card Sharp's later hands, the hand size
 
 Where: the game (the parity tier, if it changes `Board::at_blind_set`)
+
+_In play: some joker values come from sample hands dealt as the round's first hand. Card Sharp pays only from the second hand of a type, so there it reads as doing nothing (as found 2026-10-23)._
 
 _Found reviewing #13 (2026-10-23). Small; changes valuation._
 
@@ -459,6 +494,8 @@ Done = one click on the page saves the questionable state as a fixture with the 
 ## What each part of the depth buys: time against picks moved
 
 Where: any (the time saved read old against new on one machine)
+
+_In play: the advice takes seconds to minutes. This card measures which part of that time ever changes what it tells you, and cuts nothing yet._
 
 _Moved down 2026-12-07 on the owner's word to the end of the cards above "Found along the way", below every card that changes what the search evaluates: "for now I want to go all out on making the advisor give as good advice as it can" (`docs/owner-view.md`); tuning the depth before those land would tune around today's blind spots. It comes back up the way the header's direction check (a) says: a timing group over its ceiling is put to the owner, who can move a speedup card up._
 
