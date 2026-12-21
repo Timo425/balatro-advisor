@@ -49,6 +49,12 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   numbers or the game view) gets a row in the vault note `Arvutimängud/Balatro/advisor-bot-benchmark.md`,
   "LLM runs outside the benchmark", in the commit or chat that ran it.
   Fixtures, from either, are what must stay right, on every commit.
+  **Finding saves with a situation:** `tools/find_saves.py bl_hook owned:j_blueprint` searches all of
+  them at once (the owner's, this machine's bot runs, every other machine's and Colab's in `bot-*/`),
+  counts the owner's, the advisor bot's and LLM runs apart, and copies a few a seed for the history
+  or shop check (`--copy-to`). Before writing that no saved example exists, run it and write what
+  it searched and what it says it couldn't; count seeds, not states (one seed's states are mostly
+  one situation).
 - **Never commit real game files** to this public repo (`*.jkr`, snapshots of them, extracted game source; the private fixtures and data repos hold saves, never game source). Read them
   in place. Private fixtures go in `tests/fixtures/private/` ("Private fixtures").
 - **Ground truth is the game source.** `Balatro.exe` is a zip: `unzip -p

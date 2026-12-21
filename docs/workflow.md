@@ -27,8 +27,8 @@ decides or values things follows these steps, in order:
    gap. Name what turns up only where it changes the diagnosis, in one line.
    Then say what the fix can be worth at most, before building it: how often the situation comes
    up in the saved games it is about (the owner's, or the bot's for spots only the bot reaches:
-   "Which saved data serves what"; states, of how many of their kind), and how far the pick, the
-   chance or a run's money can move there, a small lean that repeats every shop counted over the
+   "Which saved data serves what"; states and seeds, of how many of their kind, by
+   `tools/find_saves.py`), and how far the pick, the chance or a run's money can move there, a small lean that repeats every shop counted over the
    run (measured, or "not measured" and why). When that is small and the owner hasn't rated the
    gap high or above, record it in the gap, tell the owner in one line and take the next card:
    an edge case fixed is paid for by every analysis it slows and every card that waits (D21).
@@ -87,7 +87,8 @@ decides or values things follows these steps, in order:
      test (its snapshot diffed against the last one's) and clippy; a check, the shop judge included,
      reruns only on the states the fix reaches, told by its code and that diff, and a run it can't
      reach stands, its commit named in the check line. A path the change alters that no check ran on
-     is run on the states that reach it, however few; a claim past what the change is committed for
+     is run on the states that reach it, however few (`tools/find_saves.py` finds them and copies
+     them for the checks; "none saved" names what it searched); a claim past what the change is committed for
      that no run measured is written as not measured. A rebase onto commits that touch code your
      change touches or calls: cargo test, clippy and the snapshot both sides on the new base, your
      change's snapshot moves compared with the old base's; the history and shop checks rerun both

@@ -65,7 +65,9 @@ Check, with file:line references:
    helper's number. And for each path the change adds or alters: how many fixtures and saved
    states actually ran it, not how many were in the sample? A path none ran is unproven, so say
    so and name the saved states that would run it (an open pack's, not only a shop's; a board
-   holding the joker, not one offered it). A test marked `#[ignore]` doesn't run in `cargo test`.
+   holding the joker, not one offered it: `tools/find_saves.py bl_hook owned:j_blueprint`
+   searches the owner's, the bot's and Colab's saves at once). A test marked `#[ignore]` doesn't
+   run in `cargo test`.
 8. **Rule changes.** Does the change need a `docs/decisions.md` entry by `CLAUDE.md`'s
    definition ("What needs a decision")? Flag a missing entry only by quoting the sentence of
    `docs/design.md`'s stages, patterns or numbered rules, the workflow or a project-wide choice
@@ -110,7 +112,8 @@ Check, with file:line references:
    contradicts it; not its wording. When you're given the checks' outputs (the review after
    them), test the message against them too: every count, a check's verdict as its output prints
    it (`tools/timing.py`'s "not judged", `tools/checks.py`'s "older code"), the cause given for
-   a moved pick, and an absence ("no saved state shows X": run the search that would show one).
+   a moved pick, and an absence ("no saved state shows X": run `tools/find_saves.py`; it names the
+   folders searched and what they leave out, which the claim must say too).
 
 Report only the findings, ranked by how likely they are to cause the next "patch on patch", each
 with what a general fix looks like and who found it (you, a checker by its check, or both: yours

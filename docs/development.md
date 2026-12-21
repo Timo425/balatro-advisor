@@ -67,6 +67,16 @@ setup and the vault's `vibe_run.py` (`BAV_VIBE_RUN`), so it runs on the main PC 
 2026-12-18): no window; the agent's decisions show in its console output. A run the game crashes out
 of keeps its record ("game crashed") and goes on with `--resume bot/shops/<run>`.
 
+## Finding saved games
+
+`tools/find_saves.py` finds the saves that hold a situation: `tools/find_saves.py bl_hook
+owned:j_blueprint,owned:j_brainstorm` is The Hook this ante with a copy joker you own. It reads the
+live page's history and every bot folder (`bot/shops/`, `bot-*/shops/`: other PCs, Colab), with the
+checks' own terms (`BAV_HOLDS`) plus where a key must be, and reports states and seeds for each
+folder, whose choices they are, and what it couldn't search. `--copy-to <new folder>` hands a few a
+seed to the history or shop check and prints the commands. The first search reads every save (20
+seconds on 4 cores for 15,600), later ones only what's new. Its docstring has the rest.
+
 ## Working rules
 
 Most of the code is written by AI coding agents. Their rules are `CLAUDE.md` (`GEMINI.md`
