@@ -1109,7 +1109,11 @@ at the end of this section with the next number.
   (12 trials a policy, half the judge's default) 2 better, 0 worse, 4 within (one of them a
   state where every branch read 0: the judge saw nothing there), 1 not judged, and 1 (an open
   pack's) played as the screen doesn't offer it (the queue's "An open pack's screen"). The shop judge
-  plays these vouchers too. Paint Brush still never leads (gap 12).
+  plays these vouchers too. Paint Brush led none of those states on that build
+  (why it reads low, and the one screen it leads since: H84). Two of the within
+  rejudged 2026-12-21 at 24 trials on f0aa47b: M9T2ND47 a6-r13, Saturn → Grabber, +0.077 ± 0.037,
+  now better (+0.019 ± 0.011 at 12), BAVANG15 a4-r7, Crazy Joker → Nacho Tong, +0.042 ± 0.026,
+  still within (+0.041 ± 0.038).
 
 ### H80
 
@@ -1173,6 +1177,42 @@ at the end of this section with the next number.
   and Best play's order after a sale mapped to your row (it had crashed the analysis on a
   Verdant Leaf board). No Best play pick or top shop pick moved on the copy boards; 100 of 535
   saved copy states outside a blind and 17 of 95 in one now name a resting move.
+
+### H84
+
+- **Measured 2026-12-21, nothing changed:** why Paint Brush (+1 hand size) reads low (gap 12). The
+  card said a hand size more comes out as nearly nothing, from its next-ante strength (0.97-1.13)
+  and By Ante 8 value (0.87-1.09) on the first save of the 10 shops the owner bought it in. Both
+  numbers have the price in them: the strength shown is the board's times what the money left still
+  finds in the shops ahead. Taken apart on those 10 saves (f0aa47b, cloud): the hand size alone is
+  worth ×1.02-1.18 at the next ante's boss, ×1.107 on average (4,000 rounds; ×1.104 on the
+  analysis's 100), a hand more ×1.188 and a discard more ×1.043; the price alone is ×0.85-1.00
+  there, ×0.93 on average. By Ante 8 it is ×1.01-1.14, ×1.075 on average (3,000 rounds; ×1.083 on the
+  analysis's 48), its price alone ×0.78-1.00, ×0.935 on average. On the last save before the
+  purchase, the screen the owner chose on, by Ante 8 is ×1.096 for the card (1.01-1.37) and ×0.922
+  for its price (0.68-1.00; $10, $7 on LK1JWUX3).
+  The three causes suspected: the simulated player's use of the card (no: at a score each hand size
+  reaches half the time, the oracle's lead over the player is 1.1 ± 0.7 points larger with the
+  extra card (the error from the ten boards' own), 400 rounds a board, where the card adds 25
+  points to the chance at the score the hand without it reaches half the time); the rounds' pairing
+  (no: the analysis's few rounds agree with many on average, within 0.05 on each board); the
+  projection's stand-in jokers, which play nothing off held cards (hardly: with them taken off the
+  projected board the card by Ante 8 is ×1.117 against ×1.096, 0 to 7 points higher on each of the
+  10 purchase screens; finds that do pay on held cards not tested). Not traced: FIPKWV7K's by Ante
+  8, ×1.162 where no joker pool is read and ×1.022 on the analysis's own board (3,000 rounds).
+  The picks: in 5 of the 10 visits the owner bought or sold something before it (Stuntman, Ramen,
+  Misprint and Zany Joker among them, each the advice's first pick there), so the first save isn't
+  the choice they made. On the last save before the purchase it ranks 1st in one, 3rd in two (one
+  0.011 under the first), 4th to 9th in seven. Judged there against the best other option the judge
+  plays (24 trials, to the next ante's boss): 2 better (+0.068 ± 0.025, +0.010 ± 0.004), 2 worse
+  (-0.285 ± 0.022, -0.165 ± 0.032), 6 within, one of them a shop where every branch read the same,
+  summing -0.349. The advice has it under leaving on 6 of the 10; the judge has it over leaving on
+  one of those (892GTHNB, +0.045 ± 0.018), under on two (P4NKP4S7, BLZMQ7NJ), within on three.
+  Open: whether its price is read right (on W3VJ9L1D the $10 takes ×0.68 by Ante 8, 2.25 of
+  the 2.75 Full House levels the projection adds, by its chips: the queue's "A price's interest read along the
+  money's path"), and whether the card pays past that boss. The probe and its output: the fixtures
+  repo's
+  `patches/gap12-paint-brush-probe-2026-12-21.txt`, `.patch` and `-2.patch`.
 
 ## The parity tier's first run
 

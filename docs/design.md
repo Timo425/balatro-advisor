@@ -536,10 +536,12 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
     - [H16](design-history.md#h16) 2026-10-24 (gap 17): over-buying on the owner's runs: not shown,
       and reopened when the bot's rent turned up (H26).
   - *Shop ranking, skip-or-play and packs:*
+    - [H84](design-history.md#h84) 2026-12-21 (gap 12): Paint Brush's extra card is counted, and
+      its price takes most of it back; the picks there judged mixed (2 better, 2 worse, 6 within).
     - [H80](design-history.md#h80) 2026-12-11 (gap 27): from the second one on, an eternal on offer
       is charged for the slot it holds for good; whether that pays over whole runs isn't measured.
     - [H79](design-history.md#h79) 2026-12-10 (gap 12): the next ante is played with a voucher's
-      extra hand, discard or card; Paint Brush still never leads.
+      extra hand, discard or card (Paint Brush: H84).
     - [H77](design-history.md#h77) 2026-12-05 (gap 23): two jokers on screen can be bought together
       as one option.
     - [H76](design-history.md#h76) 2026-12-05 (gap 27): a future partner: random stand-ins from the
@@ -1652,9 +1654,17 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    owner's 66 shops and open packs with one on offer (ante < 8; 2026-12-10, cloud), first
    before → after: Grabber 3 → 9 of 14, Nacho Tong 0 → 1 of 2, Recyclomancy 0 → 1 of 8,
    Wasteful 0 of 16, Paint Brush 0 of 25 (top 3: 0 → 3), Palette 0 of 1. Paint Brush, which the
-   owner bought in all 10 run-antes they could afford it in, still never leads: in those 10
-   buying shops it ranks 3rd to 9th, its next-ante strength 0.97-1.13 against Grabber's about 1.2,
-   so a hand size more reads as nearly nothing, not yet diagnosed (the queue's "What's left of gap 12"). Antimatter (a joker slot) isn't valued by Ante 8: a
+   owner bought in all 10 run-antes they could afford it in, ranked 3rd to 9th on the first save of
+   those shops, its next-ante strength shown 0.97-1.13. Diagnosed 2026-12-21
+   ([H84](design-history.md#h84)): that number is the card's worth times its price's, and the hand
+   size itself isn't lost: on those saves ×1.107 on average at the next ante's boss (4,000 rounds;
+   a hand more ×1.188) and ×1.075 by Ante 8, of which its price takes back about ×0.93 at each. The
+   simulated player makes nearly all of the extra card (the oracle gains 1.1 ± 0.7 points more from
+   it, of 25). On the screens the owner bought it from it ranks 1st to 9th, under leaving on 6 of
+   the 10; against the best other option the shop judge, which stops at the next ante's boss, reads
+   it 2 better, 2 worse, 6 within: no change made. Open: whether the price is read right (it
+   takes ×0.68 by Ante 8 on W3VJ9L1D's $10; gap 17, the queue's "A price's interest read along the
+   money's path"), and whether the card pays past that boss. Antimatter (a joker slot) isn't valued by Ante 8: a
    slot is worth the joker you'd fill it with, which needs the shops ahead (the projection's
    stand-ins fill the slots you have). The general fix: held at round end as an output of the
    simulated round, projected rounds played to the target of the blind they stand for, and the
