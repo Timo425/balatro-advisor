@@ -42,21 +42,9 @@ Explain the advice in plain English and separate closed history from active guid
 Find relevant saves across player history, local bots and Colab before ruling a case out
 Bot runs in Claude cloud sessions: the native game from the private game repo
 A Claude model as the agent beside Mistral Vibe (`--strategy agent`)
+Fix-forward after e64096b: show gaps in save searches and uncertainty about who played
 
 ## Queue
-
-## Fix-forward after e64096b: show gaps in save searches and uncertainty about who played
-
-Where: any (tooling and docs only, saved and synthetic cases)
-
-The 2026-12-21 review found that `tools/find_saves.py` can report no matches while silently skipping an unreadable run directory. It can also hide conflicting or unmatched run records when their folder has no hits.
-
-- Report coverage independently of matches. Name inaccessible directories, missing or unreadable saves, logs and fixtures, and keep the readable results. Show which roots were searched and warn about excluded captures, inputs and transient saves. For example, `playing:bl_mouth owned:j_blueprint owned:j_brainstorm` missed a local `bot-joker-order-test/capture/` hand outside `shops/`. Recreate it in a test. No recursive search required.
-- In `whose` and `misfit`, label inferred ownership. BAVANG02 advisor and LLM runs shared all five shop balances. Test a stale record alone, duplicate records of either or both strategies, no shops and an unreadable shop. Flag uncertainty without guessing replacement order. No live misattribution was proven. Hieroglyph or Petroglyph lowering the ante mid-shop still means one visit.
-- Check the exact `resumed_from` save and a consistent chain. Test a missing anchor, a contradictory continuation even when the crash record fits alone, and an unrelated earlier resume. Flag earlier saves whose player is unverified or whose record names another strategy.
-- Keep bare `BAV_HOLDS` semantics. Distinguish `playing:` from blind keys retained at cash-out or blind select. Count eligible screens for offers and pack keys, allow X-ray Vision face-down pack hands, mention applied shop tags the search misses and explain the bot's sparse hand coverage for `bl_hook --screen selecting_hand` too.
-
-Done when `python3 -m unittest discover -s tests` covers these cases, the copy guard test uses a temporary Git root and cache paths even in an archive, and the Hook with an owned copy joker still yields representative history and shop inputs. Keep check defaults unchanged. No new bot runs.
 
 ## Fix-forward after a8cc104: hidden c_soul pool blowup, Hex/Ankh sale_back, botrun guards, full 144 shop_picks and quiet timing
 
@@ -514,6 +502,16 @@ Done = the table exists, and what follows from it is carded. Claim it by the que
 ## Found along the way
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## A crashed LLM run resumes from its newest save, and its folder says who played it
+
+Where: any (a synthetic folder; one short native agent resume)
+
+_Found 2026-12-21 by the review of "Fix-forward after e64096b" (8198538). `tools/botrun.py` `one_run`, `--resume`: `sorted(KEEP_DIR.glob("*.jkr"))[-1]` takes the last save by name, so `a4-r9-…` beats a newer `a4-r10-…`, and `a3-…` a newer `a2-…` after a Hieroglyph: the run goes back a round or more and plays it again, the abandoned saves left among its own. And who played a folder is only inferred afterwards from runs.jsonl (`tools/find_saves.py` `whose`), where a run that was killed leaves no record._
+
+Worth: at 665 saves in 117 of the 256 bot folders here the last by name isn't the newest, so a crash there would resume wrongly. One of the 389 runs recorded was resumed (BAVANG02-5, from its newest save), and only LLM runs resume: rare, and nothing in the advice.
+
+What it changes: the bot only. `--resume` takes the save with the highest number (find_saves.py `order`); `one_run` writes who plays into the folder at the start and at each resume (strategy, label, commit, the save it went on from), which `whose` reads first, the inference kept for older folders. The file goes where `tools/push-data.sh` and `tools/colab_run.py` carry it. Test level: unit tests on a folder past round 9 and one whose ante went down; one agent run stopped past round 9 and resumed.
 
 ## The shop judge commits full-row Judgement/Wraith/Soul sales instead of peeking
 
