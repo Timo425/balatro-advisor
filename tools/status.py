@@ -44,6 +44,11 @@ import shutil
 import statistics
 import subprocess
 
+if __package__:
+    from .claim import claim_flag
+else:
+    from claim import claim_flag
+
 REPO = pathlib.Path(__file__).resolve().parent.parent
 # the advisor's data folder, as calibration.rs `default_dir` finds it
 DATA = pathlib.Path(os.environ.get("XDG_DATA_HOME") or pathlib.Path.home() / ".local/share") / "balatro-advisor"
@@ -226,8 +231,9 @@ def claims():
         age = age_days(int(out)) if out else None
         text = f.read_text(encoding="utf-8")
         state = next((l[len("- State:"):].strip() for l in text.splitlines() if l.startswith("- State:")), "?")
-        flag = "  STALE: no change for over a day; ask the owner whether its chat still runs" if age and age > 1 else ""
-        print(f"- {f.stem}: {'?' if age is None else f'{age:.1f} days'} since its last change; {state}{flag}")
+        flag = claim_flag(state, age * 24 if age is not None else None)
+        print(f"- {f.stem}: {'?' if age is None else f'{age:.1f} days'} since its last change; {state}"
+              + (f"  {flag}" if flag else ""))
 
 
 def cards():

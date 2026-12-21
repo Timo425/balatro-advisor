@@ -56,6 +56,36 @@ class ClaimTest(unittest.TestCase):
         self.assertIn("claimed already", self.cli("b", "take", "First card", "-", ok=False))
         self.cli("b", "take", "Second card", "-")
 
+    def test_pause_keeps_claim_without_stale_questions(self):
+        for name in ("status.py", "pull-fixtures.sh"):
+            shutil.copyfile(Path(claim.__file__).with_name(name), self.script.parent / name)
+        self.git(self.repo / "tests/fixtures/private", "branch", "-q", "--set-upstream-to=origin/main")
+        self.cli("a", "take", "First card", "-")
+        self.cli("a", "take", "Second card", "-")
+        self.cli("a", "update", "second-card", "checking a paused: example")
+        env = dict(self.env, HOME=str(self.repo.parent), CLAUDE_PROJECT_DIR=str(self.repo),
+                   CLAUDE_CODE_REMOTE="true")
+
+        def output(*args):
+            return subprocess.run(args, cwd=self.repo, env=env, capture_output=True, text=True,
+                                  check=True, timeout=15).stdout
+
+        for state in ("step 1 paused: decide next seed", "paused: waiting for input", "resumed"):
+            with self.subTest(state=state):
+                self.cli("a", "update", "first-card", state)
+                listing = self.cli("b", "list")
+                hook = output("bash", "tools/pull-fixtures.sh")
+                report = output(sys.executable, "-B", "-c", "from tools import status; status.claims()")
+                for view in (listing, report):
+                    self.assertIn(state, view)
+                    self.assertEqual(view.count("STALE"), 2 if state == "resumed" else 1, view)
+                    self.assertEqual(view.count("PAUSED"), 0 if state == "resumed" else 1, view)
+                self.assertIn("STALE", hook)
+                warnings = hook.split("STALE", 1)[1]
+                self.assertIn("second-card", warnings)
+                self.assertEqual("first-card" in warnings, state == "resumed", hook)
+                self.assertIn("claimed already", self.cli("b", "take", "First card", "-", ok=False))
+
     def test_direction_check(self):
         take = ("take", "--name", "direction-check", "-")
         self.cli("a", *take)

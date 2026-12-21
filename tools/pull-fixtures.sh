@@ -3,13 +3,15 @@
 # private fixtures repo (CLAUDE.md, "Private fixtures"), or say why it can't. Never fails.
 d="${CLAUDE_PROJECT_DIR:-.}/tests/fixtures/private"
 # The claims on the queue's cards (tools/claim.py; docs/queue.md's header), read at the given commit:
-# HEAD after a pull, the fetched remote when the pull failed. A claim with no change for a day is
+# HEAD after a pull, the fetched remote when the pull failed. An unpaused claim unchanged for a day is
 # named, for the owner's word on whether its chat still runs. Files in cloud-outbox/ are a session's
 # on the rules before 2026-12-04 (docs/decisions.md D23): their edits go into docs/queue.md.
 claims() {
   local n stale="" f ts
   n=$(git -C "$d" ls-tree --name-only "$1" claims/ 2>/dev/null | grep -c '\.md$')
   for f in $(git -C "$d" ls-tree --name-only "$1" claims/ 2>/dev/null | grep '\.md$'); do
+    # Match claim.py's explicit pause markers at the same revision as the age.
+    git -C "$d" show "$1:$f" | grep -Eiq '^- State:[[:blank:]]*(step [0-9]+ )?paused:' && continue
     ts=$(git -C "$d" log -1 --format=%ct "$1" -- "$f")
     [ -n "$ts" ] && [ $(( $(date +%s) - ts )) -gt 86400 ] && stale="$stale $(basename "$f" .md)"
   done

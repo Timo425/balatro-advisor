@@ -13,6 +13,7 @@ taken, the card gone from origin/main's queue (cut in the commit that finishes i
   claim.py take "<card title>" <file|-> claim a card on origin/main's queue (its exact title)
   claim.py take --name <slug> <file|->  a claim that is no queue card (fixes to a commit, say)
   claim.py update <slug> <state>        your claim's one-line state, at milestones
+  claim.py update <slug> "paused: why"  keep the reservation without stale reminders until resumed
   claim.py take ... --replace           your claim's text changed (widened)
   claim.py release <slug>               drop your claim (finished, or stopped with the card amended)
 
@@ -122,6 +123,15 @@ def claims():
     return out
 
 
+def claim_flag(state, hours):
+    """Only an explicit pause keeps an old claim quiet. Older claims include a step number."""
+    if re.match(r"^(?:step [0-9]+ )?paused:", state, re.I):
+        return "PAUSED: still reserved, skip without asking"
+    if hours is not None and hours > STALE_H:
+        return "STALE: no change for over a day; ask the owner in one line whether its chat still runs, never take it over silently"
+    return ""
+
+
 def show(rows, titles=None):
     if not rows:
         print("No claims: every card in docs/queue.md is free.")
@@ -129,9 +139,8 @@ def show(rows, titles=None):
         print("Oldest claim first. If two new claims overlap, the later chat releases and picks again.")
     for name, card, age, changes, jobs, state in rows:
         a = "?" if age is None else (f"{age:.0f} h" if age < 48 else f"{age / 24:.1f} days")
-        flags = []
-        if age and age > STALE_H:
-            flags.append("STALE: no change for over a day; ask the owner in one line whether its chat still runs, never take it over silently")
+        flag = claim_flag(state, age)
+        flags = [flag] if flag else []
         if titles is not None and not card.startswith("none:") and card not in titles:
             flags.append("its card is gone from origin/main's queue: finished, the claim not released")
         print(f"- {name} ({a} since its last change)\n    card: {card}"
