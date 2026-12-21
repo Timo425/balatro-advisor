@@ -27,9 +27,10 @@ HOME = Path.home()
 CLAUDE_DIR = Path(os.environ.get("CLAUDE_CONFIG_DIR") or HOME / ".claude")
 VAULT = Path("/media/timo/Storage/Proton Drive/Obsidian/Obsidian hoidla")
 # Every machine-wide record of earlier chats; a folder gets an empty tmpfs, a file /dev/null.
-HIDE_ALL = [VAULT, HOME / ".t3/userdata", HOME / ".claude/projects", CLAUDE_DIR / "projects",
-            CLAUDE_DIR / "file-history", CLAUDE_DIR / "plans", CLAUDE_DIR / "sessions", CLAUDE_DIR / "session-env",
-            CLAUDE_DIR / "tasks", CLAUDE_DIR / "skills", CLAUDE_DIR / "CLAUDE.md", HOME / ".claude/CLAUDE.md",
+CLAUDE_DIRS = dict.fromkeys([CLAUDE_DIR, HOME / ".claude", HOME / ".claude-main"])  # every account's folder
+HIDE_ALL = [VAULT, HOME / ".t3/userdata",
+            *(d / n for d in CLAUDE_DIRS for n in ("projects", "file-history", "plans", "sessions", "session-env",
+                                                   "tasks", "skills", "CLAUDE.md")),
             HOME / ".gemini/antigravity/brain", HOME / ".gemini/antigravity/conversations",
             HOME / ".gemini/antigravity/conversation_summaries.db", HOME / ".gemini/antigravity/knowledge",
             HOME / ".gemini/antigravity/implicit", HOME / ".gemini/antigravity-cli/brain",

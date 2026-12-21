@@ -63,7 +63,9 @@ import sys
 REPO = pathlib.Path(__file__).resolve().parent.parent
 DATA = pathlib.Path.home() / ".local/share/balatro-advisor"
 FIXTURES = REPO / "tests/fixtures/private"
-CACHE = pathlib.Path.home() / ".cache/balatro-advisor-find-saves.json"
+# In a folder of its own, which tools/agent_play.py hides from an LLM playing a run (every save's shop is in it)
+CACHE = pathlib.Path.home() / ".cache/balatro-advisor-find-saves/saves.json"
+OLD_CACHE = pathlib.Path.home() / ".cache/balatro-advisor-find-saves.json"  # before 2026-12-21, not hidden: dropped
 
 # filter.rs's PREFIXES, and its HELD fields by where they are
 PREFIXES = ("j_", "c_", "v_", "bl_", "tag_", "p_")
@@ -442,6 +444,7 @@ def main():
     for s in screens:
         if s not in SCREENS:
             p.error(f"--screen {s}: one of {', '.join(SCREENS)}")
+    OLD_CACHE.unlink(missing_ok=True)
     matches, sources, gaps = search(args.data, wanted, screens, None if args.no_cache else CACHE, FIXTURES)
 
     print(" AND ".join("(" + " or ".join(a.split(",")) + ")" if "," in a else a for a in args.terms) + (f", on screen {args.screen}" if screens else ""))

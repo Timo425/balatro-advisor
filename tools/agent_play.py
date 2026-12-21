@@ -29,12 +29,17 @@ REPO = Path(__file__).resolve().parent.parent
 HIDE = [HOME / ".local/share/balatro-advisor",
         Path("/media/timo/Storage/Proton Drive/Obsidian/Obsidian hoidla/Arvutimängud/Balatro"),
         REPO / "tests/fixtures"]
-# The same data under its other paths, those this machine has (vibe_run's bwrap stops on a missing one): a
-# cloud session's clones (tools/cloud-setup.sh `find_clone`; the fixtures there are a link to one, which
-# hiding the link's folder doesn't hide) and claim.py's clone.
-HIDE += [p for p in dict.fromkeys([(REPO / "tests/fixtures/private").resolve(), HOME / ".cache/balatro-advisor-claims"]
-                                  + [d / n for d in (REPO.parent, HOME, Path("/workspace"))
-                                     for n in ("balatro-advisor-fixtures", "balatro-advisor-data")]) if p.is_dir()]
+# The same data under its other paths, those this machine has (vibe_run's bwrap stops on a missing one): the
+# main PC's mirror (tools/push-data.sh), claim.py's clone, find_saves.py's index, and a cloud session's
+# clones (tools/cloud-setup.sh `find_clone`; the fixtures there are a link to one, which hiding the link's
+# folder doesn't hide). Folders only: vibe_run can't hide a file. Not here: a clone only `find_clone`'s
+# search of the disk finds, and the WSL laptop's read-only copy (tools/pull-fixtures.sh).
+HIDE += [p for p in dict.fromkeys(
+    [HOME / ".local/share/balatro-advisor-mirror", HOME / ".cache/balatro-advisor-find-saves",
+     Path(os.environ.get("BAV_CLAIMS_DIR") or HOME / ".cache/balatro-advisor-claims"),
+     (REPO / "tests/fixtures/private").resolve()]
+    + [d / n for d in (REPO.parent, HOME, Path("/workspace"), Path("/home/user"))
+       for n in ("balatro-advisor-fixtures", "balatro-advisor-data")]) if p.is_dir()]
 # The game view also has no advisor to run: the installed one and every build of it in the repos.
 HIDE_ADVISOR = [HOME / ".cargo/bin", REPO.parent]
 
@@ -265,6 +270,7 @@ class Agent:
         self.pending = "The game crashed after your last move and was reloaded at this point."
 
     def _start(self):
+        (HOME / ".cache/balatro-advisor-find-saves.json").unlink(missing_ok=True)  # find_saves' index before its folder
         self.session = self.Session(self.model, self.thinking, self.run_dir / f"{self.cli}{self.restarts or ''}",
                                     read=[self.state_dir], hide=HIDE + ([] if self.numbers else HIDE_ADVISOR),
                                     user_instructions=False).start()
