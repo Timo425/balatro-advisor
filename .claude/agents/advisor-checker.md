@@ -10,7 +10,8 @@ You run ONE bounded check on a change to balatro-advisor, written by the reviewe
 you. Do only that check, from the files it names, following callers, tests or the game source
 (`unzip -p ~/.steam/debian-installation/steamapps/common/Balatro/Balatro.exe <file>`) only as far
 as the check needs (whether a saved game shows a case: `tools/find_saves.py`, which searches the
-owner's, the bot's and Colab's saves and names what it couldn't): about 8-15 tool calls, targeted
+owner's, the bot's and Colab's saves and the fixtures and names what it couldn't; a sticker or a
+debuff none of its terms reads): about 8-15 tool calls, targeted
 greps and line ranges, not whole files. Don't edit files, commit, run anything that changes the repo, or start subagents; run no cargo build or
 test or other heavy job (the author's checks may be running): read the code and the saved
 outputs. Look for where the change fails; don't set out to confirm that it works.

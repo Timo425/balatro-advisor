@@ -71,7 +71,8 @@ of keeps its record ("game crashed") and goes on with `--resume bot/shops/<run>`
 
 `tools/find_saves.py` finds the saves that hold a situation: `tools/find_saves.py bl_hook
 owned:j_blueprint,owned:j_brainstorm` is The Hook this ante with a copy joker you own. It reads the
-live page's history and every bot folder (`bot/shops/`, `bot-*/shops/`: other PCs, Colab), with the
+live page's history, every bot folder (`bot/shops/`, `bot-*/shops/`: other PCs, Colab) and the
+private fixtures, with the
 checks' own terms (`BAV_HOLDS`) plus where a key must be, and reports states and seeds for each
 folder, whose choices they are, and what it couldn't search. `--copy-to <new folder>` hands a few a
 seed to the history or shop check and prints the commands. The first search reads every save (20
