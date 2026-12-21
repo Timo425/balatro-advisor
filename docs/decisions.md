@@ -634,7 +634,7 @@ else but `unzip`, which the stand-in reads the game's files from the zip with, a
 them (amended 2026-10-23, as built): the Rust test inflates the saves (`jkr`) and reads the
 harness's as plain text. The owner's profile is read in place
 from the save directory (unlocks shape the shop's pools), read only; the tier skips with a message
-where the install, the profile or LuaJIT is missing (a cloud session, CI), as the history checks do.
+where the install, the profile or LuaJIT is missing (CI, a cloud session without the game repo; amended 2026-12-21, the others have it), as the history checks do.
 Not taken: `mlua` with a vendored LuaJIT as a dev-dependency (in process, faster, but a C build and
 a heavy dependency, CLAUDE.md asks first).
 

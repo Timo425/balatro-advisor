@@ -198,23 +198,34 @@ is your part.
 
 ## Cloud sessions
 
-A cloud session (Claude Code on the web or Codex) with this repo, the private
-`Timo425/balatro-advisor-fixtures` and the private `Timo425/balatro-advisor-data` works a card as a
-local machine does, on about 4 vCPUs (a third of the main PC). Its first step is `bash
+A cloud session (Claude Code on the web or Codex) with this repo and the private
+`Timo425/balatro-advisor-fixtures`, `Timo425/balatro-advisor-data` and `Timo425/balatro-game` works a
+card as a local machine does, on about 4 vCPUs (a third of the main PC). Its first step is `bash
 tools/cloud-setup.sh` (a session with several repos runs no repo hooks): it links the fixtures in
-as `tests/fixtures/private`, copies the run data into `~/.local/share/balatro-advisor` and puts
-the shared skill in the Claude, Codex and Antigravity skill directories. If discovery is
+as `tests/fixtures/private`, copies the run data into `~/.local/share/balatro-advisor`, puts
+`Balatro.exe` at Steam's path (the one above), builds LuaJIT 2.0.5, installs the bot's native game and
+puts the shared skill in the Claude, Codex and Antigravity skill directories. If discovery is
 delayed, open `~/.local/share/balatro-advisor/skills/fan-out-review/SKILL.md` directly.
 The data is the main PC's as of its last `tools/push-data.sh` (every 10 minutes there, by a systemd user
 timer); a chat there that changes what a cloud session reads from it (a skill this file names,
 run data a cloud card waits on) runs it itself before the owner starts one.
 - **Only cards whose `Where:` line is `any`** (a card without one: decide from its text; the queue's
-  header says when to add the line; bot runs and the parity tier need the game, which stays off
-  GitHub; `tools/botcheck.py` needs neither); timing runs old against new, as everywhere. A game
-  rule an `any` card meets that only the game source settles (the session has no `Balatro.exe`) is
+  header says when to add the line); timing runs old against new, as everywhere. The game's source,
+  the parity tier and native bot runs work here (since 2026-12-21). Where `cloud-setup.sh` says the
+  game is missing (no `Timo425/balatro-game` in the session), a rule only the game source settles is
   a missing prerequisite ("Shelve on a missing prerequisite"): no long runs or doc verdicts resting
-  on it, what it touches stays marked not yet reliable, and the Lua check with those runs goes on a
-  `Where: the game` card.
+  on it, and what it touches stays marked not yet reliable.
+- **Bot runs** set `BAV_BOT_DIR=~/.local/share/balatro-advisor/bot-cloud` (the next `cloud-setup.sh`
+  makes `bot/` the main PC's again, deleting runs written there), run detached like the long checks
+  below, and are gone with the VM: a run a commit, card or verdict cites goes, its `runs.jsonl` line and
+  shops folder, into the fixtures repo's `bot-cloud/<label>/`, pushed with it (a series: each seed as
+  it ends). A seed the VM's restart cuts replays from its start.
+- **The game comes from `Timo425/balatro-game`**, private for good, never copied into another repo.
+  Its `native-bot.tar.gz` is a snapshot of the main PC's native setup (LÖVE, Lovely, the patched mods,
+  Profile 3): a chat there that patches a mod or changes the setup refreshes the archive and its
+  `.sha256` in the same sitting (its README), or cloud runs stop matching the main PC's. A cloud
+  session that patches one pushes the refreshed archive the same way (its own runs' logs and save left
+  out) and queues a `Where: local` card for the main PC to install it.
 - **Long checks run detached** (`setsid nohup <check> > <log> 2>&1 &`), split as anywhere by "Split
   runs over ~50 minutes", a part sized at 1.5-3x the main PC's time (the first cloud snapshot took 1.5x, one run) (its `tools/checks.py --times`
   log is copied to the data folder as `main-pc-checks.tsv`: `--log` reads it). Poll the log every few
