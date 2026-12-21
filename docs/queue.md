@@ -43,6 +43,7 @@ Find relevant saves across player history, local bots and Colab before ruling a 
 Bot runs in Claude cloud sessions: the native game from the private game repo
 A Claude model as the agent beside Mistral Vibe (`--strategy agent`)
 Fix-forward after e64096b: show gaps in save searches and uncertainty about who played
+What's left of gap 12: Paint Brush's hand size reads as nearly nothing at the next ante and by Ante 8
 
 ## Queue
 
@@ -254,20 +255,6 @@ Prompt:
 
 Done = the advice's deck-shaping picks match a good player's where the run's deck pays for them, or the count says it rarely matters.
 ```
-
-## What's left of gap 12: Paint Brush's hand size reads as nearly nothing at the next ante and by Ante 8
-
-Where: any (the owner's saved shops)
-
-_In play: Paint Brush puts one more card in your hand every round. The owner buys it whenever they can pay for it; the advice reads it as worth next to nothing and never puts it first._
-
-_Moved up 2026-12-12 by the direction check: the owner bought Paint Brush in all 10 of their run-antes where they could afford it and the advice put it first in none; their picks against the advice's are the way they asked gaps to be found (docs/owner-view.md, 2026-12-05)._
-
-_Found 2026-12-10 by "Next-ante survival sees a voucher's hand, discard or hand size (gap 12): Grabber and Nacho Tong" (done, 6b33058), corrected 2026-12-11 by the outside review: the next ante's boss is now played with a round voucher's change, and Grabber leads 9 of the 14 owner shops and packs that offer it (3 before), but Paint Brush leads none of its 25. The owner bought Paint Brush in every one of the 10 run-antes (ante < 8) where they could afford it: in the visit itself in all 10 (1RVL49LQ a2-r5, 545MMUWQ a3-r7, 892GTHNB a3-r7, A7LD1T91 a5-r11, BLZMQ7NJ a3-r7, FIPKWV7K a2-r5, LK1JWUX3 a5-r10, MXW8ATQD a4-r8, P4NKP4S7 a2-r5, W3VJ9L1D a3-r6), after passing it in an earlier shop of the same ante in 6 of them; the other 3 run-antes it was offered in, it cost more than they had. On the first state of those 10 buying visits (6b33058, 2026-12-11, cloud) the advice ranks it 3rd to 9th, above leaving (`beats_keep`) in 5; its next-ante strength reads 0.97-1.13 (mean 1.03) and its By Ante 8 0.87-1.09 (mean 1.01), where Grabber's +1 hand reads about 1.2 at the next ante: a 9th card in hand comes out as nearly nothing, below 1 in 6 of the 10 at the next ante. Candidates, none tested: the simulated player's use of the extra card (and whether the rounds stay paired when the deck draws one card more: readings under 1.0 say the pairing or the player loses it); the projection's stand-in jokers (`LongRun::stand_in`) that play nothing off held cards; a pack's hand drawn at `run.hand_size` without the gain. Wasteful is a different case: the owner bought it in 3 of the 7 run-antes they could afford it, and the advice leads with it in none of its 16 states; it isn't in this card._
-
-Worth: the owner's 10 buying visits above, the advice first in none; Paint Brush offered in 25 of the 66 states with a round voucher on offer (2026-12-10 list). How far a pick or a run's money moves there: not measured. The one judged probe (FIPKWV7K a2-r3, -0.011 ± 0.006) was a shop the owner passed it in, a $12 visit before they bought it at a2-r5, so it doesn't measure this.
-
-What's wrong: a hand size more reads as about nothing in the simulated rounds and the projection, where the owner buys it whenever they can. Changes valuation (what a hand size more is worth to the simulated player and the projection). Level 1: the shop check on the 10 buying visits with the judge (`voucher:v_paint_brush:<price>`), knowing the judge stops at the next ante's boss (`shop_playon`), so a value that pays later is seen there only in part; if the diagnosis puts the value past that boss, level 3 on seeds where Paint Brush is offered by Ante 3. Also, the 6b33058 moves the judge read as within at 12 trials, rejudged at its default 24: BAVANG15 a3-r5's Arcana Pack → Grabber (+0.092 ± 0.073), BAVANG15 a4-r7 (+0.041 ± 0.038), M9T2ND47 (+0.019 ± 0.011); PSU5PB8E isn't, as every branch there read 0 (the judge sees nothing there at any count). BAVANG15 a3-r5's open pack waits on the open-pack card below; BLZMQ7NJ a5-r11 (Jumbo Standard Pack → Recyclomancy) can't be judged, since the judge doesn't play a Standard Pack.
 
 ## An open pack's screen: a shop item ranked among the pack's picks, and judged as if instead of them
 
@@ -522,6 +509,18 @@ _Found 2026-12-20 while landing "The bot makes room for Judgement and uses The E
 Worth: 52 full-row Judgement states across 2,802 owner-history shop/pack states and 73–75 across saved bot shops; blocks `shop_judge` from scoring full-row Judgement/Wraith/Soul valuation changes (15 of 16 targeted moves in `a8cc104`). How far it moves a judge verdict on strong boards: not measured.
 
 What it changes: `tests/shop_playon.rs` and `tests/shop_picks.rs` only (no advice or bot change): carry committed-sale identity into the judge input, commit the slot-freeing sale before rolling the created joker in `place()` (matching `card.lua:1557-1562`), drop any `c_wraith` sale proceeds when cash zeroes (`card.lua:1462`), keep a dud sellable for its sell value if it loses to the post-sale board, and filter open-pack judge picks to actionable pack choices. Test level: unit test in `shop_playon.rs` plus `shop_judge` on `a8cc104`'s moved full-row Judgement/Wraith/Soul states.
+
+## What's left of gap 12: slots, vouchers to come, a tarot's targets in a bigger hand, Wasteful
+
+Where: any (the owner's and the bot's saved shops)
+
+_In play: Crystal Ball's extra slot counts only for Blue Seal planets, not for a tarot you'd hold in it; Antimatter's joker slot isn't valued by Ante 8; no voucher is counted before it's on sale; and with Paint Brush bought, the tarots you'd use later still pick their cards from the hand you had before it._
+
+_Left 2026-12-21 when "Paint Brush's hand size reads as nearly nothing" was measured and closed with nothing changed (docs/design-history.md H84: the hand size is counted, its price takes most of it back, and against the best other option the shop judge reads it 2 better, 2 worse, 6 within). Whether that price is read right is the card "A price's interest read along the money's path"._
+
+Worth: not measured. The owner rated gap 12 high (docs/owner-view.md). Crystal Ball is on sale in 93 of the owner's saved shop states (15 seeds) and 222 of the advisor bot's here (9 seeds), Paint Brush or Palette in 54 (13 seeds) and 118 (5 seeds), Antimatter in none of what it read (tools/find_saves.py, 2026-12-21, `offered:<key> --screen shop`; 2026-12-21's counts leave out the other machines' and Colab's bot folders, and it names recorded bot runs whose saves are gone). Wasteful: the owner bought it in 3 of the 7 run-antes they could afford it in, the advice first in none of its 16 states (2026-12-10).
+
+What's wrong: docs/design.md gap 12. By part: a consumable slot's worth besides Blue Seals; a joker slot's worth by Ante 8 (it needs the shops ahead); vouchers to come; a tarot aimed on sampled hands of `run.hand_size` (`sample_hands`), without a hand size bought in the same shop (the card "Sampled hands that aren't the round's" asks for one source of that hand size: do them together); a pack's hand drawn at `run.hand_size` without it (named 2026-12-10, not checked); projected rounds with no target, so a discard more (Wasteful) is worth about nothing and Blue Seals are never kept in hand; a consumable held costs no Blue Seal planets; joker growth and DNA's opening hand read today's round, not the changed one; the economy vouchers valued by their own blocks. Changes valuation. Level 1: measure each part's most first (docs/workflow.md step 2), Crystal Ball first as the commonest; then the shop check on the shops offering it. Whether Paint Brush pays past the next ante's boss is a question for whole runs (level 3) and not worth them alone: it needs a shop offering it by Ante 3, for ×1.075 of score by Ante 8 less its price.
 
 ## A seed played twice: the second play in a history folder of its own
 
@@ -1845,6 +1844,8 @@ Done = the bot buys and uses the shop tarots that go on cards that the advice va
 ## A price's interest read along the money's path (`LongRun::once`)
 
 Worth: not measured. Every option's price and every sale goes through it, so it can move picks in any shop; it reads wrong only where the money's path crosses an interest step or the cap within the ante differently from three flat rounds (a round's money takes you to the cap sooner, rent pulls you under a step): a board near $25 meets that every shop, a poor one rarely.
+
+_Amended 2026-12-21 by gap 12's Paint Brush measurement (docs/design-history.md H84): states to start from. The owner bought it in all 10 run-antes they could afford it; its price takes back most of what its card adds by Ante 8, on W3VJ9L1D/1792253777735-a3-r6-Shop.jkr ($22) ×0.68 for $10, 2.25 fewer Full House levels on the projected board (by the hand's chips, its `level` field is rounded: 2.75 bought ahead without the price, 0.5 with it), on 1RVL49LQ/1791731156584-a2-r5-Shop.jkr ($14) 1.65 fewer Flush levels (3.25 → 1.6). Whether that is right isn't known; no pick was judged for it._
 
 _Amended 2026-11-19 by "The long run's finds paid for with money" (9bf6ea6): `LongRun::once` is gone. One-off money below the interest line is now on the money's walk (`split_once`, `walk`), its interest read along the money's path; above the line it's spent once (`spent_above`). Left of this card: its step 2 on the owner's saved shops (`overrides --only shop` on both builds: how often a price's interest differs by over $1 and what that moves); if that shows nothing worse, it's finished._
 
