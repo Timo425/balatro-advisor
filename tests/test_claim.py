@@ -1,6 +1,7 @@
 """Exercise the claim CLI against disposable Git repositories, including concurrent cloud sessions."""
 
 import os
+import platform
 from pathlib import Path
 import shutil
 import subprocess
@@ -87,11 +88,24 @@ class ClaimTest(unittest.TestCase):
                 self.assertIn("claimed already", self.cli("b", "take", "First card", "-", ok=False))
 
     def test_direction_check(self):
+        shutil.copyfile(Path(claim.__file__).with_name("timing.py"), self.script.parent / "timing.py")
+        budgets = self.script.parent / "timing-states.txt"
         take = ("take", "--name", "direction-check", "-")
+        budgets.write_text("budget quick 40 other-machine\n")
+        self.assertIn("main PC", self.cli("b", *take, ok=False))
+        self.assertIn("No claims", self.cli("b", "list"))
+        local = f"budget quick 40 {platform.node()}\nbudget full 165 {platform.node()}\n"
+        budgets.write_text(local)
         self.cli("a", *take)
         self.cli("b", *take, ok=False)
         self.assertNotIn("finished, the claim not released", self.cli("b", "list"))
+        budgets.write_text("budget quick 40 other-machine\n")
         self.cli("b", "take", "First card", "-")
+        self.cli("b", "release", "direction-check", ok=False)
+        self.cli("b", "update", "direction-check", "running", ok=False)
+        self.cli("b", "update", "./direction-check.md", "running", ok=False)
+        self.cli("b", "release", "./direction-check.md", ok=False)
+        budgets.write_text(local)
         self.cli("a", "release", "direction-check")
         self.cli("b", *take)
         listing = self.cli("b", "list")

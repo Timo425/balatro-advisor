@@ -17,6 +17,7 @@ taken, the card gone from origin/main's queue (cut in the commit that finishes i
   claim.py take ... --replace           your claim's text changed (widened)
   claim.py release <slug>               drop your claim (finished, or stopped with the card amended)
 
+Only the main PC can take, update or release direction-check. Other machines keep picking cards.
 `take` refuses a card claimed already, and when another chat pushed first it reports what changed
 and stops: read the claims again and take a card that overlaps none of them (no blind retry).
 The claim's text (the tool writes the Card line):
@@ -170,6 +171,20 @@ def push(msg, retries):
     return False
 
 
+def check_name(name):
+    """Only the main PC runs the direction check against its quick and full timing budgets."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
+        sys.exit("claim: a name is lowercase letters, digits and dashes")
+    if name == "direction-check":
+        if __package__:
+            from .timing import read_states
+        else:
+            from timing import read_states
+        _, budgets = read_states(REPO / "tools/timing-states.txt")
+        if not {"quick", "full"} <= budgets.keys():
+            sys.exit("claim: direction checks run only on the main PC. Take the next eligible card in queue order.")
+
+
 def take(rest):
     replace = "--replace" in rest
     rest = [x for x in rest if x != "--replace"]
@@ -177,8 +192,6 @@ def take(rest):
         if len(rest) < 3:
             sys.exit("claim: take --name <slug> <file|->")
         name, card, src = rest[1], None, rest[2]
-        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
-            sys.exit("claim: a name is lowercase letters, digits and dashes")
     else:
         if len(rest) < 2:
             sys.exit('claim: take "<card title>" <file|->')
@@ -189,6 +202,7 @@ def take(rest):
         if card not in titles:
             sys.exit(f"claim: no card titled exactly {card!r} on origin/main's queue (finished, renamed, or a typo)")
         name = slug(card)
+    check_name(name)
     text = sys.stdin.read() if src == "-" else pathlib.Path(src).read_text(encoding="utf-8")
     if not re.search(r"^- State:", text, re.M):
         sys.exit("claim: the text needs a '- State:' line (claim.py --help)")
@@ -239,6 +253,7 @@ def main():
         if not rest:
             sys.exit(f"claim: {cmd} needs the claim's slug (claim.py list)")
         name = rest[0].removesuffix(".md")
+        check_name(name)
         f = CLONE / "claims" / f"{name}.md"
         if not f.exists():
             sys.exit(f"claim: no claim {name} (claim.py list)")
