@@ -9,7 +9,7 @@ chat's uncommitted fixtures are stashed or rebased; it syncs to origin/main befo
 pushes one small commit per change. A card stays in docs/queue.md while claimed: a claim file means
 taken, the card gone from origin/main's queue (cut in the commit that finishes it) means done.
 
-  claim.py list                         every claim: card, age since its last change, state
+  claim.py list                         oldest claim first: card, age, changes, heavy jobs, state
   claim.py take "<card title>" <file|-> claim a card on origin/main's queue (its exact title)
   claim.py take --name <slug> <file|->  a claim that is no queue card (fixes to a commit, say)
   claim.py update <slug> <state>        your claim's one-line state, at milestones
@@ -107,26 +107,35 @@ def sync():
 def claims():
     d = CLONE / "claims"
     out = []
-    for f in sorted(d.glob("*.md")) if d.is_dir() else []:
+    # A milestone changes the displayed age, never priority. Use the most recent
+    # addition of each path, since released names (e.g. direction-check) recur.
+    added = git("log", "--diff-filter=A", "--name-only", "--format=", "--", "claims/").stdout.splitlines()
+    order = {path: i for i, path in enumerate(reversed(added))}
+    for f in sorted(d.glob("*.md"), key=lambda f: order.get(f"claims/{f.name}", -1)):
         text = f.read_text(encoding="utf-8")
         ts = git("log", "-1", "--format=%ct", "--", f"claims/{f.name}", check=False).stdout.strip()
         age = (time.time() - int(ts)) / 3600 if ts else None
-        line = lambda k: next((m.group(1) for m in re.finditer(rf"^- {k}:\s*(.*)$", text, re.M)), "?")
-        out.append((f.stem, line("Card"), age, line("State")))
+        def line(key):
+            match = re.search(rf"^- {key}:(.*(?:\n[ \t]+.*)*)", text, re.M)
+            return (match.group(1).strip() if match else "") or "?"
+        out.append((f.stem, line("Card"), age, line("Changes"), line("Heavy jobs"), line("State")))
     return out
 
 
 def show(rows, titles=None):
     if not rows:
         print("No claims: every card in docs/queue.md is free.")
-    for name, card, age, state in rows:
+    else:
+        print("Oldest claim first. If two new claims overlap, the later chat releases and picks again.")
+    for name, card, age, changes, jobs, state in rows:
         a = "?" if age is None else (f"{age:.0f} h" if age < 48 else f"{age / 24:.1f} days")
         flags = []
         if age and age > STALE_H:
             flags.append("STALE: no change for over a day; ask the owner in one line whether its chat still runs, never take it over silently")
         if titles is not None and not card.startswith("none:") and card not in titles:
             flags.append("its card is gone from origin/main's queue: finished, the claim not released")
-        print(f"- {name} ({a} since its last change)\n    card: {card}\n    state: {state}"
+        print(f"- {name} ({a} since its last change)\n    card: {card}"
+              f"\n    changes: {changes}\n    heavy jobs: {jobs}\n    state: {state}"
               + "".join(f"\n    {x}" for x in flags))
 
 
@@ -138,8 +147,11 @@ def push(msg, retries):
         git("add", "-A", "--", "claims")
     git("commit", "-q", "-m", msg)
     for attempt in range(retries + 1):
-        if git("push", "-q", "origin", "HEAD:main", check=False).returncode == 0:
-            return True
+        result = git("push", "--porcelain", "origin", "HEAD:main", check=False)
+        if result.returncode == 0:
+            # Two fresh takes can create the same commit in the same second. '=' means
+            # already up to date: only the session that advanced main owns the claim.
+            return not any(line.startswith("=\t") for line in result.stdout.splitlines())
         if attempt == retries:
             break
         git("fetch", "-q", "origin", "main")
@@ -178,7 +190,8 @@ def take(rest):
     text = "\n".join(lines[:at] + [cardline] + lines[at:]) + "\n"
     f = CLONE / "claims" / f"{name}.md"
     if f.exists() and not replace:
-        sys.exit(f"claim: {name} is claimed already:\n{f.read_text(encoding='utf-8')}")
+        sys.exit(f"claim: {name} is claimed already. Refresh the queue and claim.py list, "
+                 f"then pick the next eligible non-overlapping card.\n{f.read_text(encoding='utf-8')}")
     if replace and not f.exists():
         sys.exit(f"claim: no claim {name} to replace")
     before = {r[0] for r in claims()}

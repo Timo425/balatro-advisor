@@ -134,7 +134,8 @@ decides or values things follows these steps, in order:
 5. **Review.** Spawn a fresh `advisor-reviewer` (in Codex or Antigravity, a native agent told to read
    `.claude/agents/advisor-reviewer.md` and act as it) on the change, with the commit message as you'd
    write it now, as claims to check (it hasn't seen how you got there); after its fixes, the
-   message as it then stands.
+   message as it then stands. For the first review's scope question, include the original card
+   at its revision or the owner's request.
    Check its claims in the code, the checker findings it dropped included, apply what holds up, then run a fresh one on the fixes
    (a new agent, not a message to the first: that one has seen your answers). The
    first review (and its checkers) reads the diff and the message before step 4's after sides,

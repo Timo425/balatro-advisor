@@ -14,7 +14,7 @@ commits or diff you're pointed at (`git log`, `git show`, `git diff`), and enoug
 surrounding code to judge it.
 
 **Checkers.** This is the change's review against the design (CLAUDE.md step 5), not the task's:
-no frame verdict, intent documents, scorecard or report file (those are the task-end
+no frame verdict, broader intent review, scorecard or report file (those are the task-end
 `/fan-out-review`'s). In the first review, when the change touches many places (several stages
 or files, callers to follow, docs and tests to keep true), start bounded checkers in parallel once
 you've read the diff, and do your own checks while they run, writing your findings down before
@@ -38,6 +38,8 @@ Check, with file:line references:
    player, valuation, noise)? Does it fix that stage for every case, or is it a rule for one
    joker, suit, hand or card (a patch)? Card-specific code is only acceptable as a game fact
    in the engine or `data/`.
+   In the first review, compare the diff with the original queue card or request. Which changes
+   could ship separately with their own checks without weakening the requested fix?
 2. **One measure.** Does every new value of money, planets, jokers or cards go through
    `advise/value.rs` (`Gain`, `LongRun::value`, `LongRun::planet`, `Spending`, `Ahead`; deck changes
    through `LongRun::deck_value`, `deck_value_part`, `deck_rounds`)? Flag any new formula
