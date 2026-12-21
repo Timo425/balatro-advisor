@@ -44,6 +44,7 @@ Bot runs in Claude cloud sessions: the native game from the private game repo
 A Claude model as the agent beside Mistral Vibe (`--strategy agent`)
 Fix-forward after e64096b: show gaps in save searches and uncertainty about who played
 What's left of gap 12: Paint Brush's hand size reads as nearly nothing at the next ante and by Ante 8
+Tarots and spectrals that shape the deck toward one hand: the owner's picks against the advice's
 
 ## Queue
 
@@ -233,27 +234,6 @@ Prompt:
 3. Prove it per CLAUDE.md step 4, reviewer, record (gaps 2 and 4), commit and push.
 
 Done = Best play names a held tarot's use where the deck it leaves pays later and using it now loses nothing, or gap 4 says why not. Claim it by the queue header's rule; finishing, delete your claim file.
-```
-
-## Tarots and spectrals that shape the deck toward one hand: the owner's picks against the advice's
-
-Where: any (the owner's saved packs)
-
-_In play: in a run built on Full Houses, Death or Strength on the right cards may be worth more than the advice says. Count first how often a good player disagrees with it there._
-
-_Moved up 2026-12-05 by the direction check: three of the owner's picks in their BAVANG15 win (Death, Strength, Ouija) read worse by the advice ("The advisor seems to undervalue death a lot"); a count first, so cheap to settle._
-
-_Found 2026-12-05 by the owner's BAVANG15 run, won on Full Houses (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, its states in their history `BAVANG15/`): they took Death at a5-r10, which the advice read third of the pack's picks (0.503 against The Wheel of Fortune's 0.536: "The advisor seems to undervalue death a lot"), Strength on both 5s for a third Full House rank, where the advice read Strength (on K♥ 6♠, its own targets) at 0.693 under The Hierophant, The Wheel of Fortune and skipping the pack (a6-r12: "i think thats a bit stronger than just noise play?"), and Ouija (all 9s) over Ankh and skipping the pack (a8-r14), which the advice read as worse; they won with 9 9 7 7 7. One run, read after the fact. What it asks: whether the tarot estimates (gap 7's "a tarot's estimate") see a deck built toward its main hand's ranks. The next ante read lower than taking nothing for the advice's Strength there (0.774 against 0.795: "next ante reach 108% → 104%") and for Death at a5-r10 (0.509 against 0.512), higher for Death at a5-r9 and a7-r13: check a deck change's next-ante read against its noise first. Ouija's rank averaged over the 13 is the game's (card.lua, `pseudorandom_element` over 13 ranks): the 9s were one draw._
-
-Worth: deck-shaping picks (Death, Strength, The Hanged Man, the suit tarots, Ouija, Sigil, Immolate, Cryptid, Familiar, Grim, Incantation; the owner also took The Hanged Man on the 3s and Immolate "as it improves full house" in this run) in the owner's saved packs, and how often they took another than the advice's: not counted.
-
-Prompt:
-```
-1. Count first (CLAUDE.md step 2): the owner's saved packs with such a pick, their choice against the advice's (the next saved state shows it).
-2. Where they differ often, find the stage (the tarot estimate, the long run's deck, the noise) on the BAVANG15 states and the like; capture them.
-3. Fix the stage generally, prove it per step 4 (the shop check on open packs), reviewer, record, commit and push; or record the count in the gap and stop.
-
-Done = the advice's deck-shaping picks match a good player's where the run's deck pays for them, or the count says it rarely matters.
 ```
 
 ## An open pack's screen: a shop item ranked among the pack's picks, and judged as if instead of them
@@ -489,6 +469,18 @@ Done = the table exists, and what follows from it is carded. Claim it by the que
 ## Found along the way
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## Gap 27's deck half: tarots that build toward a hand, valued by where the deck is heading
+
+Where: any (bot runs for the proof)
+
+_In play: one Death or Strength toward a Straight looks like nothing much, though a few of them together make the deck._
+
+_Found 2026-12-21 by "Tarots and spectrals that shape the deck toward one hand: the owner's picks against the advice's": docs/design.md gap 27, "Counted against the owner 2026-12-21"._
+
+Worth: the owner took such a card in 80 of the 232 pack picks that offered one; 34 read more than 3% under the advice's best, 26 of them on live boards, 9% short at the median (part of it luck: gap 7). On Straight boards 9 of 13 did (7 seeds, 2 of the 9 on lost boards). Whether theirs is the better pick by Ante 8: not measured; through the next ante's boss the advice's leader mostly does better.
+
+What's wrong: each deck change is valued alone, on the deck as it is. The change: gap 27's general fix, the projection drawing the deck changes the run is likely to find (tarots, spectrals, Standard pack cards at their odds). The shop judge stops before the effect shows, so the proof is whole runs, on seeds where the board plays Straights.
 
 ## A crashed LLM run resumes from its newest save, and its folder says who played it
 
@@ -1418,6 +1410,8 @@ Done = a Hermit is bought low and used rich where that pays more, shown on the o
 ```
 
 ## What's left of gap 7
+
+_Amended 2026-12-21 by "Tarots and spectrals that shape the deck toward one hand": the smallest piece, ready to build: the odds of a tarot or spectral on offer on 600 rounds, not 150 (advise.rs `tarot_values`, `full` in `TarotBudget`; above 300 its chance read as its change on those rounds on top of your board's own, as `odds_at` does for a screened one). Worth: on 36 of the owner's packs the pick lost to luck falls from 0.5% to 0.1% of the best rank a pack (another card led in 5, then 1); a run has about 7 Tarot and Spectral pack picks; one pack's analysis 29 s → 33 s in the cloud container. Not measured: held tarots in a blind (the same budget), shops selling tarots. Numbers in docs/design.md gap 7, scripts in the fixtures repo's `patches/deck-shaping-count-2026-12-21.py`._
 
 _Amended 2026-11-23 by "A Standard pack in the shop is an option" (a9dc446): gap 7 now also names a deck change of another length (a Standard pack's card, Cryptid, Hanged Man), which isn't paired with your deck (`sim::shuffle` over 53 cards shares no order with 52). The long value has no error term in the ranking's noise (`noise` empty on a Standard pack), and a pack's floor at skipping makes its luck one-sided: under 1% where no card matters (worked out, not measured). Measured on the first, sampled version only: plain cards within 1% of ×1.00 on two boards, 0.98–1.10 on one with rank and suit jokers (part real); the modified kinds, now averaged over 52 fronts, not measured._
 

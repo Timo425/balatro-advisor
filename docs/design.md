@@ -396,7 +396,7 @@ vs actual blind results and every shop seen).
 | Consumables held at round end, besides the planets Blue Seals make there: 1 in 4 rounds (none or one, mixed in that share), the same count whatever your slots | `value.rs` `HELD_AT_ROUND_END` | slots the planets can't have (card.lua `get_end_of_round_effect`: a Blue Seal's planet needs the consumables held to be fewer than the slots) | **measured** in the calibration log (2026-10-01): the consumables in each round's first shop, less planets new since the last shop, on the rounds that had Blue Seal cards (one run, 99XSP7C7, rounds 10–13, 2 slots: one held in 1 round, none in 3; over all 13 rounds 7, mostly a Cryptid held before there were Blue Seals). Few rounds, and the logged player followed advice that never charged for holding: log the deck's Blue Seals and the slots with each shop to remeasure, per slot count |
 | Glass cards: about 1.5 scores an ante before breaking; what a deck's extra Glass cards add (against the deck with them destroyed, as breaking does) counts for the share of the antes left they last, the rest of the change in full | `advise.rs` `glass_presence`, `value.rs` `without_new_glass` | Glass breaking | — |
 | A Standard pack card with a consumable you hold on it: for every held one that goes on cards (`engine::consumable`), one race (`target_race`) over a hand you'd hold with the card in it (the first hand its own value is sampled on, one card swapped for it); credited only when the best targets include the card, nothing the race can't tell apart from them leaves it out, and the best set with the card is clearly better (paired, 95%) than the best set without it (by paired estimate), as the card × (with it used on the card) / (with it used on the best set without it), paired on the same rounds; labelled "assuming you draw it while you still hold" it | `advise.rs` standard pack cards, `target_race` | you'll draw it and keep the consumable for it | the chance to draw it before you'd use the consumable elsewhere (`seal_round_chance`) |
-| Deck changes (tarots, pack cards): 300 rounds against your deck (split between outcomes for random effects; 100 for a tarot no option takes as its own value: `TarotBudget`); a board without a chips joker (`CHIP_JOKERS` list) gets a +60 Chips find | `value.rs` `deck_stats`, `TAROT_ROUNDS` | deck changes are small; a chips gap closes by Ante 8 | — |
+| Deck changes (tarots, pack cards): 300 rounds against your deck (split between outcomes for random effects; 100 for a tarot no option takes as its own value: `TarotBudget`); the odds of one on offer, this ante and the next, on 150 (half `Options::sims`; gap 7 for what that misses); a board without a chips joker (`CHIP_JOKERS` list) gets a +60 Chips find | `value.rs` `deck_stats`, `TAROT_ROUNDS` | deck changes are small; a chips gap closes by Ante 8 | — |
 | A shop's Standard Pack: the expected best of as many cards as it holds, drawn independently (its center's `extra`; a Mega's second pick not counted, a skip instead of it) each card as the game rolls it (card.lua `Card:open`, each its own roll: Enhanced 40%, the eight alike; a seal 20%, the four alike; an edition 8% × the edition rate, never Negative; any of the 52): a plain card by its rank's kind (its suit any of the four); each enhancement, edition and seal a kind over all 52 cards with it alone, valued as one random outcome over them (`decks_value`); a card with two or three of them worth the best of their kinds (`standard_pack_draws`); each kind a deck change as above; at the blinds ahead your board's chance | `advise.rs` `standard_odds`, `standard_pack_kinds`, `standard_pack_draws`, `best_of_drawn` | a card with two or three modifiers (about 12% of a pack's cards at the base edition rate, 22% with Glow Up) worth the best of them, their gains together not counted (reads low, unless one costs the card: a Stone card's lost rank and suit); a plain card's suit and a modified card's rank and suit as an average, not the one picked (reads low where your deck or a joker wants a rank or suit) | each kind's best front picked (13 kinds per modifier, at 13× the projections) or the modifiers' pairs as kinds, where a fixture shows the pick matters |
 | Vouchers: Overstock half a reroll a shop, Reroll Surplus $2 a shop, Clearance 25% of ~$8, Hone one buy an ante, a voucher shows 1 in 16, Planet Merchant one in as many planets as the game offers on your main hand (`main_planet_share`: 1 in 9 until a secret hand is played); one that changes your consumable slots (Crystal Ball) or what a round starts with (Grabber, Wasteful, Paint Brush: hands, discards, hand size) by what it changes in the run (`plan::apply_voucher`, card.lua `Card:apply_to_run`), through `Gain::consumable_slots` / `hand_size` / `hands` / `discards` with its price (`voucher_gain`; a slot's only by its Blue Seal planets: room to hold more tarots and planets isn't modelled, and says so; a hand's money left at cash-out counts in the long run's income, `income`'s `more`, and in the money's walk, `more_round_money`, as a joker bought's money counts in both; Hieroglyph and Petroglyph are not valued, and say so); this round's odds with it from the same change, the blind's rules on top (`Board::at_blind_set`: The Needle, The Water), and the next ante's boss's (its own chance and strength there, as a joker bought's, gap 12) | `advise.rs` economy and voucher values | what each voucher saves | logged shops |
 | Tags: Meteor's main-hand planet 5 in as many planets as the game offers (`main_planet_share`: 5 in 9 until a secret hand is played), best 1 of the pick 2; Investment not discounted for arriving later; a Mega Buffoon pack's second pick $2.50 (shop and tag); Emperor the average of the tarots valued raised to the consumable slots free when used (`min(2, limit - #cards)` for a shop/pack Emperor, `min(2, limit - #cards + 1)` for a held one: card.lua `Card:use_consumeable`; `average²` in the dig list/Arcana pack estimate, not the spectrals: it makes Tarots; in a blind's quick pass only those held, at least ×1.00; High Priestess still assumes 2 planets). Any pack can be skipped once while a pick is left: a one-pick pack is worth at least the skip, a Mega pack's second pick at least the skip (`pack_value`); a skipped blind's growth (Throwback) counted by Ante 8 and for this ante's boss and the next ante's (the skip side's board after `Board::after`), the jokers the shops ahead may show measured on your board as it is (their lift on top understated); a tag paying $ per hand played or per discard left unused this run (Handy, Garbage: the tag's config rate) as money now, from the save's counts (`GAME.hands_played`, `GAME.unused_discards`, paid when the tag is given: tag.lua `Tag:apply_to_run`); with the Small Blind on offer, a tag whose config type acts at once (`new_blind_choice`: the packs, Meteor, Boss) lifts the Big Blind by what it adds to the boss, a `round_start_bonus` (Juggle) gives the Big Blind its hand size, the others (a shop's joker, money) count from the shop after the Big Blind (gap 39); a Double Tag held copies the tag a skip takes (gap 21): a pack or joker tag's copies each the same again, their By Ante 8 values multiplied, the best card for this ante's boss among packs drawn apart, a Buffoon pack past your free slots (one at least) as its two picks sold, a Rare or Uncommon Tag's joker past them as nothing; Economy's copies each at the money it then finds; on the board the skip side's walks of what money buys start from (since 2026-12-10, gap 17), a Rare, Uncommon or Buffoon Tag's joker in a free slot priced as the pool's jokers of its rarity on average (Buffoon's: every rarity, unweighted) and read at 1 at the next ante's boss (its strength not counted there) | `advise.rs` skip-or-play, packs, tarots, `pack_value`, `take`, `tag_joker` | — | logged tags and packs; the tag joker's strength at the next ante, the pack's rarity odds |
@@ -797,6 +797,13 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    blind selects it saved a game state for holds one. The fix it takes, the race weighing each
    of its rounds' projection by whether the blind in progress is won on that round with the
    set used, is the parked card "A tarot whose target wins this blind is used".
+   In an open pack the same choice (targets by Ante 8 alone) costs little too, measured
+   2026-12-21 on 60 of the owner's Death, Strength, Hanged Man and suit tarot picks: 8 on the
+   advice's own targets, 2 where it had none, and on the other 50 their targets against its,
+   same card, `whatif` on 3,000 rounds: +0.3 points (standard error 0.3) at this ante's boss
+   and +0.7% (0.5%) of the score at the last blind played; theirs better by over 2 points at
+   the boss in 3, the advice's in 3. The one clear miss: 35K1TYBU a2-r2, Death making 3♥ a
+   Mult Q♣ (The House 43% → 58%) where the race took 10♠ (→ 45%).
 3. **Random effects and DNA reach only part of the search.** Aura's random edition isn't a
    Best play move (random outcomes aren't turned into `sim::Use`) nor counted in "cards worth
    drawing" (`play.rs` reads `consumable::card_effect`, certain effects only); DNA's race
@@ -1390,6 +1397,17 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      read on (`Ctx::reroll_into`, this ante's: gap 13 (a)).
    - *A pack's, a reroll's, a tarot's and a voucher's own estimate has no error of its own*: the
      margin stands in (a pack's rank moves about 2% by seed at the median).
+     A tarot's or spectral's on offer, measured 2026-12-21: its odds are simulated on 150 rounds
+     (`TarotBudget`; your board's chance this ante on 300). Against `whatif` on 3,000 they are
+     off by 3.9 points (one standard deviation; mean −1.2) at this ante's boss (29 packs, where
+     the change itself adds 3.8 on average) and by 3.0% of the score at the next (37 packs; 3.9%
+     on 12 where The Hanged Man removes cards), more than the error the option shows (BAVANG15
+     a6-r12: 0.1-0.3 points of its rank). On 36 of the owner's packs where skipping ranks over 0.02, by the ranks
+     2,400 rounds give (skipping's stays on its own 300): 150 rounds led with another card in 5 and lost 0.5% of
+     the best rank a pack on average, 300 in 6 and 0.4% (the same rounds as your board's, so
+     pairing them isn't what's missing), 600 in 1 and 0.1%. The luck fell on the owner's
+     deck-shaping picks (gap 27). Cost, one pack run once each on the cloud VM: 29 s on 150, 31 s on 300,
+     33 s on 600, 45 s on 2,400. 600 is the likely fix, not built (the queue's "What's left of gap 7").
    - *The error read is short of the spread by seed*, about 1.5× for jokers and sales at the
      median ("Measured after"): some luck the ranks rest on isn't in it (above). Until it is,
      the 2 standard errors are fewer than they say.
@@ -4402,6 +4420,29 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    same as for jokers: the projection draws the deck changes the run is likely to find (the
    tarots, spectrals and Standard pack cards in its pool, at their odds by the ante they'd
    arrive), so a step is worth what it adds to where the deck is heading.
+   Counted against the owner 2026-12-21 (at f6b8c4b's advice; rows and scripts in the fixtures
+   repo's `patches/deck-shaping-count-2026-12-21.*`): their history shows 286 picks from Tarot
+   and Spectral packs (41 seeds; over 30 are a Mega pack's second pick), 232 of them with a card on offer
+   that shapes the deck (Death, Strength, The Hanged Man, the suit tarots, Ouija, Sigil,
+   Immolate, Cryptid, Familiar, Grim, Incantation), and they took one in 80. The advice led with the same card in 31
+   of the 80 and read it within 3% of its best in 46 (47 with the Mega pack where they took the
+   leader second); in a third of the other 152 (51), 27 and 34 (38). So 59% against 75%: it
+   agrees with them less often on these cards (p about 0.09). They usually had the live page's advice of
+   the day in front of them, so both shares likely read high. Of the 34 outside (before that correction, as below), 8 are on a board as good as lost
+   (skipping ranks under 0.05); on the other 26 their pick reads 9% short at the median. It
+   reads below skipping in 16 of 80, 6 by more than 3%, against 2 of 51.
+   Part of that is luck in the odds (gap 7: on 18 of the 80 at 2,400 rounds, within 3% goes
+   from 10 to 13 and below skipping from 5 to 1): on 12 of the 16 their exact change, played on
+   3,000 rounds (`whatif`), beats the untouched deck by 3.8% of the last blind's score on average (standard error 2.1%; higher in 9).
+   Through the next ante's boss the cards the advice led with mostly do better than theirs: on 18 of the 34 led by an
+   enhancement or suit tarot, by 3.5% of the last blind's score (standard error 1.4%; better by
+   over 1% in 11, worse in 4); on all 6 led by The Wheel of Fortune (each joker and
+   edition played, at its odds). BAVANG15's Death at a5-r10 is one of those: The Wheel adds 6.5
+   points at the next boss, their Death 3.0. Not compared: the 10 led by another spectral, a
+   money tarot or skipping. What a deck shape is worth by Ante 8 is not measured: the judges
+   stop at the next ante's boss, and runs would need the bot building toward one first. A lead, picked after the fact: on
+   boards whose score comes most from Straights 4 of 13 were within 3% (7 seeds; every other board 42 of 67).
+   The queue's "Gap 27's deck half" holds it.
    An eternal's slot is held for good, yet was compared only with the stand-ins (until the Done
    2026-12-11 lines below): fixture
    `shop_mail_in_eternal_full_board` (BAVANG09 a3-r8 at 0b4af1a: Mail-In Rebate, eternal, first
