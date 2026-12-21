@@ -11,6 +11,80 @@ entry point, not the goal: a choice is worth its chance to get through, times th
 value of what it leaves you (planets, money, jokers, deck). The same measure ranks shop
 options, skip-or-play and the best play, and the simulated player plays toward it.
 
+## In plain words
+
+What the rest of this file says in the code's terms, first in the game's.
+
+**What you see.** In a blind, *Best play*: which cards to play or discard now (and which consumable
+to use first), with the chance to win the round. At a blind select, play or skip. In a shop or an
+open pack, one ranked list: buy this joker, sell that one for it, open the pack, reroll, or leave
+("next round").
+
+**How it chooses.** Four steps, the same for every screen (the next section has each in full):
+
+1. *List the choices.* Every play, buy, sale or skip it can think of.
+2. *Play each one out.* A simulated player finishes the round many times over for each choice, on
+   the same card draws, so the choices differ only by what you chose.
+3. *Say what's left.* Winning isn't all: money, planets, jokers and the deck you end up with are
+   worth something later. In a shop the rank is roughly the chance to get through this ante, times
+   the chance at the next ante's boss, times what the choice does for your strength by Ante 8.
+4. *Tell a real difference from luck.* Two choices the simulations can't separate are shown as a
+   tie, not as a winner and a loser.
+
+**Why it can be wrong.** One of the four steps failed, and the fix goes to that step:
+
+| Step | What goes wrong | An example |
+|---|---|---|
+| List the choices | The right move was never compared, or was compared on the wrong board | The Blueprint below |
+| Play each one out | The simulated player plays worse than you, so a chance reads low | Blinds shown at 10-90% were won 74% of the time, shown 63% (gap 6; the queue's "Blind odds at risk read low") |
+| Say what's left | Something you'd pay for isn't priced | A joker that needs a partner you haven't found yet (gap 27) |
+| Real or luck | Luck passes for a difference, or the reverse | A shop's first pick that changes with the random seed (gap 7) |
+
+What it knows it leaves out it says: `not modelled`.
+
+**How a fix is checked.** The moment it got wrong is saved as a test (a *fixture*) before the code
+changes. Then the old and new code decide on the same saved moments from real runs, every changed
+decision is explained, and the changed picks are played on to see which did better
+(`docs/workflow.md`, steps 1-6).
+
+### One case from start to finish: the Blueprint sold right after it was picked
+
+- **What the player saw** (a bot run, BAVANG23, Ante 4 shop, $10): the advice took Blueprint from a
+  Buffoon Pack, then said to sell it. The owner, watching: "it just picked a blueprint and then
+  immediately sold it ... why not copy joker stencil?"
+- **The choice as the advice read it:** selling Blueprint 0.323, leaving the shop with it 0.121.
+- **Why it was wrong:** the game puts a new joker at the right end of the row, where Blueprint has
+  nothing on its right to copy. The advice valued the row as it sat. You'd drag Blueprint beside
+  Joker Stencil, for free.
+- **Which step failed:** the first. The board you'd really play was never among those compared.
+- **The rule that came out of it:** every board is valued with its jokers in the order you'd put
+  them in (stage "Moves tried" below: "with the jokers as you'd arrange them"; gap 26). Not "never
+  sell Blueprint": the same fault hit any joker whose place matters.
+- **The evidence** (2026-11-02): leaving 0.208, selling Blueprint 0.084. The fixture
+  `shop_blueprint_sold_unarranged` holds that order on every commit. On 85 other saved shops and
+  packs the top pick moved on 6; on 135 saved hands in a blind 2 moved, both ties.
+
+### Words used here
+
+The code's and the docs' own terms that stay, because the rest of the file leans on them.
+
+| Word | What it means |
+|---|---|
+| **By Ante 8**, the long run, the projection | Your board imagined at Ante 8, and how much stronger or weaker a choice makes it: ×1.10 is 10% more score there (`LongRun`) |
+| **A find**, a typical find | A joker you'd come across in a later shop; "typical" is the yardstick a joker on offer is measured against in its slot, ×1.25 of score |
+| **The money's walk** | Your money played forward: shop by shop, with cash-outs, interest, rent and rerolls, buying the finds it can pay for. It turns dollars into a chance to win |
+| **The interest line**, **past the cap** | The interest line is the money that earns the most interest ($25 on a normal run; some cards write it "cap 25"). Money "past the cap" is what you hold over that line + $30, so over $55: it buys no more planet levels, only rerolls and packs (`Spending`) |
+| **The let-go** | The projection deciding that a joker of yours won't be there at Ante 8: sold, or replaced by a find (`Fate`) |
+| **The slot's charge** | What an eternal joker costs for sitting in its slot for good, since you can't sell it for a better one (`slot_held`) |
+| **The simulated player**, its policy | The quick rules that play out the simulated rounds. Weaker than Best play, which is why some chances read low |
+| **The oracle** | A much slower player that tries the alternatives before each move. Never used for advice, only to judge it |
+| **The judge** | Plays an old and a new pick on from the same saved moment and compares: the *history check's* for hands in a blind, the *shop judge* for shops, which stops at the next ante's boss |
+| **The snapshot** | What the advice says on every fixture, written to files, so old and new code can be compared line by line |
+| **A pick moved** | Old and new code put a different choice first on the same saved moment |
+| **The quick pass**, the full pass | In a blind, Best play alone, answered first; then everything on the page |
+| **Growers** | Jokers whose bonus changes as you play (Green Joker, Ride the Bus, Runner) |
+| **A bend** | A place where the code knowingly breaks one of the rules below for now, named in its gap |
+
 ## Four stages
 
 Every piece of advice goes through the same four stages. When advice is wrong, one of them
@@ -593,6 +667,10 @@ Endless play (past Ante 8) is out of scope (the question above is winning the ru
 the same retriggered ×Mult.
 
 ## Known gaps
+
+Each numbered gap is something the advice is known to get wrong or leave out; the number stays when
+the gap closes. A gap's *In play* line says what it looks like at the table; the rest is for whoever
+works on it. `tools/status.py` lists every gap with its fixtures and the queue's cards on it.
 
 **Where things stand** (kept current with every commit that changes it):
 - **Now: the simulated player (gap 6),** in steps, each judged by the player benchmark and the
@@ -1645,7 +1723,11 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    in the projection. The general fix: random outcomes as moves with weights in Best play, and
    a hands field in the deck projection so DNA's race weighs the hand on the same rounds.
 4. **The simulated round only reports planets, money, hands left and the best card it drew
-   for a held consumable (`seen`).** It should report the board, deck and consumables it ends
+   for a held consumable (`seen`).**
+   *In play:* you hold a tarot that won't help win this blind but would leave a better deck for the
+   next ones. The simulated round doesn't look at the deck it ends with, so Best play doesn't
+   name it for that.
+   It should report the board, deck and consumables it ends
    with, valued by `LongRun`, and let the look-ahead weigh more than what `RoundGoals` counts
    (seal planets, money, the jokers a round changes: since 2026-10-14 the look-ahead weighs all
    three, gap 18).
@@ -1681,7 +1763,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    and `money_value_with` assume don't grow Flash Card; the projection keeps a joker debuffed by
    the current boss debuffed (so it doesn't grow either). The general fix: deck, joker and hand-size fields in `Gain`, and each dollar
    spent once in one model.
-6. **The simulated player's policy (`decide_cards`) is still partly a rulebook.** Behind, a
+6. **The simulated player's policy (`decide_cards`) is still partly a rulebook.**
+   *In play:* the odds on a blind come from a simulated player that follows quick rules, and it
+   misses lines you'd find, so a blind can read harder than it is.
+   Behind, a
    chase is decided by expected points before the round's last hand (on it, by the chance to
    reach the score still needed, at the end of this gap): the rest of the round with it, worked out dig by dig
    as the policy plays it (`chase`: honest odds, a lesser plan it keeps alive valued where it
@@ -1984,7 +2069,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    trousers_goad; hit_road's Jacks), not measured.
 7. **Shop ranking: ties told on the paired rounds and shops (since 2026-11-13); the long run's
    luck, a pack's cards and skip-or-play still by a margin, and the blinds before this ante's
-   hardest round read without the shops before them.** Until 2026-11-13 options tied within 3% of the top's value, because they are valued
+   hardest round read without the shops before them.**
+   *In play:* two shop options can be close enough that luck decides which is first; those are shown
+   as a tie (≈), by what the simulated rounds can and can't tell apart.
+   Until 2026-11-13 options tied within 3% of the top's value, because they are valued
    by separate simulations, not round by round in a race. Measured on that code (4910659; 54
    saved shops, 36 the owner's and 18 the bot's, each analysed on seeds 42-44): what the bot's
    rule takes first differs by seed in 8 shops, and buying against keeping the money in 2; an
@@ -2270,7 +2358,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      tried, as it scores the same anywhere but right of a Blueprint).
    What's left but the first is one parked card, "What's left of gap 7".
 8. **The policy weighs what a discard does to the jokers only in this round's points, and only in
-   its digs.** The simulated round plays on the board each discard leaves (`Board::discard`), so
+   its digs.**
+   *In play:* some jokers grow or shrink with what you discard (Castle, Hit the Road, Green Joker).
+   The simulated player counts that for this round's score, not for what the joker is worth later.
+   The simulated round plays on the board each discard leaves (`Board::discard`), so
    Best play's moves are valued with it. Since 2026-10-28 the policy's digs are too: after a
    first dig that discards, a plan's chase scores its completion, the lesser plans it keeps
    alive and the hand a failed chase is left with on the board the dig's cards leave, and a
@@ -2438,7 +2529,11 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    outlook's heuristics note says growth isn't projected, which is out of date (the projection
    grows jokers: `value::Growths`, `grow_antes`).
 12. **Consumable slots, hands, discards and hand size grow only by a voucher bought now, and a
-   slot only counts for Blue Seals.** Your slots and your round (hand size, hands, discards) by
+   slot only counts for Blue Seals.**
+   *In play:* one more hand, discard, card in hand or consumable slot is counted only when the
+   voucher for it is on sale now, and a consumable slot is worth something only for Blue Seal
+   planets.
+   Your slots and your round (hand size, hands, discards) by
    Ante 8 are projected quantities (`LongRun::consumable_slots`; `long_spec_for` from the
    jokers of the board scored), and a voucher that adds to them (Crystal Ball, Grabber, Wasteful,
    Paint Brush) is valued through the `Gain` field for it (`voucher_gain`): the projected round
@@ -3228,6 +3323,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    the 10.5 points on Q84UC3NR's held Hermit, is gone since 2026-11-27). The queue's card "The
    Hermit held for a richer shop" measures it.
 17. **The money's finds add every joker's gain and count a full board's swaps in two units.**
+   *In play:* what your money will still buy. The advice plays your dollars forward through the
+   shops to come, and this gap is about where that reads too much or too little: which joker a new
+   one replaces, and how several finds add up.
    Since 2026-10-26 what an option's money left buys
    (`survival_with`, `money_value_with`) is the money spent shop by shop as a player buys, on
    2000 walks: in the shop you're in only its rerolls (its cards are the options), then before
@@ -5136,7 +5234,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    could drop out on where its first joker landed; that order is now chosen, and what's left
    there, 32 rounds that can't tell two pairs 7% apart and picks listed by their odds per shop,
    is gap 27's.
-27. **The long run can't see a joker's future partner, so nothing builds toward a combo.** The
+27. **The long run can't see a joker's future partner, so nothing builds toward a combo.**
+   *In play:* Photograph is on sale and Hanging Chad would make it great, but you don't have Hanging
+   Chad yet. The advice values Photograph as if the partner could never turn up.
+   The
    projection fills empty slots with stand-ins of three kinds (`value.rs` `fill_slots`: ×1.5,
    +15 Mult or +60 Chips, in the shares your shop pool offers), and an option is compared with a
    typical find (×1.25) in its slot. A stand-in never works with what you own, so a joker that
@@ -5306,7 +5407,11 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    antes-left scale) is as open as that its cost lies past it. (On 0ab6419, 99 of the 160 shops of a first list, its after side on the 37 whose
    top three held an eternal option: 6 moved, judged 2 within, 2 WORSE, 2 packs.)
 28. **Every blind ahead starts from your board as it is now, not the one the blinds before it
-   leave.** The blind odds, the next-ante horizon and the style outlook each simulate their
+   leave.**
+   *In play:* in the shop and at the blind select, the odds for the boss are read on your jokers as
+   they are now. An Ice Cream that will have melted by then still counts in full, and a joker that
+   will have grown counts at today's size.
+   The blind odds, the next-ante horizon and the style outlook each simulate their
    round from the current board (`Board::at_blind_set`, through `Board::new_round`, only resets
    the round), so what a round does to the jokers is undone before the next: within a round the
    engine steps them (`Board::after_hand`), between rounds nothing does (nor what a blind's
@@ -5539,7 +5644,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    28 lifted picks in the 39 states); a pack's copy of a tarot you hold shares the held one's search, which
    keeps (0 of 347 Tarot and Spectral pack states); a shop joker of the same kind as a pack's is
    labelled a pick too (`from_pack` by key; 0 of 102 Buffoon pack states).
-33. **Selling a Negative joker is counted as making room.** A Negative joker's slot goes with
+33. **Selling a Negative joker is counted as making room.**
+   *In play:* you need a slot, and the joker you'd sell must really free one. A Negative joker
+   brought its own slot, so selling it frees nothing. Below it, what a sale leaves in the row.
+   A Negative joker's slot goes with
    it (card.lua `Card:remove_from_deck`: the joker limit −1), so selling one to make room frees
    nothing. The sell choices (`advise.rs`, the "sell X for it" note) pick it like any other
    joker, so a pick or buy that needs a slot can be valued on a board the game doesn't allow,
@@ -5661,7 +5769,11 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    `best_not_played` and `best_played`, and `overrides`' candidate fixtures write a face-down
    card so. What the boss says (The Mark: only face cards) isn't in the name (gap 25).
 36. **Money past the cap counts in the long run for the shop's options but not for the pool, and
-   the race for the joker a buy replaces counts saves at the two bosses only.** Since 2026-10-24 the joker a buy replaces is
+   the race for the joker a buy replaces counts saves at the two bosses only.**
+   *In play:* money far past what earns interest still buys rerolls and packs, so a joker that pays
+   every round, or a rental that costs, matters even when you're rich. Counted for what's on sale,
+   not yet for jokers you might find.
+   Since 2026-10-24 the joker a buy replaces is
    chosen by the shop ranking's measure (`shop_measure`), every sale and place raced, ties
    reported, no joker kept out by name, a Negative joker never sold to make room (Moves tried;
    register "The joker a buy replaces"), and the projection's own swap and a sellable option's
@@ -5830,6 +5942,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    (partly done 2026-12-13: each hand scored with a copy joker beside what it copies for that
    hand, and a blind's board on the order found; left: the order at a discard, the blind's start
    and the round's end, "What's left of gap 37").**
+   *In play:* Blueprint copies the joker on its right, and you can move it for free at any moment:
+   beside Burglar when the blind starts, beside your best scorer when you play a hand. The advice
+   now does the second, not yet the first.
    `order_search` picks one order over a fixed set of deals (gap 26), and Best play scores the
    jokers as they sit; since 2026-11-02 the valuation takes that order outside a blind too (gap
    26), so what a copy would do at a moment the order isn't chosen for is missing from the value
@@ -5965,7 +6080,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    2026-11-17: the walk's greedy buy, the next ante's floor, an unvalued tag's verdict; done
    2026-12-02: the Big Blind between, a shop paid for up front never lower; 2026-12-04: the
    shop ranking's measure and ties; 2026-12-05: a Double Tag's copies (gap 21); left: an
-   unvalued tag's skip that wins without it, the rest of "What's left of gap 39").** Found 2026-10-31 by the bot following skip-or-play (3127f3e, BAVANG01-03,
+   unvalued tag's skip that wins without it, the rest of "What's left of gap 39").**
+   *In play:* skip this blind for its tag, or play it for its money and shop? On a weak, poor board
+   the two are hard to tell apart, and part of what each side brings isn't counted.
+   Found 2026-10-31 by the bot following skip-or-play (3127f3e, BAVANG01-03,
    Anaglyph Deck, Gold Stake): on BAVANG01 (Photograph rental and eternal, Wrathful Joker, $1-7)
    it skipped both blinds of Antes 2 and 3, the skip side's chance through the shops ahead (the
    money's walk: `survive_with`, `next_with`) coming out higher with a shop fewer (the next
