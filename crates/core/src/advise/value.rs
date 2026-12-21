@@ -2187,6 +2187,26 @@ impl<'a> LongRun<'a> {
         .collect()
     }
 
+    /// The baseline score for a joker replacing your joker `s` on a committed full-row sale
+    /// (`RowCreateSale`: Judgement, Wraith, The Soul), matching the slot count of `long_of(j, Some(s), ...)`:
+    /// - When `!self.full`, `self.l0` already holds the same slot count as `long_of(j, Some(s), ...)`.
+    /// - When `self.full` and `self.fate(s) == Fate::Kept`, your board keeping `s` (grown as `l0`
+    ///   grows yours, at `s`'s sale value and rental, without `l0`'s extra benchmark stand-in).
+    /// - Otherwise (`self.full` and `s` already let go by `l0`), `self.sell_base[s]` (same slot
+    ///   count with a typical find in `s`'s place).
+    pub fn replace_base(&self, s: usize) -> f64 {
+        if !self.full {
+            return self.l0;
+        }
+        if self.fate(s) == Fate::Kept && self.has_sold_base(s) {
+            let mine = &self.run.jokers[s];
+            let j = &self.ctx.base.jokers[s];
+            let g = Some(self.growths.owned_by_end(s, j).flatten().or_else(|| grow_antes(j, self.antes_left).map(|g| g.0)).unwrap_or_else(|| j.clone()));
+            return self.long_of_grown(j, g, Some(s), mine.sell_value, mine.rental).max(1e-9);
+        }
+        self.sell_base.get(s).copied().flatten().unwrap_or(self.l0).max(1e-9)
+    }
+
     /// A joker's projected score: bought for `cost` (selling `sell`, if any), rent paid if
     /// rental, grown with the money you'd hold.
     pub fn long_of(&self, j: &Joker, sell: Option<usize>, cost: i64, rental: bool) -> f64 {

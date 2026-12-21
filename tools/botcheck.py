@@ -81,6 +81,14 @@ def replay(mod, screen, gs, advice):
             c = shop["cards"].pop(params["card"])
             if c.get("set") in ("TAROT", "PLANET", "SPECTRAL"):
                 gs.setdefault("consumables", {"cards": []})["cards"].append(c)
+        elif method == "sell" and "joker" in params:
+            js = (gs.get("jokers") or {}).get("cards") or []
+            if 0 <= params["joker"] < len(js):
+                js.pop(params["joker"])
+        elif method == "use" and "consumable" in params:
+            cs = (gs.get("consumables") or {}).get("cards") or []
+            if 0 <= params["consumable"] < len(cs):
+                cs.pop(params["consumable"])
         elif method in ("pack", "select", "skip"):
             gs["state"] = "DONE"
         return gs

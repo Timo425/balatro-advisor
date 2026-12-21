@@ -104,6 +104,36 @@ fn replayed_states_give_the_expected_advice() {
                 failures.push(format!("{name}: Best play's jokers {names:?} aren't your row's at {places:?} (sold {sold:?})"));
             }
         }
+        // Every shop/pack option that names a sale (`sell_index` / `sell_key`) must agree on a
+        // valid, non-eternal joker in `a["jokers"]` (and non-Negative when selling to make room,
+        // i.e. `kind != "sell"`), and a tarot option's note (shown on the page) must name it too.
+        if let (Some(opts), Some(owned)) = (a["options"].as_array(), a["jokers"].as_array()) {
+            for o in opts {
+                let si = o.get("sell_index").and_then(|v| v.as_u64()).map(|i| i as usize);
+                let sk = o.get("sell_key").and_then(|v| v.as_str());
+                if si.is_some() || sk.is_some() {
+                    let needs_slot = o["kind"].as_str() != Some("sell");
+                    let ok = si.zip(sk).and_then(|(i, k)| {
+                        owned.get(i).filter(|j| {
+                            j["key"].as_str() == Some(k)
+                                && !j["eternal"].as_bool().unwrap_or(false)
+                                && (!needs_slot || j["edition"].as_str().is_none_or(|e| !e.eq_ignore_ascii_case("negative")))
+                        })
+                    });
+                    match ok {
+                        None => failures.push(format!("{name}: option {:?} has mismatched/ineligible sale sell_index={si:?} sell_key={sk:?}", o["label"])),
+                        Some(j) if o["kind"].as_str() == Some("tarot") => {
+                            let jname = j["name"].as_str().unwrap_or("");
+                            let note = o["note"].as_str().unwrap_or("");
+                            if !note.contains(jname) {
+                                failures.push(format!("{name}: tarot option {:?} sells {jname} ({sk:?}) but its note doesn't name it: {note:?}", o["label"]));
+                            }
+                        }
+                        Some(_) => {}
+                    }
+                }
+            }
+        }
         let bp = &a["best_play"];
         // whether the best move uses card `c`: a label ("9♠"), or "#n", the nth card from the left
         // of your hand as it sits (a face-down card, or one of two alike: by its place, through
@@ -165,12 +195,17 @@ fn replayed_states_give_the_expected_advice() {
                         Value::Bool(want.as_object().unwrap().iter().all(|(j, x)| jokers.iter().any(|r| r["name"] == j.as_str() && r["score_share"].as_f64().is_some_and(|s| s < x.as_f64().unwrap()))))
                     }
                     // {"j_key": "Joker name"}: the joker on offer (in the shop or an open pack,
-                    // else among the shop pool's) replaces that joker (its pick, not a tie)
+                    // else among the shop pool's, else a shop/pack option such as `c_judgement`)
+                    // replaces that joker (its pick, not a tie)
                     "sells" => {
                         let owned = a["jokers"].as_array().unwrap();
                         Value::Bool(want.as_object().unwrap().iter().all(|(key, sold)| {
                             let c = a["shop"].as_array().unwrap().iter().chain(a["pool"].as_array().unwrap()).find(|c| c["key"] == key.as_str());
-                            c.and_then(|c| c["sell_index"].as_u64()).is_some_and(|i| owned.get(i as usize).is_some_and(|j| j["name"] == *sold))
+                            let matches = |c: &Value| c["sell_index"].as_u64().is_some_and(|i| owned.get(i as usize).is_some_and(|j| j["name"] == *sold));
+                            match c {
+                                Some(c) => matches(c),
+                                None => a["options"].as_array().unwrap().iter().filter(|o| o["key"] == key.as_str() && o["hold"].is_null()).any(matches),
+                            }
                         }))
                     }
                     // {"j_key": "Joker name"}: the joker on offer is never shown replacing that
@@ -179,7 +214,14 @@ fn replayed_states_give_the_expected_advice() {
                         let owned = a["jokers"].as_array().unwrap();
                         Value::Bool(want.as_object().unwrap().iter().all(|(key, sold)| {
                             let c = a["shop"].as_array().unwrap().iter().chain(a["pool"].as_array().unwrap()).find(|c| c["key"] == key.as_str());
-                            c.is_some() && c.and_then(|c| c["sell_index"].as_u64()).is_none_or(|i| owned.get(i as usize).is_none_or(|j| j["name"] != *sold))
+                            let not_sold = |c: &Value| c["sell_index"].as_u64().is_none_or(|i| owned.get(i as usize).is_none_or(|j| j["name"] != *sold));
+                            match c {
+                                Some(c) => not_sold(c),
+                                None => {
+                                    let opts: Vec<_> = a["options"].as_array().unwrap().iter().filter(|o| o["key"] == key.as_str()).collect();
+                                    !opts.is_empty() && opts.into_iter().all(not_sold)
+                                }
+                            }
                         }))
                     }
                     other => panic!("{name}: unknown expectation {other}"),

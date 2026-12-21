@@ -74,11 +74,14 @@ verdict on the advice. As of 2026-10-24 the bot:
   never using it, not against using it later: gap 2); for the same reason a shop tarot or
   spectral that goes on cards ("would hold it until Best play uses it (gap 2)": in 130 of the
   owner's blind states holding one, Best play names some never or seldom, The Hanged Man, The Devil and
-  The Moon in none of 50, Justice in 1 of 16, and some often, The Empress in 11 of 16) and The Emperor ("makes tarots
-  it would hold", `MAKES_TAROTS`); the tarots and spectrals the advisor doesn't value ("not valued": Ectoplasm),
-  one that makes a joker with your slots full ("needs a free joker slot"), a shop one with your
-  consumable slots full ("needs a free consumable slot"), a held Aura ("BalatroBot's use can't
-  select its card": use.lua selects cards only for a consumable with `max_highlighted`), a pack
+  The Moon in none of 50, Justice in 1 of 16, and some often, The Empress in 11 of 16); the tarots
+  and spectrals the advisor doesn't value ("not valued": Ectoplasm), one that makes a joker with
+  your slots full when the advisor names no eligible sale for it ("needs a free joker slot"; since
+  2026-12-20, full-row Judgement sells the joker its `sell_index`/`sell_key` names first, and The
+  Emperor is bought/picked/used with its generated tarots used or held as the advice says), a shop
+  or pack one needing consumable space with your consumable slots full ("needs a free consumable
+  slot"), a held Aura ("BalatroBot's use can't select its card": use.lua selects cards only for a
+  consumable with `max_highlighted`), a pack
   pick that goes on cards whose value names none ("no cards named"), a skip whose tag is not
   valued at all (Foil, Double, Juggle on a Small blind…), and a blind whose analysis failed: it
   plays (an analysis past `ANALYSIS_TIMEOUT_S`, 300 s, counts as failed there; anywhere else it
@@ -433,10 +436,10 @@ TARGET_FREE = {c["key"] for c in (_GAME["centers"] if isinstance(_GAME["centers"
                if c.get("set") in ("Tarot", "Spectral") and "max_highlighted" not in (c.get("config") or {})} - {"c_aura"}
 NEEDS_HAND = {"c_familiar", "c_grim", "c_incantation", "c_immolate", "c_sigil", "c_ouija"}
 MAKES_JOKER = {"c_judgement", "c_wraith", "c_soul"}
-# The Emperor's value counts the 2 random tarots it makes as used, and most go on cards: the bot
-# uses a held one only when Best play says "use X first" (`tarot_to_use`), so it would hold them,
-# its consumable slots full, and buy no planet after
-MAKES_TAROTS = {"c_emperor"}
+# Consumables that create consumables in `G.consumeables` (card.lua `Card:can_use_consumeable`):
+# when picked from an open pack (`self.area ~= G.consumeables`), they need a free consumable slot;
+# when held in `G.consumeables`, using them vacates their own slot first.
+MAKES_CONSUMABLES = {"c_emperor", "c_high_priestess", "c_fool"}
 # BalatroBot's `use` selects cards only for a consumable with `max_highlighted` (use.lua): a held
 # Aura can't be given its card (an open pack's can: pack.lua names it)
 USE_CANT_SELECT = {"c_aura"}
@@ -450,16 +453,40 @@ def free_consumable_slot(gs):
     return len(cards(gs, "consumables")) < (gs.get("consumables") or {}).get("limit", 2)
 
 
+def free_joker_slot(gs):
+    return len(cards(gs, "jokers")) < (gs.get("jokers") or {}).get("limit", 5)
+
+
+def joker_modifier(j):
+    m = j.get("modifier")
+    return m if isinstance(m, dict) else {}
+
+
+def can_sell_joker(gs, o, for_slot=False):
+    """Whether `o` names an existing, eligible joker at `sell_index`/`sell_key` in `gs`.
+    Never invents a sale, rejects invalid indices or mismatched keys, never sells an eternal
+    joker, and when `for_slot` is True never sells a Negative joker (whose slot disappears with
+    it, card.lua `Card:remove_from_deck`)."""
+    js = cards(gs, "jokers")
+    i, key = o.get("sell_index"), o.get("sell_key")
+    if not isinstance(i, int) or isinstance(i, bool) or i < 0 or i >= len(js) or not key or js[i].get("key") != key:
+        return False
+    mod = joker_modifier(js[i])
+    if mod.get("eternal"):
+        return False
+    if for_slot and str(mod.get("edition") or "").lower() == "negative":
+        return False
+    return True
+
+
 def why_not_tarot(o, gs):
     """Why the bot doesn't take this shop tarot or spectral option (bought, then used or held for
     a blind; or used from your consumables), as `not_followed` words it; None when it can. The
     advisor's own words decide "not valued" (its note: Ectoplasm, ...)."""
     key = o.get("key")
-    if key in MAKES_TAROTS:
-        return "makes tarots it would hold"
     if "not valued" in o["note"] or "not modelled" in o["note"]:
         return "not valued"
-    if key in MAKES_JOKER and len(cards(gs, "jokers")) >= (gs.get("jokers") or {}).get("limit", 5):
+    if key in MAKES_JOKER and not free_joker_slot(gs) and not can_sell_joker(gs, o, for_slot=True):
         return "needs a free joker slot"
     if key in USE_CANT_SELECT:
         return "BalatroBot's use can't select its card"
@@ -482,11 +509,11 @@ def why_not_pick(o, a, gs):
     """Why the bot doesn't take this tarot or spectral pick from the open pack (used at once, on
     the cards its value names when it goes on cards), as `not_followed` words it; None when it can."""
     key = o.get("key")
-    if key in MAKES_TAROTS:
-        return "makes tarots it would hold"
     if "not valued" in o["note"] or "not modelled" in o["note"]:
         return "not valued"
-    if key in MAKES_JOKER and len(cards(gs, "jokers")) >= (gs.get("jokers") or {}).get("limit", 5):
+    if key in MAKES_CONSUMABLES and not free_consumable_slot(gs):
+        return "needs a free consumable slot"
+    if key in MAKES_JOKER and not free_joker_slot(gs) and not can_sell_joker(gs, o, for_slot=True):
         return "needs a free joker slot"
     if key not in TARGET_FREE and targets_of(a, key) is None:
         return "no cards named"
@@ -528,15 +555,14 @@ def index_of_key(gs, area, key):
     return None
 
 
-def sell_joker(gs, o):
+def sell_joker(gs, o, for_slot=False):
     """Sells the joker the advisor's option says to sell for it: by its place in your joker row
-    (`sell_index`, the save's order, which is the game's), checked against its key (`sell_key`),
-    so two copies or a label the game words differently can't sell the wrong one."""
-    js = cards(gs, "jokers")
-    i, key = o.get("sell_index"), o.get("sell_key")
-    if not isinstance(i, int) or isinstance(i, bool) or i < 0 or i >= len(js) or not key or js[i].get("key") != key:
+    (`sell_index`, the save's order, which is the game's), checked against its key (`sell_key`)
+    and eligibility, so two copies, an eternal/Negative joker or a label the game words
+    differently can't sell the wrong one."""
+    if not can_sell_joker(gs, o, for_slot=for_slot):
         return False
-    rpc("sell", joker=i)
+    rpc("sell", joker=o["sell_index"])
     return True
 
 
@@ -843,7 +869,7 @@ def shop(sims, log):
             # the agent's move among those the bot can try (leaving first): not a tarot the bot won't take
             # (`why_not_tarot`, the bot's limit, not the agent's), and one a step refuses isn't offered again
             choices = [o for o in a.get("options", []) if not o.get("unaffordable") and not o["label"].startswith("pick ")
-                       and o["kind"] != "leave" and (o["kind"], o.get("key"), o.get("sell_index")) not in failed
+                       and o["kind"] != "leave" and (o["kind"], o.get("key"), o.get("sell_index"), o.get("sell_key")) not in failed
                        and not (o["kind"] == "tarot" and why_not_tarot(o, gs))]
             if not AGENT.numbers:
                 choices.sort(key=neutral)  # the game view: the advisor's order would be its ranking
@@ -865,37 +891,44 @@ def shop(sims, log):
                 acted = None
                 AGENT.note(f"Your last move ({moves[pick]}) failed in the game: {e}")
             if not acted:
-                failed.add((o["kind"], o.get("key"), o.get("sell_index")))
+                failed.add((o["kind"], o.get("key"), o.get("sell_index"), o.get("sell_key")))
                 if not AGENT.pending:
                     AGENT.note(f"The bot can't carry out your last move ({moves[pick]}); it's not offered again this shop.")
             continue
         if VERBOSE:
             print(f"  shop ${money} · now {now:.2f} reach {reach:.2f} free slot {free} · " + " | ".join(
                 f"{o['kind']} {o['label']} ${o['cost']} p{o['p_win']:.2f} r{o.get('reach') or 0:.2f} L{o.get('long_mult') or 0:.2f}" for o in a.get("options", [])))
+        top_err = None
         for o in a.get("options", []):
             if o.get("unaffordable") or o["label"].startswith("pick "):
                 continue
             kind, key = o["kind"], o.get("key")
-            if (kind, key, o.get("sell_index")) in failed:
+            if (kind, key, o.get("sell_index"), o.get("sell_key")) in failed:
                 continue
             try:
                 acted = take(o, a, gs, sims, log)
             except RpcError as e:
                 log.append(f"shop {o['label']} failed: {e}")
-                failed.add((kind, key, o.get("sell_index")))
-                # a step that went through before the refusal (the sale before a buy, which a
-                # charged Invisible Joker's copy then refuses: card.lua `Card:calculate_joker`)
-                # moved the jokers or the money: the options' places are stale, so analyse again
+                if o is top and top_err is None:
+                    top_err = str(e)
+                failed.add((kind, key, o.get("sell_index"), o.get("sell_key")))
+                # a step that went through before the refusal (the sale before a buy or use, or a
+                # buy before a refused sale/use) moved the jokers, consumables or money: the
+                # options' places are stale, so analyse again
                 live = rpc("gamestate")
-                if live["money"] != gs["money"] or [j.get("key") for j in cards(live, "jokers")] != [j.get("key") for j in cards(gs, "jokers")]:
+                if (live["money"] != gs["money"]
+                        or [j.get("key") for j in cards(live, "jokers")] != [j.get("key") for j in cards(gs, "jokers")]
+                        or [c.get("key") for c in cards(live, "consumables")] != [c.get("key") for c in cards(gs, "consumables")]):
+                    failed.clear()
                     acted = "changed"
                     break
                 gs = live
                 continue
             if acted:
+                failed.clear()
                 took = o
                 break
-        why = why_not_tarot(top, gs) if top is not None and top["kind"] == "tarot" else None
+        why = (why_not_tarot(top, gs) if top is not None and top["kind"] == "tarot" else None) or top_err
         miss = f"shop: {top['kind']} {top['label']}{f' ({why})' if why else ''}" if top is not None and took is not top else None
         if miss and miss not in NOT_FOLLOWED[shop_start:]:  # once a shop
             NOT_FOLLOWED.append(miss)
@@ -950,16 +983,25 @@ def sells(o, a):
     """For the agent's moves: the joker an option sells to make room (`sell_key`), which taking it does too."""
     if o.get("sell_key") is None or o["kind"] == "sell":
         return ""
-    name = next((j["name"] for j in a.get("jokers", []) if j.get("key") == o["sell_key"]), o["sell_key"])
+    js = a.get("jokers", [])
+    i = o.get("sell_index")
+    if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(js) and js[i].get("key") == o["sell_key"]:
+        name = js[i]["name"]
+    else:
+        name = next((j["name"] for j in js if j.get("key") == o["sell_key"]), o["sell_key"])
     return f", selling {name} to make room"
 
 
-def sell_for(o, gs):
+SELL_UNLOCK_POLL_S = 0.15
+SELL_UNLOCK_TRIES = 10
+
+
+def sell_for(o, gs, for_slot=False):
     """Sells the joker the advisor names for this option (`sell_index` / `sell_key`), if any."""
     if o.get("sell_key") is None:
         return False
-    if not sell_joker(gs, o):
-        raise RpcError(f"no {o['sell_key']} at place {o.get('sell_index')} to sell")
+    if not sell_joker(gs, o, for_slot=for_slot):
+        raise RpcError(f"no eligible {o['sell_key']} at place {o.get('sell_index')} to sell")
     return True
 
 
@@ -973,9 +1015,11 @@ def take(o, a, gs, sims, log, force=False):
         i = index_of_key(gs, "shop", key)
         if i is None:
             return None
-        if sell_for(o, gs):
+        if sell_for(o, gs, for_slot=True):
             gs = rpc("gamestate")
             i = index_of_key(gs, "shop", key)
+            if i is None:
+                raise RpcError(f"{key} missing from shop after sale")
         rpc("buy", card=i)
         log.append(f"buy {o['label']}")
         return "joker"
@@ -1002,6 +1046,7 @@ def take(o, a, gs, sims, log, force=False):
     if kind == "tarot":
         if why_not_tarot(o, gs):
             return None
+        needs_room = key in MAKES_JOKER and not free_joker_slot(gs)
         if not held(o):
             i = index_of_key(gs, "shop", key)
             if i is None:
@@ -1017,14 +1062,40 @@ def take(o, a, gs, sims, log, force=False):
             if o.get("hold"):
                 log.append(f"buy {o['label']}")
                 return "tarot"
+        elif index_of_key(gs, "consumables", key) is None:
+            return None
+        sold = False
+        if needs_room:
+            if not sell_for(o, gs, for_slot=True):
+                raise RpcError("needs a free joker slot")
+            sold = True
+            log.append(f"sell {o['sell_key']} for {o['label']}")
+            gs = rpc("gamestate")
+            if not free_joker_slot(gs):
+                raise RpcError("sale did not free a joker slot")
         # bought, its money spent: a use the game refuses (no joker it can hit, ...) leaves it
-        # held, and the shop is analysed again
+        # held, and the shop is analysed again; after a sale (or for a held card), re-raise so
+        # `not_followed` records the refusal accurately and `shop` re-analyses.
+        # Card:sell_card() (card.lua:1591-1635) keeps G.CONTROLLER.locks.selling_card and STOP_USE
+        # briefly past sell.lua's return; wait for that transient unlock before counting a refusal.
         try:
-            use_held(gs, key)
+            for attempt in range(SELL_UNLOCK_TRIES if sold else 1):
+                try:
+                    if not use_held(gs, key):
+                        raise RpcError(f"no held {key} to use")
+                    break
+                except RpcError as e:
+                    if sold and "cannot be used at this time" in str(e) and attempt + 1 < SELL_UNLOCK_TRIES:
+                        time.sleep(SELL_UNLOCK_POLL_S)
+                        gs = rpc("gamestate")
+                        if not free_joker_slot(gs):
+                            raise RpcError("sale did not free a joker slot") from e
+                        continue
+                    raise
             log.append(f"use {o['label']}")
         except RpcError as e:
-            log.append(f"use {o['label']} failed: {e}")
-            if held(o):
+            log.append(f"use {o['label']} failed{' after sale' if sold else ''}: {e}")
+            if held(o) or sold:
                 raise
         return "tarot"
     if kind == "pack" and key.startswith(("p_buffoon", "p_celestial", "p_arcana", "p_spectral", "p_standard")):
@@ -1082,15 +1153,29 @@ def pick_from_pack(o, gs, log, targets=None):
     if i is None:
         log.append(f"pack pick: no {o.get('key') or o['label']} in the pack")
         return "pack pick not in the pack"
-    try:
-        sold = sell_for(o, gs)
-    except RpcError as e:
-        log.append(f"pack pick's sale failed: {e}")
-        return "pack pick needing a sale"
+    needs_room = (
+        (o["kind"] == "joker" and o.get("sell_key") is not None)
+        or (o.get("key") in MAKES_JOKER and not free_joker_slot(gs))
+    )
+    sold = False
+    if needs_room:
+        try:
+            sold = sell_for(o, gs, for_slot=True)
+            if not sold:
+                raise RpcError("no joker named to sell")
+        except RpcError as e:
+            log.append(f"pack pick's sale failed: {e}")
+            return "pack pick needing a sale"
     if sold:
         log.append(f"sell {o['sell_key']} for the pick")
         gs = rpc("gamestate")
         i = pack_index(o, gs)
+        if i is None:
+            log.append(f"pack pick: {o.get('key') or o['label']} missing after sale")
+            return "pack pick refused after its sale"
+        if o.get("key") in MAKES_JOKER and not free_joker_slot(gs):
+            log.append("pack pick: sale did not free a joker slot")
+            return "pack pick refused after its sale"
     try:
         if targets:
             rpc("pack", card=i, targets=target_places(targets, log))
