@@ -162,7 +162,7 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   the benchmark" (`tools/colab_run.py --stop` before the PC suspends). The agent runs on Mistral Vibe
   by default; `--agent-cli claude|agy|codex` runs Claude Code, Antigravity or Codex headless instead
   (`tools/cli_session.py`: each CLI's own sign-in, the same sandbox and guide), on the main PC; Claude
-  Code on Colab too (`tools/colab_run.py`, a `claude setup-token` token from the keyring, never in a
+  Code in a cloud session too ("Cloud sessions"), and on Colab (`tools/colab_run.py`, a `claude setup-token` token from the keyring, never in a
   command or a file on disk: its docstring; `--claude-account main|secondary`, one per task, chosen
   when it starts and never changed for it; `--check-claude` tests a token on a CPU machine).
 - **Normal play runs Lovely with only `Mods/advisor-live`.** Never put Steamodded back (it turns
@@ -219,7 +219,10 @@ run data a cloud card waits on) runs it itself before the owner starts one.
   makes `bot/` the main PC's again, deleting runs written there), run detached like the long checks
   below, and are gone with the VM: a run a commit, card or verdict cites goes, its `runs.jsonl` line and
   shops folder, into the fixtures repo's `bot-cloud/<label>/`, pushed with it (a series: each seed as
-  it ends). A seed the VM's restart cuts replays from its start.
+  it ends). A seed the VM's restart cuts replays from its start. A Claude model as the agent
+  (`--strategy agent --agent-cli claude --agent-model <id>`) runs on the session's own sign-in and
+  usage; its `agent/<run>.jsonl` goes along, and the vault note's row, which a cloud session can't
+  write, goes in the commit and the queue's LLM card for a local chat to copy.
 - **The game comes from `Timo425/balatro-game`**, private for good, never copied into another repo.
   Its `native-bot.tar.gz` is a snapshot of the main PC's native setup (LÖVE, Lovely, the patched mods,
   Profile 3): a chat there that patches a mod or changes the setup refreshes the archive and its

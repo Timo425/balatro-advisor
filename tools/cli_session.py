@@ -1,6 +1,7 @@
 """One agent conversation through another vendor's official CLI, for `tools/agent_play.py` beside Mistral Vibe:
-Claude Code (`claude`), Antigravity (`agy`) or Codex (`codex`), each the owner's own sign-in on this machine,
-run headless and unmodified (no credentials copied or handed to other software).
+Claude Code (`claude`), Antigravity (`agy`) or Codex (`codex`), each the owner's own sign-in on this machine
+(in a Claude Code cloud session, `claude` on that session's own: 2026-12-21), run headless and unmodified (no
+credentials copied or handed to other software).
 
 The same contract as the vault's vibe_run.py `Session`: Session(cli, model, thinking, out, read=, hide=).start(),
 then .turn(text) per message ({status, text, minutes, tokens, calls, usd}), .alive(), .close(); NotStarted

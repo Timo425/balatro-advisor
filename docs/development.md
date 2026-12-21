@@ -61,10 +61,12 @@ setup isn't packaged in this repo.
 experiment the owner asked for): one Mistral Vibe conversation a run decides blinds, shops and packs
 from the advisor's options, with `balatro-advisor whatif` to test a plan, while the advisor still plays
 every hand. `--agent-view game` shows the agent only what the game shows, its moves in a neutral order and no advisor to run, to measure what the advice's reading adds. Each decision, with the advisor's own pick beside it, goes to `bot/agent/<seed>.jsonl`;
-the run's `agent` field in runs.jsonl counts its overrides and fallbacks. It needs the owner's Vibe
-setup and the vault's `vibe_run.py` (`BAV_VIBE_RUN`), so it runs on the main PC only, with
-`--game native` (the owner's choice after the game crashed under Proton in the first agent run,
-2026-12-18): no window; the agent's decisions show in its console output. A run the game crashes out
+the run's `agent` field in runs.jsonl counts its overrides and fallbacks. Mistral Vibe needs the owner's
+setup and the vault's `vibe_run.py` (`BAV_VIBE_RUN`): the main PC, or a Colab machine it sets up
+(`tools/colab_run.py`). `--agent-cli claude` runs Claude Code in its place (`tools/cli_session.py`), on both of
+those and in a Claude Code cloud session, on the session's own sign-in (`tools/cloud-setup.sh` installs the
+sandbox's `bwrap`; since 2026-12-21). It plays with `--game native` (the owner's choice after the game
+crashed under Proton in the first agent run, 2026-12-18): no window; the agent's decisions show in its console output. A run the game crashes out
 of keeps its record ("game crashed") and goes on with `--resume bot/shops/<run>`.
 
 ## Finding saved games
