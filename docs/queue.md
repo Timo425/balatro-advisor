@@ -23,7 +23,36 @@ The bot makes room for Judgement and uses The Emperor
 
 ## Queue
 
+## Fix-forward after a8cc104: hidden c_soul pool blowup, Hex/Ankh sale_back, botrun guards, full 144 shop_picks and quiet timing
+
+Where: the game (advice + botrun + quiet-PC timing + targeted live checks)
+
+_Placed at the top 2026-12-21 ahead of the Colab benchmark batch after the five-provider task-end fan-out review (`~/.local/share/balatro-advisor/reviews/2026-12-21-a0b8aec-*.md`) of `a8cc104` / `a0b8aec` found two High valuation bugs (including a 5.9× `play_long` blowup on Ethereal/Double-Tag boards that would distort the upcoming 25-seed benchmark batch), six Medium code/proof bugs, and deferred quiet-PC timing while WoW was active._
+
+What to fix (all verified in the 2026-12-21 fan-out review):
+1. **High — Exclude hidden Spectrals (`c_soul`, `c_black_hole`, `game.lua:587-588`) from the uniform 18-card Spectral pack / Ethereal Tag / kept Double Tag / `Spending` pools** (`advise.rs:2699,3772,6167,6325`; `value.rs:2760`): `c_soul` spawns at 0.3%/card (`common_events.lua:2088-2101`), not 1/18 = 5.56%; keep `c_soul`'s Legendary projection when offered in an open pack or held (optionally weighting 0.3%/card in packs). Verify `shop_keep_unfaded_ramen.json` `play_long` drops back from `11.3377` to `~1.93`.
+2. **High — Gate `sale_back` (`advise.rs:6364-6374`) and `extra_money` (`advise.rs:2884-2893`) on `row_effect(as_used(..)) == Some(RowEffect::Creates(_))`**, never on `board.removed.len() == 1` (`Hex`/`Ankh` `KeepsOne` destroys with $0 proceeds, `card.lua:1481-1493`; add regression test on `P4NKP4S7/1792438500830-a3-r8-SpectralPack.jkr`).
+3. **Med — Valuation fixes in `advise.rs`:**
+   - Floor free-slot `c_wraith` pool-read (`advise.rs:7285-7294`) and free-slot `c_soul` (`advise.rs:7310-7312`) at `(p_floor, r_floor)` so `measured_p(..., 0.0)`'s 3-win cutoff never drags `p_win` below `now`.
+   - Model `c_wraith` unconditional balance wipe to `$0` (`card.lua:1461-1463`) cleanly for debt (`run.dollars < 0`) and paid shop Wraith (`cost > 0` on Ghost Deck).
+   - Derive `c_emperor`'s visible note count from available consumable slots (`advise.rs:7406`) and compute `c_fool`'s copied `tarot_long` *after* `c_emperor`'s `tarot_long` (`advise.rs:2636-2650`).
+   - Label the `weakest_swappable` single-pick heuristic in output `heuristics` (`advise.rs`), check `c_soul` / `build_row_pool` `c.cost = 0` & `used_jokers` (F12/F13, prior approximations), and inspect O1 (`sold_now` vs `replace_base(s)` dud-floor ratio on `lr.full && Fate::Kept`).
+   - Check new page note text with `tools/page_shot.py` + fresh reader agent, and fix `shop_judgement_full_row_strong.json` note wording (`#2` behind Strength, not `#1`).
+4. **Med — Bot fixes in `tools/botrun.py` (+ unit tests in `tests/test_botrun_judgement_emperor.py`):**
+   - Re-read fresh `gamestate` *after* `analyze()` in `open_pack` (`botrun.py:1201-1205`) and after `AGENT.choose` before any irreversible sale, and in `take()` recompute `needs_room` and verify purchased consumable present after `buy`.
+   - Stop rejecting valued full-row Judgement/Wraith/Soul options when `sale_unmodelled` appends a `"not modelled: ..."` secondary caveat (separate unvalued consumables from caveat notes in `why_not_tarot` / `why_not_pick`, `botrun.py:487-490,512-517`).
+   - In `open_pack` (`botrun.py:1236`), handle or record accurate `not_followed` when a held tarot (e.g. Emperor-generated `The Empress (you have it)`) ranks above every pack pick instead of silently skipping it.
+   - In `take()` (`botrun.py:1095-1100`), re-raise / record `not_followed` on a refused `use` after buying an immediate-use card (`c_emperor`, free-slot `c_judgement`) instead of returning `"tarot"` silently.
+   - Clear `failed` on state changes in the `AGENT` shop branch (`botrun.py:868-897`) and add unit tests covering `AGENT` mode.
+5. **Med — Full Step 4 proof on final code + quiet timing + `status.py`-parsable check trailers:**
+   - Run full `cargo test` + 71-fixture snapshot diff (explaining every non-tarot diff too), `cargo clippy --release --all-targets`, **full 144 default judge shops `shop_picks` + `shop_judge`** (plus free-slot Wraith/Soul states and 103 targeted states), and quiet-PC `tools/timing.py --old b31703f --new HEAD` (measuring `c_soul` + `build_row_pool` vs `c_wraith` pool-read).
+   - Put `History-check:` and `Shop-check:` at line start (no leading `- `) so `tools/status.py:146,173` parses them.
+
+Done = all items above fixed, full 144-shop + targeted + quiet-PC timing verified, fresh Step 5 review passed, installed, committed and pushed before the Colab 25-seed benchmark batch runs.
+
 ## Bot runs on rented Colab machines: the pilot, then a batch split between them and the main PC
+
+After: Fix-forward after a8cc104: hidden c_soul pool blowup, Hex/Ankh sale_back, botrun guards, full 144 shop_picks and quiet timing
 
 Where: local (the owner's Colab sign-in is on the main PC)
 
@@ -470,11 +499,11 @@ _Parked follow-ups (the header's "Placing a card"): each waits here until a dire
 
 Where: any (shop judge tests only, no live game needed)
 
-_Found 2026-12-20 while landing "The bot makes room for Judgement and uses The Emperor" (`a8cc104`): `crates/core/tests/shop_playon.rs` `place()` (around lines 483-495) still handles full-row created jokers (`c_judgement`, `c_wraith`, `c_soul`) by peeking at the random joker and swapping only `if a > cur`, instead of committing to selling one slot-freeing joker before seeing the roll (and wiping sale proceeds to `$0` on `c_wraith`, `card.lua:1557-1562`). As a result, `shop_judge` overstates full-row Judgement/Wraith/Soul on strong boards and could not score the 14 full-row creator moves in `a8cc104`'s 103-state targeted shop check._
+_Found 2026-12-20 while landing "The bot makes room for Judgement and uses The Emperor" (`a8cc104`): `crates/core/tests/shop_playon.rs` `place()` (around lines 483-495) still handles full-row created jokers (`c_judgement`, `c_wraith`, `c_soul`) by peeking at the random joker and swapping only `if a > cur`, instead of committing to selling one slot-freeing joker before seeing the roll (`card.lua:1557-1562`) and wiping cash including sale proceeds to `$0` on `c_wraith` (`card.lua:1462`). In addition, `shop_picks.rs` emits `tarot:<key>:<cost>` without the committed sale identity and records rank-1 across all options even on open pack screens (where an underlying shop action like `reroll` or `Arcana Pack` is unactionable on the pack screen). As a result, `shop_judge` overstates full-row Judgement/Wraith/Soul on strong boards and could not score the 15 full-row creator moves in `a8cc104`'s 103-state targeted shop check._
 
-Worth: 52 full-row Judgement states across 2,802 owner-history shop/pack states and 75 across saved bot shops; blocks `shop_judge` from scoring full-row Judgement/Wraith/Soul valuation changes (14 of 16 targeted moves in `a8cc104`). How far it moves a judge verdict on strong boards: not measured.
+Worth: 52 full-row Judgement states across 2,802 owner-history shop/pack states and 73–75 across saved bot shops; blocks `shop_judge` from scoring full-row Judgement/Wraith/Soul valuation changes (15 of 16 targeted moves in `a8cc104`). How far it moves a judge verdict on strong boards: not measured.
 
-What it changes: `tests/shop_playon.rs` only (no advice or bot change): commit the slot-freeing sale before rolling the created joker in `place()` (matching `card.lua:1557-1562`), drop any `c_wraith` sale proceeds when cash zeroes, and keep a dud sellable for its sell value if it loses to the post-sale board. Test level: unit test in `shop_playon.rs` plus `shop_judge` on `a8cc104`'s moved full-row Judgement/Wraith/Soul states.
+What it changes: `tests/shop_playon.rs` and `tests/shop_picks.rs` only (no advice or bot change): carry committed-sale identity into the judge input, commit the slot-freeing sale before rolling the created joker in `place()` (matching `card.lua:1557-1562`), drop any `c_wraith` sale proceeds when cash zeroes (`card.lua:1462`), keep a dud sellable for its sell value if it loses to the post-sale board, and filter open-pack judge picks to actionable pack choices. Test level: unit test in `shop_playon.rs` plus `shop_judge` on `a8cc104`'s moved full-row Judgement/Wraith/Soul states.
 
 ## A seed played twice: the second play in a history folder of its own
 
