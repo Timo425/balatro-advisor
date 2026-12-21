@@ -198,7 +198,9 @@ def list_saves(root):
         if fs := [d / e.name for e in inside if e.name.endswith(".jkr")]:
             runs[entry.name] = fs
         for e in inside:
-            if e.is_dir(follow_symlinks=False):
+            if e.is_symlink() and e.is_dir():
+                failed.append((d / e.name, "a link to a folder, not followed"))
+            elif e.is_dir():
                 more, bad = saves_under(d / e.name)
                 stray += more
                 failed += bad
@@ -210,6 +212,7 @@ def saves_under(root, skip=()):
     found, failed = [], []
     for d, dirs, names in os.walk(root, onerror=lambda e: failed.append((pathlib.Path(e.filename), reason(e)))):
         dirs[:] = [x for x in dirs if pathlib.Path(d, x) not in skip and x != ".git"]
+        failed += [(pathlib.Path(d, x), "a link to a folder, not followed") for x in dirs if os.path.islink(os.path.join(d, x))]
         found += [pathlib.Path(d, n) for n in names if n.endswith(".jkr")]
     return found, failed
 
@@ -341,7 +344,9 @@ def misfit(record, part):
     for _, s in part:
         if s["screen"] == "shop":
             entered.setdefault(s["round"], (s["ante"], s["dollars"]))
-    if list(entered.values()) != [tuple(x) for x in record.get("shop_money") or []]:
+    logged = [tuple(x) for x in record.get("shop_money") or []]
+    # (logged before the shop's first save: a game that went away between the two leaves the last one unsaved)
+    if list(entered.values()) != logged and not (record.get("ended") == "game crashed" and logged and list(entered.values()) == logged[:-1]):
         return "its shops aren't the saves'"
     if max(s["ante"] for _, s in part) > (record.get("ante") or 0):
         return f"the saves go past its Ante {record.get('ante')}"
@@ -378,7 +383,7 @@ def owners(chain, starts, n):
     """Each of `n` saves' (kind, why it's unknown), by a chain that explains them. A save a run was
     resumed from was there before it, so it's the earlier player's."""
     first = resumed_from(chain[0])
-    out = [(UNKNOWN, f"saved up to {first}, where the record of the {strategy(chain[0])} that went on from it starts: no record says who played them")] * (starts[0] + 1) if first else []
+    out = [(UNKNOWN, f"saved up to {first}, where the record of the {strategy(chain[0])} that went on from it starts: no record that fits them says who played them")] * (starts[0] + 1) if first else []
     for i, r in enumerate(chain):
         end = starts[i + 1] + 1 if i + 1 < len(chain) else n
         kind, after = strategy(r), {strategy(x) for x in chain[i + 1:]}
@@ -537,7 +542,7 @@ def search(data, wanted, screens=(), cache_file=None, fixtures=None):
                 if unsure:
                     source["unsure"][run] = unsure
                 if others:
-                    gaps.append(f"{name}: {plural(len(others), 'other record')} named {run} ({', '.join(map(label, others))}), not borne out by the saves there now: that run's saves not searched")
+                    gaps.append(f"{name}: {plural(len(others), 'other record')} named {run} ({', '.join(map(label, others))}), not borne out by the saves there now: what it saved can be gone")
             for (f, s), (kind, why) in zip(read, kinds):
                 if fits(s):
                     matches.append({"path": f, "source": name, "run": run, "kind": kind, "why": why, "state": s})
@@ -546,7 +551,7 @@ def search(data, wanted, screens=(), cache_file=None, fixtures=None):
     if more or extra:
         gaps.append(f"saves outside the folders searched, not read: {'; '.join(elsewhere(more + extra, data))}")
     if failed:
-        gaps.append(f"folders outside those searched that can't be opened, so what they keep isn't known: {some(f'{under(d, data)} ({why})' for d, why in failed)}")
+        gaps.append(f"folders outside those searched that weren't opened, so what they keep isn't known: {some(f'{under(d, data)} ({why})' for d, why in failed)}")
     if fixtures:
         kept, bad = read_fixtures(fixtures)
         if bad and bad[0][0] == fixtures:
@@ -556,8 +561,11 @@ def search(data, wanted, screens=(), cache_file=None, fixtures=None):
         elif not kept:
             gaps.append(f"fixtures: none in {fixtures}")
         sources.append({"name": "fixtures", "root": fixtures, "states": len(kept), "runs": len(kept), "could": sum(could(s) for _, s in kept), "unread": len(bad), "unsure": {}})
-        if more := saves_under(fixtures)[0]:
+        more, failed = saves_under(fixtures) if kept or bad and bad[0][0] != fixtures else ([], [])
+        if more:
             gaps.append(f"saves in the fixtures repo that are no fixtures, not read: {'; '.join(elsewhere(more, fixtures))}")
+        if failed:
+            gaps.append(f"folders in the fixtures repo that weren't opened, so what they keep isn't known: {some(f'{under(d, fixtures)} ({why})' for d, why in failed)}")
         matches += [{"path": f, "source": "fixtures", "run": f.stem, "kind": FIXTURE, "why": None, "state": s} for f, s in kept if fits(s)]
     return matches, sources, gaps
 
@@ -673,6 +681,19 @@ def main():
     if not matches:
         short = [s["name"] for s in sources if s["unread"] or not s["states"]]
         print("none found in what was read" + (f" (not all of {', '.join(short)} could be)" if short else "") + "; what that leaves out is below")
+    pool = matches if args.all or not args.copy_to else [m for m in matches if check_of(m["state"])]
+    if args.copy_to:
+        pool = [m for m in pool if m["kind"] != FIXTURE]
+    chosen = pick(pool, 0 if args.all else args.per_seed)
+    if args.copy_to and matches and not chosen:
+        print("\nnothing to copy: no match is a hand, a shop or an open pack from a saved game")
+    if chosen:
+        limit = "" if args.all else f", up to {args.per_seed} for each seed, kind and check (--all: every one)"
+        left = " (fixtures not copied" + ("" if args.all else ", nor screens neither check runs") + ")" if args.copy_to and len(pool) < len(matches) else ""
+        print("\n" + ("every match" if len(chosen) == len(matches) else f"{len(chosen)} of {len(matches)} matches{limit}{left}") + ":")
+        for m in chosen:
+            s = m["state"]
+            print(f"  {m['kind']:12} a{s['ante']}-r{s['round']} {s['screen']:15} {m['path']}")
     print(f"\nsearched, under {args.data}: " + ", ".join(s["root"].relative_to(args.data).as_posix() for s in sources if s["states"] and s["name"] != "fixtures"))
     if any(s["states"] for s in sources if s["name"] == "fixtures"):
         print(f"and {FIXTURES}/*.json")
@@ -695,19 +716,6 @@ def main():
 
     print("  what no term finds: stickers, debuffs, editions, seals, enhancements, an open pack's own key, the tags a shop already applied (--help)")
 
-    pool = matches if args.all or not args.copy_to else [m for m in matches if check_of(m["state"])]
-    if args.copy_to:
-        pool = [m for m in pool if m["kind"] != FIXTURE]
-    chosen = pick(pool, 0 if args.all else args.per_seed)
-    if args.copy_to and matches and not chosen:
-        print("\nnothing to copy: no match is a hand, a shop or an open pack from a saved game")
-    if chosen:
-        limit = "" if args.all else f", up to {args.per_seed} for each seed, kind and check (--all: every one)"
-        left = " (fixtures not copied" + ("" if args.all else ", nor screens neither check runs") + ")" if args.copy_to and len(pool) < len(matches) else ""
-        print("\n" + ("every match" if len(chosen) == len(matches) else f"{len(chosen)} of {len(matches)} matches{limit}{left}") + ":")
-        for m in chosen:
-            s = m["state"]
-            print(f"  {m['kind']:12} a{s['ante']}-r{s['round']} {s['screen']:15} {m['path']}")
     if args.copy_to and chosen:
         blinds, shops = copy_for_checks(chosen, args.copy_to)
         into = args.copy_to.expanduser().resolve()

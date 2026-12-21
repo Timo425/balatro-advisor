@@ -141,7 +141,7 @@ class FindSavesTest(unittest.TestCase):
         self.log("bot", first, second)
         matches, _, gaps = self.found("tag_double")
         self.assertEqual({m["kind"] for m in matches}, {find_saves.LLM})
-        self.assertIn("bot: 1 other record named S (bench), not borne out by the saves there now: that run's saves not searched", gaps)
+        self.assertIn("bot: 1 other record named S (bench), not borne out by the saves there now: what it saved can be gone", gaps)
 
     def whose(self, records, *shops, unreadable=()):
         """`whose` on a folder of shops, each (ante, round, money): (each save's kind, the reasons and doubts as one text, the records not its run's)"""
@@ -231,10 +231,23 @@ class FindSavesTest(unittest.TestCase):
         self.assertEqual(kinds, unknown * 4)
         self.assertIn("(a2-r4-009-shop.jkr) isn't among those read", why)
         self.assertEqual(self.whose([dict(resumed, resumed_from="/x/T/a2-r4-001-shop.jkr")], *shops, (3, 7, 5))[0], unknown * 4)
+        # nor can a run go on from before the last one's start
+        back = dict(resumed, resumed_from="/x/S/a1-r1-000-shop.jkr")
+        self.assertIn("a save before the last run's start", find_saves.explain([resumed, back], [("a1-r1-000-shop.jkr", {}), ("a2-r4-001-shop.jkr", {})])[0])
         # a resume logged before the run that fits was another run's in this folder
         bot = dict(crashed, strategy="advisor", label="bench")
         for earlier in (resumed, dict(resumed, resumed_from="/x/S/a5-r9-050-shop.jkr")):
             self.assertEqual(self.whose([earlier, bot], *shops[:2]), ([find_saves.BOT] * 2, "", [earlier]))
+
+    def test_a_game_that_went_away_entering_a_shop(self):
+        """botrun logs a shop before its first save: the crashed record's last shop has none"""
+        saves = [(n, find_saves.boil_down(state("S", ante=a, round=r, dollars=d, screen=s))) for n, a, r, d, s in
+                 (("a1-r1-000-shop.jkr", 1, 1, 6, "shop"), ("a1-r1-001-blind.jkr", 1, 1, 2, "blind_select"), ("a2-r2-002-shop.jkr", 2, 2, 9, "shop"))]
+        crashed = dict(strategy="agent", seed="S", ante=2, ended="game crashed", shop_money=[[1, 6], [2, 9]], states="/x/S")
+        resumed = dict(crashed, ended="game over", shop_money=[[2, 9]], resumed_from="/x/S/a1-r1-001-blind.jkr")
+        self.assertEqual([k for k, _ in find_saves.whose([crashed, resumed], saves)[0]], [find_saves.LLM] * 3)
+        for other in (dict(crashed, ended="game over"), dict(crashed, shop_money=[[1, 6], [2, 9], [2, 12]]), dict(crashed, shop_money=[[1, 7], [2, 9]])):
+            self.assertEqual([k for k, _ in find_saves.whose([other, resumed], saves)[0]], [find_saves.UNKNOWN] * 2 + [find_saves.LLM])
 
     def test_what_cannot_be_searched_is_said(self):
         self.save("history/H", state("H"))
@@ -291,6 +304,26 @@ class FindSavesTest(unittest.TestCase):
         self.assertIn("saves outside the folders searched, not read: bot-joker-order-test/capture/ (2 saves); bot-joker-order-test/inputs/ (1 save); "
                       "bot-joker-order-test/shops/ (1 save); bot/state.jkr; history/ (1 save); timing-states/ (1 save)", text)
         self.assertIn(f"searched, under {self.data}: bot-joker-order-test/shops\n", text)
+
+    def test_folders_nobody_searches_that_cannot_be_opened(self):
+        """In the data folder and the fixtures repo: closed, or a link that isn't followed"""
+        self.save("bot/shops/S", state("S", screen="shop"))
+        self.log("bot", dict(strategy="advisor", seed="S", ante=5, shop_money=[[5, 10]], states="/x/S"), dict(strategy="advisor", seed="T", states="/x/T"))
+        self.save("bot/shops/T", state("T", screen="shop"))
+        self.save("bot/capture", state("S"))
+        self.save("../fixtures/bot-cloud/run/shops/S", state("S"))
+        self.save("../fixtures/kept/shops/S", state("S"))
+        (self.dir / "fixtures/ok.json").write_text(json.dumps({"state": state("F")}), encoding="utf-8")
+        for link in ("data/bot/linked", "data/bot/shops/S/linked", "fixtures/linked"):
+            (self.dir / link).symlink_to(self.data / "bot/capture", target_is_directory=True)
+        self.closed("data/bot/capture", "data/bot/shops/T", "fixtures/bot-cloud")
+        text = self.report("bl_hook", fixtures="fixtures")
+        for said in ("bot: 2 folders not searched: S/linked (a link to a folder, not followed), T (permission denied)",
+                     "outside those searched that weren't opened, so what they keep isn't known: bot/linked (a link to a folder, not followed), bot/capture (permission denied)",
+                     "saves in the fixtures repo that are no fixtures, not read: kept/ (1 save)", "bot-cloud (permission denied)", "linked (a link to a folder, not followed)"):
+            self.assertIn(said, text)
+        # T's record isn't one whose saves are gone: its folder is shut
+        self.assertNotIn("their saves gone", text)
 
     def test_doubts_are_said_without_a_match(self):
         self.save("bot/shops/S", state("S", ante=2, screen="shop", dollars=9))
