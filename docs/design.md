@@ -37,7 +37,7 @@ open pack, one ranked list: buy this joker, sell that one for it, open the pack,
 | Step | What goes wrong | An example |
 |---|---|---|
 | List the choices | The right move was never compared, or was compared on the wrong board | The Blueprint below |
-| Play each one out | The simulated player plays worse than you, so a chance reads low | Blinds shown at 10-90% were won 74% of the time, shown 63% (gap 6; the queue's "Blind odds at risk read low") |
+| Play each one out | The simulated player plays worse than a careful player would | On the test boards with four hands left the oracle (a slow, careful player: "Words used here") won 4 rounds in 100 more than the simulated player (2026-12-02, gap 6) |
 | Say what's left | Something you'd pay for isn't priced | A joker that needs a partner you haven't found yet (gap 27) |
 | Real or luck | Luck passes for a difference, or the reverse | A shop's first pick that changes with the random seed (gap 7) |
 
@@ -61,9 +61,12 @@ decision is explained, and the changed picks are played on to see which did bett
 - **The rule that came out of it:** every board is valued with its jokers in the order you'd put
   them in (stage "Moves tried" below: "with the jokers as you'd arrange them"; gap 26). Not "never
   sell Blueprint": the same fault hit any joker whose place matters.
-- **The evidence** (2026-11-02): leaving 0.208, selling Blueprint 0.084. The fixture
-  `shop_blueprint_sold_unarranged` holds that order on every commit. On 85 other saved shops and
-  packs the top pick moved on 6; on 135 saved hands in a blind 2 moved, both ties.
+- **The evidence** (2026-11-02, [in full](design-history.md#h29)): leaving 0.208, selling Blueprint
+  0.084. The new first choice is selling the rental Fibonacci: that frees a slot for Joker Stencil,
+  which Blueprint now copies. The fixture `shop_blueprint_sold_unarranged` holds leaving above
+  selling Blueprint on every commit. On 85 saved shops and packs the top pick moved on 6, and those
+  6 couldn't be played on to see which did better at the time; on 135 saved hands in a blind 2 moved,
+  both ties.
 
 ### Words used here
 
@@ -76,8 +79,8 @@ The code's and the docs' own terms that stay, because the rest of the file leans
 | **The money's walk** | Your money played forward: shop by shop, with cash-outs, interest, rent and rerolls, buying the finds it can pay for. It turns dollars into a chance to win |
 | **The interest line**, **past the cap** | The interest line is the money that earns the most interest ($25 on a normal run; some cards write it "cap 25"). Money "past the cap" is what you hold over that line + $30, so over $55: it buys no more planet levels, only rerolls and packs (`Spending`) |
 | **The let-go** | The projection deciding that a joker of yours won't be there at Ante 8: sold, or replaced by a find (`Fate`) |
-| **The slot's charge** | What an eternal joker costs for sitting in its slot for good, since you can't sell it for a better one (`slot_held`) |
-| **The simulated player**, its policy | The quick rules that play out the simulated rounds. Weaker than Best play, which is why some chances read low |
+| **The slot's charge** | What an eternal joker costs for sitting in its slot for good, since you can't sell it for a better one; your first eternal isn't charged (`slot_held`) |
+| **The simulated player**, its policy | The quick rules that play out the simulated rounds. Weaker than Best play. Chances at risk do read low (blinds shown at 10-90% were won 74% of the time, shown 63% on average); this is one suspect, the cause isn't found (the queue's "Blind odds at risk read low") |
 | **The oracle** | A much slower player that tries the alternatives before each move. Never used for advice, only to judge it |
 | **The judge** | Plays an old and a new pick on from the same saved moment and compares: the *history check's* for hands in a blind, the *shop judge* for shops, which stops at the next ante's boss |
 | **The snapshot** | What the advice says on every fixture, written to files, so old and new code can be compared line by line |
@@ -213,7 +216,8 @@ selling, skipping.
 The bot bench (`tools/botrun.py`, through BalatroBot in the real game on the bot's own profile)
 plays whole runs with the advisor choosing. How a card uses it is CLAUDE.md's "Test a card by what it
 changes" (D20). What to know before reading a run; the measurements behind each line are in
-[design-history.md](design-history.md#the-bot-benchs-measurements):
+[design-history.md](design-history.md#the-bot-benchs-measurements), where a new one's numbers go too,
+its conclusion here:
 
 - **It measures the advice only where the bot follows it.** Each run records the top choices it
   couldn't take (`not_followed`); `tools/botrun.py`'s docstring keeps the list of what it follows.
@@ -476,11 +480,12 @@ the same retriggered ×Mult.
 ## Known gaps
 
 Each numbered gap is something the advice is known to get wrong or leave out; the number stays when
-the gap closes. A gap's *In play* line says what it looks like at the table; the rest is for whoever
-works on it. `tools/status.py` lists every gap with its fixtures and the queue's cards on it.
+the gap closes. Where a gap has an *In play* line, it says what the gap looks like at the table; the
+rest is for whoever works on it. `tools/status.py` lists every gap with its fixtures and the queue's cards on it.
 
 **Where things stand** (kept current with every commit that changes it):
-- **Now: the simulated player (gap 6),** in steps, each judged by the player benchmark and the
+- **Now: the simulated player (gap 6).** The rules that play out the simulated rounds, made to
+  choose closer to a careful player, so the chances shown can be trusted: in steps, each judged by the player benchmark and the
   oracle (D9) and the history check (D12). 1. The last hand digs while a discard is left (done
   2026-10-10). 2. Dig plans for Two Pair from a Pair and a Full House from Three of a Kind (done
   2026-10-10). 3. Pace by playing on: each later hand the best play again on the board the one
@@ -521,8 +526,9 @@ works on it. `tools/status.py` lists every gap with its fixtures and the queue's
       finds your money pays for.
     - [H48](design-history.md#h48) 2026-11-15 (gaps 36, 17): a round pays what it's measured to pay
       on your board, in the walk, skip-or-play and the economy vouchers.
-    - [H26](design-history.md#h26) 2026-10-30 (gap 17): the money's walk pays rent; it took the
-      bot's shops below $0 at Antes 2-4 from 47 to 14.
+    - [H26](design-history.md#h26) 2026-10-30 (gap 17): the money's walk pays rent; the
+      bot's shops below $0 at Antes 2-4 went from 47 to 14 (paired runs; that it also got further is
+      only suggestive).
     - [H21](design-history.md#h21) 2026-10-27 (gap 17): money is spent shop by shop as a player
       would, without hindsight; five other versions measured and not kept.
     - [H18](design-history.md#h18) 2026-10-25 (gap 36): a joker's money is what the game pays it
@@ -558,7 +564,8 @@ works on it. `tools/status.py` lists every gap with its fixtures and the queue's
     - [H51](design-history.md#h51) 2026-11-17 (gap 7): the shop ranking reads every blind left this
       ante, not only the boss.
     - [H50](design-history.md#h50) 2026-11-17 (gap 39): the walk skips a weak find to afford a
-      better one later; a tag that isn't valued gives no verdict.
+      better one later; a tag that isn't valued gives no verdict. Not settled: whether
+      skipping the Small Blind on a broke board with rentals is wrong.
     - [H45](design-history.md#h45) 2026-11-14 (gap 32, D8): an open pack's skip no longer wins a tie
       against a pick worth more.
     - [H44](design-history.md#h44) 2026-11-13 (gap 7): two shop options count as different only past
@@ -1605,9 +1612,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    grows jokers: `value::Growths`, `grow_antes`).
 12. **Consumable slots, hands, discards and hand size grow only by a voucher bought now, and a
    slot only counts for Blue Seals.**
-   *In play:* one more hand, discard, card in hand or consumable slot is counted only when the
-   voucher for it is on sale now, and a consumable slot is worth something only for Blue Seal
-   planets.
+   *In play:* one more hand, discard, card in hand or consumable slot is counted from a voucher on
+   sale now or a joker that gives it, not from a voucher you might buy later; and a consumable slot is worth something only for
+   Blue Seal planets, not for a tarot you'd hold in it.
    Your slots and your round (hand size, hands, discards) by
    Ante 8 are projected quantities (`LongRun::consumable_slots`; `long_spec_for` from the
    jokers of the board scored), and a voucher that adds to them (Crystal Ball, Grabber, Wasteful,
@@ -2985,7 +2992,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    the old sum not kept against finds that leaned high. Amended 2026-10-30: that judge
    (`shop_playon`) plays to the next ante's boss and charged no rent (it does since 2026-11-28), so it couldn't see what
    the bot runs showed: $1 rentals bought and picked while poor, $6-9 rent a round by Ante 2, a
-   debt for the rest of the run (six broke seeds replayed, the bot bench paragraph); nor
+   debt for the rest of the run (six broke seeds replayed, the bot bench's history in design-history.md); nor
    interest paid past that boss. Its verdict holds only for what it plays. Fixture
    `shop_gluttonous_spent_below_interest`'s `pending_expect` waits on a judge that plays past that
    boss: to it, the buy is a wash (gap 40, 2026-11-22).
@@ -4720,8 +4727,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    keeps (0 of 347 Tarot and Spectral pack states); a shop joker of the same kind as a pack's is
    labelled a pick too (`from_pack` by key; 0 of 102 Buffoon pack states).
 33. **Selling a Negative joker is counted as making room.**
-   *In play:* you need a slot, and the joker you'd sell must really free one. A Negative joker
-   brought its own slot, so selling it frees nothing. Below it, what a sale leaves in the row.
+   *In play:* a Negative joker brought its own slot, so selling it frees nothing; the advice knows
+   that since 2026-10-24. Still wrong: sell a charged Invisible Joker and the game puts a copy of
+   another of your jokers in its slot, which the antes ahead don't count.
    A Negative joker's slot goes with
    it (card.lua `Card:remove_from_deck`: the joker limit −1), so selling one to make room frees
    nothing. The sell choices (`advise.rs`, the "sell X for it" note) pick it like any other
@@ -4963,7 +4971,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    and the round's end, "What's left of gap 37").**
    *In play:* Blueprint copies the joker on its right, and you can move it for free at any moment:
    beside Burglar when the blind starts, beside your best scorer when you play a hand. The advice
-   now does the second, not yet the first.
+   counts both. It doesn't yet look for the best order at other moments: beside Riff-raff or Marble
+   Joker when the blind starts, on the first hand drawn, at a discard (Burnt Joker), at the round's
+   end or on leaving the shop.
    `order_search` picks one order over a fixed set of deals (gap 26), and Best play scores the
    jokers as they sit; since 2026-11-02 the valuation takes that order outside a blind too (gap
    26), so what a copy would do at a moment the order isn't chosen for is missing from the value
@@ -5322,7 +5332,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    tell (the benchmark paragraph). The bot follows these verdicts (`tools/botrun.py`), so
    its runs show them, as the live page does.
 40. **Money held is worth less to the advice than to the owner (closed 2026-11-22 for joker buys
-   below the interest line: it isn't).** Found 2026-10-30 (the bot bench paragraph; queue card
+   below the interest line: it isn't).** Found 2026-10-30 (the bot bench's history in design-history.md; queue card
    "Money held on boards without rentals"): the bot's rental-free boards held less than the
    owner's at the first shop of a round ($10/$13/$19 at Antes 2-4 against $17/$25/$27, the bot at
    2bd251f), and on the owner's first shops the advisor of 6dd28fa took something where the owner

@@ -1204,7 +1204,8 @@ selling, skipping.
 
 ## The bot bench's measurements
 
-The whole paragraph as it stood on 2026-12-21; design.md keeps its conclusions.
+The whole paragraph as it stood on 2026-12-21; design.md keeps its conclusions. A new
+measurement goes at the end of this section, dated.
 
 The bot bench (`tools/botrun.py`, through BalatroBot in the real game on the bot's own profile)
 plays whole runs with the advisor choosing. It isn't a check for changes to the advice: a run
