@@ -45,6 +45,19 @@ A Claude model as the agent beside Mistral Vibe (`--strategy agent`)
 
 ## Queue
 
+## Fix-forward after e64096b: show gaps in save searches and uncertainty about who played
+
+Where: any (tooling and docs only, saved and synthetic cases)
+
+The 2026-12-21 review found that `tools/find_saves.py` can report no matches while silently skipping an unreadable run directory. It can also hide conflicting or unmatched run records when their folder has no hits.
+
+- Report coverage independently of matches. Name inaccessible directories, missing or unreadable saves, logs and fixtures, and keep the readable results. Show which roots were searched and warn about excluded captures, inputs and transient saves. For example, `playing:bl_mouth owned:j_blueprint owned:j_brainstorm` missed a local `bot-joker-order-test/capture/` hand outside `shops/`. Recreate it in a test. No recursive search required.
+- In `whose` and `misfit`, label inferred ownership. BAVANG02 advisor and LLM runs shared all five shop balances. Test a stale record alone, duplicate records of either or both strategies, no shops and an unreadable shop. Flag uncertainty without guessing replacement order. No live misattribution was proven. Hieroglyph or Petroglyph lowering the ante mid-shop still means one visit.
+- Check the exact `resumed_from` save and a consistent chain. Test a missing anchor, a contradictory continuation even when the crash record fits alone, and an unrelated earlier resume. Flag earlier saves whose player is unverified or whose record names another strategy.
+- Keep bare `BAV_HOLDS` semantics. Distinguish `playing:` from blind keys retained at cash-out or blind select. Count eligible screens for offers and pack keys, allow X-ray Vision face-down pack hands, mention applied shop tags the search misses and explain the bot's sparse hand coverage for `bl_hook --screen selecting_hand` too.
+
+Done when `python3 -m unittest discover -s tests` covers these cases, the copy guard test uses a temporary Git root and cache paths even in an archive, and the Hook with an owned copy joker still yields representative history and shop inputs. Keep check defaults unchanged. No new bot runs.
+
 ## Fix-forward after a8cc104: hidden c_soul pool blowup, Hex/Ankh sale_back, botrun guards, full 144 shop_picks and quiet timing
 
 Where: the game (advice + botrun + quiet-PC timing + targeted live checks)
