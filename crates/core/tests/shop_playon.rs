@@ -59,14 +59,16 @@
 //! A use the advice doesn't simulate (Medium's Purple Seal, a tarot it gives no deck) can't be
 //! played: the option says so and isn't judged. Not counted: a held tarot saved for a better
 //! moment (used at once here), a second deck change on a first that destroyed or added cards
-//! (counted as not played), a tarot's sell value but The Emperor's.
+//! (one that turned up in a pack is counted as not played, one the option names leaves it
+//! unjudged), a tarot's sell value but The Emperor's, a perishable joker on offer perishing.
 //!
 //! Slow (a board with full slots tries every swap):
 //! `BAV_PLAYON=list.txt cargo test --release --test shop_playon -- --ignored --nocapture`, a
 //! list of lines `<state.jkr> <option>`: `joker:<key>[:<edition>]`, `reroll`, `skip` and
-//! `pick:<key>[:<edition>]` (with a pack open: nothing taken from it, or a joker, free; a planet or
+//! `pick:<key>[:<edition>]` (with a pack open: nothing taken from it, or a joker, free, into a full
+//! row after the sale that makes room, `sell:j_joker+pick:j_blueprint`; a planet or
 //! tarot picked is `planet:` or `tarot:` at $0; a shop item behind the pack follows the pick,
-//! `pick:j_joker+voucher:v_grabber:10`), `pack:<jokers>:<price>[:<picks>]`
+//! `pick:j_joker+voucher:v_grabber:10`), `held:<key>` (a consumable you hold, used now), `pack:<jokers>:<price>[:<picks>]`
 //! (a Buffoon pack), `celestial:<planets>:<price>[:<picks>]` (a Celestial pack, the best one picked, a Mega
 //! pack's two: the hands they level counted for the rest of the branch), `planet:<hand>:<price>`, `tarot:<key>[:<price>]`
 //! (a tarot or spectral from the shop, used at once), `arcana:<tarots>:<price>[:<picks>]`,
@@ -99,6 +101,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use balatro_advisor::engine::consumable::GUARANTEED_EDITION;
+use balatro_advisor::engine::joker::Joker;
 use balatro_advisor::model::{Card, Edition};
 use balatro_advisor::{advise, data::GameData, save, whatif};
 
@@ -137,6 +140,8 @@ struct Held {
     eternal: bool,
     /// a rental: $3 at each round's end (`RENT`)
     rental: bool,
+    /// a charged Invisible Joker: its sale copies another joker into the row (`Judge::copies`)
+    copies: bool,
 }
 
 impl Held {
@@ -229,6 +234,8 @@ struct Judge {
     fresh: Vec<Card>,
     /// the hands a random planet levels (a secret hand's once played)
     planets: Vec<String>,
+    /// your jokers as the save holds them
+    held: Vec<Held>,
 }
 
 impl Judge {
@@ -418,6 +425,51 @@ impl Judge {
         self.base_slots + js.iter().filter(|h| h.ed == Some("negative")).count() as i64
     }
 
+    /// Whether selling `js[i]` puts a copy of another joker in the row, and the free slots that sale
+    /// leaves there are (`Board::sale_copies`, `Board::slots_freed_by_sale`)
+    fn copies(&self, js: &[Held], i: usize) -> bool {
+        js[i].copies && js.len() > 1 && js.len() as i64 <= self.slots(js)
+    }
+
+    fn free_after_sale(&self, js: &[Held], i: usize) -> i64 {
+        self.slots(js) - js.len() as i64 + 1 - (js[i].ed == Some("negative")) as i64 - self.copies(js, i) as i64
+    }
+
+    /// Your jokers whose sale makes room for another (card.lua `Card:can_sell_card`: no eternal)
+    fn makes_room<'a>(&'a self, js: &'a [Held]) -> impl Iterator<Item = usize> + 'a {
+        (0..js.len()).filter(|&i| !js[i].eternal && self.free_after_sale(js, i) > 0)
+    }
+
+    /// Whether `c` has a slot in the row as it is
+    fn has_room(&self, js: &[Held], c: &Held) -> bool {
+        (js.len() as i64) < self.slots(js) || c.ed == Some("negative")
+    }
+
+    /// Why `c` can't be put on the row, if it can't: none of yours makes room, or the option's own
+    /// sale just before it (`sold`) didn't
+    fn no_room(&self, js: &[Held], c: &Held, sold: bool) -> Option<&'static str> {
+        if self.has_room(js, c) {
+            None
+        } else if sold {
+            Some("no room after its sale")
+        } else {
+            self.makes_room(js).next().is_none().then_some("no room (no joker whose sale makes any)")
+        }
+    }
+
+    /// The consumables you still hold on a branch
+    fn holding(&self, b: &Branch) -> Vec<&str> {
+        let mut used = b.used.clone();
+        self.run.consumables.iter().map(|c| c.key.as_str()).filter(|k| used.iter().position(|u| u == k).map(|i| used.remove(i)).is_none()).collect()
+    }
+
+    /// A planet used on a branch: its hand a level up, the last tarot or planet used
+    /// (misc_functions.lua `set_consumeable_usage`, what The Fool copies)
+    fn level(&self, b: &mut Branch, hand: &str) {
+        b.rest.lv.push(hand.to_string());
+        b.last = self.data.centers.iter().find(|c| c.set == "Planet" && c.config.get("hand_type").and_then(|h| h.as_str()) == Some(hand)).map(|c| c.key.clone());
+    }
+
     /// The board with `c` added (in a free slot, else for the joker whose sale leaves the
     /// most), the money that sale gives, and what it aims at
     fn with(&self, js: &[Held], r: &Rest, c: &Held, boss_done: bool) -> (Vec<Held>, i64, f64) {
@@ -430,14 +482,14 @@ impl Judge {
         if !can_win(self.max_aim(boss_done)) {
             return None;
         }
-        if (js.len() as i64) < self.slots(js) || c.ed == Some("negative") {
+        if self.has_room(js, c) {
             let mut v = js.to_vec();
             v.push(c.clone());
             let a = self.aim_if(&v, r, boss_done, &can_win)?;
             return Some((v, 0, a));
         }
         let mut best: Option<(Vec<Held>, i64, f64)> = None;
-        for i in (0..js.len()).filter(|&i| !js[i].eternal) {
+        for i in self.makes_room(js) {
             let mut v = js.to_vec();
             let sold = v.remove(i).sell;
             v.push(c.clone());
@@ -470,7 +522,7 @@ impl Judge {
         for _ in 0..32 {
             if !held.iter().any(|h| h.key == list[pick].0) {
                 let (k, c) = &list[pick];
-                return Some(Held { key: k.clone(), ed: None, sell: (c / 2).max(1), eternal: false, rental: false });
+                return Some(Held { key: k.clone(), ed: None, sell: (c / 2).max(1), eternal: false, rental: false, copies: false });
             }
             pick = side.below(list.len());
         }
@@ -502,11 +554,19 @@ impl Judge {
     }
 
     /// A tarot or spectral used on branch `b` at once, as the module's doc says; `s` draws its
-    /// random outcomes (paired: the same trial draws the same). Err: what it can't play.
-    fn use_card(&self, b: &mut Branch, key: &str, s: &mut Stream, depth: usize) -> Result<(), String> {
+    /// random outcomes (paired: the same trial draws the same); `named`: the option's own card, not
+    /// one that turned up. Err: what it can't play.
+    fn use_card(&self, b: &mut Branch, key: &str, s: &mut Stream, depth: usize, named: bool) -> Result<(), String> {
         let run = &self.run;
-        // the consumable slots free once this one is used (yours stay held)
-        let free = (run.consumable_slots - run.consumables.len() as i64).max(0) as usize;
+        // the consumable slots free once this one is used (yours still held stay)
+        let holding: Vec<String> = self.holding(b).into_iter().map(str::to_string).collect();
+        let free = (run.consumable_slots - holding.len() as i64).max(0) as usize;
+        // (misc_functions.lua `set_consumeable_usage`: a tarot is the last one used from now on,
+        // The Fool too, which copies the one before it and never another Fool)
+        let last = b.last.clone();
+        if self.data.center(key).is_some_and(|c| c.set == "Tarot") {
+            b.last = Some(key.to_string());
+        }
         let mut side = Stream::new(s.0 ^ SIDE);
         match key {
             "c_hermit" => b.money += b.money.clamp(0.0, 20.0),
@@ -570,22 +630,23 @@ impl Judge {
             "c_high_priestess" => {
                 for _ in 0..free.min(2) {
                     if !self.planets.is_empty() {
-                        b.rest.lv.push(self.planets[s.below(self.planets.len())].clone());
+                        let hand = self.planets[s.below(self.planets.len())].clone();
+                        self.level(b, &hand);
                     }
                 }
             }
             "c_emperor" | "c_fool" => {
                 let made: Vec<String> = if key == "c_emperor" {
-                    let all: Vec<&str> = self.data.centers.iter().filter(|c| c.set == "Tarot" && !run.consumables.iter().any(|h| h.key == c.key)).map(|c| c.key.as_str()).collect();
+                    let all: Vec<&str> = self.data.centers.iter().filter(|c| c.set == "Tarot" && !holding.contains(&c.key)).map(|c| c.key.as_str()).collect();
                     (0..free.min(2)).map(|_| all[s.below(all.len())].to_string()).collect()
                 } else {
-                    run.last_tarot_planet.iter().filter(|k| k.as_str() != "c_fool" && free > 0).cloned().collect()
+                    last.iter().filter(|k| k.as_str() != "c_fool" && free > 0).cloned().collect()
                 };
                 for k in made {
                     if let Some(h) = self.data.center(&k).filter(|c| c.set == "Planet").and_then(|c| c.config.get("hand_type")?.as_str()) {
-                        b.rest.lv.push(h.to_string());
+                        self.level(b, h);
                     } else if depth < 2 && self.tarot(&k).and_then(|t| t.long_mult).is_some_and(|m| m > 1.0) {
-                        self.use_card(b, &k, s, depth + 1)?;
+                        self.use_card(b, &k, s, depth + 1, named && key == "c_fool")?;
                     } else {
                         b.money += 1.0;
                     }
@@ -616,9 +677,12 @@ impl Judge {
                         t.name, changed.join(", "), self.fresh.len(), d.len(), self.boss, on.0, on.1, sorted.0, sorted.1
                     );
                 }
-                // a second deck change on a first that destroyed or added cards: not played (the
-                // card kept unused), so one branch hitting it doesn't leave the option unjudged
-                let Some(deck) = compose(&self.fresh, b.rest.deck.as_deref(), &d) else { return Ok(()) };
+                // a second deck change on a first that destroyed or added cards isn't played: the
+                // option's own card leaves it unjudged; one that turned up in a pack is kept unused,
+                // so one branch hitting it doesn't
+                let Some(deck) = compose(&self.fresh, b.rest.deck.as_deref(), &d) else {
+                    return if named { Err(format!("{}: a second change to a deck that lost or gained cards isn't played", t.name)) } else { Ok(()) };
+                };
                 b.rest.deck = Some(deck);
                 b.rest.size += t.round.0;
                 if key == "c_immolate" {
@@ -669,6 +733,10 @@ struct Branch {
     next: f64,
     /// the shop you're in as the option's steps left it
     here: Here,
+    /// the consumables you held that its steps used
+    used: Vec<String>,
+    /// the last tarot or planet used (The Fool's copy)
+    last: Option<String>,
 }
 
 /// The shop you're in, as a branch's steps leave it: its jokers on screen, each with its price
@@ -695,11 +763,16 @@ enum Visit {
 /// An option's steps, each with the place its draws are seeded by (`sequence`)
 type Steps<'a> = Vec<(usize, &'a str)>;
 
+/// The place the first step beside an open pack's pick draws by (`sequence`): past any pick's steps
+const BESIDE_PLACE: usize = 16;
+
 /// An option's steps in order (`a+b+c`), each with the place its draws are seeded by
 /// (`step_seed`), and whether it walks out after them (`leave` last: the rest of the shop not
-/// shopped). A step marked as an open pack's pick (`shop_picks::PICK` before it, `with_pick`)
-/// draws as the first wherever it stands, so it turns up the same cards with a held card used
-/// before it as with the shop's after it. `money` only alone, `leave` alone or last.
+/// shopped). The steps marked as an open pack's pick (`shop_picks::PICK` before each, `with_pick`)
+/// draw as the first ones wherever they stand, and those beside it by their own order from
+/// `BESIDE_PLACE`, so each turns up the same cards whatever the other is: a held card used before
+/// the pick or the shop's after it, a pick of one step or of a sale and a pick. `money` only
+/// alone, `leave` alone or last.
 fn sequence(option: &str) -> Result<(Steps<'_>, bool), String> {
     let mut steps: Vec<&str> = option.split('+').map(str::trim).collect();
     let walks_out = steps.len() > 1 && steps.last() == Some(&"leave");
@@ -709,8 +782,9 @@ fn sequence(option: &str) -> Result<(Steps<'_>, bool), String> {
     if (steps.len() > 1 || walks_out) && steps.iter().any(|s| matches!(*s, "leave" | "money")) {
         return Err("money only alone, leave alone or last".into());
     }
-    let pick = steps.iter().position(|s| s.starts_with(shop_picks::PICK)).unwrap_or(0);
-    let place = |i: usize| if i == pick { 0 } else { i + usize::from(i < pick) };
+    let marked = |s: &str| s.starts_with(shop_picks::PICK);
+    let beside = if steps.iter().any(|s| marked(s)) { BESIDE_PLACE } else { 0 };
+    let place = |i: usize| steps[..i].iter().filter(|s| marked(s) == marked(steps[i])).count() + if marked(steps[i]) { 0 } else { beside };
     Ok((steps.iter().enumerate().map(|(i, s)| (place(i), s.trim_start_matches(shop_picks::PICK))).collect(), walks_out))
 }
 
@@ -719,12 +793,106 @@ fn a_sequences_steps_draw_by_their_role_and_it_can_walk_out_last() {
     assert_eq!(sequence("sell:j_a+joker:j_b+reroll"), Ok((vec![(0, "sell:j_a"), (1, "joker:j_b"), (2, "reroll")], false)));
     let filled = |o: &str| shop_picks::with_pick(o, "tarot:c_judgement:0");
     // the pack's pick draws the same with a held card before it, the shop's card after it, or leaving
-    let (held, shop, out) = (filled("planet:Pair:0+@"), filled("@+voucher:v_grabber:10"), filled("@+leave"));
-    assert_eq!(sequence(&held), Ok((vec![(1, "planet:Pair:0"), (0, "tarot:c_judgement:0")], false)));
-    assert_eq!(sequence(&shop), Ok((vec![(0, "tarot:c_judgement:0"), (1, "voucher:v_grabber:10")], false)));
+    let (held, shop, out) = (filled("held:c_mercury+@"), filled("@+voucher:v_grabber:10"), filled("@+leave"));
+    assert_eq!(sequence(&held), Ok((vec![(16, "held:c_mercury"), (0, "tarot:c_judgement:0")], false)));
+    assert_eq!(sequence(&shop), Ok((vec![(0, "tarot:c_judgement:0"), (16, "voucher:v_grabber:10")], false)));
     assert_eq!(sequence(&out), Ok((vec![(0, "tarot:c_judgement:0")], true)));
+    // holding what you hold: the pick alone
+    assert_eq!(sequence(&filled("@")), Ok((vec![(0, "tarot:c_judgement:0")], false)));
+    // a pick with the sale that makes room for it: both its steps the pick's, and what stands beside
+    // it draws as it does beside a pick of one step
+    let sold = |o: &str| shop_picks::with_pick(o, "sell:j_a+pick:j_b");
+    assert_eq!(sold("@+reroll"), "@sell:j_a+@pick:j_b+reroll");
+    assert_eq!(sequence(&sold("held:c_emperor+@")), Ok((vec![(16, "held:c_emperor"), (0, "sell:j_a"), (1, "pick:j_b")], false)));
+    assert_eq!(sequence(&sold("@+tarot:c_wraith:3+reroll")), Ok((vec![(0, "sell:j_a"), (1, "pick:j_b"), (16, "tarot:c_wraith:3"), (17, "reroll")], false)));
     assert_eq!(sequence("leave"), Ok((vec![(0, "leave")], false)));
     assert!(sequence("leave+reroll").is_err() && sequence("reroll+money").is_err() && sequence("money+leave").is_err());
+}
+
+/// A judge on the tests' run with these jokers (key, edition, rounds an Invisible Joker was held)
+/// and consumables
+#[cfg(test)]
+fn test_judge(jokers: &[(&str, Option<&str>, i64)], consumables: &[&str], slots: i64) -> Judge {
+    let mut v: serde_json::Value = serde_json::from_str(shop_picks::TEST_RUN).unwrap();
+    v["jokers"] = jokers.iter().map(|(k, e, n)| serde_json::json!({"key": k, "name": k, "edition": e, "eternal": false, "perishable": null, "rental": false, "debuff": false, "cost": 2, "sell_value": 1, "ability": {"invis_rounds": n, "extra": 2}})).collect::<Vec<_>>().into();
+    v["consumables"] = consumables.iter().map(|k| serde_json::json!({"key": k, "name": k, "set": GameData::bundled().center(k).unwrap().set, "cost": 3, "edition": null, "card": null})).collect::<Vec<_>>().into();
+    v["joker_slots"] = slots.into();
+    v["last_tarot_planet"] = "c_pluto".into();
+    v["blinds"] = serde_json::json!([{"slot": "Small", "key": "bl_small", "name": "Small Blind", "state": "Defeated", "reward": 3, "target": 800.0}, {"slot": "Big", "key": "bl_big", "name": "Big Blind", "state": "Defeated", "reward": 4, "target": 1200.0}, {"slot": "Boss", "key": "bl_hook", "name": "The Hook", "state": "Upcoming", "reward": 5, "target": 1600.0}]);
+    v["draw_pile"] = ["Clubs", "Diamonds", "Hearts", "Spades"].iter().flat_map(|s| (2..15).map(move |r| serde_json::json!({"rank": r, "suit": s}))).collect::<Vec<_>>().into();
+    v["hand_levels"] = ["High Card", "Pair"].iter().map(|h| (h.to_string(), serde_json::json!({"level": 1, "chips": 5.0, "mult": 1.0, "s_chips": 5.0, "s_mult": 1.0, "l_chips": 10.0, "l_mult": 1.0, "played": 1, "played_this_round": 0, "visible": true}))).collect::<serde_json::Map<_, _>>().into();
+    Judge::of_run("test", serde_json::from_value(v).unwrap(), 10).map_err(|e| e.0).unwrap()
+}
+
+/// A full row has room only by a sale that frees a slot (`Board::slots_freed_by_sale`): not a
+/// Negative's, whose slot goes with it, nor a charged Invisible Joker's, whose copy takes it; and
+/// an option's own sale that frees none isn't followed by another nobody named
+#[test]
+fn a_full_row_has_room_only_by_a_sale_that_frees_a_slot() {
+    let c = Held { key: "j_blueprint".into(), ed: None, sell: 5, eternal: false, rental: false, copies: false };
+    let room = |jokers: &[(&str, Option<&str>, i64)], slots: i64| {
+        let j = test_judge(jokers, &[], slots);
+        let frees: Vec<usize> = j.makes_room(&j.held).collect();
+        (frees, j.no_room(&j.held, &c, false).is_none(), j.no_room(&j.held, &c, true).is_none())
+    };
+    assert_eq!(room(&[("j_joker", None, 0), ("j_jolly", Some("negative"), 0)], 2), (vec![0], true, false));
+    assert_eq!(room(&[("j_invisible", None, 2), ("j_jolly", Some("negative"), 0)], 2), (vec![], false, false), "neither makes room");
+    assert_eq!(room(&[("j_invisible", None, 1), ("j_jolly", Some("negative"), 0)], 2), (vec![0], true, false), "not charged yet");
+    assert_eq!(room(&[("j_invisible", None, 2)], 1), (vec![0], true, false), "nothing to copy");
+    assert_eq!(room(&[("j_joker", None, 0)], 2), (vec![0], true, true));
+    // as the engine counts it
+    let j = test_judge(&[("j_invisible", None, 2), ("j_jolly", Some("negative"), 0), ("j_joker", None, 0)], &[], 3);
+    let board = balatro_advisor::engine::score::Board::from_run(&j.run, j.data);
+    assert_eq!((0..3).map(|i| j.free_after_sale(&j.held, i)).collect::<Vec<_>>(), (0..3).map(|i| board.slots_freed_by_sale(i)).collect::<Vec<_>>());
+}
+
+/// A card you hold used before the pack's pick leaves its slot free and is the last one used
+#[test]
+fn a_held_card_used_first_changes_what_the_next_card_does() {
+    let j = test_judge(&[("j_joker", None, 0)], &["c_mercury", "c_temperance"], 5);
+    let branch = || Branch { js: j.held.clone(), rest: Rest::default(), money: 10.0, cap: 25, boss: 0.0, next: 0.0, here: Here::default(), used: vec![], last: j.run.last_tarot_planet.clone() };
+    let fool = |b: &mut Branch| j.use_card(b, "c_fool", &mut Stream::new(1), 0, true).unwrap();
+    // both slots full: The Fool has none to make its copy in
+    let mut b = branch();
+    fool(&mut b);
+    assert_eq!((b.rest.lv.len(), b.last.as_deref()), (0, Some("c_fool")));
+    // Mercury used first: a slot free, and Mercury copied, not Pluto, the save's last one
+    let mut b = branch();
+    b.used.push("c_mercury".into());
+    j.level(&mut b, "Pair");
+    assert_eq!((j.holding(&b), b.last.as_deref()), (vec!["c_temperance"], Some("c_mercury")));
+    fool(&mut b);
+    assert_eq!((b.rest.lv, b.last.as_deref()), (vec!["Pair".to_string(); 2], Some("c_mercury")));
+}
+
+/// A second card changing a deck that lost cards isn't played: said so where the option names it,
+/// kept unused where it turned up in a pack
+#[test]
+fn a_second_change_to_a_deck_that_lost_cards_is_not_played() {
+    let j = test_judge(&[("j_joker", None, 0)], &["c_magician"], 5);
+    let used = |lost: bool, named: bool| {
+        let mut b = Branch { js: j.held.clone(), rest: Rest::default(), money: 10.0, cap: 25, boss: 0.0, next: 0.0, here: Here::default(), used: vec![], last: None };
+        if lost {
+            b.rest.deck = Some(j.fresh[1..].to_vec());
+        }
+        j.use_card(&mut b, "c_magician", &mut Stream::new(1), 0, named).map(|()| b.rest.deck.map(|d| (d.len(), d.iter().zip(&j.fresh).filter(|(a, b)| a != b).count())))
+    };
+    let (len, changed) = used(false, true).unwrap().expect("a deck of its own");
+    assert!(len == j.fresh.len() && changed > 0, "the first change is played: {changed}");
+    assert!(used(true, true).unwrap_err().contains("isn't played"));
+    assert_eq!(used(true, false).unwrap().unwrap().0, j.fresh.len() - 1);
+}
+
+/// The rest of the visit is shopped only where there's a shop: a pack opened from a tag at the
+/// blind select has none behind it, so skipping it is leaving
+#[test]
+fn a_tags_pack_has_no_shop_to_go_on_in() {
+    let mut j = test_judge(&[("j_joker", None, 0)], &[], 5);
+    let same = |j: &Judge| j.judge_option("test", "skip", 6).1.unwrap().iter().all(|t| t.take == t.leave);
+    assert!(j.run.shop.is_none() && same(&j), "a tag's pack");
+    j.run.shop = Some(serde_json::from_value(serde_json::json!({"jokers": [], "other_cards": [], "vouchers": [], "boosters": [], "reroll_cost": 5, "free_rerolls": 0})).unwrap());
+    j.leave_cache.lock().unwrap().clear();
+    assert!(!same(&j), "a shop to reroll with $30");
 }
 
 /// The seed a sequence's `i`th step draws on (`0x7a0` a tarot's, `0xce1` a Celestial pack's,
@@ -815,7 +983,13 @@ impl Judge {
         }
         fresh.sort_by_key(Card::order_key);
         let base_slots = run.joker_slots - negatives;
+        let held = run
+            .jokers
+            .iter()
+            .map(|sj| Held { key: sj.key.clone(), ed: sj.edition.map(ed_name), sell: sj.sell_value, eternal: sj.eternal, rental: sj.rental, copies: !sj.debuff && Joker::from_save(sj, data).charged() })
+            .collect();
         Ok(Judge {
+            held,
             run,
             data,
             sims,
@@ -840,7 +1014,7 @@ impl Judge {
         let j = self;
         let run = &self.run;
         let data = self.data;
-        let held0: Vec<Held> = run.jokers.iter().map(|sj| Held { key: sj.key.clone(), ed: sj.edition.map(ed_name), sell: sj.sell_value, eternal: sj.eternal, rental: sj.rental }).collect();
+        let held0 = &self.held;
         // the shop's jokers on screen, at their prices (a rental costs $1 and sells for $1: card.lua
         // `Card:set_cost`; an eternal one stays, its rent with it: `Card:can_sell_card`)
         let screen: Vec<(Held, f64)> = run
@@ -849,7 +1023,7 @@ impl Judge {
             .map(|s| s.jokers.as_slice())
             .unwrap_or_default()
             .iter()
-            .map(|x| (Held { key: x.key.clone(), ed: x.edition.map(ed_name), sell: (x.cost / 2).max(1), eternal: x.eternal, rental: x.rental }, x.cost as f64))
+            .map(|x| (Held { key: x.key.clone(), ed: x.edition.map(ed_name), sell: (x.cost / 2).max(1), eternal: x.eternal, rental: x.rental, copies: false }, x.cost as f64))
             .collect();
         // what a pack's joker sells for: half its own cost, a rental's $1 (card.lua `Card:set_cost`;
         // `value::sell_value`, private to the crate)
@@ -870,7 +1044,7 @@ impl Judge {
     // counts it at the money you hold now (`payout_besides`), so it's taken out of that
     let moon_n = data.center("j_to_the_moon").and_then(|c| c.config.get("extra")?.as_i64()).unwrap_or(1);
     let moons = |js: &[Held]| js.iter().filter(|h| h.key == "j_to_the_moon").count() as i64 * moon_n;
-    let base_interest = run.interest_amount - moons(&held0);
+    let base_interest = run.interest_amount - moons(held0);
     // each rental's rent comes off at the round's end, before the cash-out reads the money for
     // its interest (state_events.lua `end_round` calls card.lua `Card:calculate_rental`, then
     // `G.FUNCS.evaluate_round` pays the interest), into debt if need be
@@ -894,7 +1068,7 @@ impl Judge {
     // since and one fewer for each sold (card.lua `Card:add_to_deck`, `Card:remove_from_deck`).
     // Paid: from the shop's price (a shop ahead: the base), one more each.
     let n_chaos = |js: &[Held]| js.iter().filter(|h| h.key == "j_chaos").count() as i64;
-    let chaos0 = n_chaos(&held0);
+    let chaos0 = n_chaos(held0);
     let next_reroll = |h: &Here, js: &[Held], here: bool| -> (bool, f64) {
         let free = if here { free_now as i64 - chaos0 + n_chaos(js) } else { n_chaos(js) };
         if (h.free as i64) < free {
@@ -957,7 +1131,7 @@ impl Judge {
     // its pool leaves out a card you hold unless you have Showman, `get_current_pool`; The Soul
     // and Black Hole come only by the 0.3% roll, game.lua's `hidden`)
     let showman = run.jokers.iter().any(|j| j.key == "j_ring_master");
-    let deal = |set: &str, n: usize, s: &mut Stream| -> Vec<String> {
+    let deal = |set: &str, n: usize, s: &mut Stream, holding: &[&str]| -> Vec<String> {
         let omen = set == "Tarot" && run.vouchers.iter().any(|v| v == "v_omen_globe");
         let mut shown: Vec<String> = vec![];
         for _ in 0..n {
@@ -969,7 +1143,7 @@ impl Judge {
                 .centers
                 .iter()
                 .filter(|c| c.set == set && !matches!(c.key.as_str(), "c_soul" | "c_black_hole"))
-                .filter(|c| showman || (!run.consumables.iter().any(|h| h.key == c.key) && !shown.contains(&c.key)))
+                .filter(|c| showman || (!holding.contains(&c.key.as_str()) && !shown.contains(&c.key)))
                 .map(|c| c.key.as_str())
                 .collect();
             match forced {
@@ -990,8 +1164,9 @@ impl Judge {
         b.money -= cost;
         Ok(())
     };
-    // one step of the option (`judge_trials`'s doc), the `i`th of its sequence, in trial `t`
-    let step = |b: &mut Branch, opt: &str, t: usize, i: usize| -> Result<(), String> {
+    // one step of the option (`judge_trials`'s doc), drawing by place `i` (`sequence`), in trial
+    // `t`; `sold`: the step before it was a sale
+    let step = |b: &mut Branch, opt: &str, t: usize, i: usize, sold: bool| -> Result<(), String> {
         if let Some(spec) = opt.strip_prefix("joker:") {
             let (k, ed) = match spec.split_once(':') {
                 Some((k, e)) => (k, Some(match e { "foil" => "foil", "holo" => "holo", "poly" | "polychrome" => "poly", "negative" => "negative", other => return Err(format!("unknown edition {other}")) })),
@@ -1001,9 +1176,8 @@ impl Judge {
             // bought by an earlier step is gone, a reroll's replaced); none: not played
             let at = b.here.cards.iter().position(|x| x.0.key == k && x.0.ed == ed).or_else(|| b.here.cards.iter().position(|x| x.0.key == k));
             let Some(at) = at else { return Err(format!("{opt}: not on the shop's screen")) };
-            // a full row whose jokers are all eternal has no room (card.lua `Card:can_sell_card`)
-            if (b.js.len() as i64) >= j.slots(&b.js) && b.here.cards[at].0.ed != Some("negative") && b.js.iter().all(|h| h.eternal) {
-                return Err(format!("{opt}: no room (a full row of eternals)"));
+            if let Some(why) = j.no_room(&b.js, &b.here.cards[at].0, sold) {
+                return Err(format!("{opt}: {why}"));
             }
             let (held, cost) = b.here.cards.remove(at);
             pay(b, opt, cost)?;
@@ -1023,9 +1197,9 @@ impl Judge {
             let (k, ed) = spec.split_once(':').map_or((spec, None), |(k, e)| (k, Some(e)));
             let at = run.open_pack.iter().find(|c| c.key == k && c.edition.map(ed_name) == ed);
             let Some(c) = at else { return Err(format!("{opt}: not in the open pack")) };
-            let held = Held { key: c.key.clone(), ed: c.edition.map(ed_name), sell: sells(c.cost, c.rental), eternal: c.eternal, rental: c.rental };
-            if (b.js.len() as i64) >= j.slots(&b.js) && held.ed != Some("negative") && b.js.iter().all(|h| h.eternal) {
-                return Err(format!("{opt}: no room (a full row of eternals)"));
+            let held = Held { key: c.key.clone(), ed: c.edition.map(ed_name), sell: sells(c.cost, c.rental), eternal: c.eternal, rental: c.rental, copies: false };
+            if let Some(why) = j.no_room(&b.js, &held, sold) {
+                return Err(format!("{opt}: {why}"));
             }
             let (v, sold, _) = j.with(&b.js, &b.rest, &held, false);
             b.js = v;
@@ -1039,14 +1213,27 @@ impl Judge {
             if b.js[i].eternal {
                 return Err(format!("{opt}: {k} is eternal"));
             }
+            if j.copies(&b.js, i) {
+                return Err(format!("{opt}: the copy its sale makes isn't played"));
+            }
             b.money += b.js.remove(i).sell as f64;
         } else if let Some((hand, cost)) = opt.strip_prefix("planet:").and_then(|r| r.rsplit_once(':')) {
             pay(b, opt, cost.parse::<f64>().unwrap_or(3.0))?;
-            b.rest.lv.push(hand.to_string());
+            j.level(b, hand);
+        } else if let Some(k) = opt.strip_prefix("held:") {
+            // a consumable you hold, used now: its slot is free from here
+            if !j.holding(b).contains(&k) {
+                return Err(format!("{opt}: you don't hold it"));
+            }
+            b.used.push(k.to_string());
+            match data.center(k).filter(|c| c.set == "Planet").and_then(|c| c.config.get("hand_type")?.as_str()) {
+                Some(hand) => j.level(b, hand),
+                None => j.use_card(b, k, &mut Stream::new(step_seed(0x7a0, t, i)), 0, true)?,
+            }
         } else if let Some(r) = opt.strip_prefix("tarot:") {
             let (k, given) = r.split_once(':').map_or((r, None), |(k, c)| (k, Some(c)));
             pay(b, opt, shop_cost(k, given))?;
-            j.use_card(b, k, &mut Stream::new(step_seed(0x7a0, t, i)), 0)?;
+            j.use_card(b, k, &mut Stream::new(step_seed(0x7a0, t, i)), 0, true)?;
         } else if let Some((k, cost)) = opt.strip_prefix("voucher:").and_then(|r| r.split_once(':')) {
             // what it changes, by the advice's own list (`plan::apply_voucher`, card.lua
             // `Card:apply_to_run`): the interest cap (Seed Money, Money Tree), a round's hand size,
@@ -1064,13 +1251,13 @@ impl Judge {
             pay(b, opt, parts.get(1).and_then(|x| x.parse().ok()).unwrap_or(4.0))?;
             let picks = parts.get(2).and_then(|x| x.parse().ok()).unwrap_or(1usize);
             let mut s = Stream::new(step_seed(0x7a0, t, i));
-            let mut shown = deal(set, n, &mut s);
+            let mut shown = deal(set, n, &mut s, &j.holding(b));
             for _ in 0..picks {
                 // the advice's pick: the card it values most by Ante 8, none under ×1.00
                 let best = shown.iter().enumerate().filter_map(|(i, k)| Some((i, j.tarot(k)?.long_mult?))).filter(|x| x.1 > 1.0).max_by(|x, y| x.1.total_cmp(&y.1));
                 let Some((i, _)) = best else { break };
                 let k = shown.remove(i);
-                j.use_card(b, &k, &mut s, 0)?;
+                j.use_card(b, &k, &mut s, 0, false)?;
             }
         } else if let Some(r) = opt.strip_prefix("celestial:") {
             // a Celestial pack, `celestial:<planets>:<price>[:<picks>]`: `n` planets of the
@@ -1101,7 +1288,8 @@ impl Judge {
                 }
                 let Some((_, r, i)) = pick else { break };
                 b.rest = r;
-                shown.remove(i);
+                b.rest.lv.pop();
+                j.level(b, &shown.remove(i));
             }
         } else if opt == "reroll" || opt.starts_with("pack:") {
             // a reroll's cards are bought (the rest stay on screen), a Buffoon pack's picked
@@ -1162,13 +1350,14 @@ impl Judge {
         {
             return Ok(b.clone());
         }
-        let mut b = Branch { js: held0.clone(), rest: Rest::default(), money: run.dollars, cap: run.interest_cap, boss: 0.0, next: 0.0, here: Here { cards: screen.clone(), ..Here::default() } };
+        let mut b = Branch { js: held0.clone(), rest: Rest::default(), money: run.dollars, cap: run.interest_cap, boss: 0.0, next: 0.0, here: Here { cards: screen.clone(), ..Here::default() }, used: vec![], last: run.last_tarot_planet.clone() };
         if take {
-            for &(i, s) in &steps {
-                step(&mut b, s, t, i)?;
+            for (n, &(i, s)) in steps.iter().enumerate() {
+                step(&mut b, s, t, i, n > 0 && steps[n - 1].1.starts_with("sell:"))?;
             }
-            // the rest of the shop you're in, as the policy shops it
-            if !walks_out {
+            // the rest of the shop you're in, as the policy shops it (a tag's pack has none behind
+            // it: button_callbacks.lua `G.FUNCS.end_consumeable` goes back to the blind select)
+            if !walks_out && run.shop.is_some() {
                 shop(&mut b, pol, false, here_seed(t), Visit::Rest);
             }
         }
@@ -1178,7 +1367,7 @@ impl Judge {
             k += 1;
             shop(b, pol, boss_done, (t as u64) << 20 | k, Visit::Ahead);
         };
-        if option == "money" {
+        if option == "money" && run.shop.is_some() {
             // this shop's rerolls first, as the advice's money buys them
             shop(&mut b, pol, false, (t as u64) << 20 | 0xffff, Visit::Money);
         }
@@ -1454,9 +1643,13 @@ fn per_trial(a: &[Trials], b: Option<&[Trials]>) -> Vec<f64> {
 /// trial on the same shops and rounds), and the new less the old, trial by trial, averaged
 /// over the two policies: better or worse where that's over two standard errors from zero,
 /// else within. A pick moves when its judge option changes (its label where either can't be
-/// played). With a pack open, the shop's choice beside its pick is a top pick of its own, both
-/// sides played with the pack's pick the new code leads with (`shop_picks.rs` `lists`), the
-/// rest of the shop shopped after it but where the choice is to leave.
+/// played). With a pack open, the shop behind it and the cards you hold each have a top pick of
+/// their own (`shop_picks.rs` `lists`), each side played with the pack's pick its own code leads
+/// with: the same one where that didn't move, so the difference is the choice beside it alone, else
+/// the two moves as one (said in the row and counted apart: the pick's own move is judged by itself
+/// too). A side whose advice saw nothing in such a list (a shop bought empty, which the code before
+/// 2026-12-22 didn't read) is played as doing nothing there. The rest of
+/// the shop is shopped after it but where the choice is to leave, or no shop is behind the pack.
 /// What the judge can't play is counted apart with its reason. Slow: an option played
 /// is 1-10 minutes at the default 24 trials (`BAV_PLAYON_TRIALS`, `BAV_PLAYON_SIMS` as for
 /// `shop_playon`), kept in the cache (`cache_path`) so nothing is played twice on the same
@@ -1474,17 +1667,29 @@ fn shop_judge() {
     let top = |dir: &std::ffi::OsStr| -> std::collections::BTreeMap<String, shop_picks::Row> {
         shop_picks::read(std::path::Path::new(dir)).into_iter().filter(|r| r.1 <= 1).map(|r| (r.0.clone(), r)).collect()
     };
-    let (before, after) = (top(&before), top(&after));
+    let (mut before, mut after) = (top(&before), top(&after));
     let paths: HashMap<String, Option<std::path::PathBuf>> = shop_picks::states().into_iter().collect();
+    // An open pack's list beside its pick written on one side only: the other side's advice saw
+    // nothing there, so it had you do nothing
+    let mut unseen = 0;
+    let had = (before.clone(), after.clone());
+    for (a, b) in [(&had.0, &mut after), (&had.1, &mut before)] {
+        for k in a.keys() {
+            let state = shop_picks::state_of(k);
+            if state != k && paths.contains_key(state) && b.contains_key(state) && !b.contains_key(k) {
+                b.insert(k.clone(), (k.clone(), 1, shop_picks::nothing_there(&k[state.len()..]), "nothing seen there".into(), String::new()));
+                unseen += 1;
+            }
+        }
+    }
+    let (before, after) = (before, after);
     let id = |r: &shop_picks::Row| if r.2 == "-" { format!("label {}", r.3) } else { r.2.clone() };
     let moved: Vec<(&String, &shop_picks::Row, &shop_picks::Row)> =
         after.iter().filter(|(k, _)| paths.contains_key(shop_picks::state_of(k))).filter_map(|(k, new)| before.get(k).filter(|old| id(old) != id(new)).map(|old| (k, old, new))).collect();
     let both = after.keys().filter(|k| before.contains_key(*k) && paths.contains_key(*k)).count(); // (a list beside a pack: not a state)
     let beside = moved.iter().filter(|m| shop_picks::state_of(m.0) != m.0).count();
-    // (an open pack's second list written on one side only: that side's picks are from before it)
-    let one_side = before.keys().filter(|k| !after.contains_key(*k)).chain(after.keys().filter(|k| !before.contains_key(*k))).filter(|k| shop_picks::state_of(k) != **k).count();
-    if one_side > 0 {
-        println!("{one_side} open packs' choices beside the pick are on one side only: not compared (a pack with nothing beside it there, or picks written before 2026-12-22)");
+    if unseen > 0 {
+        println!("{unseen} open packs' choices beside the pick are on one side only: the other side's played as doing nothing there (both sides' picks must be this shop_picks.rs's)");
     }
     println!("{both} states in both, {} top picks moved, {beside} of them beside an open pack's pick ({trials} trials a policy, {sims} rounds)", moved.len());
     let code = judge_code();
@@ -1514,6 +1719,9 @@ fn shop_judge() {
     let mut rows: Vec<(f64, String)> = vec![];
     let mut unjudged: Vec<String> = vec![];
     let (mut better, mut worse, mut within, mut up, mut down, mut even, mut sum) = (0, 0, 0, 0, 0, 0, 0.0);
+    // (a choice beside the pick judged with the pick's own move in it, which has a row of its own:
+    // better, worse, within, left out of the counts and the sum so that no move is in them twice)
+    let mut joint = [0; 3];
     for (name, old, new) in &moved {
         let line = format!("{name}: {} -> {}", if old.3.is_empty() { &old.2 } else { &old.3 }, if new.3.is_empty() { &new.2 } else { &new.3 });
         // (a list beside an open pack's: its state's name)
@@ -1527,15 +1735,16 @@ fn shop_judge() {
             unjudged.push(format!("{line}: {} ({})", r.3, if r.4.is_empty() { "not played" } else { &r.4 }));
             continue;
         }
-        // what stands beside the pack's pick: both sides played with the pick the new code leads
-        // with, so the difference is the choice beside it alone
-        let pick = after.get(name).filter(|_| beside);
-        if let Some(p) = pick.filter(|p| p.2 == "-") {
+        // what stands beside the pack's pick: each side played with the pick its own code leads with
+        let picks = [before.get(name).filter(|_| beside), after.get(name).filter(|_| beside)];
+        if let Some(p) = picks.iter().flatten().find(|p| p.2 == "-") {
             unjudged.push(format!("{line}: beside {} ({})", p.3, p.4));
             continue;
         }
-        let option = |r: &shop_picks::Row| pick.map_or_else(|| r.2.clone(), |p| shop_picks::with_pick(&r.2, &p.2));
-        let (old_option, new_option) = (option(old), option(new));
+        let pick_moved = matches!(picks, [Some(a), Some(b)] if id(a) != id(b));
+        let line = if let [Some(a), Some(b)] = picks && pick_moved { format!("{line} (with the pick's own move: {} -> {})", a.3, b.3) } else { line };
+        let option = |r: &shop_picks::Row, pick: Option<&shop_picks::Row>| pick.map_or_else(|| r.2.clone(), |p| shop_picks::with_pick(&r.2, &p.2));
+        let (old_option, new_option) = (option(old, picks[0]), option(new, picks[1]));
         let bytes = match std::fs::read(path) {
             Ok(b) => b,
             Err(e) => {
@@ -1555,21 +1764,23 @@ fn shop_judge() {
         let (d, se) = mean_se(&per_trial(&b, Some(&a)));
         let (vo, so) = mean_se(&per_trial(&a, None));
         let (vn, sn) = mean_se(&per_trial(&b, None));
-        let verdict = if d - 2.0 * se > 0.0 {
-            better += 1;
-            "BETTER"
+        let (verdict, i) = if d - 2.0 * se > 0.0 {
+            ("BETTER", 0)
         } else if d + 2.0 * se < 0.0 {
-            worse += 1;
-            "WORSE"
+            ("WORSE", 1)
         } else {
-            within += 1;
-            "within"
+            ("within", 2)
         };
-        sum += d;
-        match d.total_cmp(&0.0) {
-            std::cmp::Ordering::Greater => up += 1,
-            std::cmp::Ordering::Less => down += 1,
-            std::cmp::Ordering::Equal => even += 1,
+        if pick_moved {
+            joint[i] += 1;
+        } else {
+            *[&mut better, &mut worse, &mut within][i] += 1;
+            sum += d;
+            match d.total_cmp(&0.0) {
+                std::cmp::Ordering::Greater => up += 1,
+                std::cmp::Ordering::Less => down += 1,
+                std::cmp::Ordering::Equal => even += 1,
+            }
         }
         rows.push((d, format!("{verdict:6} {line} ({} -> {}): {d:+.3} ± {se:.3} (against leaving {vo:+.3} ± {so:.3} -> {vn:+.3} ± {sn:.3})", old_option, new_option)));
     }
@@ -1583,9 +1794,12 @@ fn shop_judge() {
     println!(
         "moved {}, judged {}: {better} better, {worse} worse, {within} within two standard errors, summing {sum:+.3} ({up} up, {down} down, {even} even); {} not judged",
         moved.len(),
-        rows.len(),
+        rows.len() - joint.iter().sum::<usize>(),
         unjudged.len()
     );
+    if joint != [0; 3] {
+        println!("and {} choices beside a pick that moved too, judged with it: {} better, {} worse, {} within (not in the counts above)", joint.iter().sum::<usize>(), joint[0], joint[1], joint[2]);
+    }
 }
 
 /// What the shop ranking's money's finds are made of, on one shop state (gap 17): the

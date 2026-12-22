@@ -2927,7 +2927,16 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         };
         // Leaving the shop with your money is an option too: everything is measured against it
         // (By Ante 8 ×1.00), so whatever ranks below it isn't worth its price. With a pack open,
-        // it's what the shop behind it is measured against (`rank_on_screen`).
+        // it's what the shop behind it is measured against (`rank_on_screen`), and a card you hold
+        // against holding it: staying where you are, as using it does.
+        // (named by what you hold, not by the options made yet: a first ranking's tarots come later)
+        if !run.open_pack.is_empty() && (options.iter().any(uses_a_held_card) || first && first_later(run).iter().any(|l| l.ends_with(YOU_HAVE_IT))) {
+            let label = if let [one] = &run.consumables[..] { format!("hold {}", one.name) } else { "hold them all".into() };
+            // (a later use counted only for a money card, held to the shop it pays most at)
+            let rest = if run.consumables.len() > 1 { " · the rest as if never used" } else { "" };
+            let note = held_name.as_ref().map_or("as if never used".into(), |n| format!("{n} for a later shop{rest}"));
+            options.push(keep_money(&label, "hold", note, 1.0));
+        }
         if run.screen == crate::save::Screen::Shop || !run.open_pack.is_empty() && run.shop.is_some() {
             options.push(keep_money("next round", "leave", format!("keep your ${:.0}{}", run.dollars, held_name.as_ref().map_or(String::new(), |n| format!(" · hold {n}"))), 1.0));
         }
@@ -3022,7 +3031,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             // your board as it is: keeping your money, a reroll's chain and a money card's money
             // are the walk's (as at the next ante); a voucher that changes none of those rounds
             // or a boss reroll plays them as you do
-            if o.rounds.before_yours || matches!(o.kind.as_str(), "leave" | "skip") || Stay::of(o) == Stay::Reroll || money_only(o) {
+            if o.rounds.before_yours || is_status_quo(o) || Stay::of(o) == Stay::Reroll || money_only(o) {
                 return base_before.iter().map(|(p, st)| (*p, st.rounds.clone(), 1.0)).collect();
             }
             // read off its scores against yours on your board's scores at each (`Scores`): its
@@ -3400,7 +3409,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             }
         }
         rank_on_screen(&mut options, base_reach, now_rounds(&ctx), next_rounds(&ctx));
-        let beside_pack = beside_pack(&options);
+        let beside_pack = beside_pack_notes(&options);
         // with a pack open, one that holds none of its picks (an Arcana, Spectral or Standard
         // pack) answers nothing on screen: none is made
         let answers = !run.screen.in_pack() || options.iter().any(|o| o.label.starts_with("pick "));
@@ -3433,7 +3442,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 best_play: None,
                 gold: gold.map(|g| GoldSummary { have: g.have_gold, total: g.total, this_run_counts: run.stake >= 8 }),
                 caveats: run.snapshot.caveats.clone(),
-                heuristics: analysis_notes(&ctx, run, false, holds, false, false).into_iter().chain((!pairs.sims.is_empty()).then_some(PAIR_NOTE)).chain(beside_pack.then_some(BESIDE_PACK_NOTE)).chain([FIRST_RANKING_NOTE]).collect(),
+                heuristics: analysis_notes(&ctx, run, false, holds, false, false).into_iter().chain((!pairs.sims.is_empty()).then_some(PAIR_NOTE)).chain(beside_pack).chain([FIRST_RANKING_NOTE]).collect(),
                 save_age_secs: run.snapshot.age_secs,
                 live: run.snapshot.live,
                 order_tips: vec![],
@@ -3633,7 +3642,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         }
     }
     rank_on_screen(&mut options, base_reach, now_rounds(&ctx), next_rounds(&ctx));
-    let beside_pack = beside_pack(&options);
+    let beside_pack = beside_pack_notes(&options);
     lap("ranking");
     // Skip or play the blind you're choosing now; in the shop (no pack open), the next blind
     // still to come, whose tag is known from the ante's start: what you spend there and whether
@@ -4367,7 +4376,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             best_play,
             gold: gold.map(|g| GoldSummary { have: g.have_gold, total: g.total, this_run_counts: run.stake >= 8 }),
             caveats: run.snapshot.caveats.clone(),
-            heuristics: analysis_notes(&ctx, run, skips, holds, grows, counts_ahead).into_iter().chain((!pairs.sims.is_empty()).then_some(PAIR_NOTE)).chain(beside_pack.then_some(BESIDE_PACK_NOTE)).collect(),
+            heuristics: analysis_notes(&ctx, run, skips, holds, grows, counts_ahead).into_iter().chain((!pairs.sims.is_empty()).then_some(PAIR_NOTE)).chain(beside_pack.iter().copied()).collect(),
             save_age_secs: run.snapshot.age_secs,
             live: run.snapshot.live,
             order_tips: order_tips(run, data, &tarots),
@@ -4473,8 +4482,11 @@ const KEEP_NOTE: &str = "A held tarot or spectral that goes on cards is used now
 /// Said where a money card is held to a shop ahead (`hold_plan`)
 const HOLD_NOTE: &str = "A money card (The Hermit, Temperance) is held to a shop ahead where the shop ranking's money walk (above) expects it to pay more: what it pays there is worth that pay as money now, less the interest the money it pays now would have earned by then through the same cash-outs and buys (heuristic, which reads holding high: a later pay counts as money now, its wait uncharged, so what money now would buy in the shops before it isn't taken off), and it's held to the first shop worth within $0.50 of the most, if that's $1 more than using it now. The slot it takes until then costs the planets your Blue Seal cards would make in it. The other options' walks use one you hold at its shop. Where it pays most is read on a walk that stays in this shop, buys on your board's next-ante reach and may sell a joker of yours for a find (heuristic: the options' walks, which use it there, may leave the shop). Not modelled: a second money card held, a held Temperance's pay on the board an option leaves (it's read on yours), using one before a round's cash-out for its interest, The Fool copying one used now (the last tarot used).";
 
-/// Said where an open pack isn't all there is to do (`rank_on_screen`)
-const BESIDE_PACK_NOTE: &str = "With a pack open, its picks are ranked against skipping it; the shop behind it and the cards you hold are ranked apart from them, against leaving the shop: you can do both. Those are valued on your board and money as they are now, without the pick (heuristic), and ranked again once the pack closes.";
+/// Said where an open pack has something to buy in the shop behind it (`rank_on_screen`)
+const BESIDE_PACK_NOTE: &str = "With a pack open, its picks are ranked against skipping it, and the shop behind it apart from them, against leaving the shop: you can do both. The shop is valued on your board and money as they are now, without the pick (heuristic), and ranked again once the pack closes.";
+
+/// Said where you hold a card you could use with a pack open (`rank_on_screen`)
+const HELD_BESIDE_PACK_NOTE: &str = "With a pack open, the cards you hold are ranked apart from its picks, against holding them: you can do both. They are valued on your board and money as they are now, without the pick, and holding a card counts nothing for using it later, but for a money card held to a shop ahead (heuristic).";
 
 /// Said where a Standard pack is on offer (`standard_pack_kinds`)
 const STANDARD_NOTE: &str = "A Standard pack is valued by its best card added to your deck, projected to Ante 8, or skipping it: the expected best of as many cards as the pack holds, at the game's odds (Enhanced 40%, a seal 20%, an edition 8%, more with Hone or Glow Up, each its own roll; a plain card by its rank, its suit as an average; an enhanced, sealed or edition card as an average over the 52 it can be, not the card you'd pick; one with two or three of them by the best of them, not all together: heuristic, reads low unless one of them costs your deck, as a Stone card's lost rank and suit can); the blinds ahead are played as on your board (one card more in your deck: heuristic), a consumable you hold that could go on the card isn't counted, nor a Mega pack's second pick (not modelled).";
@@ -4516,16 +4528,16 @@ const SKIP_NOTE: &str = "Skip or play compares the chance to get through this an
 const PAIR_NOTE: &str = "Two jokers on the shop's screen that the money pays for are also one option, bought together (its note gives the steps: which is bought first and what's sold for each), valued on the board both leave as one joker on offer is, with your jokers to sell for their room raced as a joker's swaps are. Neither of the two is counted as one a later find may take the place of (heuristic: reads a pair low where a later find would beat one of them); the money left shown leaves out the sales' money, as a single swap's does. Neither is valued at least at what selling it later for a typical find would give, as a single joker is, and two jokers that change a card each round (DNA) each count their factor measured alone, multiplied (heuristic). Not modelled: a perishable joker in a pair, three jokers bought together, a pack's two picks together, a pair on a row with more jokers than slots, one bought on Credit Card's debt, or a sale made before the first buy where a free slot would take it.";
 
 /// Said with a shop's first ranking (`FirstSink`)
-const FIRST_RANKING_NOTE: &str = "A first ranking, shown while the rest is worked out: the jokers, planets and vouchers on offer, the planets you hold, your jokers' sales and leaving (with a pack open, its joker and planet picks and skipping it), each with the numbers the full analysis gives it, ranked among themselves. Not in it yet: the reroll, the packs, tarots and a pack's playing cards (they wait on what is worked out after it: every joker's and tarot's By Ante 8 value, the planets not on offer, a pack's playing cards' own rounds), and an option that leaves you more money than the planet-level cap (what money past it buys reads those values). None is made with more money than that cap, or with a pack open when none of its picks is in it. The full analysis replaces it.";
+const FIRST_RANKING_NOTE: &str = "A first ranking, shown while the rest is worked out: the jokers, planets and vouchers on offer, the planets you hold, your jokers' sales and leaving (with a pack open, its joker and planet picks, skipping it and holding what you hold), each with the numbers the full analysis gives it, ranked among themselves. Not in it yet: the reroll, the packs, tarots and a pack's playing cards (they wait on what is worked out after it: every joker's and tarot's By Ante 8 value, the planets not on offer, a pack's playing cards' own rounds), and an option that leaves you more money than the planet-level cap (what money past it buys reads those values). None is made with more money than that cap, or with a pack open when none of its picks is in it. The full analysis replaces it.";
 
 /// `FIRST_RANKING_NOTE` for a first ranking given as the answer at a time limit
 /// (`TimeLimit::first_ranking`): nothing replaces it
-const FIRST_RANKING_AT_LIMIT_NOTE: &str = "A first ranking, given as the answer at the time limit: the jokers, planets and vouchers on offer, the planets you hold, your jokers' sales and leaving (with a pack open, its joker and planet picks and skipping it), each with the numbers the full analysis gives it, ranked among themselves. Not in it: the reroll, the packs, tarots and a pack's playing cards, and an option that leaves you more money than the planet-level cap; the dig list and the outlook. Leaving isn't weighed against what isn't in it.";
+const FIRST_RANKING_AT_LIMIT_NOTE: &str = "A first ranking, given as the answer at the time limit: the jokers, planets and vouchers on offer, the planets you hold, your jokers' sales and leaving (with a pack open, its joker and planet picks, skipping it and holding what you hold), each with the numbers the full analysis gives it, ranked among themselves. Not in it: the reroll, the packs, tarots and a pack's playing cards, and an option that leaves you more money than the planet-level cap; the dig list and the outlook. Leaving isn't weighed against what isn't in it.";
 
 /// The kinds of option a shop's first ranking holds (`FirstSink`): those whose numbers read
 /// nothing worked out after the pool's screen. The others (the reroll, packs, tarots, a pack's
 /// playing cards) wait for the full ranking; a kind not listed here waits too.
-const FIRST_KINDS: [&str; 6] = ["joker", "planet", "voucher", "leave", "sell", "skip"];
+const FIRST_KINDS: [&str; 7] = ["joker", "planet", "voucher", "leave", "sell", "skip", "hold"];
 
 /// What `analyze_as_given` values the options to, before `Spending` and the ranking
 struct Valued {
@@ -6195,10 +6207,11 @@ fn shop_options(
             out.push(ShopOption { then: None, board, hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index, sell_key, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("pick {}", c.name), kind: "tarot".into(), cost: 0, p_win: t.p_win, note: match ctx.specs.iter().find(|x| x.horizon) { Some(x) => format!("{} · {}", t.note, boss_score(&x.label, t.reach, t.reach_now)), None => t.note.clone() }, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: t.money_gain, long_mult: None, key: Some(c.key.clone()), desc: None });
         }
     }
+    // (one that goes on cards: used here where a hand is dealt, else said to wait for a blind)
     for c in run.consumables.iter().filter(|c| c.set == "Tarot" || c.set == "Spectral") {
         if let Some(t) = tarot_p(&c.key) {
             let (sell_index, sell_key, board) = tarot_sale(&c.key);
-            out.push(ShopOption { then: None, board, hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index, sell_key, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("{} (you have it)", c.name), kind: "tarot".into(), cost: 0, p_win: t.p_win, note: if Pays::of(data, run, &c.key).is_some() { t.note.clone() } else { format!("{} · use it during a blind", t.note) }, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: t.money_gain, long_mult: None, key: Some(c.key.clone()), desc: None });
+            out.push(ShopOption { then: None, board, hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index, sell_key, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("{} (you have it)", c.name), kind: "tarot".into(), cost: 0, p_win: t.p_win, note: if Pays::of(data, run, &c.key).is_some() || !run.hand.is_empty() { t.note.clone() } else { format!("{} · use it during a blind", t.note) }, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: t.money_gain, long_mult: None, key: Some(c.key.clone()), desc: None });
         }
     }
     for pk in run.shop.as_ref().map(|s| s.boosters.clone()).unwrap_or_default().iter().filter(|p| p.key.starts_with("p_spectral")) {
@@ -6838,14 +6851,14 @@ fn clearly_better(a: &ShopOption, b: &ShopOption) -> bool {
 /// much stronger it makes you at the next ante and By Ante 8):
 /// the long run only counts if you survive to it, so when a round is at risk the win
 /// chance dominates, and when it's safe the long run does. The order is anchored on the status
-/// quo (leaving the shop, skipping an open pack), as a race is (D8): first the options found
+/// quo (leaving the shop, skipping an open pack, holding a card beside one), as a race is (D8): first the options found
 /// better than it (`clearly_better`), then it with what it isn't clearly better than, then the
 /// rest, so nothing is listed above it that isn't found better or tied with it. Within each,
 /// options that can't be told apart are a tie (the best by value and every option not clearly
 /// worse than it, then the best of the rest and so on), ordered by value (two planets by the
 /// hand easier to make first), then the score reached this round. In its own tie the status
 /// quo goes where what it keeps puts it (D8: a choice that can't be told from it is made only
-/// when not making it keeps nothing for later): leaving first; skipping a pack above a
+/// when not making it keeps nothing for later): leaving first, and holding; skipping a pack above a
 /// pick that leaves less money (it keeps the money that spends), and below the pack's picks
 /// worth more by value (it keeps nothing against them: the best estimate leads, as a race's
 /// leader does). What isn't a pick isn't ranked against them: `rank_on_screen`. A chance this ante or at the next ante's
@@ -6865,10 +6878,10 @@ fn rank_options(out: &mut [ShopOption], base_reach: f64, now_rounds: usize, next
         o.rank = Some(option_value(o, now_floor, next_floor));
     }
     let value = |o: &ShopOption| o.rank.unwrap_or(0.0);
-    // The status quo every option is told from: leaving the shop, or skipping the open pack
-    let keep = |o: &ShopOption| matches!(o.kind.as_str(), "leave" | "skip");
+    // The status quo every option is told from: leaving the shop, skipping the open pack, or
+    // holding the cards you hold
     // Each option against keeping your money: the gap, its error, and whether it's a finding
-    let k = out.iter().position(keep);
+    let k = out.iter().position(is_status_quo);
     if let Some(k) = k {
         let kept = out[k].clone();
         for (_, o) in out.iter_mut().enumerate().filter(|(i, _)| *i != k) {
@@ -6913,7 +6926,7 @@ fn rank_options(out: &mut [ShopOption], base_reach: f64, now_rounds: usize, next
     }
     // Each option's place in the status quo's tie, first to last (D8: a choice that can't be
     // told from the status quo is made only when not making it keeps nothing for later). Leaving the shop first: the money it keeps is spent in the
-    // shops ahead, a later chance no option holds. Skipping an open pack keeps your money, but the
+    // shops ahead, a later chance no option holds; holding a card you hold first too: it can be used later. Skipping an open pack keeps your money, but the
     // pack's cards are gone once it closes and its price is paid, so against a pick it keeps
     // nothing (one that sells a joker to make room too: both boards are valued, and only the pick
     // is gone; a sale alone can wait for a later shop), and the picks worth more by value go above it, as a race's leader is taken when
@@ -6922,7 +6935,7 @@ fn rank_options(out: &mut [ShopOption], base_reach: f64, now_rounds: usize, next
     // valued) isn't worth more, and stays below
     let mut place = vec![1u8; out.len()];
     if let Some(k) = k {
-        if out[k].kind == "leave" {
+        if out[k].kind != "skip" {
             place[k] = 0;
         } else {
             let skip = value(&out[k]);
@@ -6968,37 +6981,48 @@ pub(crate) fn takes_the_pack(o: &ShopOption) -> bool {
     o.kind == "skip" || o.label.starts_with("pick ")
 }
 
-/// `rank_options` for the screen you're on. With a pack open there are two choices, one beside
-/// the other, not one or the other: what to take from it, ranked against skipping it, then what
-/// you do besides (the shop once it closes, a card you hold), ranked by itself as the shop's
-/// screen ranks it, against leaving the shop, and listed after it. Those are valued on your board
-/// as it is, without the pick (heuristic, `BESIDE_PACK_NOTE`; ranked again once the pack closes).
-fn rank_on_screen(out: &mut [ShopOption], base_reach: f64, now_rounds: usize, next_rounds: usize) {
-    let Some(skip) = out.iter().find(|o| o.kind == "skip").cloned() else {
-        return rank_options(out, base_reach, now_rounds, next_rounds);
-    };
-    let (mut pack, mut rest): (Vec<ShopOption>, Vec<ShopOption>) = out.iter().cloned().partition(takes_the_pack);
-    rank_options(&mut pack, base_reach, now_rounds, next_rounds);
-    // (no shop behind a tag's pack to leave: a card you hold is told from the skip, which changes
-    // nothing but what grows from it, and isn't listed twice)
-    let no_shop = !rest.is_empty() && !rest.iter().any(|o| o.kind == "leave");
-    if no_shop {
-        rest.push(ShopOption { kind: "leave".into(), ..skip });
-    }
-    rank_options(&mut rest, base_reach, now_rounds, next_rounds);
-    if let Some(at) = rest.iter().position(|o| no_shop && o.kind == "leave") {
-        rest.remove(at);
-        // (it led its tie, so the option after it is tied with none above it)
-        if let Some(o) = rest.get_mut(at) {
-            o.tied = false;
-        }
-    }
-    out.clone_from_slice(&[pack, rest].concat());
+/// How the label of an option that uses a card you hold ends
+const YOU_HAVE_IT: &str = " (you have it)";
+
+/// Whether an option uses a card you hold
+fn uses_a_held_card(o: &ShopOption) -> bool {
+    o.label.ends_with(YOU_HAVE_IT)
 }
 
-/// Whether there's something to do beside the open pack's choice (`rank_on_screen`)
-fn beside_pack(options: &[ShopOption]) -> bool {
-    options.iter().any(|o| o.kind == "skip") && options.iter().any(|o| !takes_the_pack(o) && o.kind != "leave")
+/// Whether an option is the one its list is told from: it changes nothing but what waiting does
+fn is_status_quo(o: &ShopOption) -> bool {
+    matches!(o.kind.as_str(), "leave" | "skip" | "hold")
+}
+
+/// `rank_options` for the screen you're on. With a pack open there are up to three choices, one
+/// beside the other, not one or the other, each ranked by itself against its own status quo and
+/// listed in this order: what to take from the pack, against skipping it; the cards you hold,
+/// against holding them (you stay where you are either way: against leaving the shop, a card worth
+/// nothing would read as worth the rest of the shop, and against the skip it would lack Red
+/// Card's growth); the shop once the pack closes, as the shop's screen ranks it, against leaving
+/// it. The last two are valued on your board as it is, without the pick (heuristic,
+/// `BESIDE_PACK_NOTE`; ranked again once the pack closes).
+fn rank_on_screen(out: &mut [ShopOption], base_reach: f64, now_rounds: usize, next_rounds: usize) {
+    if !out.iter().any(|o| o.kind == "skip") {
+        return rank_options(out, base_reach, now_rounds, next_rounds);
+    }
+    let (pack, rest): (Vec<ShopOption>, Vec<ShopOption>) = out.iter().cloned().partition(takes_the_pack);
+    let (held, shop): (Vec<ShopOption>, Vec<ShopOption>) = rest.into_iter().partition(|o| o.kind == "hold" || uses_a_held_card(o));
+    let mut lists = [pack, held, shop];
+    for l in &mut lists {
+        rank_options(l, base_reach, now_rounds, next_rounds);
+    }
+    out.clone_from_slice(&lists.concat());
+}
+
+/// What there is to do beside the open pack's choice, said in the output (`rank_on_screen`)
+fn beside_pack_notes(options: &[ShopOption]) -> Vec<&'static str> {
+    if !options.iter().any(|o| o.kind == "skip") {
+        return vec![];
+    }
+    let shop = options.iter().any(|o| !takes_the_pack(o) && !uses_a_held_card(o) && !is_status_quo(o));
+    // (by the row for holding them, there with a first ranking's tarots still to come too)
+    [(options.iter().any(|o| o.kind == "hold"), HELD_BESIDE_PACK_NOTE), (shop, BESIDE_PACK_NOTE)].into_iter().filter(|x| x.0).map(|x| x.1).collect()
 }
 
 /// A tag that pays money for a count the run keeps: its rate from the tag's config (data/
@@ -10675,20 +10699,63 @@ mod tests {
         let shown = |v: &[ShopOption]| v.iter().map(|o| (o.label.clone(), o.tied)).collect::<Vec<_>>();
         let s = |l: &str, t: bool| (l.to_string(), t);
         let picks = [opt("skip the pack", "skip", 0.80), opt("pick The Sun", "tarot", 0.90), opt("pick The Magician", "tarot", 0.91)];
-        // Everything else comes after the pack's choice, however good, and neither changes the
-        // other's order or ties: Grabber beats both picks, the reroll falls between them
-        let rest = [opt("Grabber", "voucher", 0.99), opt("reroll", "reroll", 0.905), opt("Venus (you have it)", "planet", 0.85), opt("Joker", "joker", 0.81), opt("next round", "leave", 0.80), opt("Castle", "joker", 0.70)];
+        // Everything else comes after the pack's choice, however good, and none changes another's
+        // order or ties: Grabber beats both picks, the reroll falls between them. The cards you hold
+        // come before the shop, told from holding them, not from leaving: Venus clears leaving
+        // (0.80) but not holding (0.849), whose tie it's in
+        let rest = [opt("Grabber", "voucher", 0.99), opt("reroll", "reroll", 0.905), opt("Venus (you have it)", "planet", 0.85), opt("Joker", "joker", 0.81), opt("next round", "leave", 0.80), opt("Castle", "joker", 0.70), opt("hold Venus", "hold", 0.849)];
         let alone = shown(&rank(&[&picks]));
         assert_eq!(alone, [s("pick The Magician", false), s("pick The Sun", true), s("skip the pack", false)]);
-        let mut shop = rest.to_vec();
+        let held = [s("hold Venus", false), s("Venus (you have it)", true)];
+        let mut shop: Vec<ShopOption> = rest.iter().filter(|o| !o.label.contains("Venus")).cloned().collect();
         rank_options(&mut shop, 0.5, 300, 300);
         let both = rank(&[&picks, &rest]);
-        assert_eq!(shown(&both), [alone, shown(&shop)].concat());
-        assert!(both.iter().any(|o| o.label == "Joker" && o.beats_keep == Some(false)) && both[3].label == "Grabber");
-        // a tag's pack has no shop behind it: a card you hold is told from the skip, listed once
-        let held = rank(&[&picks, &rest[2..3]]);
-        assert_eq!(held.iter().map(|o| (o.label.as_str(), o.beats_keep)).collect::<Vec<_>>()[2..], [("skip the pack", None), ("Venus (you have it)", Some(true))]);
-        assert!(beside_pack(&held) && !beside_pack(&picks) && !beside_pack(&rest));
+        assert_eq!(shown(&both), [alone.clone(), held.to_vec(), shown(&shop)].concat());
+        let of = |l: &str| both.iter().find(|o| o.label == l).unwrap();
+        assert!(of("Joker").beats_keep == Some(false) && of("Grabber").beats_keep == Some(true) && of("Venus (you have it)").beats_keep == Some(false));
+        // a tag's pack has no shop behind it: the same, without the shop
+        let tag = rank(&[&picks, &rest[2..3], &rest[6..]]);
+        assert_eq!(shown(&tag), [alone, held.to_vec()].concat());
+        let notes = |v: &[ShopOption]| beside_pack_notes(v);
+        assert_eq!((notes(&tag), notes(&both)), (vec![HELD_BESIDE_PACK_NOTE], vec![HELD_BESIDE_PACK_NOTE, BESIDE_PACK_NOTE]));
+        assert!(notes(&picks).is_empty() && notes(&rest).is_empty() && notes(&[&picks[..], &rest[4..5]].concat()).is_empty());
+    }
+
+    #[test]
+    fn a_held_card_is_told_from_holding_it_not_from_leaving_or_the_skip() {
+        // Beside an open pack a card you hold is told from holding it, from where you are: in the
+        // shop it was opened in, or at the blind select a tag's pack goes back to. Fails where it's
+        // told from leaving the shop (its rerolls still open to it read as its worth) or from the
+        // skip (short of Red Card's growth). What holding is worth is what the skip is, less Red
+        // Card's growth
+        let data = GameData::bundled();
+        let read = |shop: bool| {
+            let mut r = shop_run(&[("j_red_card", None, None)], &["j_jolly"]);
+            // (slots free and money for the rerolls that leaving gives up)
+            (r.dollars, r.joker_slots) = (45.0, 5);
+            r.screen = crate::save::Screen::PlanetPack;
+            r.open_pack = vec![crate::save::ItemCard { set: "Planet".into(), ..test_item(data, "c_mercury", 0) }];
+            r.consumables = vec![crate::save::ItemCard { set: "Planet".into(), ..test_item(data, "c_mars", 0) }];
+            if !shop {
+                r.shop = None;
+            }
+            analyze(&r, data, None, &quick())
+        };
+        for shop in [true, false] {
+            let a = read(shop);
+            let at = |k: &str| a.options.iter().position(|o| o.kind == k);
+            let (skip, hold) = (&a.options[at("skip").unwrap()], &a.options[at("hold").unwrap()]);
+            let mars = a.options.iter().find(|o| o.label == "Mars (you have it)").unwrap();
+            assert_eq!((hold.label.as_str(), at("leave").is_some()), ("hold Mars", shop));
+            assert!(at("hold") > at("skip") && at("leave").is_none_or(|l| Some(l) > at("hold")));
+            assert_eq!((hold.survive, hold.survive_next, hold.next_strength), (skip.survive, skip.survive_next, skip.next_strength));
+            assert!(skip.rank > hold.rank, "Red Card grows from the skip: {:?} {:?}", skip.rank, hold.rank);
+            assert_eq!(mars.vs_keep.as_ref().map(|v| v.gap), Some(mars.rank.unwrap() - hold.rank.unwrap()));
+            if let Some(l) = at("leave") {
+                assert_ne!(a.options[l].rank, hold.rank, "leaving gives up the rest of the shop");
+            }
+            assert_eq!(a.heuristics.contains(&BESIDE_PACK_NOTE), shop);
+        }
     }
 
     #[test]

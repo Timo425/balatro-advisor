@@ -642,7 +642,11 @@ pub fn from_value(g: &Value, data: &GameData, path: &Path, age_secs: Option<u64>
         .filter_map(|t| t.get("key").str().map(str::to_string))
         .collect();
 
-    let shop = (screen == Screen::Shop || !area(g, "shop_jokers").is_empty()).then(|| {
+    // The shop you're in: its own screen, or a pack opened in it (button_callbacks.lua
+    // `G.FUNCS.use_card` keeps the screen a pack was opened from, `G.FUNCS.end_consumeable` goes
+    // back to it), its card row bought empty or not. A tag's pack goes back to the blind select
+    let opened_from = Screen::from_state(int(game.get("PACK_INTERRUPT")));
+    let shop = (screen == Screen::Shop || screen.in_pack() && opened_from == Screen::Shop).then(|| {
         let row = area(g, "shop_jokers");
         let made_free = if screen == Screen::Shop { apply_pending_store_tags(g, &row, &mut tags, data) } else { 0 };
         let mut jokers = Vec::new();
@@ -921,6 +925,27 @@ mod tests {
         assert_eq!(shop.jokers[0].cost, 0);
         assert_eq!(s.tags, vec!["tag_double"]);
         assert_eq!((s.hand_size, s.round_hand_size_delta), (8, 0));
+    }
+
+    #[test]
+    fn a_pack_has_the_shop_it_was_opened_in_behind_it_whatever_is_left_on_its_row() {
+        // `STATE` 9 an Arcana pack, `PACK_INTERRUPT` the screen it goes back to: 5 the shop, 7 the
+        // blind select (a tag's pack: the save has no shop areas). Fails if the shop is told by
+        // its row having cards: a row bought empty still has its vouchers, packs and rerolls
+        let read = |state: i64, from: &str, row: bool| {
+            let mut text = SYNTHETIC.replace(r#"["STATE"]=5"#, &format!(r#"["STATE"]={state}"#)).replace(r#"["GAME"]={"#, &format!(r#"["GAME"]={{{from}"#));
+            if !row {
+                let (at, end) = (text.find(r#"["shop_jokers"]"#).unwrap(), text.rfind("},}").unwrap());
+                text.replace_range(at..end, r#"["shop_jokers"]={["cards"]={},},["shop_vouchers"]={["cards"]={[1]={["save_fields"]={["center"]="v_grabber",},["ability"]={["set"]="Voucher",},["cost"]=10,},},},"#);
+            }
+            from_value(&crate::lua::parse(&text).unwrap(), GameData::bundled(), Path::new("x"), None).unwrap().shop
+        };
+        let shop = r#"["PACK_INTERRUPT"]=5,"#;
+        let empty = read(9, shop, false).expect("the shop behind the pack, its row empty");
+        assert_eq!((empty.jokers.len(), empty.vouchers[0].key.as_str(), empty.reroll_cost), (0, "v_grabber", 5));
+        assert_eq!(read(9, shop, true).expect("with a joker on its row").jokers[0].key, "j_jolly");
+        assert!(read(9, r#"["PACK_INTERRUPT"]=7,"#, false).is_none(), "a tag's pack has none");
+        assert!(read(5, "", false).is_some() && read(7, "", false).is_none());
     }
 
     #[test]

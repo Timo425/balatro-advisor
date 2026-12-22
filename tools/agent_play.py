@@ -213,15 +213,19 @@ def options(a):
     keep = next((o["label"] for o in opts if o["kind"] in ("leave", "skip")), "keeping the money")
     tie = (a.get("shop_tie") or {}).get("tie")
     head = "The advisor's options, in its order" + (f" (tie band {tie:.0%} of the top's value)" if tie else "") + ":"
-    # with a pack open, what you do beside its pick is ranked apart, against leaving the shop
-    # (advise.rs `rank_on_screen`); unnumbered: only the moves carry numbers
+    # with a pack open, what you do beside its pick is ranked apart: the cards you hold against
+    # holding them, the shop against leaving it (advise.rs `rank_on_screen`); unnumbered: only
+    # the moves carry numbers
     pack = [o for o in opts if takes_the_pack(o)]
     rest = [o for o in opts if not takes_the_pack(o)]
     lines = [f"- {option(o, keep)}" for o in pack or rest]
-    if pack and rest:
-        lines.append("Beside the pack's pick (the shop once it closes, cards you hold), on your board without the pick:")
-        leave = next((o["label"] for o in rest if o["kind"] == "leave"), "not using it")
-        lines += [f"- {option(o, leave)}" for o in rest]
+    held = [o for o in rest if o["kind"] == "hold" or o["label"].endswith("(you have it)")]
+    shop = [o for o in rest if o not in held]
+    for what, of in (("The cards you hold", held), ("The shop once the pack closes", shop)):
+        if pack and of:
+            lines.append(f"{what}, beside the pack's pick, on your board without it:")
+            keep = next((o["label"] for o in of if o["kind"] in ("hold", "leave")), "keeping the money")
+            lines += [f"- {option(o, keep)}" for o in of]
     return "\n".join([head] + lines)
 
 
