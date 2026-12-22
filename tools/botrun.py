@@ -58,8 +58,8 @@ verdict on the advice. As of 2026-10-24 the bot:
   start, as their value counted them; a planet or such a tarot you hold, used when its
   "(you have it)" option is worth it (Blue Seals' planets, which it had held unused, and The
   High Priestess's; a held one that acts on the cards in hand or goes on cards is used only in a
-  blind, on Best play's word, below: its "(you have it)" option ranked first in the shop is
-  counted, "used in a blind"); since 2026-11-24, a money card's "hold it" option (The Hermit,
+  blind, on Best play's word, below, as the game allows: its "(you have it)" option ranked first in
+  the shop is passed over, and isn't counted since 2026-12-22, "used in a blind" before); since 2026-11-24, a money card's "hold it" option (The Hermit,
   Temperance, where a shop ahead pays more) bought and kept; a planet Best play says to use first; a Standard pack's playing-card pick (found by its label),
   the pack bought when the advisor ranks it first (valued since 2026-11-22; the Standard Tag
   still isn't). Before, every voucher, tarot and spectral was left and every "use X first"
@@ -68,22 +68,25 @@ verdict on the advice. As of 2026-10-24 the bot:
   opened by a Charm or Ethereal Tag included (Death's two cards put in order first, `target_places`);
   one held (made by a joker or a seal), used in a blind before a move when Best play says "use X
   first" (its `use_targets`, `tarot_to_use`), each use followed by a new analysis; a use refused
-  (or one it can't make) plays Best play's best move without a use, where its list has one.
+  (or one it can't make) plays Best play's best move without a use, where its list has one. Since
+  2026-12-22 a shop's tarots and spectrals that go on cards too (Aura aside, below), bought with a
+  free consumable slot and held until Best play names them (the log: "buy X to use in a blind",
+  then "use X on ... first"; one it never names stays held, and keeps its slot). Before, all were
+  refused ("would hold it until Best play uses it (gap 2)").
 - doesn't: a held tarot whose own value names cards in the hand when Best play doesn't say to use
   it first: held, and logged once a blind ("hold X: its value names …"; that value is against
-  never using it, not against using it later: gap 2); for the same reason a shop tarot or
-  spectral that goes on cards ("would hold it until Best play uses it (gap 2)": in 130 of the
-  owner's blind states holding one, Best play names some never or seldom, The Hanged Man, The Devil and
-  The Moon in none of 50, Justice in 1 of 16, and some often, The Empress in 11 of 16); the tarots
+  never using it, where Best play weighs using it now against a later hand: gap 4); the tarots
   and spectrals the advisor doesn't value ("not valued": Ectoplasm), one that makes a joker with
   your slots full when the advisor names no eligible sale for it ("needs a free joker slot"; since
   2026-12-20, full-row Judgement sells the joker its `sell_index`/`sell_key` names first, and The
   Emperor is bought/picked/used with its generated tarots used or held as the advice says), a shop
   or pack one needing consumable space with your consumable slots full ("needs a free consumable
-  slot"), a held Aura ("BalatroBot's use can't select its card": use.lua selects cards only for a
+  slot"; a planet too, refused by BalatroBot's `buy`, where the game's "buy and use" needs none), an
+  Aura, a shop's or held ("BalatroBot's use can't select its card": use.lua selects cards only for a
   consumable with `max_highlighted`), a card you hold that the advice would use beside a tag's open
   pack ("held, BalatroBot can't use it with a pack open": use.lua takes a blind or a shop, and no
-  shop comes after a tag's pack; counted since 2026-12-22), a pack
+  shop comes after a tag's pack; counted since 2026-12-22, one that needs cards in hand only where
+  the pack deals a hand), a pack
   pick that goes on cards whose value names none ("no cards named"), a skip whose tag is not
   valued at all (Foil, Double, Juggle on a Small blind…), and a blind whose analysis failed: it
   plays (an analysis past `ANALYSIS_TIMEOUT_S`, 300 s, counts as failed there; anywhere else it
@@ -225,11 +228,10 @@ GAMES = ("steam", "native", "windows")  # how the game runs: the docstring
 
 def pick_game():
     """`--game`, else BAV_GAME, else the machine's usual way: read before argparse, as the paths
-    below depend on it. Both only when botrun itself runs: tools that import it (botcheck) get the
-    default, which their replays don't depend on."""
-    main = __name__ == "__main__"
-    asked = os.environ.get("BAV_GAME", "") if main else ""
-    argv = sys.argv[1:] if main else []
+    below depend on it. `--game` only when botrun itself runs; a tool that imports it asks with
+    BAV_GAME (tools/livecheck.py), or gets the default (botcheck, whose replays don't depend on it)."""
+    asked = os.environ.get("BAV_GAME", "")
+    argv = sys.argv[1:] if __name__ == "__main__" else []
     for i, a in enumerate(argv):
         if a == "--game" and i + 1 < len(argv):
             asked = argv[i + 1]
@@ -517,10 +519,25 @@ def unvalued(o):
     return "not valued" in o["note"] or "(not modelled)" in o["note"]
 
 
+def needs_cards(key):
+    """Whether the game uses this tarot or spectral only with cards in hand (it goes on some, or acts on
+    them all): in a blind or a pack that deals a hand, never in the shop (card.lua
+    `Card:can_use_consumeable`)."""
+    return key in NEEDS_HAND or key not in TARGET_FREE
+
+
+def for_blind(o):
+    """Whether this shop option is a tarot or spectral you hold that waits for a blind: used there on
+    Best play's word (`tarot_to_use`), so its rank in the shop is no choice the bot passed up."""
+    return o["kind"] == "tarot" and held(o) and needs_cards(o.get("key"))
+
+
 def why_not_tarot(o, gs):
     """Why the bot doesn't take this shop tarot or spectral option (bought, then used or held for
-    a blind; or used from your consumables), as `not_followed` words it; None when it can. The
-    advisor's own words decide "not valued" (its note: Ectoplasm, ...)."""
+    a blind; or used from your consumables), as `not_followed` words it; None when it can. One that
+    goes on cards is bought to hold: Best play weighs a held one in every blind and names it when
+    its cards in hand are worth more than a later hand's (docs/design.md gap 4). The advisor's own
+    words decide "not valued" (its note: Ectoplasm, ...)."""
     key = o.get("key")
     if unvalued(o):
         return "not valued"
@@ -529,15 +546,7 @@ def why_not_tarot(o, gs):
     if key in USE_CANT_SELECT:
         return "BalatroBot's use can't select its card"
     if held(o):
-        # one that acts on the cards in hand or goes on cards: used in a blind, when Best play
-        # says "use X first" (on its cards: `tarot_to_use`); in the shop its top rank is counted
-        return "used in a blind" if key in NEEDS_HAND or key not in TARGET_FREE else None
-    if key not in TARGET_FREE:
-        # its value here counts it used on the next blind's best cards (`targets_later`), but a
-        # held one is used only on Best play's word, which names one only when its use helps the
-        # blind played (gap 2; The Hanged Man never, The Empress often): bought, it can fill a
-        # slot unused
-        return "would hold it until Best play uses it (gap 2)"
+        return "used in a blind" if for_blind(o) else None
     if not free_consumable_slot(gs):
         return "needs a free consumable slot"
     return None
@@ -631,8 +640,8 @@ def tarot_to_use(a, gs, refused):
     """The held tarot or spectral Best play says to use before this move ("use X first", on its
     `use_targets`), as (key, label, targets or None), or None. Only Best play's word: a held one
     whose own value names cards (its `targets`) says using it on them is worth more than never
-    using it, not that now beats later in the blind (gap 2; a destroying use isn't in the round at
-    all), so the bot holds it until Best play names it (`play_hand` logs it). A planet Best play
+    using it; Best play weighs it against a later hand's cards (gap 4), so the bot holds it until
+    Best play names it (`play_hand` logs it). A planet Best play
     names is left to `play_hand` (it changes no card in hand). `refused`: keys the game refused
     this move."""
     bp = a.get("best_play") or {}
@@ -730,7 +739,7 @@ def play_hand(sims, log):
     gs = rpc("gamestate")
     hand = cards(gs, "hand")
     # a held one whose own value names cards in this hand that Best play doesn't use first: held
-    # (`tarot_to_use`), logged once a blind (gap 2: what holding it on to a later hand costs)
+    # (`tarot_to_use`), logged once a blind
     for c in cards(gs, "consumables"):
         t = targets_of(a, c.get("key"))
         tag = (gs.get("ante_num"), gs.get("round_num"), c.get("key"))
@@ -911,7 +920,8 @@ def shop(sims, log):
         now, reach = rnd.get("p_win", 0), rnd.get("reach", 0)
         free = len(cards(gs, "jokers")) < (gs.get("jokers") or {}).get("limit", 5)
         acted, took = False, None
-        top = next((o for o in a.get("options", []) if not o.get("unaffordable") and not o["label"].startswith("pick ") and worth(o, a)), None)
+        # (a held tarot that waits for a blind isn't a choice made here: `for_blind`)
+        top = next((o for o in a.get("options", []) if not o.get("unaffordable") and not o["label"].startswith("pick ") and not for_blind(o) and worth(o, a)), None)
         if AGENT:
             # the agent's move among those the bot can try (leaving first): not a tarot the bot won't take
             # (`why_not_tarot`, the bot's limit, not the agent's), and one a step refuses isn't offered again
@@ -1116,6 +1126,10 @@ def take(o, a, gs, sims, log, force=False):
                 FOR_BLIND.append(key)
                 log.append(f"buy {o['label']} for the next blind")
                 return "tarot"
+            # one that goes on cards: held, and used in the blind Best play names it in
+            if key not in TARGET_FREE:
+                log.append(f"buy {o['label']} to use in a blind")
+                return "tarot"
             # a money card bought to hold (`hold`: The Hermit, Temperance where a shop ahead pays
             # more): kept, and used where its "(you have it)" option clears leaving
             if o.get("hold"):
@@ -1309,7 +1323,10 @@ def open_pack(sims, log):
         # and is followed there; a tag's pack, opened at the blind select (a blind waits to be
         # selected, which none does in a shop), has no shop behind it, so none comes: said here
         # (picks worth less than the skip come between it and them)
-        beside = [o for o in opts[next((i for i, o in enumerate(opts) if o["kind"] == "skip"), len(opts)) + 1:] if not o["label"].startswith("pick ")]
+        # (one that needs cards in hand can't be used in a pack that deals none: it waits for a blind)
+        waits = lambda o: for_blind(o) and not cards(gs, "hand")
+        beside = [o for o in opts[next((i for i, o in enumerate(opts) if o["kind"] == "skip"), len(opts)) + 1:]
+                  if not o["label"].startswith("pick ") and not waits(o)]
         if beside and held(beside[0]) and beside[0].get("beats_keep") and at_blind_select(gs):
             first = f"held, BalatroBot can't use it with a pack open: {beside[0]['kind']} {beside[0]['label']}"
         for o in opts:
@@ -1319,7 +1336,7 @@ def open_pack(sims, log):
                 # (an older build's list: held cards among the picks) one ranked above every
                 # pick: the game would let you use it here, BalatroBot's `use` only in a blind or
                 # a shop (use.lua `requires_state`)
-                if held(o) and first is None and why_not is None and not o.get("unaffordable"):
+                if held(o) and first is None and why_not is None and not o.get("unaffordable") and not waits(o):
                     first = f"held, BalatroBot can't use it with a pack open: {o['kind']} {o['label']}"
                 continue
             if o["kind"] not in ("joker", "planet", "card", "tarot"):

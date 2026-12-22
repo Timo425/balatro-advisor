@@ -46,8 +46,9 @@ Pick the check that answers the card's question:
 1. *Did something that worked break?* Snapshots of saved moments, old code against new, every
    changed decision explained: the workflow's step 4 for the advice, `tools/botcheck.py` for the
    bot. Before every commit.
-2. *Does it work in the real game?* For a bot change: one run of about 20 minutes on a seed where
-   the change comes up.
+2. *Does it work in the real game?* For a bot change: `tools/livecheck.py`, the bot acting on a saved
+   shop or blind select that holds the case (minutes; that the action works, not what it does to the
+   win rate), then one run of about 20 minutes where a seed brings the change up.
 3. *What does it do over whole runs?* Many bot runs, when the first two can't show the effect, on
    the seeds where it shows and sized to what the card expects. The bot must act on the advice being
    tested (`not_followed` in a run says where it didn't). Two runs of one seed compare choice by

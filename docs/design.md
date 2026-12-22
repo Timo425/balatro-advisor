@@ -222,8 +222,10 @@ its conclusion here:
 
 - **It measures the advice only where the bot follows it.** Each run records the top choices it
   couldn't take (`not_followed`); `tools/botrun.py`'s docstring keeps the list of what it follows.
-  Not followed today: a shop tarot that goes on cards (it would hold it, and a held one is used only
-  when Best play says "use X first", gap 2).
+  Since 2026-12-22 it buys a shop tarot that goes on cards and holds it until Best play says "use X
+  first" (gap 31); a run before then refused each one. Not followed today: Aura, and any shop
+  consumable while your consumable slots are full (a planet too, which the game would let you buy and
+  use at once).
 - **The same game seed and advisor seed give the same run,** so before and after pair seed by seed.
   Another advisor seed flips near-ties and the run goes its own way: no pair of runs says which played
   better, and no series here had a placebo.
@@ -817,9 +819,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    Ante 4 Big Blind (The Magician used with 4 hands left), is not this case: the race's target
    there, 9♦ 7♠, is the best of 5 pairs tried for the blind too (`whatif`, 14% → 31.5%), though
    Best play plays on without it at 29% (why: not read). One of the other 67 checked at its
-   start (7JR7ZTZ6, Ante 8's Big Blind, The Sun) wins at 100% without it. The bot holds none
-   in a blind: it uses a pack's at once and buys no shop one (gap 31), and none of the 161
-   blind selects it saved a game state for holds one. The fix it takes, the race weighing each
+   start (7JR7ZTZ6, Ante 8's Big Blind, The Sun) wins at 100% without it. The bot held none
+   in a blind then: it used a pack's at once and bought no shop one (it does since 2026-12-22, gap 31),
+   and none of the 161 blind selects it had saved a game state for held one. The fix it takes, the race weighing each
    of its rounds' projection by whether the blind in progress is won on that round with the
    set used, is the parked card "A tarot whose target wins this blind is used".
    In an open pack the same choice (targets by Ante 8 alone) costs little too, measured
@@ -4887,7 +4889,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    `Card:use_consumeable`). One valued on hands you'd hold (a shop's, a pack that deals no hand) is
    marked `targets_later`: its cards are chosen in the next blind's hand, where it is valued again.
    The bot picks pack tarots on their cards and uses a held one when Best play says to
-   (tools/botrun.py), and so buys none in the shop yet. A held tarot's own
+   (tools/botrun.py); since 2026-12-22 it buys them in the shop too and holds them for that. A held tarot's own
    cards say using it on them beats never using it; whether now beats keeping it, and the deck a
    use leaves, are in Best play's round since 2026-12-21 (gap 4), which until then named a use
    only when it helped the boss being played. Of the owner's 264
@@ -4895,8 +4897,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    pass) its own value named cards in 74; Best play said to use one first in 26, by tarot unevenly
    (The Empress in 11 of the 16 holding it, The Hanged Man, The Devil and The Moon in none of 50).
    The bot holds the rest and logs them (queue card "A tarot whose target wins this blind is
-   used"); in the shop, a tarot that goes on cards was the advisor's top pick the bot refused in 10
-   of its 161 Gold Stake runs (older code: Justice 4, The Hierophant 2, The Moon, The Sun, The
+   used"); in the shop, until 2026-12-22, a tarot that goes on cards was the advisor's top pick the bot
+   refused in 10 of its 161 Gold Stake runs (older code: Justice 4, The Hierophant 2, The Moon, The Sun, The
    Magician, Strength).
    Not fixed, as small: a card in hand is matched to the deck by `Card::same_kind`, which ignores a
    perma bonus (Hiker), so with two cards alike but for that bonus in hand the named place can be
