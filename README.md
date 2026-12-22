@@ -12,7 +12,7 @@ shows, in a small window that updates as you play:
 - **your options**: everything you can buy right now (jokers, planets, tarots, packs,
   rerolls, vouchers) ranked by your win chance afterwards, with the money and interest
   each leaves you. While a pack is open, its picks come first;
-- **worth digging for**: every joker and tarot the shop can still offer, ranked for this
+- **worth finding in the shop**: every joker and tarot the shop can still offer, ranked for this
   run, with the odds of seeing one that gets you to a target win chance;
 - a **style outlook**: which play style (flushes, pairs, held cards, …) has the most room,
   as the best two jokers each could add, against a boss two antes ahead;
@@ -26,7 +26,7 @@ covering the scoring effects of all 150 jokers. Win chances come from Monte Carl
 round simulations with a simple play/discard policy (a heuristic, not perfect play).
 Long-range numbers (the style outlook, money value) are estimates, and are labelled as such.
 
-![The advisor window in a shop at Ante 4: the blinds ahead, the jokers' shares, the shop's options ranked against the boss, and the jokers worth digging for](docs/images/advisor-shop.png)
+![The advisor window in a shop at Ante 4: the blinds ahead, the jokers' shares, the shop's options ranked against the boss, and the jokers worth finding in the shop](docs/images/advisor-shop.png)
 
 In a blind, the best play for the hand you hold (here against The Arm, which lowers the level of
 the hand you play):

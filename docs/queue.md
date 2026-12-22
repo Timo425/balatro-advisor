@@ -49,6 +49,7 @@ Gap 8: Ceremonial Dagger and unprojected growers
 Blind odds at risk read low: shown 10-90%, 63% shown and 74% won
 Glass cards break in the simulated round (card.lua `Card:shatter`)
 An open pack's screen: a shop item ranked among the pack's picks, and judged as if instead of them
+The live page's older texts in the player's words
 
 ## Queue
 
@@ -327,36 +328,6 @@ Prompt:
 Done = Best play names a held tarot's use where the deck it leaves pays later and using it now loses nothing, or gap 4 says why not. Claim it by the queue header's rule; finishing, delete your claim file.
 ```
 
-## The live page's older texts in the player's words
-
-Where: any (`tools/page_shot.py` on saved states: a headless Chrome)
-
-_Amended 2026-12-05 by the owner's BAVANG15 run (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, its states in their history `BAVANG15/`): texts they couldn't read mid-game, each still to become a label with its reason in a tooltip. (1) The face-down 💡 tip (`play.rs` `FACE_DOWN_NOTE`), a paragraph where a label goes: "nobody in their mind would read this". (2) A skip line with no verdict ("Skip → Garbage Tag: +$1 per unused discard this run") read as either what the tag does or advice to skip ("i dont know if its explaining what the skip is or telling me to skip"); a tag with no verdict says so on its line. (3) The Orbital Tag's "+3 levels to a random poker hand" (`ui.html` `tagInfo`), where the game has already set the hand (tag.lua `Tag:set_ability`, `G.GAME.orbital_choices`): name it, and the copies held Double Tags make (+9 there). (4) Best play's pick doesn't say whether it wins the round or is still short. (5) Two chances for one blind with no word on which is what: The Mouth's row 64% beside Best play's 89% (a5-r11; the gap itself is the card "The simulated player at The Mouth: 25 points under Best play on one hand"). (6) "Worth drawing: 7♠ (The Lovers, +2.1% by Ante 8) …" read as where to put The Lovers; it named 6♣ while 6♣ was in hand, then nothing once both were. (7) At Verdant Leaf only "sell the Trio" shows; that keeping every joker was raced and lost (`play.rs` `leaf_sales`) doesn't, so the owner read it as the only path seen. (8) Judgement's "needs a free joker slot, so sell one first" names no joker. (9) A tie in a pick's note ("Wild on 4♠ … can't be told apart from: 7♦") read as the advice preferring 4♠ ("isnt 7 much better here?"). (10) At the blind select the Big Blind's tag line shows a chance (the Buffoon Tag "at 98% it would get my pillar to at least 75%") but only the blind on offer gets a verdict, so the line read as a verdict missing: "why it doesnt actually suggest me to skip or not? that seems like a gap and inconsistent?"._
-
-_Step 1 done 2026-12-22 (cloud): 13 screens of BAVANG15 read by three fresh readers given only the screenshots: 35 of 70, 36 of 69 and 29 of 60 texts fail a glancing player (each reader's own count, many the same text). Their lists, texts quoted: the fixtures repo's `reviews/2026-12-22-0620-live-page-texts-read-cold.md`. The owner has the worst ten; rewriting starts on their word._
-
-_Moved up 2026-12-05 on the owner's word ("reprioritize and improve them", after BAVANG15): they now play the 25 benchmark seeds with the page, and ten of their notes in one run were texts they couldn't read mid-game (above); the advice they can't read is advice they don't use._
-
-_Amended 2026-11-23 by "A Standard pack in the shop is an option": a reader given only the page_shot of LK1JWUX3 a3-r5 (an agent) misread three of the options panel's texts. (1) The header says "ranked by win chance × By Ante 8", every win chance read 100%, yet a Standard Pack at ×1.08 sat 6th under leaving at ×1.00: it couldn't tell what the order follows (why it sits there isn't diagnosed: the tie order, the next ante's strength or the money spent). (2) "≈" before a name read as "approximately", not "can't be told apart from the one above". (3) "×1.08" next to "(now 100%)" read as 108%._
-
-_Found 2026-11-13 after "The shop's answer on screen while you're still in the shop": the owner couldn't connect its two new page texts to what was on screen ("long explainy text", "jargony"); they were rewritten as rows, and CLAUDE.md got the rule "The live page's text is for the owner mid-game" with `tools/page_shot.py` (screenshots of the page on a saved state). The first screenshot shows the same in older text: an option's note saying how its number is made, in the code's words, over 3 to 5 lines (Delayed Gratification's, Wasteful's), and section subtitles of the same kind. Changes what the page says, not what the advice picks: level 1 (the snapshot's picks and numbers unchanged; its note texts change and are listed)._
-
-Worth: moves no pick; it decides whether the owner can read the advice mid-game. On one Ante 2 shop's screenshot 2 of 3 option notes were of this kind (one data point); how many of the page's notes, subtitles and tips are, over the kinds of screen: not measured, step 1 counts them.
-
-Background:
-```
-balatro-advisor (Rust, this folder). CLAUDE.md: "The live page's text is for the owner mid-game". tools/page_shot.py. The texts: crates/cli/src/ui.html (titles, subtitles, tooltips) and the notes, tips and heuristics labels the core writes (crates/core/src/advise.rs and advise/: `note`, `order_tips`, `heuristics`).
-```
-
-Prompt:
-```
-1. Screenshot one saved state of each kind of screen (a shop early and late, each kind of pack, a blind's hand, the blind select) with tools/page_shot.py. A reader that hasn't seen the code (an agent given only the screenshots) says for each text what it tells them to do or expect; list the ones it gets wrong or can't use, by where they come from. Report the count and the worst ten to the owner before rewriting.
-2. Rewrite those: what the player is looking at or should do, in the game's words, one short line, on the thing it's about; how the number is made moves to the tooltip. Heuristics stay labelled and "not modelled" stays said (CLAUDE.md), in short form with the detail in the tooltip.
-3. Check again with a fresh reader on new screenshots. The snapshot before and after: picks and numbers identical, the changed texts listed. Commit and push.
-
-Done = the fresh reader says what each text on the screenshots tells it, and the owner has looked at one shop and one blind on the main PC.
-```
-
 ## The hands' times played valued (gap 18's rest)
 
 Where: any
@@ -481,6 +452,22 @@ Worth: small where measured, the Dagger not settled. Its growth counted free by 
 A lead cheaper than the whole: only the loss, for what is bought beside a Madness owned and for one bought onto a full row (A7LD1T91 a6-r16: today's advice puts it first; the judge reads the two picks even to the next boss), without the longer growth; the review's findings on the loss still to be settled.
 
 What's wrong: docs/design.md gap 8. By step: (1) a joker's loss measured over the growth runs' rounds (`sim::grown_over`) for every joker, not a formula for one; (2) Madness's step in `setting_blind` from the patch, the joker it takes chosen by the joker, not by its place in the row; (3) the Dagger's step, its hold in `PLACE_UNMODELLED` lifted, the order search scoring each order on the board `Board::at_blind_set` returns; (4) the bosses' odds on the row the blinds before them leave: gap 28's chain, parked on the owner's word, or named as not counted. Changes the engine and the valuation; test level 1 and the parity tier (its `SETTING_BLIND` group).
+
+## What's left of the live page's older texts
+
+Where: any (`tools/page_shot.py` on saved states: a headless Chrome)
+
+_In play: the page says whether Best play's hand beats the blind or is still short, says that keeping every joker was tried at Verdant Leaf, and loses the last texts about how the program works._
+
+_Left 2026-12-22 by "The live page's older texts in the player's words" (its ten worst texts and BAVANG15's text items are rewritten; the readers' lists before and after, texts quoted: the fixtures repo's `reviews/2026-12-22-0620-live-page-texts-read-cold.md` and `2026-12-22-0745-live-page-texts-read-cold-after.md`). Not done of that card: the owner's look at one shop and one blind on the main PC._
+
+Worth: moves no pick. (a)(1) is on every hand played; (a)(2) only at Verdant Leaf; (b) is on nearly every screen. How often the owner is held up by them: not measured, (a) is from their BAVANG15 notes.
+
+What's left:
+(a) BAVANG15's items that need the core to say something new, not a text: (1) Best play doesn't say whether the hand wins the blind or is still short ("that would help a lot here"): the page isn't given the chips scored so far; (2) at Verdant Leaf only the sale shows, not that keeping every joker was raced and lost (`play.rs` `leaf_sales`); (3) the Orbital Tag's line says "the hand named on the tag": the save has it (tag.lua `Tag:set_ability`, `G.GAME.orbital_choices`), the state doesn't read it.
+(b) From a last reading of the reworded spots (meanings mostly right, not in a two-second glance): what "Board strength by Ante 8" is measured against, "scores N% of Ante M's boss" still taken for a win chance at first, a boss reroll voucher's "would reroll X" beside a win chance of ±0, "3 bosses partly modelled", and Death's two cards. Texts two fresh readers still failed (35 of 70, 36 of 69 and 29 of 60 before; 22 of 86 and 17 of 62 after, each reader's own grouping): the header's "⚠ snapshot" and "reading checkpoint saves", the footer, "Coming with the full analysis …", Best play's subtitle, a growth line's "(as the simulated player plays them …)", "share of best-hand score" (the shares add up to more than 100%), the "Hand" column, "★ no Gold sticker" where no ★ shows, "X stays in the shop all ante …", "not modelled: bought with another joker on screen", "Deck-fixing: …", "selling X instead is as good, as far as the simulated rounds can tell", "not valued" read as worthless, a money tarot's "points of next-ante reach", a style with nothing to add shown as a bare "+", a row painted green though it lowers the chance, the Style outlook's subtitle (and its Ante 10 boss on the run's last blind), "27 jokers get you there" where the board is there already, the "Shop" column, "then scores 118%" in red, and the next ante's boss at 100% above the tables and 118% in them (the line above stops at 100%).
+(c) What the options' order follows: a reader of LK1JWUX3 a3-r5 (2026-11-23) saw a Standard Pack at ×1.08 6th, under leaving at ×1.00, with every win chance at 100%, and couldn't tell why; it isn't diagnosed (the tie order, the next ante's strength or the money spent). The subtitle now says "best overall first", the measure in its tooltip.
+Changes what the page says, not what the advice picks: level 1.
 
 ## The calibration log counts a blind as lost when the page sees another run
 

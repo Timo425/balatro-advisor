@@ -1789,11 +1789,11 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    skip-or-play's measure until 2026-12-04, the chance × the next ante × the long run whole,
    your board as it is, the $10 off the next ante's walk and the long run; within 3% a close
    call; not yet on the shop ranking's measure and ties as skip-or-play is since then, gap 39), a verdict only at the boss's own blind select (before it the
-   reroll can wait for the board the shops leave: "decide at its blind select"). On the owner's A7LD1T91 Ante 7 shop (the fixture
+   reroll can wait for the board the shops leave: "wait until the boss is next"). On the owner's A7LD1T91 Ante 7 shop (the fixture
    `shop_directors_cut_for_the_final_boss`, its expectation restored) the voucher went from
    below leaving (0.744 against 0.747) to first (0.925: the next ante 75% → 93%, Violet Vessel
    rerolled); on GA74B7U3 at Ante 8, where the owner held one with $18 and lost to Amber Acorn,
-   the boss's row says decide at its blind select at the first one (70% kept against 30% over
+   the boss's row says wait until the boss is next at the first one (70% kept against 30% over
    the four it can become, Violet Vessel among them) and keep at the boss's own (5.7% against
    4.5%). Still left of (a): Retcon's rerolls past the first, a
    reroll of this ante's boss and the next ante's paid from one walk's money (each walk pays its
@@ -3665,9 +3665,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    skip loses. A kept money tag's money is
    read from the money after this round with nothing spent in the shops between (high where a
    shop comes before that blind, and past the planet-level cap where money is worth more). The page shows the copies on the skip line
-   ("Skip → Handy Tag ×3 with your 2 Double Tags: +$39 now", a money or hand-size tag's line
-   the advice's own amount) and what playing keeps ("play's ×1.12 includes ×1.11 for keeping
-   your Double Tags", left out where keeping them adds under 0.5%, as at the win ante's Big
+   ("Skip tag: Handy Tag ×3 with your 2 Double Tags: +$39 now", a money or hand-size tag's line
+   the advice's own amount) and, in the verdict's tooltip, what playing keeps ("Playing's ×1.12
+   includes ×1.11 for keeping your Double Tags", left out where keeping them adds under 0.5%, as at the win ante's Big
    Blind); the copies of a tag whose effect isn't valued are shown too (a game
    fact), with no verdict as before. A kept money tag's money is counted on top of the round's
    and the tag's own copy's, as the skip side counts its own (an Investment Tag's $25 a copy,

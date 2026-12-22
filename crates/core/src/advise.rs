@@ -727,7 +727,8 @@ pub struct ShopOption {
     pub sell_index: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sell_key: Option<String>,
-    /// For jokers: the key (style tags in the page) and the game text.
+    /// For jokers: the key (style tags in the page) and the game text (a boss reroll voucher's: what
+    /// its note's verdict rests on).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -6026,7 +6027,9 @@ fn shop_options(
             o.label = v.name.clone();
             o.key = Some(v.key.clone());
             o.cost = v.cost;
-            o.note = format!("{}{}", if v.key == "v_retcon" { "reroll the boss for $10, as often as you like (one reroll a boss counted)" } else { "reroll the boss once per ante for $10" }, o.note);
+            let retcon = v.key == "v_retcon";
+            o.note = format!("{}: {}", if retcon { "boss rerolls, $10 each" } else { "one boss reroll an ante, $10" }, o.note);
+            o.desc = o.desc.map(|d| format!("{}: {d}", if retcon { "Reroll the boss for $10, as often as you like (one reroll a boss counted)" } else { "Reroll the boss once per ante for $10" }));
             out.push(o);
         }
         for v in shop.vouchers.iter().filter(|v| !matches!(v.key.as_str(), "v_directors_cut" | "v_retcon")) {
@@ -6159,7 +6162,7 @@ fn shop_options(
     for c in run.open_pack.iter().filter(|c| c.set == "Tarot" || c.set == "Spectral") {
         if let Some(t) = tarot_p(&c.key) {
             let (sell_index, sell_key, board) = tarot_sale(&c.key);
-            out.push(ShopOption { then: None, board, hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index, sell_key, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("pick {}", c.name), kind: "tarot".into(), cost: 0, p_win: t.p_win, note: if ctx.specs.iter().any(|x| x.horizon) { format!("{} · next ante reach {:.0}% → {:.0}%", t.note, t.reach_now * 100.0, t.reach * 100.0) } else { t.note.clone() }, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: t.money_gain, long_mult: None, key: Some(c.key.clone()), desc: None });
+            out.push(ShopOption { then: None, board, hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index, sell_key, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("pick {}", c.name), kind: "tarot".into(), cost: 0, p_win: t.p_win, note: match ctx.specs.iter().find(|x| x.horizon) { Some(x) => format!("{} · {}", t.note, boss_score(&x.label, t.reach, t.reach_now)), None => t.note.clone() }, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: t.money_gain, long_mult: None, key: Some(c.key.clone()), desc: None });
         }
     }
     for c in run.consumables.iter().filter(|c| c.set == "Tarot" || c.set == "Spectral") {
@@ -6276,7 +6279,7 @@ fn shop_options(
             None => String::new(),
         };
         let later = c.reach.iter().zip(&c.reach_delta).zip(&ctx.specs).find(|(_, sp)| sp.horizon).map(|((r, d), sp)| {
-            format!("{} reach {:.0}% → {:.0}%", sp.label, (r - d) * 100.0, r * 100.0)
+            boss_score(&sp.label, *r, r - d)
         });
         let stickers = {
             let mut v = Vec::new();
@@ -6686,11 +6689,16 @@ pub fn next_boss_pool(run: &RunState, data: &GameData) -> Option<std::sync::Arc<
     (!pool.is_empty()).then(|| pool.into())
 }
 
+/// The next ante's reach in an option's note: a share of that boss's score, not a win chance
+fn boss_score(ante: &str, with: f64, now: f64) -> String {
+    format!("scores {:.0}% of {ante}'s boss (now {:.0}%)", with * 100.0, now * 100.0)
+}
+
 /// Director's Cut / Retcon on offer: an option on your board, its price paid, whose walks
 /// through the shops ahead use the reroll on this ante's boss (its blind select still to come,
 /// not rerolled this ante) and on the next ante's, where the money left pays the reroll's $10
-/// (`Scores::with_reroll`, `money_value_walks`); its note says what a reroll of this ante's boss
-/// does on your board as it is, over the bosses the game could draw instead (`get_new_boss` in
+/// (`Scores::with_reroll`, `money_value_walks`); its note says whether to reroll this ante's boss,
+/// its `desc` what a reroll does on your board as it is, over the bosses the game could draw instead (`get_new_boss` in
 /// common_events.lua: allowed at this ante, showdown ones only on the final ante, banned ones
 /// out, least drawn first; `Ctx::reroll_into`)
 fn boss_reroll_option(ctx: &Ctx, run: &RunState, data: &GameData, spec: &Spec, now: f64) -> ShopOption {
@@ -6714,13 +6722,15 @@ fn boss_reroll_option(ctx: &Ctx, run: &RunState, data: &GameData, spec: &Spec, n
     let next = if ctx.specs.iter().any(|s| s.horizon && s.start.pool.is_some()) { "; the next ante's boss too, where your board does worse against it than against the others" } else { "" };
     let counted = format!(" (in the ranking: used at the boss's blind select where the money left after the shops pays it{next})");
     let Some(cur) = data.blinds.iter().find(|b| b.key == spec.blind_key && !b.boss.is_null()).filter(|_| !spec.in_progress()) else {
-        o.note = format!(": no boss left this ante to reroll{counted}");
+        o.note = "for later antes".into();
+        o.desc = Some(format!("no boss left this ante to reroll{counted}"));
         return o;
     };
     let eligible: Vec<&crate::data::Blind> = boss_pool(run, data, run.ante);
     let into = ctx.reroll_into(spec);
     if eligible.is_empty() || into.is_empty() {
-        o.note = format!(": no other boss to reroll {} into{counted}", cur.name);
+        o.note = format!("would keep {}", cur.name);
+        o.desc = Some(format!("no other boss to reroll {} into{counted}", cur.name));
         return o;
     }
     let avg = into.iter().map(|x| x.0).sum::<f64>() / into.len() as f64;
@@ -6730,7 +6740,11 @@ fn boss_reroll_option(ctx: &Ctx, run: &RunState, data: &GameData, spec: &Spec, n
     let turned = eligible.iter().filter(|b| crate::engine::score::turns_cards_down(&b.key)).count();
     let rough_note = if turned > 0 { format!("{rough_note}; {turned} of them deal cards face down, decided over 4 draws of them (heuristic)") } else { rough_note };
     let verb = if avg > now { "worth using on" } else { "keep" };
-    o.note = format!(": {verb} {} now ({:.0}% → {:.0}% on average over {} bosses it could become{rough_note}){counted}", cur.name, now * 100.0, avg * 100.0, eligible.len());
+    let unseen = if rough > 0 { format!(" · {rough} boss{} partly modelled", if rough > 1 { "es" } else { "" }) } else { String::new() };
+    // (as the boss's row at a blind select: within 3% is no verdict, `BossReroll`)
+    let close = (avg - now).abs() <= 0.03 * avg.max(now);
+    o.note = format!("{} {}{unseen}", if close { "a close call on" } else if avg > now { "would reroll" } else { "would keep" }, cur.name);
+    o.desc = Some(format!("{verb} {} now ({:.0}% → {:.0}% on average over {} bosses it could become{rough_note}){counted}", cur.name, now * 100.0, avg * 100.0, eligible.len()));
     o
 }
 
@@ -14159,7 +14173,10 @@ mod tests {
             r
         };
         let make = |discards: i64| make_in(discards, "AS KH QD 9C 7S 5H 4D 2C");
-        let bp = analyze(&make(0), GameData::bundled(), None, &quick()).best_play.unwrap();
+        let a = analyze(&make(0), GameData::bundled(), None, &quick());
+        // the tip says it in a line; how it's worked out is in the heuristics
+        assert!(a.heuristics.iter().any(|h| h.starts_with("Face-down cards") && h.contains("heuristic")), "{:?}", a.heuristics);
+        let bp = a.best_play.unwrap();
         let all: Vec<&PlayOption> = bp.alternatives.iter().collect();
         assert_eq!(bp.action, "play", "{:?}", bp.cards);
         let (lo, hi) = bp.score_range.unwrap();
@@ -14167,7 +14184,7 @@ mod tests {
         // each card named by its place and its order in the rank sort (gap 35)
         assert!(bp.cards.iter().all(|c| c.starts_with("face-down card, ") && c.ends_with("by the rank sort")), "{:?}", bp.cards);
         assert!(all.iter().all(|o| o.action == "play" && o.blind && o.score_range.is_some()), "{all:?}");
-        assert!(bp.tip.as_deref().is_some_and(|t| t.contains("heuristic")), "{:?}", bp.tip);
+        assert!(bp.tip.as_deref().is_some_and(|t| t.starts_with(play::FACE_DOWN_TIP)), "{:?}", bp.tip);
         let r = make(0);
         let mut chosen: Vec<_> = bp.indices.iter().map(|&i| r.hand[i].order_key()).collect();
         chosen.sort();
@@ -14270,7 +14287,7 @@ mod tests {
         assert!(p.blind && p.hand.starts_with("Flush"), "{:?}", shown(p));
         let (lo, hi) = p.score_range.unwrap();
         assert!(lo < hi && p.score == lo, "{:?}", shown(p));
-        assert!(p.tip.as_deref().is_some_and(|t| t.contains("64 draws")), "{:?}", p.tip);
+        assert!(p.tip.as_deref().is_some_and(|t| t.contains("average score")), "{:?}", p.tip);
     }
 
     #[test]
