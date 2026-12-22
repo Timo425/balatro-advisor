@@ -1257,6 +1257,28 @@ at the end of this section with the next number.
   Bot runs that held one lost 4-5 jokers to it, $19-27 of them (A7LD1T91-2, its Gros Michel maybe by
   itself; BAVANG11-4 and -5, until only Eternals were left).
 
+### H86
+
+- **Measured 2026-12-22, nothing changed:** a Glass card breaking in the simulated round (gap 18), on
+  460a438, cloud. No engine step breaks one (a scored Glass card breaks 1 in 4, state_events.lua
+  `evaluate_play`, card.lua `Card:shatter`). A card played isn't drawn again in its round, so inside
+  the round a break reaches only what reads the deck or a card destroyed: Erosion, Glass Joker, Caino,
+  Driver's License and, for a 9, Cloud 9. Of the owner's 6,533 saved states (53 seeds), 14 hold Glass
+  in the deck beside one of them, all 545MMUWQ's with Erosion: 2 hands at Ante 8's boss, won every
+  time as it is, where a break is +4 Mult on the hands left 1 time in 4, and 12 between hands (9
+  shops), whose picks weren't measured. This machine's 7,946 bot states: 16 (3 seeds; the bot keeps no
+  hands), not measured either. Glass Joker and Caino were never owned. The history check wasn't run,
+  and no Glass Joker board was built.
+  What a break costs the run isn't counted either. Best play's quick pass (74 of 110 stopped
+  undecided at the `small` budget) on the 119 saved hands holding a Glass card (17 seeds; 9 cut at 40 s)
+  scores one in 29 of 110, in 23 with a chance of 99% or more to win the round. 6 of those are at the
+  run's last boss, where a break costs nothing; of the 17 before it (8 seeds, 13 rounds), 5 list a
+  play as sure that scores none, 2 more one with a face-down card. The other 10 may need the Glass (BLZMQ7NJ's round falls from 100% to
+  20% without it). One Glass card taken out for good on those 13 rounds (`whatif --remove-cards`, 4,000
+  rounds a side): the next ante's boss falls by 5.6 points at most, 1.3 on average, and this ante's
+  blinds still to come by 8.7 at most. A break comes 1 time in 4, so scoring it costs about 1.4 points
+  at most on the next boss and 2.2 on a blind before it. Past the next boss: not measured.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6

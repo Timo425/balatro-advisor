@@ -208,7 +208,7 @@ What it has shown ([the first run's numbers](design-history.md#the-parity-tiers-
 other 13 explained, and the engine scored all 5,594 hands the same or in range. Known differences, by group: jokers
 that act when a blind is chosen and aren't modelled (Ceremonial Dagger and Madness, gap 8), Riff-raff's
 random jokers, Amber Acorn's shuffle and Crimson Heart (gap 15), a Glass card breaking (no step does
-it: the queue's Glass card), rolls in range. Valued outside the round, so not checked by a step: rent
+it: gap 18), rolls in range. Valued outside the round, so not checked by a step: rent
 and Gold cards' money, Popcorn, Rocket, Gros Michel's end, bosses' debuffs lifted. What the owner's
 history can't exercise: 39 of the 150 jokers never owned then, Violet Vessel, consumables used, buying,
 selling, skipping.
@@ -597,6 +597,9 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
     - [H17](design-history.md#h17) 2026-10-24 (gaps 36, 33): the joker a buy replaces is chosen by
       the ranking's measure, none kept by name.
   - *Best play, the simulated player and growth:*
+    - [H86](design-history.md#h86) 2026-12-22 (gap 18): a Glass card breaking in the simulated round
+      measured: inside the round it reaches 2 saved hands, and what it costs the next boss is
+      about 1.4 points at most; not built.
     - [H85](design-history.md#h85) 2026-12-22 (gap 8): Ceremonial Dagger's, Madness's and Fortune
       Teller's growth measured: few picks move, nothing changed; Madness built, not kept.
     - [H70](design-history.md#h70) 2026-12-03 (gap 34): banking a junk hand before the winning one:
@@ -3423,11 +3426,14 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    - The deck isn't counted: a card a play destroys or changes costs nothing in the round's
      value. Vampire is now one-sided (its ×Mult counts, the enhancements it strips don't: Best
      play feeds it Steel or Glass cards freely). A Glass card breaks 1 in 4 each hand it scores
-     (card.lua `Card:shatter`; the engine takes it out for the rest of the round,
-     `engine/score.rs`), so in a round won whatever is played, Best play plays it as readily
-     as anything else (raised in play 2026-10-11, run I6XKKH65: Glass K♠ with Photograph and
+     (card.lua `Card:shatter`; no engine step breaks one, which inside a round matters only to
+     a joker that reads the deck or a destroyed card, Erosion on 2 of the owner's saved hands:
+     [H86](design-history.md#h86)), so in a round won whatever is played, Best play plays it as
+     readily as anything else (raised in play 2026-10-11, run I6XKKH65: Glass K♠ with Photograph and
      Hanging Chad, ×64 Mult as the first card scored, in a Small Blind every move won; the
-     discard picked it, by $2 of money). Hand levels a round changes aren't counted either
+     discard picked it, by $2 of money; measured 2026-12-22, H86: 5 to 7 saved hands score one with a
+     play as sure beside it, for about 2 points of a later blind at most, through the next
+     boss). Hand levels a round changes aren't counted either
      (The Arm's −1, Burnt Joker, Space Joker: `LongRun::planet` prices a level), nor the game's
      own counts a round moves (each hand's times played: Supernova's Mult, Obelisk's most played
      hand). The fix: the engine reports a step's lasting card and level changes, valued
