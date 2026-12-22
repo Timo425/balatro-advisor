@@ -11,7 +11,8 @@
 
 Everything after `--` goes to botrun as it is; `--game native` is added. `--models a,b,c` plays one agent run
 per model in a row on the one machine (one setup, one sign-in: a CLI's sign-in is its account's, the model a
-flag), each with `--agent-model` set and the model added to the label; each run is pulled home as it ends. The machine is a TPU v5e one by
+flag), each with `--agent-model` set and the model added to the label; every run, of a series or of several
+`--seeds`, is pulled home as it ends. A benchmark batch shared with this PC: tools/bench_split.py. The machine is a TPU v5e one by
 default (24 cores, about 2x the main PC on CPU work, 3.43 compute units/h; its TPU unused), `--machine cpu`
 the high-RAM CPU one (8 cores, 0.26 units/h); at most two machines run at once on the owner's plan
 (vault AI/Agentic/colab.md has the measurements). It needs the official Colab CLI signed in
@@ -299,6 +300,25 @@ def upload(session, local, remote, tries=3):
     sys.exit(f"upload of {local.name} failed: {out[-300:]}")
 
 
+MACHINES = {"v5e": ["--tpu", "v5e1"], "cpu": ["--high-mem"]}
+
+
+def rent(session, machine):
+    """Takes a machine; "" once it's ready, else what Colab said."""
+    code, out = colab("new", "-s", session, *MACHINES[machine], timeout=300)
+    return "" if "READY" in out else out or f"colab new ended with {code}"
+
+
+def send_parts(session, parts):
+    for t in parts:
+        upload(session, t, f"/root/{t.name}")
+
+
+def start_setup(session):
+    sh_retried(session, "cd /root && for t in game.tgz rest.tgz; do [ ! -f $t ] || { tar xzf $t --no-same-owner && rm $t; }; done; "
+               "[ -f /root/setup.log ] || (setsid nohup /root/setup.sh > /root/setup.log 2>&1 < /dev/null &)", timeout=600)
+
+
 CLAUDE_ACCOUNTS = ("main", "secondary")
 
 
@@ -343,13 +363,10 @@ def game_exe():
     return exe
 
 
-def pack(clis, commit, series):
-    """The files for the machine, in parts small enough for one upload each (~70 MB fails at times)."""
+def pack_game(root):
+    """The native game, the bot's save folder and the game file, laid out under `root` as on the machine."""
     if not (NATIVE / "love/bin/love").exists() or not (NATIVE / "liblovely.so").exists():
         sys.exit(f"no native setup in {NATIVE} (vault Arvutimängud/Balatro/advisor-second-machine.md §9)")
-    if STAGE.exists():
-        shutil.rmtree(STAGE)
-    root = STAGE / "root"
     nat = root / ".local/share/balatro-advisor/native"
     nat.mkdir(parents=True)
     shutil.copytree(NATIVE / "love", nat / "love", symlinks=True)
@@ -358,12 +375,37 @@ def pack(clis, commit, series):
     # the mods' own lovely/ folders are their patches; only Lovely's top-level lovely/ (logs, dumps) stays home
     shutil.copytree(mods, nat / "BotMods", ignore=lambda d, names: [n for n in names if (n == "lovely" and pathlib.Path(d) == mods) or n == ".stfolder"])
     shutil.copytree(SAVE, root / ".local/share/love/BalatroBot")
-    if DEST.exists():
-        shutil.copytree(DEST, root / "bot-colab")
     (root / "game").mkdir()
     shutil.copy2(game_exe(), root / "game/Balatro.exe")
-    (root / "setup.sh").write_text(SETUP.replace("{commit}", commit).replace("{vibe}", VIBE_VERSION)
-                                   .replace("{claude_install}", CLAUDE_INSTALL.replace("{claude}", claude_version() if "claude" in clis else "")))
+
+
+def setup_script(commit, clis=()):
+    return (SETUP.replace("{commit}", commit).replace("{vibe}", VIBE_VERSION)
+            .replace("{claude_install}", CLAUDE_INSTALL.replace("{claude}", claude_version() if "claude" in clis else "")))
+
+
+def tar_parts(root, stage):
+    """`root` in parts small enough for one upload each (~70 MB fails at times)."""
+    parts = []
+    for name, members in (("game", ["game"]), ("rest", [p.name for p in root.iterdir() if p.name != "game"])):
+        t = stage / f"{name}.tgz"
+        with tarfile.open(t, "w:gz") as tar:
+            for m in members:
+                tar.add(root / m, arcname=m)
+        parts.append(t)
+    return parts
+
+
+def pack(clis, commit, series):
+    """The files for the machine, in parts."""
+    if STAGE.exists():
+        shutil.rmtree(STAGE)
+    root = STAGE / "root"
+    root.mkdir(parents=True)
+    pack_game(root)
+    if DEST.exists():
+        shutil.copytree(DEST, root / "bot-colab")
+    (root / "setup.sh").write_text(setup_script(commit, clis))
     (root / "run.sh").write_text(RUN.replace("{runs}", run_lines(series, PROBE)).replace("{token_env}", TOKEN_READ))
     if PROBE:
         (root / "probe.py").write_text(PROBE_PY)
@@ -386,14 +428,7 @@ def pack(clis, commit, series):
     for f in ("setup.sh", "run.sh", "bwrap-standin.py"):
         if (root / f).exists():
             (root / f).chmod(0o755)
-    parts = []
-    for name, members in (("game", ["game"]), ("rest", [p.name for p in root.iterdir() if p.name != "game"])):
-        t = STAGE / f"{name}.tgz"
-        with tarfile.open(t, "w:gz") as tar:
-            for m in members:
-                tar.add(root / m, arcname=m)
-        parts.append(t)
-    return parts
+    return tar_parts(root, STAGE)
 
 
 def pull_and_stop(session):
@@ -404,7 +439,7 @@ def pull_and_stop(session):
 
 def pull(session):
     """The machine's run folder into DEST (the runs so far); exits, leaving the machine running, if it can't."""
-    out = sh_retried(session, "umask 077; cp /root/run.log /root/setup.log /root/bot-colab/ 2>/dev/null; cd /root && tar czf bot.tgz --exclude=.env bot-colab && ls -la bot.tgz")
+    out = sh_retried(session, "umask 077; cp /root/run.log /root/setup.log /root/bot-colab/ 2>/dev/null; cd /root && rm -f bot.tgz; tar czf bot.tgz --exclude=.env bot-colab; [ $? -le 1 ] && ls -la bot.tgz")
     if "bot.tgz" not in out:
         sys.exit(f"nothing to pull ({out[-200:]}): the machine is left running ({session}); retry with --stop")
     else:
@@ -533,8 +568,13 @@ def check_claude(session, account):
         print(colab("sessions")[1])
 
 
+def runs_home():
+    """How many runs DEST holds."""
+    f = DEST / "runs.jsonl"
+    return sum(1 for _ in open(f, encoding="utf-8")) if f.is_file() else 0
+
+
 def watch(session):
-    pulled = 0
     while True:
         code, listed = colab("sessions")
         if code == 124:  # the CLI hung, not the machine: ask again next time
@@ -542,17 +582,17 @@ def watch(session):
             continue
         if f"[{session}]" not in listed:
             sys.exit(f"no Colab session {session}: the machine is gone, and with it what it hadn't sent")
-        out = sh(session, "tail -1 /root/run.log; echo \"RUNS $(grep -c botrun-exit /root/run.log) OF $(grep -c '^echo .botrun-exit' /root/run.sh)\"")
+        out = sh(session, "tail -1 /root/run.log; echo \"RUNS $(grep -c botrun-exit /root/run.log) OF $(grep -c '^echo .botrun-exit' /root/run.sh) "
+                  "LOGGED $(cat /root/bot-colab/runs.jsonl 2>/dev/null | wc -l)\"")
         lines = [l for l in out.splitlines() if l != "step-done"]
         count = next((l.split() for l in lines if l.startswith("RUNS ")), None)
         print(time.strftime("%H:%M"), next((l for l in lines if not l.startswith("RUNS ")), "")[:160], flush=True)
-        if count and len(count) == 4 and count[1].isdigit() and count[3].isdigit():
+        if count and len(count) == 6 and count[1].isdigit() and count[3].isdigit() and count[5].isdigit():
             ended, runs = int(count[1]), int(count[3])
             if runs and ended >= runs:
                 break
-            if ended > pulled:  # a run of the series ended: home now, not at the end
+            if int(count[5]) > runs_home():  # a run ended (of --models, or of one botrun's seeds): home now, not at the end
                 pull(session)
-                pulled = ended
         time.sleep(POLL_S)
     pull_and_stop(session)
 
@@ -609,16 +649,13 @@ def main():
     code, listed = colab("sessions")
     if f"[{a.session}]" in listed:
         sys.exit(f"a Colab session {a.session} is running: --attach to it, --stop it, or name another (--session)")
-    kind = ["--tpu", "v5e1"] if a.machine == "v5e" else ["--high-mem"]
-    code, out = colab("new", "-s", a.session, *kind, timeout=300)
-    if "READY" not in out:
+    out = rent(a.session, a.machine)
+    if out:
         sys.exit(f"no {a.machine} machine: {out.splitlines()[-1] if out else out} (at most two run at once; try --machine cpu)")
     print(f"machine ready ({a.machine}), uploading", flush=True)
-    for t in parts:
-        upload(a.session, t, f"/root/{t.name}")
+    send_parts(a.session, parts)
     shutil.rmtree(STAGE)  # the local copy holds the Vibe key too (a Vibe run's)
-    sh_retried(a.session, "cd /root && for t in game.tgz rest.tgz; do [ ! -f $t ] || { tar xzf $t --no-same-owner && rm $t; }; done; "
-               "[ -f /root/setup.log ] || (setsid nohup /root/setup.sh > /root/setup.log 2>&1 < /dev/null &)", timeout=600)
+    start_setup(a.session)
     while True:  # Rust and the advisor's build: about 4 minutes on v5e
         time.sleep(30)
         out = sh(a.session, "tail -1 /root/setup.log")

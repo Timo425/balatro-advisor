@@ -79,6 +79,12 @@ bot would choose without the game: a natural run may never reach the spot. It sa
 what it does to the win rate. Its output has a folder of its own, outside `runs.jsonl`, and the bot's
 Profile 3 is put back afterwards; the game takes one bot at a time, so it stops when another plays.
 
+`tools/bench_split.py` plays the benchmark batch on the main PC and two rented Colab machines at once: one list
+of seeds, the longest first, each machine taking the next when it is free, each run home as it ends and a lost
+one handed out again. `--pilot BAVANG15` plays a seed on every machine and compares the runs move by move;
+`--status` shows where a batch stands; the same command resumes a cut one. It works from a worktree of the
+batch's commit, never from the shared checkout. `tools/colab_run.py` is the single rented machine under it.
+
 ## Finding saved games
 
 `tools/find_saves.py` finds the saves that hold a situation: `tools/find_saves.py bl_hook
