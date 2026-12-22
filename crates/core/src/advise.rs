@@ -6273,11 +6273,13 @@ fn shop_options(
             out.push(ShopOption { then: None, board, hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index, sell_key, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("pick {}", c.name), kind: "tarot".into(), cost: 0, p_win: t.p_win, note: match ctx.specs.iter().find(|x| x.horizon) { Some(x) => format!("{} · {}", t.note, boss_score(&x.label, t.reach, t.reach_now)), None => t.note.clone() }, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: t.money_gain, long_mult: None, key: Some(c.key.clone()), desc: None });
         }
     }
-    // (one that goes on cards: used here where a hand is dealt, else said to wait for a blind)
+    // (one that goes on cards: used here where a hand is dealt, else said to wait for a blind; every
+    // other one can be used here, `needs_hand`)
+    let waits = |key: &str| !run.screen.deals_hand() && data.center(key).is_some_and(|c| crate::engine::consumable::needs_hand(key, &c.config));
     for c in run.consumables.iter().filter(|c| c.set == "Tarot" || c.set == "Spectral") {
         if let Some(t) = tarot_p(&c.key) {
             let (sell_index, sell_key, board) = tarot_sale(&c.key);
-            out.push(ShopOption { then: None, board, hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index, sell_key, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("{} (you have it)", c.name), kind: "tarot".into(), cost: 0, p_win: t.p_win, note: if Pays::of(data, run, &c.key).is_some() || !run.hand.is_empty() { t.note.clone() } else { format!("{} · use it during a blind", t.note) }, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: t.money_gain, long_mult: None, key: Some(c.key.clone()), desc: None });
+            out.push(ShopOption { then: None, board, hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index, sell_key, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("{} (you have it)", c.name), kind: "tarot".into(), cost: 0, p_win: t.p_win, note: if waits(&c.key) { format!("{} · {IN_A_BLIND}", t.note) } else { t.note.clone() }, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: t.money_gain, long_mult: None, key: Some(c.key.clone()), desc: None });
         }
     }
     for pk in run.shop.as_ref().map(|s| s.boosters.clone()).unwrap_or_default().iter().filter(|p| p.key.starts_with("p_spectral")) {
@@ -7051,6 +7053,9 @@ pub(crate) fn takes_the_pack(o: &ShopOption) -> bool {
 
 /// How the label of an option that uses a card you hold ends
 const YOU_HAVE_IT: &str = " (you have it)";
+
+/// Said on a card you hold that can't be used on this screen (`engine::consumable::needs_hand`)
+const IN_A_BLIND: &str = "not usable here, use it in a blind";
 
 /// Whether an option uses a card you hold
 fn uses_a_held_card(o: &ShopOption) -> bool {
@@ -10788,6 +10793,26 @@ mod tests {
         let notes = |v: &[ShopOption]| beside_pack_notes(v);
         assert_eq!((notes(&tag), notes(&both)), (vec![HELD_BESIDE_PACK_NOTE], vec![HELD_BESIDE_PACK_NOTE, BESIDE_PACK_NOTE]));
         assert!(notes(&picks).is_empty() && notes(&rest).is_empty() && notes(&[&picks[..], &rest[4..5]].concat()).is_empty());
+    }
+
+    #[test]
+    fn a_held_card_that_needs_a_hand_says_so_where_none_is_dealt() {
+        // The Lovers goes on a card in hand: a shop deals none, an Arcana pack does, though a save
+        // made as it opens holds none yet. The Emperor can be used on either. Fails where the note
+        // is read off the hand's cards, or said of every tarot
+        let data = GameData::bundled();
+        let says = |screen: crate::save::Screen, key: &str| {
+            let mut r = shop_run(&[], &["j_jolly"]);
+            r.consumables = vec![test_item(data, key, 0)];
+            if screen.in_pack() {
+                r.open_pack = vec![test_item(data, "c_hermit", 0)];
+            }
+            r.screen = screen;
+            let a = analyze(&r, data, None, &quick());
+            a.options.iter().find(|o| uses_a_held_card(o)).unwrap().note.ends_with(IN_A_BLIND)
+        };
+        use crate::save::Screen::{Shop, TarotPack};
+        assert_eq!([says(Shop, "c_lovers"), says(TarotPack, "c_lovers"), says(Shop, "c_emperor")], [true, false, false]);
     }
 
     #[test]
@@ -15245,7 +15270,8 @@ mod tests {
         }
         // one you hold leaves its own slot
         r.consumables = vec![test_item(data, "c_emperor", 0), test_item(data, "c_hermit", 0)];
-        assert!(option(&analyze(&r, data, None, &quick()), "The Emperor (you have it)").note.starts_with("creates 1 random tarot ·"));
+        let own = option(&analyze(&r, data, None, &quick()), "The Emperor (you have it)").note.clone();
+        assert!(own.starts_with("creates 1 random tarot") && !own.contains("tarots"), "{own}");
     }
 
     #[test]

@@ -4987,9 +4987,18 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    holding a Hermit or Temperance, whose later use the advice plans, isn't judged. Where the pick
    moved too the two are judged as one, counted apart. Code that ranked these against the skip has
    the skip stand in for doing nothing there, and a side that listed nothing is played as doing
-   nothing. It plays a skip (not with Red Card) and a joker picked from the pack, with the sale the
+   nothing. Where a side didn't have a list, or may have shown another row first (a tag's pack or an
+   emptied shop by the code from 9f586b8 to 9aa1710: its held cards told from nothing), that is written
+   beside the move, or on a `same` line where both sides have you do the same (`shop_picks.rs`
+   `Side`). It plays a skip (not with Red Card) and a joker picked from the pack, with the sale the
    advice names, and turns down a full row no sale frees a slot in (`Board::slots_freed_by_sale`). A
-   held card used first frees its slot and is the last one used, for The Fool. Not played, said so:
+   held card used first frees its slot and is the last one used, for The Fool. Since the fix-forward
+   after 68fcaa5 only a use the game allows is played (card.lua `Card:can_use_consumeable`:
+   `Judge::cant_use`): with no free slot, no joker to go on, nothing to copy or no card in hand worth
+   it, the card stays, and an option naming it isn't judged; and on a screen that deals no hand (a
+   Buffoon, Celestial or Standard pack, the shop: `Screen::deals_hand`) a held card that needs one waits
+   for a blind, so it's played after the option's other steps, its slot full for them, and one bought
+   needs a free slot. Not played, said so:
    a playing card from a pack, a card bought to hold, a second change to the deck after a card was
    destroyed, a joker whose own ability isn't a fresh one's (a To Do List's hand, a Loyalty Card's
    count). The rest of the visit (rerolls, buys) is played only where there's a shop.
@@ -5004,8 +5013,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    a5-r11. What the 52 don't move, the judge played on made pairs (12 trials a policy, 2026-12-22):
    a held card before the pick on I6XKKH65 a4-r9, The Chariot before The Hermit +0.121 ± 0.014 on
    the pick alone (the +0.164 ± 0.064 read before was against leaving), The Lovers before The Fool
-   on BAVANG15 a7-r13 +0.007 ± 0.003 and a Hanged Man with nothing worth destroying on EH6FFRAK
-   a5-r12 +0.000; and a pick with its sale, Bootstraps for Superposition on 3L1TV9BZ a4-r10, +0.019
+   on BAVANG15 a7-r13 +0.007 ± 0.003 (a Hanged Man with nothing worth destroying on EH6FFRAK a5-r12
+   read +0.000 there: used on no card, which the game doesn't allow; not judged since); and a pick with its sale, Bootstraps for Superposition on 3L1TV9BZ a4-r10, +0.019
    ± 0.013, with the reroll behind it counted apart.
    Left: (a) the shop behind the pack is valued on your board and money without the pick (heuristic,
    said in the output; ranked again once the pack closes): a pick that takes your last free slot

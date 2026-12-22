@@ -39,6 +39,7 @@
 
 #![allow(dead_code)]
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use balatro_advisor::engine::joker::Joker;
@@ -149,10 +150,11 @@ pub const PICK: &str = "@";
 /// the ranking's order: with a pack open, its picks and the skip, the cards you hold, the shop;
 /// else one list. What each of the two beside the pick is told from, doing nothing there, is in it:
 /// holding, leaving. (Code from before 2026-12-22 has no option for one or both: it ranked them
-/// against leaving, before that against the skip, which stands in for it, at its place in the
-/// ranking: a card or a shop's item it ranked below that was one it said not to use or buy. Read
-/// wrong for a tag's pack from 9f586b8 to 2026-12-22: the cards held were a list of their own
-/// after the skip there, with nothing to tell them from, so the first of them led it.)
+/// against leaving, before that against the skip, which stands in for it (`STAND_IN`), at its
+/// place in the ranking: a card or a shop's item it ranked below that was one it said not to use or
+/// buy. Not so for a tag's pack from 9f586b8 to 2026-12-22: the cards held were a list of their own
+/// after the skip there, with nothing to tell them from, so the page led with the first of them
+/// where the skip leads here. What such a list showed first is kept beside its leader: `Side`.)
 pub fn lists(options: &[advise::ShopOption]) -> Vec<(&'static str, Vec<&advise::ShopOption>)> {
     if !options.iter().any(|o| o.kind == "skip") {
         return vec![("", options.iter().collect())];
@@ -167,10 +169,101 @@ pub fn lists(options: &[advise::ShopOption]) -> Vec<(&'static str, Vec<&advise::
     vec![("", of(&takes_the_pack)), (HELD, beside(&uses_held, &["hold", "leave", "skip"])), (BESIDE, beside(&shop, &["leave", "skip"]))]
 }
 
-/// What the judge plays for a side whose advice listed nothing in a list beside the pick (a shop
-/// it didn't see behind the pack): doing nothing there
-pub fn nothing_there(list: &str) -> String {
-    if list == HELD { PICK.into() } else { format!("{PICK}+leave") }
+/// What the judge plays for doing nothing in a list beside the pick, or why it can't: holding what
+/// you hold, leaving the shop. By what you hold, so both sides of a move read it alike, an option of
+/// its own, one standing in for it (`STAND_IN`) or a list the side didn't have (`fill_unseen`):
+/// which code plans to hold a money card isn't in every base's options.
+pub fn nothing_there(list: &str, run: &save::RunState) -> Result<String, String> {
+    if list != HELD {
+        return Ok(format!("{PICK}+leave"));
+    }
+    if run.consumables.iter().any(|c| matches!(c.key.as_str(), "c_hermit" | "c_temperance")) {
+        return Err(MONEY_HELD.into());
+    }
+    Ok(PICK.into())
+}
+
+/// Why holding what you hold isn't judged, on any side (`nothing_there`)
+pub const MONEY_HELD: &str = "a money card held for a later shop: the judge doesn't use it there";
+
+/// Said on the skip where it's in a list beside the pick (`lists`): code with no option of the list's
+/// own for doing nothing there
+pub const STAND_IN: &str = "the skip, standing in for doing nothing there";
+
+/// One side's picks for the judge: each list's leader, and apart from it what the page may have
+/// listed first instead, so that a change of what's listed isn't read as one of what you do, nor lost
+/// where you do the same. That's a list the side didn't have (`fill_unseen`), and one of cards held led
+/// by the skip with no list of the shop's beside it: a tag's pack, or a shop bought empty that the code
+/// didn't see. There the code before 9f586b8 said to use none of them, and the code from it to 9aa1710
+/// listed the first of them on top, told from nothing; the options don't say which. Any other list led
+/// by the skip or by leaving was told from it: its first row is what the code said to do.
+#[derive(Clone, Debug, Default)]
+pub struct Side {
+    pub top: BTreeMap<String, Row>,
+    pub shown: BTreeMap<String, String>,
+}
+
+/// `picks.tsv`'s rows as a side
+pub fn side(rows: Vec<Row>) -> Side {
+    let mut out = Side::default();
+    for r in rows.iter().filter(|r| r.1 <= 1) {
+        out.top.insert(r.0.clone(), r.clone());
+    }
+    for r in rows.into_iter().filter(|r| r.1 > 1) {
+        let state = state_of(&r.0);
+        let led = r.0.ends_with(HELD) && !out.top.contains_key(&format!("{state}{BESIDE}")) && out.top.get(&r.0).is_some_and(|t| t.4.ends_with(STAND_IN));
+        if led {
+            out.shown.entry(r.0).or_insert_with(|| format!("the skip or, told from nothing, {}", r.3));
+        }
+    }
+    out
+}
+
+/// An open pack's list beside its pick on one side only: the other side's advice listed nothing
+/// there, so it had you do nothing (`run`: the state's, by its name). How many were filled in.
+pub fn fill_unseen(before: &mut Side, after: &mut Side, run: impl Fn(&str) -> Result<save::RunState, String>) -> usize {
+    let mut n = 0;
+    let had = [before.top.keys().cloned().collect::<Vec<_>>(), after.top.keys().cloned().collect()];
+    for (keys, other) in had.iter().zip([&mut *after, &mut *before]) {
+        for k in keys {
+            let state = state_of(k);
+            if state == k || !other.top.contains_key(state) || other.top.contains_key(k) {
+                continue;
+            }
+            let (option, why) = match run(state).and_then(|r| nothing_there(&k[state.len()..], &r)) {
+                Ok(s) => (s, String::new()),
+                Err(e) => ("-".into(), e),
+            };
+            other.top.insert(k.clone(), (k.clone(), 1, option, "nothing listed there".into(), why));
+            other.shown.insert(k.clone(), "nothing listed there".into());
+            n += 1;
+        }
+    }
+    n
+}
+
+impl Side {
+    /// What the page listed first in list `k`
+    pub fn first(&self, k: &str) -> &str {
+        self.shown.get(k).or_else(|| self.top.get(k).map(|r| if r.3.is_empty() { &r.2 } else { &r.3 })).map_or("", |s| s)
+    }
+}
+
+/// What a row has you do: its judge's option, its label where it has none (holding a money card is
+/// one thing to do, whatever row says it)
+pub fn id(r: &Row) -> String {
+    match r.2.as_str() {
+        "-" if r.4.starts_with(MONEY_HELD) => MONEY_HELD.into(),
+        "-" => format!("label {}", r.3),
+        o => o.into(),
+    }
+}
+
+/// The lists beside a pick that may show something else first on the two sides (`Side::shown`), yet
+/// have you do the same: no moved pick, and said rather than dropped
+pub fn relisted(before: &Side, after: &Side) -> Vec<String> {
+    let differs = |k: &&String| (before.shown.contains_key(*k) || after.shown.contains_key(*k)) && before.first(k) != after.first(k);
+    after.top.iter().filter(|(k, new)| before.top.get(*k).is_some_and(|old| id(old) == id(new)) && differs(k)).map(|(k, _)| k.clone()).collect()
 }
 
 /// A row's state, its list's `HELD` or `BESIDE` left off
@@ -188,12 +281,7 @@ pub fn with_pick(option: &str, pick: &str) -> String {
 /// option beside its pick is played with one (`PICK`)
 pub fn judge_option(o: &advise::ShopOption, list: &str, run: &save::RunState, data: &GameData) -> Result<String, String> {
     if !list.is_empty() && matches!(o.kind.as_str(), "hold" | "leave" | "skip") {
-        // (by what you hold, so both sides of a move read it alike: which code plans it isn't in every
-        // base's options)
-        if list == HELD && run.consumables.iter().any(|c| matches!(c.key.as_str(), "c_hermit" | "c_temperance")) {
-            return Err("a money card held for a later shop: the judge doesn't use it there".into());
-        }
-        return Ok(nothing_there(list));
+        return nothing_there(list, run);
     }
     let own = own_step(o, run, data)?;
     Ok(match list {
@@ -286,8 +374,25 @@ fn own_step(o: &advise::ShopOption, run: &save::RunState, data: &GameData) -> Re
 }
 
 /// A `picks.tsv` row: the state, the option's place, the judge's option (`-`: none), the label,
-/// why it can't be judged
+/// why it can't be judged (or, beside an option it plays, `STAND_IN`)
 pub type Row = (String, usize, String, String, String);
+
+/// The rows of state `name`: the first `top` options of each of its `lists`
+fn rows_of(name: &str, options: &[advise::ShopOption], run: &save::RunState, data: &GameData, top: usize) -> Vec<Row> {
+    if options.is_empty() {
+        return vec![(name.into(), 0, "-".into(), String::new(), "no shop options".into())];
+    }
+    let row = |of: &str, i: usize, o: &advise::ShopOption| {
+        let (judged, why) = match judge_option(o, of, run, data) {
+            Ok(s) => (s, String::new()),
+            Err(e) => ("-".into(), e),
+        };
+        let stands_in = !of.is_empty() && o.kind == "skip";
+        let why = [why.as_str(), if stands_in { STAND_IN } else { "" }].iter().filter(|w| !w.is_empty()).copied().collect::<Vec<_>>().join("; ");
+        (format!("{name}{of}"), i + 1, judged, o.label.replace('\t', " "), why)
+    };
+    lists(options).iter().flat_map(|(of, list)| list.iter().take(top).enumerate().map(|(i, o)| row(of, i, o)).collect::<Vec<_>>()).collect()
+}
 
 /// `$dir/picks.tsv`'s rows
 pub fn read(dir: &Path) -> Vec<Row> {
@@ -341,19 +446,7 @@ fn shop_picks() {
         eprintln!("{name} {:.1?}", t.elapsed());
         let time = format!("{name}\t{}\n", t.elapsed().as_millis());
         n += 1;
-        let mut rows = String::new();
-        if a.options.is_empty() {
-            rows += &format!("{name}\t0\t-\t\tno shop options\n");
-        }
-        for (of, list) in lists(&a.options) {
-            for (i, o) in list.into_iter().take(top).enumerate() {
-                let (judged, why) = match judge_option(o, of, &run, data) {
-                    Ok(s) => (s, String::new()),
-                    Err(e) => ("-".into(), e),
-                };
-                rows += &format!("{name}{of}\t{}\t{judged}\t{}\t{why}\n", i + 1, o.label.replace('\t', " "));
-            }
-        }
+        let rows: String = rows_of(&name, &a.options, &run, data, top).into_iter().map(|r| format!("{}\t{}\t{}\t{}\t{}\n", r.0, r.1, r.2, r.3, r.4)).collect();
         part.put(&name, &[&rows, &time]);
         (lines, times) = (lines + &rows, times + &time);
     }
@@ -394,6 +487,35 @@ fn the_judge_plays_a_voucher_as_the_advice_lists_it() {
     }
 }
 
+/// A Buffoon pack open in a shop with Grabber, Pluto held, and its analysis (made once for the tests)
+fn pack_beside_a_shop() -> &'static (save::RunState, advise::Analysis) {
+    static PACK: std::sync::OnceLock<(save::RunState, advise::Analysis)> = std::sync::OnceLock::new();
+    PACK.get_or_init(|| {
+        let data = GameData::bundled();
+        let item = |key: &str, set: &str, cost: i64| serde_json::json!({"key": key, "name": data.center(key).unwrap().name, "set": set, "cost": cost});
+        let mut foil = item("j_joker", "Joker", 5);
+        foil["edition"] = "foil".into();
+        let mut v: serde_json::Value = serde_json::from_str(TEST_RUN).unwrap();
+        v["screen"] = "buffoon_pack".into();
+        v["consumables"] = vec![item("c_pluto", "Planet", 3)].into();
+        v["open_pack"] = vec![item("j_joker", "Joker", 2), foil].into();
+        v["shop"] = serde_json::json!({"jokers": [], "vouchers": [item("v_grabber", "Voucher", 10)], "boosters": [], "other_cards": [], "reroll_cost": 5});
+        v["blinds"] = vec![serde_json::json!({"slot": "Small", "key": "bl_small", "name": "Small Blind", "state": "Upcoming", "reward": 3, "target": 800.0})].into();
+        let deck = ["Clubs", "Diamonds", "Hearts", "Spades"].iter().flat_map(|s| (2..15).map(move |r| serde_json::json!({"rank": r, "suit": s})));
+        v["draw_pile"] = deck.collect::<Vec<_>>().into();
+        let run: save::RunState = serde_json::from_value(v).unwrap();
+        let a = advise::analyze(&run, data, None, &advise::Options { sims: 4, ..Default::default() });
+        (run, a)
+    })
+}
+
+/// `run` with its first consumable a Temperance
+fn with_a_money_card(run: &save::RunState) -> save::RunState {
+    let mut money = run.clone();
+    money.consumables[0].key = "c_temperance".into();
+    money
+}
+
 /// With a pack open, the judge plays the pack's pick, then the shop's option (or leaving) after
 /// it, and a card you hold before it (holding it: the pick alone); the pack's picks and the skip,
 /// the cards you hold and the shop are a list each, however the ranking orders them against each
@@ -405,26 +527,14 @@ fn the_judge_plays_the_shop_behind_an_open_pack_after_its_pick() {
         return;
     }
     let data = GameData::bundled();
-    let item = |key: &str, set: &str, cost: i64| serde_json::json!({"key": key, "name": data.center(key).unwrap().name, "set": set, "cost": cost});
-    let mut foil = item("j_joker", "Joker", 5);
-    foil["edition"] = "foil".into();
-    let mut v: serde_json::Value = serde_json::from_str(TEST_RUN).unwrap();
-    v["screen"] = "buffoon_pack".into();
-    v["consumables"] = vec![item("c_pluto", "Planet", 3)].into();
-    v["open_pack"] = vec![item("j_joker", "Joker", 2), foil].into();
-    v["shop"] = serde_json::json!({"jokers": [], "vouchers": [item("v_grabber", "Voucher", 10)], "boosters": [], "other_cards": [], "reroll_cost": 5});
-    v["blinds"] = vec![serde_json::json!({"slot": "Small", "key": "bl_small", "name": "Small Blind", "state": "Upcoming", "reward": 3, "target": 800.0})].into();
-    let deck = ["Clubs", "Diamonds", "Hearts", "Spades"].iter().flat_map(|s| (2..15).map(move |r| serde_json::json!({"rank": r, "suit": s})));
-    v["draw_pile"] = deck.collect::<Vec<_>>().into();
-    let run: save::RunState = serde_json::from_value(v).unwrap();
-    let a = advise::analyze(&run, data, None, &advise::Options { sims: 4, ..Default::default() });
+    let (run, a) = pack_beside_a_shop();
     // (the shop's voucher listed first, as before 2026-12-22, and the skip last)
     let mut mixed = a.options.clone();
     mixed.sort_by_key(|o| (o.kind != "voucher", o.kind == "skip"));
     let of = lists(&mixed);
     let step = |label: &str| {
         let (list, o) = of.iter().find_map(|(l, os)| Some((*l, *os.iter().find(|o| o.label == label)?))).unwrap_or_else(|| panic!("{label}: {:?}", mixed.iter().map(|o| &o.label).collect::<Vec<_>>()));
-        judge_option(o, list, &run, data).unwrap()
+        judge_option(o, list, run, data).unwrap()
     };
     assert_eq!((step("skip the pack").as_str(), step("pick Joker").as_str(), step("pick Joker (Foil)").as_str()), ("skip", "pick:j_joker", "pick:j_joker:foil"));
     assert_eq!((step("Pluto (you have it)").as_str(), step("hold Pluto").as_str(), step("next round").as_str()), ("held:c_pluto+@", "@", "@+leave"));
@@ -437,7 +547,7 @@ fn the_judge_plays_the_shop_behind_an_open_pack_after_its_pick() {
     let old: Vec<_> = mixed.iter().filter(|o| o.kind != "hold").cloned().collect();
     let old = lists(&old);
     assert!(old[1].1.iter().any(|o| o.kind == "leave") && old[2].1.iter().any(|o| o.kind == "leave"));
-    let nothing = |of: &[(&str, Vec<&advise::ShopOption>)], kind: &str| [1, 2].map(|i| judge_option(of[i].1.iter().find(|o| o.kind == kind).unwrap(), of[i].0, &run, data).unwrap());
+    let nothing = |of: &[(&str, Vec<&advise::ShopOption>)], kind: &str| [1, 2].map(|i| judge_option(of[i].1.iter().find(|o| o.kind == kind).unwrap(), of[i].0, run, data).unwrap());
     assert_eq!(nothing(&old, "leave"), ["@", "@+leave"]);
     // and before leaving was one: told from the skip, at its place in both lists
     let older: Vec<_> = mixed.iter().filter(|o| !matches!(o.kind.as_str(), "hold" | "leave")).cloned().collect();
@@ -454,6 +564,72 @@ fn the_judge_plays_the_shop_behind_an_open_pack_after_its_pick() {
     // a shop with nothing to do beside the pick but leave it is no list
     let bare: Vec<_> = a.options.iter().filter(|o| takes_the_pack(o)).cloned().collect();
     assert!(lists(&bare)[1..].iter().all(|l| l.1.is_empty()));
+}
+
+/// What a list beside the pack showed first is kept apart from what the judge plays for it: code
+/// with no option for doing nothing there (the skip stands in, `lists`) and code that didn't list it
+/// at all (`fill_unseen`) are told from one that says to hold or to leave, and a money card held is
+/// no hold the judge plays on either
+#[test]
+fn what_a_list_showed_is_kept_apart_from_what_is_played() {
+    if module_path!().contains("::") {
+        return;
+    }
+    let data = GameData::bundled();
+    let (run, a) = pack_beside_a_shop();
+    // a tag's pack, no shop behind it: the pack's own first, then the cards held, by the code since
+    // 2026-12-22 and, with no option to hold them, by the code from 9f586b8 to it
+    let of = |without: &[&str]| -> Side {
+        let mut o: Vec<_> = a.options.iter().filter(|o| (takes_the_pack(o) || uses_held(o) || o.kind == "hold") && !without.contains(&o.kind.as_str())).cloned().collect();
+        o.sort_by_key(|o| !takes_the_pack(o));
+        side(rows_of("S/a.jkr", &o, run, data, 3))
+    };
+    let held = format!("S/a.jkr{HELD}");
+    let (now, window) = (of(&[]), of(&["hold"]));
+    assert_eq!((window.top[&held].2.as_str(), window.top[&held].4.as_str()), ("@", STAND_IN));
+    // (a money card among them: not judged, and still said)
+    let money = |of: &str| rows_of("S/a.jkr", &a.options.iter().filter(|o| takes_the_pack(o) || uses_held(o) || o.kind == of).cloned().collect::<Vec<_>>(), &with_a_money_card(run), data, 3);
+    let (skips, holds) = (money("skip").into_iter().find(|r| r.0 == held && r.4.ends_with(STAND_IN)).unwrap(), money("hold").into_iter().find(|r| r.0 == held && r.2 == "-").unwrap());
+    assert!(skips.2 == "-" && skips.4.starts_with(MONEY_HELD) && id(&skips) == id(&holds) && skips.3 != holds.3, "{skips:?} {holds:?}");
+    let first = window.first(&held).to_string();
+    assert_eq!(first, "the skip or, told from nothing, Pluto (you have it)");
+    assert!(now.shown.is_empty() && now.top.contains_key(&held));
+    // with the shop's list beside it, a list led by the skip or by leaving was told from it: that is
+    // what the code said to do, and all there is to say (`leave` in the held cards' list, 9f586b8)
+    for without in [&["hold"][..], &["hold", "leave"][..]] {
+        let mut o: Vec<_> = a.options.iter().filter(|o| !without.contains(&o.kind.as_str())).cloned().collect();
+        o.sort_by_key(|o| (!takes_the_pack(o), o.kind != "leave"));
+        let told = side(rows_of("S/a.jkr", &o, run, data, 3));
+        assert_eq!((told.top[&held].2.as_str(), told.shown.len()), ("@", 0), "{without:?}: {told:?}");
+    }
+    // the same done, another card first: said, not moved and not dropped
+    let hold = Side { top: [(held.clone(), (held.clone(), 1, "@".into(), "hold them all".into(), String::new()))].into(), ..Default::default() };
+    assert_eq!((relisted(&window, &hold), relisted(&hold, &hold).len()), (vec![held.clone()], 0));
+    // a card used on one side: a move, not a change of what's listed
+    let uses = Side { top: [(held.clone(), (held.clone(), 1, "held:c_mars+@".into(), "Mars (you have it)".into(), String::new()))].into(), ..Default::default() };
+    assert!(relisted(&window, &uses).is_empty() && id(&window.top[&held]) != id(&uses.top[&held]));
+
+    // a list on one side only: doing nothing there on the other, listed as nothing
+    let bare = |lists: &[&str]| Side { top: ["", HELD, BESIDE].iter().filter(|l| l.is_empty() || lists.contains(l)).map(|l| format!("S/a.jkr{l}")).map(|k| (k.clone(), (k, 1, if lists == [BESIDE] { "@+leave".into() } else { "@".into() }, "next round".into(), String::new()))).collect(), ..Default::default() };
+    let shop = format!("S/a.jkr{BESIDE}");
+    let (mut before, mut after) = (bare(&[]), bare(&[BESIDE]));
+    assert_eq!(fill_unseen(&mut before, &mut after, |_| Ok(run.clone())), 1);
+    assert_eq!((before.top[&shop].2.as_str(), before.first(&shop), relisted(&before, &after)), ("@+leave", "nothing listed there", vec![shop]));
+    // the cards held: holding them, but for a money card, held for a later shop
+    let money = with_a_money_card(run);
+    for (r, option) in [(run, "@"), (&money, "-")] {
+        let (mut before, mut after) = (bare(&[]), bare(&[HELD]));
+        assert_eq!(fill_unseen(&mut before, &mut after, |_| Ok(r.clone())), 1);
+        let row = &before.top[&held];
+        assert_eq!((row.2.as_str(), row.4.contains("money card")), (option, option == "-"));
+        // (and the other way round)
+        let (mut before, mut after) = (bare(&[HELD]), bare(&[]));
+        fill_unseen(&mut before, &mut after, |_| Ok(r.clone()));
+        assert_eq!(after.top[&held].2, option);
+    }
+    let (mut before, mut after) = (bare(&[]), bare(&[HELD]));
+    fill_unseen(&mut before, &mut after, |_| Err("gone".into()));
+    assert_eq!((before.top[&held].2.as_str(), before.top[&held].4.as_str()), ("-", "gone"));
 }
 
 /// The judge plays the sale the advice makes room with, not one of its own choosing, and says so

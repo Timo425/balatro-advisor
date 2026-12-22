@@ -123,6 +123,13 @@ pub fn hand_outcomes(key: &str) -> Option<(Outcomes, i64)> {
     }
 }
 
+/// Whether a consumable is used only with a hand dealt (card.lua `Card:can_use_consumeable`: a
+/// blind, or an Arcana or Spectral pack open): one that goes on cards you pick there, or on your
+/// whole hand. Every other one can be used in the shop too, or with any pack open.
+pub fn needs_hand(key: &str, config: &serde_json::Value) -> bool {
+    config.get("max_highlighted").is_some() || matches!(key, "c_aura" | "c_familiar" | "c_grim" | "c_incantation" | "c_immolate" | "c_sigil" | "c_ouija")
+}
+
 /// A joker's effect on a card you pick each round, as a consumable's (`card_effect`), and how
 /// many cards: DNA (card.lua `Card:calculate_joker`, `context.before`): when the first hand of
 /// the round is a single card, a copy of it is added to your deck and hand (`copy_card`, so its
@@ -289,6 +296,17 @@ mod tests {
         assert_eq!(card_outcomes("c_chariot", &GameData::bundled().center("c_chariot").unwrap().config).unwrap().0, vec![(1.0, CardEffect::Enhance(Enhancement::Steel))]);
         // DNA copies one card a round, as Cryptid does with one copy
         assert_eq!(round_card_effect("j_dna"), Some((CardEffect::Copies(1), 1, 1)));
+    }
+
+    #[test]
+    fn a_card_that_needs_a_hand_is_told_from_one_used_anywhere() {
+        let data = GameData::bundled();
+        let of = |set: &str, hand: bool| data.centers.iter().filter(|c| c.set == set && needs_hand(&c.key, &c.config) == hand).map(|c| c.key.as_str()).collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(of("Tarot", false), ["c_emperor", "c_fool", "c_hermit", "c_high_priestess", "c_judgement", "c_temperance", "c_wheel_of_fortune"].into());
+        assert_eq!(of("Spectral", false), ["c_ankh", "c_black_hole", "c_ectoplasm", "c_hex", "c_soul", "c_wraith"].into());
+        assert!(of("Planet", true).is_empty());
+        // everything that goes on cards you pick is one of them
+        assert!(data.centers.iter().all(|c| card_outcomes(&c.key, &c.config).is_none() || needs_hand(&c.key, &c.config)));
     }
 
     fn data_effect(key: &str) -> Option<(CardEffect, usize, usize)> {

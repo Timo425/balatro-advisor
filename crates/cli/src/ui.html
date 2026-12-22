@@ -488,14 +488,15 @@ function render(d) {
     // the pending ones (the reroll, the packs) are what spends the money it keeps, so a first
     // ranking puts it on top far more often than the finished one does
     const pending = first ? (a.pending || []) : [];
-    const holdLeave = pending.length > 0 && a.options.some((o) => o.kind === "leave");
+    // (only the shop's own: with a pack open, a pick or a card you hold still to come spends none of it)
+    const pendingOf = { pick: (l) => l.startsWith("pick "), held: isHeld, shop: (l) => !l.startsWith("pick ") && !isHeld(l) };
+    const holdLeave = pending.some(pendingOf.shop) && a.options.some((o) => o.kind === "leave");
     // (holding what you hold waits so too, while a card of yours is still to come)
     const hold = a.options.find((o) => o.kind === "hold");
     const holdWaits = hold && pending.some(isHeld);
     const heldRows = a.options.filter((o) => (o.kind === "hold" && !holdWaits) || isHeld(o.label));
     const shopRows = a.options.filter((o) => !isPick(o) && o.kind !== "hold" && !heldRows.includes(o) && !(holdLeave && o.kind === "leave"));
     const waitRow = (label, why, tip) => `<tr class="wait"${tip ? ` title="${tip}"` : ""}><td class="name">${label} <span class="muted">${why}</span></td><td colspan="4"></td></tr>`;
-    const pendingOf = { pick: (l) => l.startsWith("pick "), held: isHeld, shop: (l) => !l.startsWith("pick ") && !isHeld(l) };
     const pendingRows = (of) => pending.filter(pendingOf[of]).map((l) => waitRow(`⏳ <b>${esc(l)}</b>`, "still working out")).join("");
     const leaveRow = holdLeave ? waitRow("⏳ <b>next round</b>", "waits until the rest is ranked", "Leaving the shop can't be undone, and until the reroll and packs are ranked it can look better than it is") : "";
     const chance = `win chance × strength by Ante 8 (win chance now ${pct(r.p_win)})`;
@@ -508,7 +509,7 @@ function render(d) {
         picks, pendingRows("pick")]);
       // (above the picks where a hand is dealt: what's used on it is used before the last pick)
       const handDealt = ["TarotPack", "SpectralPack"].includes(a.screen);
-      if (heldRows.length || pending.some(isHeld)) sections[handDealt ? "unshift" : "push"]([`Cards you hold ${handDealt ? `<small title="Your last pick closes the pack and the hand dealt with it goes: use a card that goes on cards in hand first. Valued without the pack's pick. An estimate.">use before you pick, or hold` : `<small title="Each against holding it. Valued without the pack's pick. An estimate.">use or hold`}${first ? " · still checking" : ""}</small>`, heldRows, pendingRows("held") + (holdWaits ? waitRow(`⏳ <b>${esc(hold.label)}</b>`, "waits until the rest is ranked") : "")]);
+      if (heldRows.length || pending.some(isHeld)) sections[handDealt ? "unshift" : "push"]([`Cards you hold ${handDealt ? `<small title="Your last pick closes the pack and the hand dealt with it goes: use a card that goes on cards in hand first. Valued without the pack's pick. An estimate.">use before you pick, or hold` : `<small title="Each against holding it as if never used (a money card: held for a later shop). One that goes on cards in hand can't be used here: it waits for a blind. Valued without the pack's pick. An estimate.">what using each is worth`}${first ? " · still checking" : ""}</small>`, heldRows, pendingRows("held") + (holdWaits ? waitRow(`⏳ <b>${esc(hold.label)}</b>`, "waits until the rest is ranked") : "")]);
       if (shopRows.length || pending.some(pendingOf.shop) || holdLeave) sections.push([`Then in the shop <small>after you close the pack${first ? " · still checking" : ""}</small>`, shopRows, pendingRows("shop") + leaveRow]);
     } else {
       sections.push([`Your options vs ${esc(roundName(r))} ${small(`${firstNote}Everything you can buy now, ranked by ${chance}, next ante's boss counted too. ≈: too close to the row above to tell. Packs and rerolls are averages over what they can show. An estimate.`)}`, shopRows, pendingRows("shop") + leaveRow]);

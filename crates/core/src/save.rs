@@ -200,6 +200,14 @@ impl Screen {
         }
     }
 
+    /// Whether a hand is dealt on this screen: a blind, or an Arcana or Spectral pack (game.lua
+    /// `Game:update_arcana_pack`, `update_spectral_pack`). By the screen, not by the cards: a pack
+    /// saved as it opens has none dealt yet. (PLAY_TAROT, a card being used, is a shop's too, but no
+    /// save is made in it)
+    pub fn deals_hand(self) -> bool {
+        matches!(self, Screen::SelectingHand | Screen::HandPlayed | Screen::DrawToHand | Screen::PlayTarot | Screen::TarotPack | Screen::SpectralPack)
+    }
+
     pub fn in_pack(self) -> bool {
         matches!(self, Screen::TarotPack | Screen::PlanetPack | Screen::SpectralPack | Screen::StandardPack | Screen::BuffoonPack)
     }

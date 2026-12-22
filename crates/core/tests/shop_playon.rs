@@ -56,9 +56,16 @@
 //! values most by Ante 8, `TarotValue::long_mult`, none below ×1.00: the skip; the advice's own
 //! skip is `SkipPack`'s worth, above 1 with Red Card, and it counts no Mega pack's second pick,
 //! which this plays), used as above.
+//! Only a use the game allows is played (`Judge::cant_use`, `use_card`): one without its free slot,
+//! a joker it can go on, a card for The Fool to copy or a card in hand worth using it on leaves the
+//! board, the slots and the last card used as they were, and an option that names it isn't judged.
+//! A card you hold that goes on cards, on a screen that deals no hand (the shop, a Buffoon, Celestial
+//! or Standard pack), waits for a blind: played after the option's other steps (`Judge::as_usable`),
+//! on the hands you'd hold. One bought needs a free slot to wait in.
 //! A use the advice doesn't simulate (Medium's Purple Seal, a tarot it gives no deck) can't be
 //! played: the option says so and isn't judged. Not counted: a held tarot saved for a better
-//! moment (used at once here), a second deck change on a first that destroyed or added cards
+//! moment (used at once here), the slot one bought in a shop fills until the blind it's used in (it's
+//! the last card used at once too), a second deck change on a first that destroyed or added cards
 //! (one that turned up in a pack is counted as not played, one the option names leaves it
 //! unjudged), a tarot's sell value but The Emperor's, a perishable joker on offer perishing.
 //!
@@ -100,7 +107,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use balatro_advisor::engine::consumable::GUARANTEED_EDITION;
+use balatro_advisor::engine::consumable::{GUARANTEED_EDITION, card_outcomes, needs_hand};
 use balatro_advisor::engine::joker::Joker;
 use balatro_advisor::model::{Card, Edition};
 use balatro_advisor::{advise, data::GameData, save, whatif};
@@ -553,19 +560,67 @@ impl Judge {
         tarots.iter().find(|t| t.key == key)
     }
 
+    /// The consumable slots free on a branch (one being used no longer counted in them: `Branch::used`)
+    fn free_slots(&self, b: &Branch) -> usize {
+        (self.run.consumable_slots - self.holding(b).len() as i64).max(0) as usize
+    }
+
+    /// Whether `key` is used only with a hand dealt (`needs_hand`)
+    fn on_a_hand(&self, key: &str) -> bool {
+        self.data.center(key).is_some_and(|c| needs_hand(key, &c.config))
+    }
+
+    /// An option's steps in the order the game lets you make them: on a screen that deals no hand
+    /// (`Screen::deals_hand`: the shop, a Buffoon, Celestial or Standard pack) a card you hold that
+    /// needs one waits for a blind, so it comes after every other step, its slot full and the last card
+    /// used as they were until then. Each step still draws by its own place (`sequence`).
+    fn as_usable<'a>(&self, steps: Steps<'a>) -> Steps<'a> {
+        let (later, now) = steps.into_iter().partition::<Steps, _>(|(_, s)| !self.run.screen.deals_hand() && s.strip_prefix("held:").is_some_and(|k| self.on_a_hand(k)));
+        [now, later].concat()
+    }
+
+    /// Why the game wouldn't let `key` be used on branch `b` (card.lua `Card:can_use_consumeable`;
+    /// Ankh's copy: `Card:check_use`, on which button_callbacks.lua `G.FUNCS.use_card` stops), if it
+    /// wouldn't. Whether one that goes on cards has any to go on: `use_card`.
+    fn cant_use(&self, b: &Branch, key: &str) -> Option<&'static str> {
+        let full = b.js.len() as i64 >= self.slots(&b.js);
+        match key {
+            "c_fool" if b.last.as_deref().is_none_or(|l| l == "c_fool") => Some("nothing for it to copy"),
+            "c_fool" | "c_emperor" | "c_high_priestess" if self.free_slots(b) == 0 => Some("no free consumable slot"),
+            "c_wheel_of_fortune" | "c_hex" | "c_ectoplasm" if b.js.iter().all(|h| h.ed.is_some()) => Some("no joker without an edition"),
+            "c_ankh" if b.js.is_empty() => Some("no joker to copy"),
+            "c_ankh" if full => Some("no free joker slot for the copy"),
+            // (into a full row: for the joker `place` sells first)
+            "c_judgement" | "c_wraith" | "c_soul" if full && self.makes_room(&b.js).next().is_none() => Some("no free joker slot, and no joker whose sale makes one"),
+            _ => None,
+        }
+    }
+
     /// A tarot or spectral used on branch `b` at once, as the module's doc says; `s` draws its
     /// random outcomes (paired: the same trial draws the same); `named`: the option's own card, not
-    /// one that turned up. Err: what it can't play.
-    fn use_card(&self, b: &mut Branch, key: &str, s: &mut Stream, depth: usize, named: bool) -> Result<(), String> {
+    /// one that turned up. Whether it was used: one the game wouldn't let you use, or that has no
+    /// card worth going on, leaves the branch as it was. Err: what it can't play, a named card that
+    /// can't be used among it.
+    fn use_card(&self, b: &mut Branch, key: &str, s: &mut Stream, depth: usize, named: bool) -> Result<bool, String> {
         let run = &self.run;
+        let kept = |why: &str| if named { Err(format!("{key}: can't be used: {why}")) } else { Ok(false) };
+        if let Some(why) = self.cant_use(b, key) {
+            return kept(why);
+        }
         // the consumable slots free once this one is used (yours still held stay)
         let holding: Vec<String> = self.holding(b).into_iter().map(str::to_string).collect();
-        let free = (run.consumable_slots - holding.len() as i64).max(0) as usize;
+        let free = self.free_slots(b);
         // (misc_functions.lua `set_consumeable_usage`: a tarot is the last one used from now on,
-        // The Fool too, which copies the one before it and never another Fool)
+        // The Fool too, which copies the one before it and never another Fool; one that goes on
+        // cards only once it has some, below)
         let last = b.last.clone();
-        if self.data.center(key).is_some_and(|c| c.set == "Tarot") {
-            b.last = Some(key.to_string());
+        let used = |b: &mut Branch| {
+            if self.data.center(key).is_some_and(|c| c.set == "Tarot") {
+                b.last = Some(key.to_string());
+            }
+        };
+        if !self.on_a_hand(key) {
+            used(b);
         }
         let mut side = Stream::new(s.0 ^ SIDE);
         match key {
@@ -591,9 +646,8 @@ impl Judge {
             }
             "c_wheel_of_fortune" | "c_hex" | "c_ectoplasm" => {
                 let plain: Vec<usize> = (0..b.js.len()).filter(|&i| b.js[i].ed.is_none()).collect();
-                // (none without an edition: it can't be used)
-                if plain.is_empty() || (key == "c_wheel_of_fortune" && s.unit() >= run.probability_normal / 4.0) {
-                    return Ok(());
+                if key == "c_wheel_of_fortune" && s.unit() >= run.probability_normal / 4.0 {
+                    return Ok(true); // (used, and nothing came of it)
                 }
                 let i = plain[s.below(plain.len())];
                 b.js[i].ed = Some(match key {
@@ -615,9 +669,6 @@ impl Judge {
                 }
             }
             "c_ankh" => {
-                if b.js.is_empty() || self.slots(&b.js) <= 1 {
-                    return Ok(());
-                }
                 let i = s.below(b.js.len());
                 let mut copy = b.js[i].clone();
                 b.js = b.js.iter().enumerate().filter(|&(k, h)| k == i || h.eternal).map(|(_, h)| h.clone()).collect();
@@ -645,7 +696,7 @@ impl Judge {
                 for k in made {
                     if let Some(h) = self.data.center(&k).filter(|c| c.set == "Planet").and_then(|c| c.config.get("hand_type")?.as_str()) {
                         self.level(b, h);
-                    } else if depth < 2 && self.tarot(&k).and_then(|t| t.long_mult).is_some_and(|m| m > 1.0) {
+                    } else if depth < 2 && self.cant_use(b, &k).is_none() && self.tarot(&k).and_then(|t| t.long_mult).is_some_and(|m| m > 1.0) {
                         self.use_card(b, &k, s, depth + 1, named && key == "c_fool")?;
                     } else {
                         b.money += 1.0;
@@ -664,6 +715,20 @@ impl Judge {
                     }).or(t.decks.last()).map(|x| x.1.clone())
                 };
                 let Some(d) = d else { return Err(format!("{}: not played ({})", t.name, t.note)) };
+                // one that goes on cards you pick needs one (card.lua `Card:can_use_consumeable`: at
+                // least `min_highlighted`, else 1): the target race kept it in the hand on screen
+                // (`TarotValue::targets`), or in the hand you'd hold that this trial draws, whose deck
+                // is then yours unchanged. No trial finds one: a named card is never used.
+                if self.data.center(key).is_some_and(|c| card_outcomes(key, &c.config).is_some()) {
+                    let none = |d: &[Card]| d == self.fresh;
+                    let never = if t.targets_later { t.deck.iter().chain(t.decks.iter().map(|x| &x.1)).all(|d| none(d)) } else { t.targets.is_none() };
+                    if never {
+                        return kept("no card in hand worth using it on");
+                    }
+                    if t.targets_later && none(&d) {
+                        return Ok(false);
+                    }
+                }
                 if std::env::var_os("BAV_PLAYON_SHOW").is_some() {
                     let changed: Vec<String> = (0..self.fresh.len().min(d.len())).filter(|&i| d[i] != self.fresh[i]).map(|i| format!("{} → {}", self.fresh[i].label(), d[i].label())).collect();
                     let on = self.score(&b.js, &Rest { deck: Some(d.clone()), ..b.rest.clone() });
@@ -681,8 +746,9 @@ impl Judge {
                 // option's own card leaves it unjudged; one that turned up in a pack is kept unused,
                 // so one branch hitting it doesn't
                 let Some(deck) = compose(&self.fresh, b.rest.deck.as_deref(), &d) else {
-                    return if named { Err(format!("{}: a second change to a deck that lost or gained cards isn't played", t.name)) } else { Ok(()) };
+                    return if named { Err(format!("{}: a second change to a deck that lost or gained cards isn't played", t.name)) } else { Ok(false) };
                 };
+                used(b);
                 b.rest.deck = Some(deck);
                 b.rest.size += t.round.0;
                 if key == "c_immolate" {
@@ -690,7 +756,7 @@ impl Judge {
                 }
             }
         }
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -813,13 +879,24 @@ fn a_sequences_steps_draw_by_their_role_and_it_can_walk_out_last() {
 /// and consumables
 #[cfg(test)]
 fn test_judge(jokers: &[(&str, Option<&str>, i64)], consumables: &[&str], slots: i64) -> Judge {
+    test_judge_dealt(jokers, consumables, slots, &[], &[])
+}
+
+/// `test_judge` with these cards dealt from the deck, beside an open Arcana pack of these tarots
+#[cfg(test)]
+fn test_judge_dealt(jokers: &[(&str, Option<&str>, i64)], consumables: &[&str], slots: i64, hand: &[(i64, &str)], pack: &[&str]) -> Judge {
     let mut v: serde_json::Value = serde_json::from_str(shop_picks::TEST_RUN).unwrap();
     v["jokers"] = jokers.iter().map(|(k, e, n)| serde_json::json!({"key": k, "name": k, "edition": e, "eternal": false, "perishable": null, "rental": false, "debuff": false, "cost": 2, "sell_value": 1, "ability": {"invis_rounds": n, "extra": 2}})).collect::<Vec<_>>().into();
     v["consumables"] = consumables.iter().map(|k| serde_json::json!({"key": k, "name": k, "set": GameData::bundled().center(k).unwrap().set, "cost": 3, "edition": null, "card": null})).collect::<Vec<_>>().into();
     v["joker_slots"] = slots.into();
     v["last_tarot_planet"] = "c_pluto".into();
     v["blinds"] = serde_json::json!([{"slot": "Small", "key": "bl_small", "name": "Small Blind", "state": "Defeated", "reward": 3, "target": 800.0}, {"slot": "Big", "key": "bl_big", "name": "Big Blind", "state": "Defeated", "reward": 4, "target": 1200.0}, {"slot": "Boss", "key": "bl_hook", "name": "The Hook", "state": "Upcoming", "reward": 5, "target": 1600.0}]);
-    v["draw_pile"] = ["Clubs", "Diamonds", "Hearts", "Spades"].iter().flat_map(|s| (2..15).map(move |r| serde_json::json!({"rank": r, "suit": s}))).collect::<Vec<_>>().into();
+    v["draw_pile"] = ["Clubs", "Diamonds", "Hearts", "Spades"].iter().flat_map(|s| (2..15).map(move |r| (r, *s))).filter(|c| !hand.contains(c)).map(|(r, s)| serde_json::json!({"rank": r, "suit": s})).collect::<Vec<_>>().into();
+    if !hand.is_empty() {
+        v["screen"] = "tarot_pack".into();
+        v["hand"] = hand.iter().map(|(r, s)| serde_json::json!({"rank": r, "suit": s})).collect::<Vec<_>>().into();
+        v["open_pack"] = pack.iter().map(|k| serde_json::json!({"key": k, "name": k, "set": "Tarot", "cost": 3, "edition": null, "card": null})).collect::<Vec<_>>().into();
+    }
     v["hand_levels"] = ["High Card", "Pair"].iter().map(|h| (h.to_string(), serde_json::json!({"level": 1, "chips": 5.0, "mult": 1.0, "s_chips": 5.0, "s_mult": 1.0, "l_chips": 10.0, "l_mult": 1.0, "played": 1, "played_this_round": 0, "visible": true}))).collect::<serde_json::Map<_, _>>().into();
     Judge::of_run("test", serde_json::from_value(v).unwrap(), 10).map_err(|e| e.0).unwrap()
 }
@@ -846,23 +923,159 @@ fn a_full_row_has_room_only_by_a_sale_that_frees_a_slot() {
     assert_eq!((0..3).map(|i| j.free_after_sale(&j.held, i)).collect::<Vec<_>>(), (0..3).map(|i| board.slots_freed_by_sale(i)).collect::<Vec<_>>());
 }
 
+/// A branch of `j` before any step, with $10
+#[cfg(test)]
+fn branch_of(j: &Judge) -> Branch {
+    Branch { js: j.held.clone(), rest: Rest::default(), money: 10.0, cap: 25, boss: 0.0, next: 0.0, here: Here::default(), used: vec![], last: j.run.last_tarot_planet.clone() }
+}
+
+/// What a use can change on a branch
+#[cfg(test)]
+type Left = (Vec<String>, Vec<String>, Option<usize>, f64, Vec<String>, Option<String>);
+
+#[cfg(test)]
+fn left(b: &Branch) -> Left {
+    (b.js.iter().map(Held::spec).collect(), b.rest.lv.clone(), b.rest.deck.as_ref().map(Vec::len), b.money, b.used.clone(), b.last.clone())
+}
+
 /// A card you hold used before the pack's pick leaves its slot free and is the last one used
 #[test]
 fn a_held_card_used_first_changes_what_the_next_card_does() {
     let j = test_judge(&[("j_joker", None, 0)], &["c_mercury", "c_temperance"], 5);
-    let branch = || Branch { js: j.held.clone(), rest: Rest::default(), money: 10.0, cap: 25, boss: 0.0, next: 0.0, here: Here::default(), used: vec![], last: j.run.last_tarot_planet.clone() };
-    let fool = |b: &mut Branch| j.use_card(b, "c_fool", &mut Stream::new(1), 0, true).unwrap();
-    // both slots full: The Fool has none to make its copy in
-    let mut b = branch();
-    fool(&mut b);
-    assert_eq!((b.rest.lv.len(), b.last.as_deref()), (0, Some("c_fool")));
-    // Mercury used first: a slot free, and Mercury copied, not Pluto, the save's last one
-    let mut b = branch();
+    let fool = |b: &mut Branch| j.use_card(b, "c_fool", &mut Stream::new(1), 0, true);
+    // both slots full: The Fool has none to make its copy in, so the game doesn't let you use it,
+    // and what it would copy stays the save's Pluto
+    let mut b = branch_of(&j);
+    assert!(fool(&mut b).unwrap_err().contains("no free consumable slot"));
+    assert_eq!((b.rest.lv.len(), b.last.as_deref()), (0, Some("c_pluto")));
+    // Mercury used first: a slot free, and Mercury copied, not Pluto
+    let mut b = branch_of(&j);
     b.used.push("c_mercury".into());
     j.level(&mut b, "Pair");
     assert_eq!((j.holding(&b), b.last.as_deref()), (vec!["c_temperance"], Some("c_mercury")));
-    fool(&mut b);
+    assert_eq!(fool(&mut b), Ok(true));
     assert_eq!((b.rest.lv, b.last.as_deref()), (vec!["Pair".to_string(); 2], Some("c_mercury")));
+}
+
+/// A card the game wouldn't let you use (card.lua `Card:can_use_consumeable`, Ankh's `check_use`)
+/// changes nothing on the branch: an option that names it isn't judged, one that turned up in a
+/// pack is kept
+#[test]
+fn a_card_the_game_wont_let_you_use_changes_nothing() {
+    let eternal = |mut j: Judge| {
+        j.held.iter_mut().for_each(|h| h.eternal = true);
+        j
+    };
+    let (foil, plain) = (("j_joker", Some("foil"), 0), ("j_joker", None, 0));
+    let (free, full) = (test_judge(&[plain], &[], 5), test_judge(&[plain], &["c_mercury", "c_venus"], 5));
+    let (editions, none) = (test_judge(&[foil], &[], 5), test_judge(&[], &[], 5));
+    let (row, stuck) = (test_judge(&[plain], &[], 1), eternal(test_judge(&[plain], &[], 1)));
+    // each with no room, nothing to go on or nothing to copy, and where it can be used
+    let cases = [
+        ("c_fool", &full, "no free consumable slot", &free),
+        ("c_emperor", &full, "no free consumable slot", &free),
+        ("c_high_priestess", &full, "no free consumable slot", &free),
+        ("c_wheel_of_fortune", &editions, "no joker without an edition", &free),
+        ("c_hex", &editions, "no joker without an edition", &free),
+        ("c_ectoplasm", &none, "no joker without an edition", &free),
+        ("c_ankh", &none, "no joker to copy", &free),
+        ("c_ankh", &row, "no free joker slot", &free),
+        ("c_judgement", &stuck, "no joker whose sale makes one", &row),
+        ("c_wraith", &stuck, "no joker whose sale makes one", &free),
+        ("c_soul", &stuck, "no joker whose sale makes one", &free),
+    ];
+    for (key, cant, why, can) in cases {
+        let mut b = branch_of(cant);
+        let e = cant.use_card(&mut b, key, &mut Stream::new(1), 0, true).unwrap_err();
+        assert!(e.contains(why), "{key}: {e}");
+        assert_eq!(cant.use_card(&mut b, key, &mut Stream::new(1), 0, false), Ok(false), "{key}");
+        assert_eq!(left(&b), left(&branch_of(cant)), "{key}");
+        assert_eq!(can.cant_use(&branch_of(can), key), None, "{key}");
+    }
+    // The Fool copies the last tarot or planet used, never another Fool
+    for last in [None, Some("c_fool".to_string())] {
+        let mut b = Branch { last: last.clone(), ..branch_of(&free) };
+        assert!(free.use_card(&mut b, "c_fool", &mut Stream::new(1), 0, true).unwrap_err().contains("nothing for it to copy"));
+        assert_eq!(b.last, last);
+    }
+}
+
+/// A card that goes on cards in hand is used only where one is worth it: The Lovers, kept by its
+/// target race, is as if never named; The Hanged Man destroys its two, and a second card changing
+/// that deck isn't played. A card valued on the hands you'd hold is used in the trials whose hand has
+/// a card for it, and kept in the others
+#[test]
+fn a_card_on_cards_is_used_only_where_one_is_worth_it() {
+    use balatro_advisor::engine::consumable::{apply, card_effect};
+    let hand = [(14, "Spades"), (13, "Clubs"), (3, "Clubs"), (2, "Diamonds")];
+    let j = test_judge_dealt(&[("j_joker", None, 0)], &["c_lovers", "c_hanged_man"], 5, &hand, &["c_magician"]);
+    // the advice's values as its target race writes them (`TarotValue::targets`, `deck`): on the hand
+    // dealt with cards or none, on the hands you'd hold a deck for each
+    let on = |key: &str, at: &[usize]| apply(card_effect(key, &j.data.center(key).unwrap().config).unwrap().0, &j.fresh, at);
+    let value = |key: &str, at: &[usize]| {
+        advise::TarotValue {
+            key: key.into(), name: key.into(), p_win: 0.5, note: String::new(), simulated: true, per_shop: 0.0, reach: 0.5, reach_now: 0.5, money_gain: 0.0,
+            deck: Some(on(key, at)), spectral: false, decks: vec![], long_mult: None, target: None, use_effect: None, round: (0, 0, 0), kept: vec![], targets_later: false,
+            targets: (!at.is_empty()).then(|| advise::Targets { places: vec![0; at.len()], cards: vec![String::new(); at.len()], ordered: false }),
+        }
+    };
+    let hands = advise::TarotValue { targets_later: true, targets: None, deck: None, decks: vec![(0.5, j.fresh.clone()), (0.5, on("c_chariot", &[5]))], ..value("c_chariot", &[5]) };
+    let nowhere = advise::TarotValue { decks: vec![(0.5, j.fresh.clone()); 2], ..hands.clone() };
+    assert!(j.tarots.set(vec![value("c_lovers", &[]), value("c_hanged_man", &[0, 13]), value("c_magician", &[12]), hands]).is_ok());
+    let mut b = branch_of(&j);
+    assert!(j.use_card(&mut b, "c_lovers", &mut Stream::new(1), 0, true).unwrap_err().contains("no card in hand worth"));
+    assert_eq!(j.use_card(&mut b, "c_lovers", &mut Stream::new(1), 0, false), Ok(false));
+    assert_eq!(left(&b), left(&branch_of(&j)));
+    assert_eq!(j.use_card(&mut b, "c_hanged_man", &mut Stream::new(1), 0, true), Ok(true));
+    assert_eq!((b.rest.deck.as_ref().map(Vec::len), b.last.as_deref()), (Some(j.fresh.len() - 2), Some("c_hanged_man")));
+    // (the pick after it: named, the option isn't judged; the last card used stays the one that was)
+    assert!(j.use_card(&mut b, "c_magician", &mut Stream::new(1), 0, true).unwrap_err().contains("isn't played"));
+    assert_eq!((b.rest.deck.as_ref().map(Vec::len), b.last.as_deref()), (Some(j.fresh.len() - 2), Some("c_hanged_man")));
+    // on the hands you'd hold: used in some trials, kept in the rest, by the hand each draws
+    let trials: Vec<(bool, Option<String>)> = (0..16)
+        .map(|t| {
+            let mut b = branch_of(&j);
+            (j.use_card(&mut b, "c_chariot", &mut Stream::new(t), 0, true).unwrap(), b.last)
+        })
+        .collect();
+    assert!(trials.iter().all(|(used, last)| last.as_deref() == Some(if *used { "c_chariot" } else { "c_pluto" })), "{trials:?}");
+    assert!(trials.iter().any(|x| x.0) && trials.iter().any(|x| !x.0));
+    let none = test_judge(&[("j_joker", None, 0)], &[], 5);
+    assert!(none.tarots.set(vec![nowhere]).is_ok());
+    assert!(none.use_card(&mut branch_of(&none), "c_chariot", &mut Stream::new(1), 0, true).unwrap_err().contains("no card in hand worth"));
+    // through the option as the picks write it (both slots full: one the pack shows is used from it)
+    assert_eq!(j.free_slots(&branch_of(&j)), 0);
+    assert!(j.judge_option("test", "tarot:c_magician:0", 2).1.is_ok());
+    let played = |o: &str| j.judge_option("test", o, 2).1;
+    assert!(played("held:c_lovers+@tarot:c_magician:0").unwrap_err().contains("c_lovers: can't be used"));
+    assert!(played("held:c_hanged_man+@tarot:c_magician:0").unwrap_err().contains("isn't played"));
+    assert!(played("held:c_hanged_man+@skip").is_ok());
+}
+
+/// With no hand dealt, a card you hold that goes on cards waits for a blind: it comes after the
+/// pack's pick and the shop's steps, its slot full and the last card used as they were for them; it
+/// draws the same cards there. Every other one is used first, as with a hand dealt
+#[test]
+fn a_held_card_that_needs_a_hand_waits_for_a_blind() {
+    let shop = test_judge(&[("j_joker", None, 0)], &["c_magician", "c_temperance"], 5);
+    let dealt = test_judge_dealt(&[("j_joker", None, 0)], &["c_magician", "c_temperance"], 5, &[(14, "Spades"), (13, "Clubs")], &["c_fool"]);
+    let order = |j: &Judge, o: &str| j.as_usable(sequence(o).unwrap().0).into_iter().map(|(i, s)| (i, s.to_string())).collect::<Vec<_>>();
+    let s = |i: usize, s: &str| (i, s.to_string());
+    let beside = "held:c_magician+@pick:j_ice_cream";
+    assert_eq!(order(&shop, beside), [s(0, "pick:j_ice_cream"), s(16, "held:c_magician")]);
+    assert_eq!(order(&dealt, beside), [s(16, "held:c_magician"), s(0, "pick:j_ice_cream")]);
+    assert_eq!(order(&shop, "held:c_temperance+@pick:j_ice_cream"), [s(16, "held:c_temperance"), s(0, "pick:j_ice_cream")]);
+    // by the screen, not the cards on it: a pack saved as it opens has no hand dealt yet, and deals one
+    let mut opening = test_judge(&[("j_joker", None, 0)], &["c_magician"], 5);
+    opening.run.screen = save::Screen::TarotPack;
+    assert_eq!(order(&opening, "held:c_magician+@tarot:c_fool:0"), [s(16, "held:c_magician"), s(0, "tarot:c_fool:0")]);
+    // one bought needs a slot to wait in, one that needs no hand is used from the shop
+    let bought = |j: &Judge, o: &str| j.judge_option("test", o, 2).1;
+    assert!(bought(&shop, "tarot:c_death:3").unwrap_err().contains("no free consumable slot to buy it into"));
+    assert!(bought(&shop, "tarot:c_hermit:3").is_ok());
+    // The Fool after it: both slots still full, where a used card would have left it one
+    let e = shop.judge_option("test", "held:c_magician+tarot:c_fool:3", 2).1.unwrap_err();
+    assert!(e.contains("c_fool: can't be used: no free consumable slot"), "{e}");
 }
 
 /// A second card changing a deck that lost cards isn't played: said so where the option names it,
@@ -875,7 +1088,7 @@ fn a_second_change_to_a_deck_that_lost_cards_is_not_played() {
         if lost {
             b.rest.deck = Some(j.fresh[1..].to_vec());
         }
-        j.use_card(&mut b, "c_magician", &mut Stream::new(1), 0, named).map(|()| b.rest.deck.map(|d| (d.len(), d.iter().zip(&j.fresh).filter(|(a, b)| a != b).count())))
+        j.use_card(&mut b, "c_magician", &mut Stream::new(1), 0, named).map(|_| b.rest.deck.map(|d| (d.len(), d.iter().zip(&j.fresh).filter(|(a, b)| a != b).count())))
     };
     let (len, changed) = used(false, true).unwrap().expect("a deck of its own");
     assert!(len == j.fresh.len() && changed > 0, "the first change is played: {changed}");
@@ -1228,10 +1441,19 @@ impl Judge {
             b.used.push(k.to_string());
             match data.center(k).filter(|c| c.set == "Planet").and_then(|c| c.config.get("hand_type")?.as_str()) {
                 Some(hand) => j.level(b, hand),
-                None => j.use_card(b, k, &mut Stream::new(step_seed(0x7a0, t, i)), 0, true)?,
+                None => {
+                    if !j.use_card(b, k, &mut Stream::new(step_seed(0x7a0, t, i)), 0, true)? {
+                        b.used.pop(); // (this trial's hand has no card for it: still held)
+                    }
+                }
             }
         } else if let Some(r) = opt.strip_prefix("tarot:") {
             let (k, given) = r.split_once(':').map_or((r, None), |(k, c)| (k, Some(c)));
+            // (one that needs a hand is bought into a slot, to be used in a blind: button_callbacks.lua
+            // `G.FUNCS.check_for_buy_space`; one the open pack shows is used from it)
+            if j.on_a_hand(k) && j.free_slots(b) == 0 && !(given == Some("0") && run.open_pack.iter().any(|c| c.key == k)) {
+                return Err(format!("{opt}: no free consumable slot to buy it into"));
+            }
             pay(b, opt, shop_cost(k, given))?;
             j.use_card(b, k, &mut Stream::new(step_seed(0x7a0, t, i)), 0, true)?;
         } else if let Some((k, cost)) = opt.strip_prefix("voucher:").and_then(|r| r.split_once(':')) {
@@ -1253,8 +1475,9 @@ impl Judge {
             let mut s = Stream::new(step_seed(0x7a0, t, i));
             let mut shown = deal(set, n, &mut s, &j.holding(b));
             for _ in 0..picks {
-                // the advice's pick: the card it values most by Ante 8, none under ×1.00
-                let best = shown.iter().enumerate().filter_map(|(i, k)| Some((i, j.tarot(k)?.long_mult?))).filter(|x| x.1 > 1.0).max_by(|x, y| x.1.total_cmp(&y.1));
+                // the advice's pick: the card it values most by Ante 8, none under ×1.00, of those the
+                // game lets you use
+                let best = shown.iter().enumerate().filter(|(_, k)| j.cant_use(b, k).is_none()).filter_map(|(i, k)| Some((i, j.tarot(k)?.long_mult?))).filter(|x| x.1 > 1.0).max_by(|x, y| x.1.total_cmp(&y.1));
                 let Some((i, _)) = best else { break };
                 let k = shown.remove(i);
                 j.use_card(b, &k, &mut s, 0, false)?;
@@ -1337,7 +1560,7 @@ impl Judge {
         Ok(())
     };
     let (steps, walks_out) = match sequence(option) {
-        Ok(x) => x,
+        Ok((steps, out)) => (j.as_usable(steps), out),
         Err(why) => return (format!("{path} {option}: can't judge: {why}\n"), Err(why)),
     };
     let show_legs = std::env::var_os("BAV_PLAYON_LEGS").is_some();
@@ -1648,7 +1871,9 @@ fn per_trial(a: &[Trials], b: Option<&[Trials]>) -> Vec<f64> {
 /// with: the same one where that didn't move, so the difference is the choice beside it alone, else
 /// the two moves as one (said in the row and counted apart: the pick's own move is judged by itself
 /// too). A side whose advice saw nothing in such a list (a shop bought empty, which the code before
-/// 2026-12-22 didn't read) is played as doing nothing there. The rest of
+/// 2026-12-22 didn't read) is played as doing nothing there, and that is said beside the move, or on a
+/// `same` line where both have you do the same; so is a side that may have shown another row first
+/// (`shop_picks.rs` `Side`, `relisted`). The rest of
 /// the shop is shopped after it but where the choice is to leave, or no shop is behind the pack.
 /// What the judge can't play is counted apart with its reason. Slow: an option played
 /// is 1-10 minutes at the default 24 trials (`BAV_PLAYON_TRIALS`, `BAV_PLAYON_SIMS` as for
@@ -1664,32 +1889,30 @@ fn shop_judge() {
     let num = |k: &str, d: usize| std::env::var(k).ok().and_then(|s| s.parse().ok()).unwrap_or(d);
     let (trials, sims) = (num("BAV_PLAYON_TRIALS", 24), num("BAV_PLAYON_SIMS", 150));
     assert!(trials >= 2, "BAV_PLAYON_TRIALS: at least 2 trials, for a standard error");
-    let top = |dir: &std::ffi::OsStr| -> std::collections::BTreeMap<String, shop_picks::Row> {
-        shop_picks::read(std::path::Path::new(dir)).into_iter().filter(|r| r.1 <= 1).map(|r| (r.0.clone(), r)).collect()
-    };
-    let (mut before, mut after) = (top(&before), top(&after));
     let paths: HashMap<String, Option<std::path::PathBuf>> = shop_picks::states().into_iter().collect();
-    // An open pack's list beside its pick written on one side only: the other side's advice saw
+    let read = |dir: &std::ffi::OsStr| {
+        let rows = shop_picks::read(std::path::Path::new(dir));
+        shop_picks::side(rows.into_iter().filter(|r| paths.contains_key(shop_picks::state_of(&r.0))).collect())
+    };
+    let (mut old_side, mut new_side) = (read(&before), read(&after));
+    // An open pack's list beside its pick written on one side only: the other side's advice listed
     // nothing there, so it had you do nothing
-    let mut unseen = 0;
-    let had = (before.clone(), after.clone());
-    for (a, b) in [(&had.0, &mut after), (&had.1, &mut before)] {
-        for k in a.keys() {
-            let state = shop_picks::state_of(k);
-            if state != k && paths.contains_key(state) && b.contains_key(state) && !b.contains_key(k) {
-                b.insert(k.clone(), (k.clone(), 1, shop_picks::nothing_there(&k[state.len()..]), "nothing seen there".into(), String::new()));
-                unseen += 1;
-            }
-        }
-    }
-    let (before, after) = (before, after);
-    let id = |r: &shop_picks::Row| if r.2 == "-" { format!("label {}", r.3) } else { r.2.clone() };
+    let unseen = shop_picks::fill_unseen(&mut old_side, &mut new_side, |state| {
+        let path = paths.get(state).cloned().flatten().ok_or("the state isn't on this machine")?;
+        save::load(&path, GameData::bundled()).map_err(|e| format!("load error: {e}"))
+    });
+    let relisted = shop_picks::relisted(&old_side, &new_side);
+    let (before, after) = (&old_side.top, &new_side.top);
+    let id = shop_picks::id;
     let moved: Vec<(&String, &shop_picks::Row, &shop_picks::Row)> =
-        after.iter().filter(|(k, _)| paths.contains_key(shop_picks::state_of(k))).filter_map(|(k, new)| before.get(k).filter(|old| id(old) != id(new)).map(|old| (k, old, new))).collect();
+        after.iter().filter_map(|(k, new)| before.get(k).filter(|old| id(old) != id(new)).map(|old| (k, old, new))).collect();
     let both = after.keys().filter(|k| before.contains_key(*k) && paths.contains_key(*k)).count(); // (a list beside a pack: not a state)
     let beside = moved.iter().filter(|m| shop_picks::state_of(m.0) != m.0).count();
     if unseen > 0 {
         println!("{unseen} open packs' choices beside the pick are on one side only: the other side's played as doing nothing there (both sides' picks must be this shop_picks.rs's)");
+    }
+    for k in &relisted {
+        println!("same   {k}: {} -> {} (listed, not moved: both played as {})", old_side.first(k), new_side.first(k), id(&after[k]));
     }
     println!("{both} states in both, {} top picks moved, {beside} of them beside an open pack's pick ({trials} trials a policy, {sims} rounds)", moved.len());
     let code = judge_code();
@@ -1724,6 +1947,8 @@ fn shop_judge() {
     let mut joint = [0; 3];
     for (name, old, new) in &moved {
         let line = format!("{name}: {} -> {}", if old.3.is_empty() { &old.2 } else { &old.3 }, if new.3.is_empty() { &new.2 } else { &new.3 });
+        // (a side that didn't have the list, or may have shown another row first)
+        let line = [("before", &old_side), ("after", &new_side)].iter().filter_map(|(at, s)| Some((at, s.shown.get(*name)?))).fold(line, |l, (at, shown)| format!("{l} ({at}: {shown})"));
         // (a list beside an open pack's: its state's name)
         let beside = shop_picks::state_of(name) != *name;
         let name = shop_picks::state_of(name);
