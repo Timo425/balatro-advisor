@@ -5926,12 +5926,28 @@ impl Stats {
     }
 }
 
-/// Best-hand score on fresh deals from `deck` (the "how strong is this board" number).
+/// Best-hand score on fresh deals from `deck` (the "how strong is this board" number): each
+/// deal a hand of a round dealt in turn (`typical_hands_detail`).
 pub fn typical_hands(b: &Board, deck: &[Card], hand_size: usize, samples: usize, seed: u64) -> Vec<f64> {
     typical_hands_detail(b, deck, hand_size, samples, seed).into_iter().map(|(s, _)| s).collect()
 }
 
-/// Like `typical_hands`, with the hand type each deal's best play was.
+/// Like `typical_hands`, with the hand type each deal's best play was. The deals stand for the
+/// hands of rounds the board `b` starts (`b.hands_left` hands, each played): deal i is hand
+/// i mod h of its round, scored with some of what the hands before it in that round leave, as
+/// the game counts it (`Board::after_hand`, engine/score.rs `make_pass`): its hand types'
+/// `played_this_round` and `played`, the hands left (the round's final hand at the last), the
+/// cards drawn to replace those played (`deck_remaining`). So Card Sharp (×Mult on a hand type
+/// already played this round) pays as often as the deals repeat a type, Acrobat and Dusk on a
+/// round's last hand, Supernova and Obelisk on the counts the round's hands leave, Blue Joker on
+/// the cards left to draw; a board none of whose jokers reads them scores each deal as a round's
+/// first hand. The mean is a hand's: a joker that adds hands moves it only through these. Each
+/// deal's play is the best at a round's first hand (not chosen again at a later one), dealt
+/// fresh from the full deck (the hand before's held cards not kept); the discards are the
+/// board's at every hand (`advise` `Ctx::typical_n` scores them kept and burnt); the round is
+/// played to its last hand, however soon it would be won. Not counted: the rest of what
+/// `after_hand` moves, what the hands before grow or wear down (Green Joker, Ice Cream) and the
+/// run's hands played (`hands_played`, Loyalty Card's turn).
 pub fn typical_hands_detail(b: &Board, deck: &[Card], hand_size: usize, samples: usize, seed: u64) -> Vec<(f64, HandType)> {
     // Separate streams: deals must be identical across the boards being compared, and a
     // joker that adds a random roll (Lucky card, Bloodstone…) must not shift later deals.
@@ -5941,15 +5957,29 @@ pub fn typical_hands_detail(b: &Board, deck: &[Card], hand_size: usize, samples:
     let mut b = b.clone();
     b.deck_remaining = (deck.len().saturating_sub(hand_size)) as i64;
     let meta = score::BoardMeta::of(&b);
+    let hands = b.hands_left.max(1) as usize;
+    // the round's hand in play: `b` at its first, the counts of the hands before it after
+    let mut at = b.clone();
     (0..samples)
-        .filter_map(|_| {
+        .filter_map(|i| {
+            if i % hands == 0 {
+                at.clone_from(&b);
+            }
+            at.hands_left = (hands - i % hands) as i64;
             shuffle(&mut d, &mut rng);
             let hand = &d[..hand_size.min(d.len())];
             best_play(&b, hand).map(|p| {
                 let played: Vec<Card> = p.cards.iter().map(|&i| hand[i]).collect();
                 let held: Vec<Card> = (0..hand.len()).filter(|i| !p.cards.contains(i)).map(|i| hand[i]).collect();
                 let info = hand::detect(&played, meta.flags);
-                (score::score_eval_with_meta(&b, &meta, &played, &held, info, &mut rolls).score, p.hand)
+                let s = score::score_eval_with_meta(&at, &meta, &played, &held, info, &mut rolls).score;
+                // what the hand leaves the next of the round: its type played (engine/score.rs
+                // `make_pass`, at `info.hand`, which the score was taken at), its cards replaced
+                let l = &mut at.levels[info.hand as usize];
+                l.played_this_round += 1;
+                l.played += 1;
+                at.deck_remaining = (at.deck_remaining - played.len() as i64).max(0);
+                (s, p.hand)
             })
         })
         .collect()
@@ -9007,6 +9037,43 @@ mod tests {
         let spent = outcomes_after(&b, &start, &Move::Discard(vec![4, 5, 6, 7]), 0..200, 7, &[used]);
         assert!(held.iter().any(|o| o.seen > 0.0), "held: the card counts when drawn");
         assert!(spent.iter().all(|o| o.seen == 0.0), "used at the first decision: it never counts");
+    }
+
+    #[test]
+    fn a_typical_hand_is_scored_as_a_hand_of_its_round() {
+        // card.lua: Card Sharp's ×3 needs the hand type already played this round, Acrobat's the
+        // round's final hand. The deals are a round's hands in turn: on 4 hands Card Sharp pays
+        // where a deal repeats a type of the deals before it in its round (some of the 3 later
+        // hands, never the first), Acrobat on 1 of 4; a board whose jokers read neither scores
+        // each deal as a round's first hand, exactly.
+        let deck = standard_deck();
+        let typical = |keys: &[&str], hands: i64| {
+            let mut b = sample_board(keys);
+            b.hands_left = hands;
+            typical_hands(&b, &deck, 8, 64, 5)
+        };
+        let first: Vec<f64> = {
+            let b = sample_board(&["j_joker"]);
+            let mut rng = Rng::new(5);
+            let mut d = deck.clone();
+            (0..64)
+                .map(|_| {
+                    shuffle(&mut d, &mut rng);
+                    let p = best_play(&b, &d[..8]).unwrap();
+                    let played: Vec<Card> = p.cards.iter().map(|&i| d[i]).collect();
+                    let held: Vec<Card> = (0..8).filter(|i| !p.cards.contains(i)).map(|i| d[i]).collect();
+                    crate::engine::score(&b, &played, &held, &mut Unlucky, false).score
+                })
+                .collect()
+        };
+        assert_eq!(typical(&["j_joker"], 4), first, "no joker reads the round: the first hand's score, exactly");
+        let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+        let plain = mean(&typical(&["j_joker"], 4));
+        let sharp = mean(&typical(&["j_joker", "j_card_sharp"], 4)) / plain;
+        assert!(sharp > 1.2 && sharp < 2.5, "Card Sharp on the later hands that repeat a type, at most 3 of 4: {sharp}");
+        assert_eq!(mean(&typical(&["j_joker", "j_card_sharp"], 1)), mean(&typical(&["j_joker"], 1)), "a round of one hand never plays a type again");
+        let acrobat = mean(&typical(&["j_joker", "j_acrobat"], 4)) / plain;
+        assert!((acrobat - 1.5).abs() < 0.25, "Acrobat's ×3 on the last of 4 hands: {acrobat}");
     }
 
     #[test]
