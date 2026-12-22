@@ -507,22 +507,35 @@ fn a_deadline_past_answers_with_what_it_has_said_so() {
 }
 
 /// Measures the search (`compare::race` in Best play) against a reference: every move it
-/// considered played on `compare::MAX` rounds of its own, the best chosen there, and the pick
+/// considered (those after a first step its screen dropped too) played on `compare::MAX` rounds of
+/// its own, one that can't be the best on fewer, the best chosen there, and the pick
 /// compared with it on another `compare::MAX` rounds (paired, with its standard error). For
 /// each fixture in a blind and each seed in `BAV_SEEDS` (default 42,43,44): how far the pick
 /// is below the best, its rank, and how many moves are within the 1% tie margin. A pick
 /// passes when it could be within the tie margin: gap − 2·se ≤ 1%. Prints; asserts nothing.
-/// Slow (`BAV_ONLY=a,b`, `BAV_HOLDS` as for `snapshot`, for some fixtures).
+/// Slow (`BAV_ONLY=a,b`, `BAV_HOLDS` as for `snapshot`, for some fixtures). `BAV_REF_STATES`: a
+/// folder of saved states (`<seed>/*.jkr`) read instead, on the quick pass a hand's first answer
+/// is; `BAV_HISTORY`'s own layout, so a copied set serves both checks.
 /// Run: `cargo test --release --test replay -- --ignored search_against_reference --nocapture`
 #[test]
 #[ignore]
 fn search_against_reference() {
     let _run = stamp::start("search_against_reference", None);
     let seeds: Vec<u64> = std::env::var("BAV_SEEDS").unwrap_or_else(|_| "42,43,44".into()).split(',').filter_map(|s| s.trim().parse().ok()).collect();
-    for (_, name, v) in &fixtures() {
-        let run: RunState = serde_json::from_value(v["state"].clone()).unwrap();
+    let saved = std::env::var_os("BAV_REF_STATES").map(std::path::PathBuf::from);
+    let runs: Vec<(String, RunState)> = match &saved {
+        Some(dir) => {
+            let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(dir).unwrap().flatten().flat_map(|d| std::fs::read_dir(d.path()).into_iter().flatten().flatten()).map(|f| f.path()).filter(|p| p.extension().is_some_and(|x| x == "jkr")).collect();
+            files.sort();
+            let name = |p: &std::path::Path| format!("{}/{}", p.parent().and_then(|d| d.file_name()).unwrap().to_string_lossy(), p.file_name().unwrap().to_string_lossy());
+            let all: Vec<(String, RunState)> = files.iter().map(|p| (name(p), balatro_advisor::save::load(p, GameData::bundled()).unwrap_or_else(|e| panic!("{}: {e}", p.display())))).collect();
+            filter::keep(all, |(n, _)| n.clone(), |(_, r)| serde_json::to_value(r).ok())
+        }
+        None => fixtures().into_iter().map(|(_, name, v)| (name, serde_json::from_value(v["state"].clone()).unwrap())).collect(),
+    };
+    for (name, run) in &runs {
         for &seed in &seeds {
-            let a = advise::analyze(&run, GameData::bundled(), None, &advise::Options { sims: 300, seed, reference: true, ..Default::default() });
+            let a = advise::analyze(run, GameData::bundled(), None, &advise::Options { sims: 300, seed, reference: true, quick: saved.is_some(), ..Default::default() });
             let Some(bp) = a.best_play else { continue };
             let Some((gap, se)) = bp.reference_gap else { continue };
             let best = bp.reference[0].1;

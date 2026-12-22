@@ -143,6 +143,13 @@ work goes back to planned phases.
 `compare::MAX` rounds the search didn't use, and how close each fixture's pick is to the best;
 run before and after, and the change judged by that, not by which fixture flips (CLAUDE.md step 4).
 
+_Amended 2026-12-22:_ the moves after a way to start (a consumable first, or none) that the screen
+dropped before the race are played too, or the reference can't see what the screen loses; not yet
+those after a sale screened out at Verdant Leaf. A move that can't be the best stops at 200 rounds:
+over 1% below the best of them by more than four standard errors, a rare lost round not yet seen
+counted for it (`compare::means_stopping`). It's then read as that best less their difference, so
+it can't pass a move played to the end.
+
 **Why.** Several fixtures sit within the 1% tie margin of other moves, so any change to how the
 search cuts or ties options shuffled which one came first, and fixing one fixture broke another
 (2026-10-03: widening the budget and an optimistic cut each fixed one fixture and broke another).
@@ -169,7 +176,9 @@ made when its deck is worth over 1% more than yours, by the estimate at least th
 the round simulated after it doesn't read below the one without it, however little (`play.rs` `pays_now`,
 `compare::dips_below`): a tarot always held for a better hand is never used. The average isn't
 all waiting could bring (the best of several hands isn't counted), so a use below it is kept.
-Moves the rounds couldn't tell apart at the cap go by their estimates. The target search itself
+A move the rounds couldn't tell apart at the cap goes by its own use (it took the leader's until
+the fix after 5423f8f), no higher than the best kind shown as good, then by its estimate; its use is
+never put first for winning now (`play.rs` `group_keys`). The target search itself
 still keeps "no target" on a tie, as its race doesn't value waiting.
 Revisit if tarots used on ties turn out to miss better targets.
 

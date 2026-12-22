@@ -1457,19 +1457,36 @@ at the end of this section with the next number.
   nothing.
   The owner's saves hold one that goes on cards in 275 in-blind states of 98 blinds (29 seeds).
   On each blind's first state Best play names a use first in 47 of 98, was 19; on the last state
-  of the 69 blinds with a later one saved, 34, was 13. Of those 167 picks 78 moved: 30 judged
-  better (+1.5% to +60% of a won round), 23 tie, 19 unclear, 1 worse, 5 whose old
+  of the 69 blinds with a later one saved, 34, was 13. Of those 167 picks 78 moved, each by its longest judge run: 30 judged
+  better (+1.5% to +60% of what the new pick is worth in the judge's rounds), 24 tie, 17 unclear, 2 worse, 5 whose old
   pick used a tarot now kept (on the base's code, 2 ties, 2 unclear, 1 old pick better by 1.3%). The judge shares the valuation, so on use or keep it reads the code's
-  own credit back: 7 of the 30 have no spread between rounds, a constant. The worse one, A2LFYPWG
+  own credit back: 27 of the 30 use a tarot first, and for 4 of those the gain is the same every
+  round (± 0.00%: LVZ4W3KB a2-r5, 1RVL49LQ a4-r9, EH6FFRAK a3-r7's last state, IBGHV1IW a2-r4), for 3 more nearly
+  so (± 0.02% to 0.04%). The other 3 use none, before or after. The first of the worse two, A2LFYPWG
   a5-r13 (−3.8% ± 1.2% on 1,600 rounds), is the quick pass's reading of Square Joker's growth
-  (gap 18, "What's left"); on the full pass the pick is within 0.8% of the best. FHEJG3QR a3-r5,
+  (gap 18, "What's left"); on the full pass the pick is within 0.8% of the best. The second, FHEJG3QR a3-r5,
   unclear on 400 rounds, is −1.1% ± 0.3% on 3,200, the same with Obelisk's.
   Tried and not kept: the use first at up to 1% less than kept, on any tie. It named uses the
   rounds read a steady 0.3-1.0% worse (LK1JWUX3 a7-r17, ARQU9E56 a3-r9), and where a blind is won
   2-3% of the time it put a move with a third fewer wins first (EH6FFRAK a7-r17).
-  Time: the default set +2% on hands. Where the rounds can't tell using from keeping, both get
-  their moves: eight of the last states 86.4 → 148.2 s (+72%) on the cloud VM's quick pass, the
-  slowest 16.6 → 29.3 s.
+  Time: the default set +2% on hands; eight of the last states 86.4 → 148.2 s (+72%) on the cloud
+  VM's quick pass, the slowest 16.6 → 29.3 s, partly as both ways to start get their moves where the
+  rounds can't tell using from keeping. On those eight the judge read 2 better (MXW8ATQD a4-r10, BLZMQ7NJ a5-r13),
+  3 ties, 2 unclear and 1 worse (FHEJG3QR a3-r5): the 28 better elsewhere don't pay for that time.
+  Measured the same day by the fix-forward, on the same eight (quick pass, cloud). *Racing the moves
+  of both ways:* the screen couldn't tell using from keeping in 11 of 24 runs (seeds 42-44), and
+  racing only the better of the two there gives another pick in 1 of the 11 (FIPKWV7K a7-r19, seed
+  42: A♥ alone, kept, 6.3% below the pick on the reference's 1,600 rounds; the judge above had the
+  same two unclear, +2.3% ± 1.2%). Racing both costs +22% on the five
+  hands where the screen can't tell at seed 42 (75.6 → 92.0 s, nothing else running), part of their
+  +67% since f89a284. The three hands where it kept one way slowed
+  by 80% (27.4 → 49.3 s of the times above): what did that isn't profiled.
+  *What the screen loses:* nothing seen. By the reference, which now plays the moves it drops too,
+  the best of them is at most 0.1% above the best raced, on the eight (seed 42) and on the four
+  fixtures 5423f8f moved (seeds 42-44), whose picks are within 0.2% of the best. FHEJG3QR a3-r5's
+  worse pick is the race's: the best move there also uses The Chariot first and was cut by the
+  budget after 256 rounds (the pick 0.8% ± 0.4% below it; gap 1). EH6FFRAK a7-r17, won about 3% of
+  the time, isn't told (22% ± 15%).
   Left: gap 4's "Left" (waiting read low, close calls that turn on the seed; the queue's "What's
   left of gap 4"), and the bot's shop tarots (the queue's "What's left of gap 31").
 

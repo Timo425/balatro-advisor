@@ -39,8 +39,11 @@ pub struct Options {
     /// In a blind, only what a play decision needs: skips the joker pool (dig list),
     /// the style outlook and tarots you don't hold. For bots.
     pub quick: bool,
-    /// Best play also plays every move it considered for `compare::MAX` rounds of its own
-    /// (`PlayAdvice::reference`): what the search's pick is measured against. Slow; for tests.
+    /// Best play also plays every move it considered, those after a consumable (or none) its
+    /// screen dropped before the race too, for `compare::MAX` rounds of its own, one that can't be
+    /// the best fewer (`compare::means_stopping`): what the search's pick is measured against
+    /// (`PlayAdvice::reference`). Not those after a joker's sale screened out at Verdant Leaf.
+    /// Slow; for tests.
     pub reference: bool,
     /// Best play also judges these moves ("action p,q,r [use first]", by positions in your hand
     /// as the game orders it) against its pick (with `judge_chain`, against the first one named),
@@ -287,7 +290,8 @@ pub struct PlayAdvice {
     #[serde(skip_serializing_if = "is_zero_usize")]
     pub ties: usize,
     /// Cards worth drawing this round: (card, the consumable you hold that would be worth more
-    /// on it, how much more by Ante 8, as a share of your run)
+    /// on it, how much more by Ante 8 than on the best target in your hand or kept for a later
+    /// hand, whichever is worth more, as a share of your run)
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub worth_drawing: Vec<(String, String, f64)>,
     /// What the round leaves the jokers in `grows` (see `PlayOption::grown`)
@@ -306,8 +310,9 @@ pub struct PlayAdvice {
     #[serde(skip)]
     pub counts_ahead: bool,
     /// With `Options::reference`: every move considered ("action cards [use first]") and its
-    /// value on `compare::MAX` rounds the search didn't use, and how it left the search's race
-    /// (`compare::Race::left`), best first
+    /// value on `compare::MAX` rounds the search didn't use (one that can't be the best on fewer,
+    /// `compare::means_stopping`), and how it left the search's race (`compare::Race::left`) or
+    /// that its way to start never entered it, best first
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub reference: Vec<(String, f64, String)>,
     /// With `Options::reference`: how far the pick is below the reference's best (as a share
@@ -7178,6 +7183,13 @@ fn best_of_subsets(vals: &[f64], k: usize) -> (f64, usize) {
     (sum / count.max(1.0), (0..n).max_by_key(|&i| wins[i]).unwrap_or(0))
 }
 
+/// Whether Best play's look-ahead can use a consumable of this effect in a round starting so: one
+/// that destroys cards (The Hanged Man) not with a face-down card in hand, whose place it would
+/// move (`sim::Hidden`)
+fn usable_in(effect: crate::engine::consumable::CardEffect, start: &RoundStart) -> bool {
+    effect != crate::engine::consumable::CardEffect::Destroy || start.hidden.is_none()
+}
+
 /// Values every tarot for this run. Card-targeting ones pick targets the way a player
 /// sensibly would (heuristic, and in the game only among the cards in hand).
 #[allow(clippy::too_many_arguments)]
@@ -7786,14 +7798,15 @@ fn tarot_values(
         }
         if from_hand && usable_now(&t.key) {
             let mut v = search(t, &in_hand, true, budget).expect("a card effect");
-            // held in a blind, it can also wait for a later hand (`TarotValue::kept`): one that can
-            // be a move (a certain effect; a destroying one not beside a face-down card, below), or
-            // goes on one card, which can still come from the draw pile (`RoundGoals::seen`)
-            if let Some((live, (effect, min, max))) = live.filter(|_| !run_ends_here(run)).zip(crate::engine::consumable::card_effect(&t.key, &t.config)) {
-                let moves = effect != CardEffect::Destroy || live.start.hidden.is_none();
-                if run.consumables.iter().any(|c| c.key == t.key) && moves && (v.targets.is_some() || max == 1) {
-                    v.kept = kept_decks(t, effect, (min, max));
-                }
+            // held in a blind, it can also wait for a later hand (`TarotValue::kept`): one the
+            // look-ahead can use on a target here, or that goes on one card, which can still come
+            // from the draw pile (`RoundGoals::seen`)
+            if let Some((live, (effect, min, max))) = live.filter(|_| !run_ends_here(run)).zip(crate::engine::consumable::card_effect(&t.key, &t.config))
+                && run.consumables.iter().any(|c| c.key == t.key)
+                && usable_in(effect, &live.start)
+                && (v.targets.is_some() || max == 1)
+            {
+                v.kept = kept_decks(t, effect, (min, max));
             }
             return v;
         }
@@ -7860,7 +7873,7 @@ fn tarot_values(
                 // draw (`Use::remove`); not with a face-down card in hand, whose place it would
                 // move (`sim::Hidden`: not modelled in the look-ahead)
                 if let Some((CardEffect::Destroy, v)) = &t.target {
-                    return live.start.hidden.is_none().then(|| sim::Use { remove: v.iter().map(|&i| deck[i]).collect(), ..Default::default() });
+                    return usable_in(CardEffect::Destroy, &live.start).then(|| sim::Use { remove: v.iter().map(|&i| deck[i]).collect(), ..Default::default() });
                 }
                 let d = t.deck.as_ref()?;
                 let n = deck.len();
@@ -14260,6 +14273,9 @@ mod tests {
         let t = a.tarots.iter().find(|t| t.key == "c_star").unwrap();
         assert!(t.note.contains("no target"), "{}", t.note);
         assert!(t.use_effect.is_none());
+        // nor does the tip say to keep it: what a later hand's cards would add wasn't worked out
+        // (and none is better as a Diamond), only that these don't
+        assert_eq!(a.best_play.unwrap().tip.as_deref(), Some("No good cards in this hand for: The Star"));
     }
 
     #[test]
@@ -14352,6 +14368,83 @@ mod tests {
         assert!(bp.tip.as_ref().is_some_and(|x| x.contains("Keep for a later hand: Death")), "{bp:?} {}", t.note);
     }
 
+    /// A Small Blind any play wins, `hand` in hand and `pile` to draw, one consumable held
+    fn held_in_a_small_blind(jokers: &[&str], hand: Vec<Card>, pile: Vec<Card>, held: (&str, &str)) -> RunState {
+        let mut r = shop_run(&jokers.iter().map(|k| (*k, None, None)).collect::<Vec<_>>(), &[]);
+        r.screen = crate::save::Screen::SelectingHand;
+        r.shop = None;
+        (r.hand, r.draw_pile) = (hand, pile);
+        r.consumables = vec![crate::save::ItemCard { key: held.0.into(), name: held.1.into(), set: "Tarot".into(), cost: 3, edition: None, card: None, rental: false, eternal: false, perishable: None, ability: serde_json::Value::Null }];
+        r.blinds[0].state = "Current".into();
+        r.current_blind = Some(crate::save::CurrentBlind {
+            key: "bl_small".into(), name: "Small Blind".into(), target: 10.0, scored: 0.0, disabled: false, hands_seen: vec![], only_hand: None,
+        });
+        r
+    }
+
+    /// The Chariot (one card made Steel) held with Baron and K♠ in hand, on the last hand of a
+    /// round any play wins, `red` the red-sealed Kings to draw: Best play and the tarot's value
+    fn chariot_with_red_kings_to_draw(red: &str, reference: bool) -> (PlayAdvice, TarotValue) {
+        let hand = Card::parse_list("KS QH QC 9C 7S 5H 4D 2C").unwrap();
+        let red = Card::parse_list(red).unwrap();
+        let pile = crate::bench::standard_deck().into_iter().filter(|c| !hand.iter().chain(&red).any(|h| h.rank == c.rank && h.suit == c.suit)).chain(red.clone()).collect();
+        let mut r = held_in_a_small_blind(&["j_baron"], hand, pile, ("c_chariot", "The Chariot"));
+        (r.hands_left, r.discards_left) = (1, 0);
+        let a = analyze(&r, GameData::bundled(), None, &Options { reference, ..quick() });
+        (a.best_play.unwrap(), a.tarots.into_iter().find(|t| t.key == "c_chariot").unwrap())
+    }
+
+    #[test]
+    fn a_held_tarot_a_later_hand_uses_better_is_kept_though_the_rounds_cant_tell() {
+        // Six red-sealed Kings to draw: a later hand's target reads better, though not by more than
+        // the rounds can show, so every play is as good with K♠ made Steel first or not. K♠ now is
+        // worth over 1% more than your deck, yet it's kept. Fails where a use goes first below
+        // keeping it by the estimate.
+        let (bp, t) = chariot_with_red_kings_to_draw("KH:red KC:red KD:red KH:red KC:red KD:red", false);
+        assert!(t.use_effect.is_some() && t.long_mult.is_some_and(|x| x > 1.01), "{:?} {}", t.long_mult, t.note);
+        assert!(bp.use_first.is_none() && bp.p_win == Some(1.0), "{bp:?}");
+        assert!(!bp.worth_drawing.is_empty() && bp.tip.as_ref().is_some_and(|x| x.contains("Keep for a later hand: The Chariot")), "{bp:?}");
+    }
+
+    #[test]
+    fn no_card_is_worth_drawing_for_a_consumable_used_first_and_keeping_it_is_in_the_reference() {
+        // Two red-sealed Kings to draw: K♠ now reads at least as good as a later hand's target, so
+        // The Chariot is used first, and the red Kings, better for it still, aren't listed: it's gone.
+        let (bp, _) = chariot_with_red_kings_to_draw("KH:red KC:red", true);
+        assert!(bp.use_first.as_deref() == Some("The Chariot") && bp.worth_drawing.is_empty() && bp.tip.is_none(), "{:?}", bp.tip);
+        // the screen dropped keeping it before the moves were raced: the reference still plays
+        // every move after it (a hand of 8, no discards: 218 plays each way), so a pick the screen
+        // cost shows there
+        let of = |use_first: &str, out: bool| bp.reference.iter().filter(|(l, _, fate)| l.ends_with(&format!("[{use_first}]")) && fate.starts_with("its way to start screened out") == out).count();
+        assert_eq!((of("The Chariot", false), of("", true), bp.reference.len()), (218, 218, 436));
+    }
+
+    #[test]
+    fn the_hanged_man_beside_a_face_down_card_is_said_not_to_be_used() {
+        // The House, Baron and a hand of Steel Kings, one of them face down: nothing The Hanged Man
+        // could destroy helps, and beside a face-down card the look-ahead can't play it at all, so
+        // it isn't named as one to keep, nor as one with no cards for it. Face up, the look-ahead
+        // can use it, on none of these.
+        let best = |down: bool| {
+            let mut hand = Card::parse_list("KS:steel KH:steel KC:steel KD:steel KS:steel KH:steel KC:steel KD:steel").unwrap();
+            hand[3].face_down = down;
+            let mut r = held_in_a_small_blind(&["j_baron"], hand, Card::parse_list("KS:steel KH:steel KC:steel KD:steel").unwrap().repeat(4), ("c_hanged_man", "The Hanged Man"));
+            for b in r.blinds.iter_mut() {
+                b.state = if b.slot == "Boss" { "Current" } else { "Defeated" }.into();
+            }
+            r.current_blind = Some(crate::save::CurrentBlind {
+                key: "bl_house".into(), name: "The House".into(), target: 10.0, scored: 0.0, disabled: false, hands_seen: vec![], only_hand: None,
+            });
+            let a = analyze(&r, GameData::bundled(), None, &quick());
+            let t = a.tarots.into_iter().find(|t| t.key == "c_hanged_man").unwrap();
+            assert!(t.targets.is_none() && t.use_effect.is_none(), "{}", t.note);
+            a.best_play.unwrap().tip.unwrap_or_default()
+        };
+        let tip = best(true);
+        assert!(tip.contains("Not used in this look-ahead (no modelled effect on this hand): The Hanged Man") && !tip.contains("Keep"), "{tip}");
+        assert_eq!(best(false), "No good cards in this hand for: The Hanged Man");
+    }
+
     #[test]
     fn at_the_win_antes_boss_a_deck_left_for_later_counts_nothing() {
         // The Chariot (one card made Steel) with Baron, the four Kings in the draw pile: at Ante
@@ -14416,6 +14509,12 @@ mod tests {
             assert!(u.shown < -0.01 && u.kept > 1.0, "{u:?}");
             assert_eq!(lr.use_or_keep(&now(&kings), &kept(&kings)).shown, 0.0);
             assert!((lr.use_or_keep(&now(&yours), &kept(&stones)).kept - 1.0).abs() < 1e-9);
+            // on a face-down card its use leaves one of several decks, met by every later hand
+            // alike: the same deck kept from four hands is the same find from each, so what the
+            // card could be is no spread between them (it was, each hand paired with one draw)
+            let one: Vec<Card> = yours.iter().cloned().enumerate().map(|(i, c)| if i < 1 { Card::parse("KS:steel").unwrap() } else { c }).collect();
+            let u = lr.use_or_keep(&[one.clone(), one.clone(), kings.clone(), kings.clone()], &kept(&one));
+            assert!(u.shown > 0.01 && u.shown == u.ratio, "{u:?}");
         });
     }
 

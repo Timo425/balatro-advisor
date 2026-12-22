@@ -23,6 +23,47 @@ pub(super) const FACE_DOWN_NOTE: &str = "Face-down cards: every play and discard
 /// Best play's fallback (no round simulated) with a face-down card in hand
 pub(super) const FACE_DOWN_FALLBACK_NOTE: &str = "Face-down cards: no round was simulated here, so this play is the one that scores the most on average over 64 draws of what they could be, by score alone (heuristic); a play holding one shows the hands it makes and its lowest to highest score over them, a play keeping one held its lowest score over them (a range where it moves); its face-up cards arranged round a face-down card, which keeps its place and is taken as doing nothing (heuristic), scored in that order but still listed as your hand holds it (not yet shown)";
 
+/// What a card drawn is worth with a held consumable on it, `gain` over its target in hand (your
+/// run worth `now` with it used there, `kept` with it kept for a later hand): over keeping it, as
+/// the round counts a use (`sim::Use::long`), and over the better of the two, what the page shows
+/// ("worth more than anything in your hand, or kept for later")
+fn drawn_over(now: f64, gain: f64, kept: f64) -> (f64, f64) {
+    let on_it = now + gain;
+    (on_it / kept - 1.0, on_it / kept.max(now) - 1.0)
+}
+
+/// A move of the group as good as the leader, by what its order reads (`group_keys`)
+struct Near {
+    /// Shown as good as the leader (or the leader), not only undecided at the round cap
+    shown: bool,
+    /// A consumable used first
+    uses: bool,
+    /// By its own first use, 2: one to use now; 0: one a later hand's cards are worth more on;
+    /// 1: none, or one nothing is gained by keeping (a planet)
+    kind: u8,
+    /// A play that wins the round right now, no joker sold for it
+    wins: bool,
+    /// Its value on the race's rounds, and its estimate (the leader's plus their paired difference)
+    values: Vec<f64>,
+    estimate: f64,
+}
+
+/// How each move of the group is ordered before its estimate: a play that wins now and uses no
+/// consumable it doesn't need, then by its use (`Near::kind`). One to use now counts as such only
+/// where its move doesn't read below the best of the others, however little (a consumable used
+/// can't be taken back): the best of those shown as good, else of those undecided. A move only
+/// undecided (a blind nearly lost: a third fewer wins can be undecided at the cap) goes by its
+/// own use too, never the leader's, but no higher than the best kind shown as good, so what comes
+/// first of a kind reads no lower than one shown as good; its consumable is never named first for
+/// winning now, as only a use shown as good as keeping it is taken (D8).
+fn group_keys(near: &[Near]) -> Vec<(bool, u8)> {
+    let best_other = |shown: bool| near.iter().filter(|n| n.shown == shown && n.kind == 1).max_by(|x, y| x.estimate.total_cmp(&y.estimate));
+    let other = best_other(true).or_else(|| best_other(false));
+    let kinds: Vec<u8> = near.iter().map(|n| if n.kind == 2 && other.is_some_and(|o| compare::dips_below(&n.values, &o.values)) { 1 } else { n.kind }).collect();
+    let top = near.iter().zip(&kinds).filter(|(n, _)| n.shown).map(|(_, k)| *k).max().unwrap_or(1);
+    near.iter().zip(&kinds).map(|(n, &k)| (n.wins && (!n.uses || n.shown && k == 2), if n.shown { k } else { k.min(top) })).collect()
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[TarotValue], hand_order: &[usize], ahead: Option<&value::Ahead>, places: Option<&[usize]>, advised: Option<&[usize]>) -> Option<PlayAdvice> {
     let (run, data) = (ctx.run, ctx.data);
@@ -70,7 +111,9 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
     // projection, then the full one; Blue Seal planets counted). A
     // simulated round that draws one is worth that much more (`RoundGoals::seen`).
     // (and whether any counted something in the blinds still ahead)
-    let (seen, seen_ahead): (Vec<(String, Card, f64)>, bool) = {
+    // (and beside each what the page shows for it: how much more than the better of its target in
+    // hand and keeping it, `over_both`)
+    let (seen, over_both, seen_ahead): (Vec<(String, Card, f64)>, Vec<f64>, bool) = {
         use crate::engine::consumable;
         let deck = &ctx.fresh_deck;
         let idx_of = |c: &Card| deck.iter().position(|d| d.same_kind(c));
@@ -83,6 +126,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             }
         }
         let mut out: Vec<(String, Card, f64)> = vec![];
+        let mut over_both: Vec<f64> = vec![];
         let mut any_ahead = false;
         for held in run.consumables.iter().filter(|_| !super::run_ends_here(run)) {
             if out.iter().any(|(k, _, _)| k == &held.key) {
@@ -120,15 +164,19 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             // it adds over keeping it, as a use on its target in hand is counted, `kept`)
             let later = keeping_of(&held.key).map_or(1.0, |k| k.kept);
             for (k, g) in likely.into_iter().zip(full) {
-                let over = (now_f + g) / later - 1.0;
+                let (over, shown) = drawn_over(now_f, g, later);
                 if g > compare::EQUAL && over > compare::EQUAL {
                     let a = in_ahead(&k);
                     any_ahead |= a > 0.0;
                     out.push((held.key.clone(), k, over + a));
+                    // (what the blinds ahead gain is against the target in hand already: a use
+                    // there counts nothing of its own in them, so a card drawn is worth only what
+                    // it adds past that)
+                    over_both.push(shown + a);
                 }
             }
         }
-        (out, any_ahead)
+        (out, over_both, any_ahead)
     };
     // What the jokers a round changes (Square, Green Joker, Ice Cream, …) are left with at its
     // end, in the same long-run measure: per Mult, ×Mult and Chip, and used up
@@ -144,7 +192,9 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
     let grows: Vec<(String, [f64; 3])> = goals.jokers.iter().map(|w| (data.name(&w.key).to_string(), std::array::from_fn(|f| one_more(w, f)))).collect();
     let worth_drawing: Vec<(String, String, f64)> = seen
         .iter()
-        .map(|(k, c, g)| (c.label(), run.consumables.iter().find(|x| &x.key == k).map_or(k.clone(), |x| x.name.clone()), *g))
+        .zip(&over_both)
+        .filter(|(_, g)| **g > compare::EQUAL)
+        .map(|((k, c, _), g)| (c.label(), run.consumables.iter().find(|x| &x.key == k).map_or(k.clone(), |x| x.name.clone()), *g))
         .collect();
     // Look-ahead: each candidate first move is simulated through the rest of the round.
     let look = ctx.specs.iter().find(|x| x.in_progress()).map(|spec| {
@@ -289,6 +339,9 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
         type Cand = (sim::Move, Board, RoundStart, Vec<sim::Use>, Option<String>, Option<usize>);
         let moves_of = |st: &RoundStart, b: &Board| moves_of(st, b, seed);
         let mut cands: Vec<Cand> = vec![];
+        // the moves of the ways to start the screen below drops, never raced: the reference plays
+        // them too (`Options::reference`), so what the screen loses is in the pick's gap
+        let mut dropped: Vec<Cand> = vec![];
         let firsts = std::iter::once((None, &bb, &start)).filter(|_| keep_in).chain(sales.iter().enumerate().map(|(s, x)| (Some(s), &x.board, &x.start)));
         for (sale, bb, start) in firsts {
             // the ways to start: no consumable used first, or each of them (the board and hand it
@@ -353,9 +406,11 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
                     keep[at] = Some(c) == one || (!as_good(c) && screen.left[c].is_none());
                 }
             }
-            let steps: Vec<Step> = steps.into_iter().zip(keep).filter(|(_, k)| *k).map(|(x, _)| x).collect();
-            for (used, b2, s2, rest) in steps {
-                cands.extend(moves_of(&s2, &b2).into_iter().map(|m| (m, b2.clone(), s2.clone(), rest.clone(), used.clone(), sale)));
+            for ((used, b2, s2, rest), kept) in steps.into_iter().zip(keep) {
+                if kept || ctx.opts.reference {
+                    let into = if kept { &mut cands } else { &mut dropped };
+                    into.extend(moves_of(&s2, &b2).into_iter().map(|m| (m, b2.clone(), s2.clone(), rest.clone(), used.clone(), sale)));
+                }
             }
         }
         let outcomes = |c: &Cand, range: std::ops::Range<usize>| -> Vec<sim::Outcome> {
@@ -377,7 +432,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
         let utility = |o: &sim::Outcome| goals.value(o);
         let progress = |o: &sim::Outcome| (1.0 - o.won) * (o.total / start.target.max(1.0)).min(1.0);
         let mean_u = |v: &[sim::Outcome]| v.iter().map(utility).sum::<f64>() / v.len().max(1) as f64;
-        let keys: Vec<_> = cands.iter().map(|c| (c.5, use_now(&c.4).is_none(), c.4.clone(), canon(&c.0, &c.2, &move_hand(&c.2, &c.1)))).collect();
+        let keys: Vec<_> = cands.iter().chain(&dropped).map(|c| (c.5, use_now(&c.4).is_none(), c.4.clone(), canon(&c.0, &c.2, &move_hand(&c.2, &c.1)))).collect();
         let ck = |c: usize| &keys[c];
         // the budget, halving many moves (`compare::halving`)
         let budget = compare::halving(SEARCH_BUDGET, SEARCH_FIRST, cands.len());
@@ -403,8 +458,9 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             format!("stopped at {} after {n} rounds: the best so far, not decided{}", crate::progress::limit_words(), if still > 0 { format!(" ({still} other move{} still in, not told apart from it yet)", if still == 1 { "" } else { "s" }) } else { String::new() })
         });
         // how each move left the race, for the reference (`Options::reference`)
-        let fate: Vec<String> = (0..cands.len())
-            .map(|c| match race.left[c] {
+        let fate: Vec<String> = (0..cands.len() + dropped.len())
+            .map(|c| match race.left.get(c).copied().flatten() {
+                _ if c >= cands.len() => "its way to start screened out".to_string(),
                 _ if c == race.leader => "the race's leader".to_string(),
                 Some((n, "equal")) if !race.tied[c] => format!("equal after {n} rounds to a move later found worse"),
                 Some((n, why)) => format!("{why} after {n} rounds"),
@@ -414,11 +470,14 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             .collect();
         let (outs, leader) = (race.samples, race.leader);
         // the yardstick for the search itself (`Options::reference`): every move on rounds of
-        // its own, as many as the race's most
-        let reference: Vec<f64> = if ctx.opts.reference {
-            par_map(&(0..cands.len()).collect::<Vec<_>>(), |&c| mean_u(&outcomes(&cands[c], compare::MAX..2 * compare::MAX)))
+        // its own, as many as the race's most, those of the ways to start screened out too; one
+        // that can't be the best on the first `REFERENCE_FIRST` stops there (`means_stopping`)
+        let all: Vec<&Cand> = cands.iter().chain(&dropped).collect();
+        let (reference, stopped) = if ctx.opts.reference {
+            let from = compare::MAX;
+            compare::means_stopping(all.len(), REFERENCE_FIRST, from, |c, r| outcomes(all[c], from + r.start..from + r.end).iter().map(utility).collect())
         } else {
-            vec![]
+            (vec![], vec![])
         };
         let mut opts: Vec<PlayOption> = (0..cands.len())
             .map(|c| {
@@ -462,11 +521,8 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
         // is paired: the leader's value plus each one's difference to it on the rounds both
         // were sampled on (ties stop early; their own averages are over fewer, other rounds).
         let need = start.target - start.scored;
-        // one a later hand's cards are worth more on goes after the moves as good without it. Only
-        // between moves shown as good: one the rounds only couldn't tell from the leader (a blind
-        // nearly lost: a third fewer wins can be undecided at the cap) goes by its estimate, as
-        // what keeping one is worth is in it; and one to use now only where its move doesn't read
-        // below the best of the others, however little (a consumable used can't be taken back).
+        // one a later hand's cards are worth more on goes after the moves as good without it
+        // (`group_keys`)
         let use_order = |o: &PlayOption| match &o.use_first {
             Some(_) if use_now(&o.use_first).is_some() => 2,
             Some(n) if tarots.iter().any(|t| &t.name == n && keeping_of(&t.key).is_some()) => 0,
@@ -478,20 +534,23 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             let k = outs[c].len().min(outs[leader].len());
             score_of(leader) + mean_u(&outs[c][..k]) - mean_u(&outs[leader][..k])
         };
-        let values = |c: usize| outs[c].iter().map(utility).collect::<Vec<f64>>();
-        let shown = |c: usize| c == leader || race.tied[c];
-        let other = order[..group].iter().copied().filter(|&c| shown(c) && use_order(&opts[c]) == 1).max_by(|&x, &y| estimate(x).total_cmp(&estimate(y))).map(values);
-        let in_group = |c: usize| c == leader || tied[c];
-        let uses_first: Vec<u8> = (0..cands.len())
-            .map(|c| match use_order(&opts[if shown(c) { c } else { leader }]) {
-                2 if in_group(c) && other.as_ref().is_some_and(|o| compare::dips_below(&values(if shown(c) { c } else { leader }), o)) => 1,
-                k => k,
+        let near: Vec<Near> = order[..group]
+            .iter()
+            .map(|&c| Near {
+                shown: c == leader || race.tied[c],
+                uses: opts[c].use_first.is_some(),
+                kind: use_order(&opts[c]),
+                // (nothing sold that it doesn't need, D8)
+                wins: opts[c].action == "play" && opts[c].sell_first.is_none() && opts[c].sure >= need,
+                values: outs[c].iter().map(utility).collect(),
+                estimate: estimate(c),
             })
             .collect();
-        let first_use = |c: usize| uses_first[c];
-        // (nothing used or sold that it doesn't need, D8)
-        let wins_now = |c: usize| opts[c].action == "play" && (opts[c].use_first.is_none() || first_use(c) == 2) && opts[c].sell_first.is_none() && opts[c].sure >= need;
-        order[..group].sort_by(|&x, &y| wins_now(y).cmp(&wins_now(x)).then(first_use(y).cmp(&first_use(x))).then(estimate(y).total_cmp(&estimate(x))).then(prog(y).total_cmp(&prog(x))).then(ck(x).cmp(ck(y))));
+        let mut in_group: Vec<(usize, (bool, u8))> = order[..group].iter().copied().zip(group_keys(&near)).collect();
+        in_group.sort_by(|&(x, kx), &(y, ky)| ky.cmp(&kx).then(estimate(y).total_cmp(&estimate(x))).then(prog(y).total_cmp(&prog(x))).then(ck(x).cmp(ck(y))));
+        for (at, (c, _)) in in_group.into_iter().enumerate() {
+            order[at] = c;
+        }
         let first = order[0];
         for &c in &order {
             opts[c].tie = c != first && (c == leader || tied[c]);
@@ -499,7 +558,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
         // the pick against the reference's best, on a block of rounds neither was chosen on
         let gap = (!reference.is_empty()).then(|| {
             let best = (0..reference.len()).max_by(|&x, &y| reference[x].total_cmp(&reference[y]).then(ck(y).cmp(ck(x)))).unwrap_or(0);
-            let block = |c: usize| -> Vec<f64> { outcomes(&cands[c], 2 * compare::MAX..3 * compare::MAX).iter().map(utility).collect() };
+            let block = |c: usize| -> Vec<f64> { outcomes(all[c], 2 * compare::MAX..3 * compare::MAX).iter().map(utility).collect() };
             let (p, q) = (block(first), block(best));
             let d: Vec<f64> = q.iter().zip(&p).map(|(x, y)| x - y).collect();
             let k = d.len() as f64;
@@ -509,6 +568,14 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             (m / scale.max(1e-9), se / scale.max(1e-9))
         });
         let label = |o: &PlayOption| format!("{} {} [{}]", o.action, o.cards.join(" "), o.first_steps());
+        // (one never raced: named as it would be shown)
+        let label_dropped = |c: usize| {
+            let (m, b, st, _, use_first, sale) = &all[c];
+            let order = order_of(use_first.as_deref(), sale.map_or(&start, |s| &sales[s].start));
+            let mut o = to_opt(m, st, b, &order, (0.0, 0.0, 0.0, 0.0, 0.0, 0.0), use_first.clone());
+            o.sell_first = sale.map(|s| sales[s].name.clone());
+            label(&o)
+        };
         // the yardstick for a pick a change moved (`Options::judge`): each named move against
         // the pick on rounds the race and the reference didn't use, paired, with the oracle on
         // in each worker (thread-local): it makes the policy's decisions that aren't a win on
@@ -623,7 +690,8 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
         // face-down card's place
         let mut by_value: Vec<usize> = (0..reference.len()).collect();
         by_value.sort_by(|&x, &y| reference[y].total_cmp(&reference[x]).then_with(|| ck(x).cmp(ck(y))));
-        let reference: Vec<(String, f64, String)> = by_value.into_iter().map(|c| (label(&opts[c]), reference[c], fate[c].clone())).collect();
+        let fate = |c: usize| format!("{}{}", fate[c], if stopped[c] { "; can't be the best, by its first rounds here" } else { "" });
+        let reference: Vec<(String, f64, String)> = by_value.into_iter().map(|c| (opts.get(c).map_or_else(|| label_dropped(c), &label), reference[c], fate(c))).collect();
         let mut sorted: Vec<PlayOption> = order.into_iter().map(|c| opts[c].clone()).collect();
         sorted.dedup_by(|a, b| a.action == b.action && a.cards == b.cards && a.use_first == b.use_first && a.sell_index == b.sell_index);
         (sorted, reference, gap, judged, time_limit)
@@ -639,20 +707,26 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             // the one used first is gone, and what a card drawn for it is worth with it
             // (`sim::Use::apply`)
             let worth_drawing: Vec<_> = worth_drawing.iter().filter(|(_, n, _)| best.use_first.as_ref() != Some(n)).cloned().collect();
-            // Held consumables the look-ahead can't use: say so; and those to keep: one whose
-            // effect it plays that Best play doesn't use first, unless a later hand's cards would add
-            // no more than `EQUAL`; none where the run ends with this blind
-            let modelled = |key: &str| data.center(key).and_then(|x| crate::engine::consumable::card_effect(key, &x.config)).is_some() && tarots.iter().any(|t| t.key == key && t.simulated);
-            let keep = |key: &str| {
-                !super::run_ends_here(run) && tarots.iter().any(|t| t.key == key && best.use_first.as_ref() != Some(&t.name) && keeping_of(key).map_or(t.targets.is_none() && modelled(key), |k| k.kept - 1.0 > compare::EQUAL))
+            // Held consumables the look-ahead can't use: say so; those to keep: one whose effect it
+            // plays that Best play doesn't use first, where a later hand's cards would add more than
+            // `EQUAL`; and one with no target worth it in this hand, whose worth in a later hand is
+            // small or wasn't worked out (one that goes on two or more cards: it costs up to twice
+            // the hand's quick pass, for this tip alone). Neither where the run ends with this blind
+            let modelled = |key: &str| {
+                let usable = |e| ctx.specs.iter().find(|x| x.in_progress()).is_none_or(|s| super::usable_in(e, &s.start));
+                data.center(key).and_then(|x| crate::engine::consumable::card_effect(key, &x.config)).is_some_and(|(e, ..)| usable(e)) && tarots.iter().any(|t| t.key == key && t.simulated)
             };
+            let keep = |key: &str| tarots.iter().any(|t| t.key == key && best.use_first.as_ref() != Some(&t.name)) && keeping_of(key).is_some_and(|k| k.kept - 1.0 > compare::EQUAL);
             let mut keeps: Vec<&str> = vec![];
             let mut missing: Vec<&str> = vec![];
+            let mut no_cards: Vec<&str> = vec![];
             for c in run.consumables.iter().filter(|c| data.center(&c.key).is_none_or(|x| x.set != "Planet")) {
                 if keep(&c.key) {
                     keeps.push(&c.name);
                 } else if !tarots.iter().any(|t| t.key == c.key && (t.use_effect.is_some() || t.targets.is_none() && modelled(&c.key))) {
                     missing.push(&c.name);
+                } else if !super::run_ends_here(run) && tarots.iter().any(|t| t.key == c.key && t.targets.is_none() && modelled(&c.key)) {
+                    no_cards.push(&c.name);
                 }
             }
             let mut tips: Vec<String> = vec![];
@@ -661,6 +735,9 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             }
             if !keeps.is_empty() {
                 tips.push(format!("Keep for a later hand: {}", keeps.join(", ")));
+            }
+            if !no_cards.is_empty() {
+                tips.push(format!("No good cards in this hand for: {}", no_cards.join(", ")));
             }
             // a joker whose sale does something in the round (a charged Invisible Joker's copy,
             // `Board::sale_copies`), sold first by a move shown: not in its value (Diet Cola's
@@ -843,6 +920,10 @@ impl OverDraws {
 /// The most rounds Best play's screen of the consumables it could use first gives each (a
 /// budget): enough to show two as good (about 300, `compare::paired`), so one of them is kept
 const USE_SCREEN_MAX: usize = 512;
+
+/// The rounds every move gets in the reference before those that can't be the best stop there
+/// (`Options::reference`, a budget: `compare::means_stopping`)
+const REFERENCE_FIRST: usize = 200;
 
 /// The most rounds Best play's screen of its first steps gives each (a budget: a step still in
 /// then gets every move, `best_play`)
@@ -1308,5 +1389,48 @@ mod tests {
         hand[0].face_down = true;
         let known = RoundStart { hand, changes: vec![(CardEffect::CopyLeftToRight, vec![0, 1])], ..Default::default() };
         assert_eq!((0..3).map(|i| drawn(&known, i)).collect::<Vec<_>>(), vec![true, false, false]);
+    }
+
+    #[test]
+    fn a_card_worth_drawing_shows_what_it_adds_over_the_better_of_hand_and_later() {
+        // Your target in hand is worth ×1.20, a later hand's ×1.05 on average, the card to draw
+        // ×1.26: the round counts it over keeping (+20%), the page over your hand's (+5%)
+        let (round, shown) = drawn_over(1.2, 0.06, 1.05);
+        assert!((round - 0.2).abs() < 1e-9 && (shown - 0.05).abs() < 1e-9, "{round} {shown}");
+        // kept worth more than your hand's target: both over keeping
+        let (round, shown) = drawn_over(1.0, 0.26, 1.2);
+        assert!((round - 0.05).abs() < 1e-9 && (shown - round).abs() < 1e-12, "{round} {shown}");
+    }
+
+    #[test]
+    fn a_move_only_undecided_goes_by_its_own_use_not_the_leaders() {
+        // each move worth `v` on every round but one in ten, where it's worth nothing
+        let m = |shown: bool, uses: bool, kind: u8, wins: bool, v: f64| Near { shown, uses, kind, wins, values: (0..200).map(|i| if i % 10 == 0 { 0.0 } else { v }).collect(), estimate: v };
+        let first = |v: &[Near]| {
+            let k = group_keys(v);
+            (0..v.len()).max_by(|&a, &b| k[a].cmp(&k[b]).then(v[a].estimate.total_cmp(&v[b].estimate))).unwrap()
+        };
+        // The leader uses one now and wins at once. Undecided beside it: a winning play after one
+        // better kept, and one after a planet it doesn't need. Neither is named for winning now.
+        let v = [m(true, true, 2, true, 1.0), m(false, true, 0, true, 0.9), m(false, true, 1, true, 0.9)];
+        assert_eq!(group_keys(&v), vec![(true, 2), (false, 0), (false, 1)]);
+        // An undecided use of one better kept goes after a move shown as good that uses none
+        let v = [m(true, true, 2, false, 1.0), m(true, false, 1, false, 0.992), m(false, true, 0, false, 0.999)];
+        assert!(group_keys(&v)[2] < group_keys(&v)[1]);
+        // The leader uses one better kept, a move without it is shown as good, and one undecided
+        // without it reads higher than that: the higher of the two comes first
+        let near = |und: f64| [m(true, true, 0, false, 1.0), m(true, false, 1, false, 0.992), m(false, false, 1, false, und)];
+        assert_eq!((first(&near(0.995)), first(&near(0.7))), (2, 1));
+        // with none shown as good without it, an undecided one goes by its estimate alone (a
+        // third fewer wins can be undecided at the cap)
+        assert_eq!(first(&[m(true, true, 0, false, 1.0), m(false, false, 1, false, 0.7)]), 0);
+        // a use only undecided is never above the best kind shown as good, winning now or not
+        assert_eq!(group_keys(&[m(true, false, 1, false, 1.0), m(false, true, 2, true, 1.0)]), vec![(false, 1), (false, 1)]);
+        // a winning play that uses nothing goes first, undecided too
+        assert_eq!(first(&[m(true, true, 2, false, 1.0), m(false, false, 1, true, 0.99)]), 1);
+        // A use shown as good that reads a steady 0.5% below a move without it isn't one to use
+        // now; where no move without one is shown as good, the best undecided is what it's held to
+        let v = |shown: bool| [m(true, true, 0, false, 1.0), m(true, true, 2, false, 0.99), m(shown, false, 1, false, 0.995)];
+        assert_eq!((group_keys(&v(true))[1], group_keys(&v(false))[1]), ((false, 1), (false, 1)));
     }
 }

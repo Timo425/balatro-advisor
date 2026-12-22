@@ -2669,11 +2669,15 @@ impl<'a> LongRun<'a> {
     /// needn't be used)
     pub fn use_or_keep(&self, now: &[Vec<Card>], kept: &[Vec<Card>]) -> UseOrKeep {
         let on = |decks: &[Vec<Card>]| self.deck_rounds(decks, 0.0, 0..TAROT_ROUNDS, None, 1.0).0;
-        let (n, k, b) = (on(now), on(kept), on(std::slice::from_ref(&self.ctx.fresh_deck)));
+        // each later hand against every deck of `now` in turn, so none of them meets only one of
+        // what a face-down card could be (round i: `now`'s i-th, the hand `hand_of` it)
+        let (draws, hand_of) = (now.len().max(1), |i: usize| i / now.len().max(1) % kept.len().max(1));
+        let kept_by_round: Vec<Vec<Card>> = (0..draws * kept.len()).map(|i| kept[hand_of(i)].clone()).collect();
+        let (n, k, b) = (on(now), on(&kept_by_round), on(std::slice::from_ref(&self.ctx.fresh_deck)));
         let (k, hands) = if mean(&k) > mean(&b) { (k, kept.len()) } else { (b, 1) };
         let ratio = (mean(&n) / mean(&k).max(1e-9)).max(1e-9).ln();
         let logs: Vec<f64> = n.iter().zip(&k).map(|(n, k)| (n.max(1e-9) / k.max(1e-9)).ln() * ratio.signum()).collect();
-        let by_hand: Vec<f64> = (0..hands).map(|h| mean(&logs.iter().skip(h).step_by(hands).copied().collect::<Vec<_>>())).collect();
+        let by_hand: Vec<f64> = (0..hands).map(|h| mean(&logs.iter().enumerate().filter(|(i, _)| hands == 1 || hand_of(*i) == h).map(|(_, x)| *x).collect::<Vec<_>>())).collect();
         let shown = |d: &[f64]| super::compare::clearly_better(d, &vec![0.0; d.len()]);
         UseOrKeep { shown: if shown(&logs) && (hands == 1 || shown(&by_hand)) { ratio } else { 0.0 }, ratio, kept: mean(&k) }
     }

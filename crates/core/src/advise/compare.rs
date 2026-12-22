@@ -131,6 +131,30 @@ pub(super) fn dips_below(a: &[f64], b: &[f64]) -> bool {
     d.len() > 1 && m + 2.0 * se < 0.0
 }
 
+/// What each of `n` options is worth on rounds `0..all`, those that can't be the best stopped at
+/// `first` (the search reference's moves, `play.rs`), and which were: one more than `EQUAL` of the
+/// best's value below the best of those first rounds, paired, with four standard errors to spare
+/// and the round not yet seen counted for it (`better_by`'s: a rare round the best loses). A
+/// stopped one reads as that best on every round plus their paired difference on the first, never
+/// its own mean on them: they can be lucky, and it would then pass the options with every round.
+pub(super) fn means_stopping<F: Fn(usize, std::ops::Range<usize>) -> Vec<f64> + Sync>(n: usize, first: usize, all: usize, values: F) -> (Vec<f64>, Vec<bool>) {
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len().max(1) as f64;
+    let idx: Vec<usize> = (0..n).collect();
+    let head = super::par_map(&idx, |&c| values(c, 0..first));
+    let Some(best) = (0..n).max_by(|&x, &y| mean(&head[x]).total_cmp(&mean(&head[y]))) else { return (vec![], vec![]) };
+    let below = |c: usize| head[c].iter().zip(&head[best]).map(|(x, y)| x - y).collect::<Vec<f64>>();
+    let stopped: Vec<bool> = (0..n)
+        .map(|c| {
+            let mut d = below(c);
+            d.push(head[c].iter().chain(&head[best]).fold(0.0f64, |x, y| x.max(y.abs())));
+            let (m, se) = mean_se(&d);
+            m + 4.0 * se < -EQUAL * mean(&head[best])
+        })
+        .collect();
+    let full = super::par_map(&idx, |&c| if stopped[c] { 0.0 } else { mean(&[&head[c][..], &values(c, first..all)[..]].concat()) });
+    ((0..n).map(|c| if stopped[c] { full[best] + mean(&below(c)) } else { full[c] }).collect(), stopped)
+}
+
 /// How far `a` is shown better than `b` (`paired`'s test: the paired difference less 2
 /// standard errors, with the round not yet seen counted in `b`'s favour where a round can be
 /// lost outright): above 0 is clearly better
@@ -496,6 +520,29 @@ fn race_with<T: Send + Sync>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reference_move_stopped_early_never_passes_one_played_to_the_end() {
+        // The first 200 rounds are lucky: the best wins 60% of them and 50% after. A move worth 10%
+        // less every won round stops there; its own mean on them (0.54) is above the best's on all
+        // 1,600 (0.5125), yet it reads below it. One whose rounds part both ways plays them all.
+        let won = |i: usize| if i < 200 { i % 5 < 3 } else { i.is_multiple_of(2) };
+        let v = |c: usize, r: std::ops::Range<usize>| -> Vec<f64> {
+            r.map(|i| match c {
+                0 => f64::from(won(i)),
+                1 => 0.9 * f64::from(won(i)),
+                _ => 0.98 * f64::from(won(i + 1)),
+            })
+            .collect()
+        };
+        let (m, stopped) = means_stopping(3, 200, 1600, v);
+        assert_eq!(stopped, vec![false, true, false]);
+        assert!((m[0] - 0.5125).abs() < 1e-9 && m[1] < 0.99 * m[0], "{m:?}");
+        // a steady small deficit isn't a finding on the first rounds: the best may lose a rare one
+        // outright (`better_by`), and that one plays them all
+        let (_, stopped) = means_stopping(2, 200, 1600, |c, r| r.map(|_| if c == 0 { 1.0 } else { 0.988 }).collect());
+        assert_eq!(stopped, vec![false, false]);
+    }
 
     #[test]
     fn a_steady_small_loss_dips_below_and_noise_doesnt() {
