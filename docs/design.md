@@ -1453,14 +1453,18 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      a6-r12: 0.1-0.3 points of its rank). On 36 of the owner's packs where skipping ranks over 0.02,
      by the ranks 2,400 rounds give: 150 rounds led with another card in 5 and lost 0.5% of the
      best rank a pack on average, 300 in 6 and 0.4%, 600 in 1 and 0.1%. Corrected 2026-12-22: that
-     compares counts of rounds between tarots, and doesn't show which fix is right. Skipping stayed
-     on its own 300 rounds in every run, so its luck is in the 2,400's ranks too, while at 300 a
-     tarot is read on the same rounds as skipping and that luck cancels: whether pairing alone
-     would do isn't settled. The 600 rounds are also the first 600 of the 2,400
+     compares counts of rounds between tarots, and doesn't show which fix is right. Against
+     skipping or a money card it is unsound this ante: those stayed on your board's 300 rounds in
+     every run, so their luck is in the 2,400's ranks too (at the next ante a tarot is read
+     against your board on its own count of rounds already, `reach_now`). Pairing this ante's
+     chance as `odds_at` does moves every tarot by the same points, so it can change a pick only
+     between a tarot and one of those, not between two tarots; the 300-round run was paired that
+     way (the same rounds as your board's) and lost about what 150 did. Which of the moved picks
+     were of which kind isn't known. The 600 rounds are also the first 600 of the 2,400
      (`sim::round_odds` seeds each round by its number), so those two agree partly by sharing them.
      The runs' outputs weren't kept. The luck fell on the owner's deck-shaping picks (gap 27).
      Cost, one pack (not named) run once each on the cloud VM: 29 s on 150, 31 s on 300, 33 s on
-     600 (+14%), 45 s on 2,400. The same budget is read well past packs (`valued_singly`): a tarot
+     600 (+14%, over `tools/timing.py`'s 10% limit), 45 s on 2,400. The same budget is read well past packs (`valued_singly`): a tarot
      or spectral is on offer or held in 643 of the owner's 2,104 readable saved shops (2 of the
      timing set's 5) and held in 288 of 2,423 hands in a blind; a shop's tarot that goes on cards
      is searched on 4 hands; The Wheel of Fortune takes 6 reads for each joker without an edition
@@ -4509,8 +4513,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    16, and 3.5% (1.3%; better by over 1% in 9, worse in 1) on the 13 of those where skipping ranks
    0.05 or more. The 6 led by The Wheel of Fortune (each joker and edition
    played, at its odds; played again 2026-12-22): it adds 12% to the last blind's score on average
-   against their 4%, more on all 6, and more at this ante's boss on 5 (GA74B7U3 a4-r8's Hanged
-   Man adds 9.2 points there, The Wheel 5.1). BAVANG15's Death at a5-r10 is one of those: The
+   against their 4%, more on all 6; at this ante's boss more on 4, level on 1 (GA74B7U3 a6-r14)
+   and less on 1 (GA74B7U3 a4-r8, whose Hanged Man adds 9.2 points there, The Wheel 5.1). BAVANG15's Death at a5-r10 is one of those: The
    Wheel adds 6.5 points at the next boss, their Death 3.0. Their Strength there at a6-r12 goes the other way: the
    advice ranked Strength (0.694) under skipping (0.718) and its leader The Hierophant (0.757), and
    played out Strength adds 2.5% to the last blind's score on the owner's cards and 2.7% on the
@@ -4523,7 +4527,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    type is the one with the largest share of the simulated points, which on an early board names a
    hand hardly played (Straights played by the pick: 0 on 35K1TYBU and MXW8ATQD, 1 on Q815VJET, 2
    on PSU5PB8E, all at level 1). Within Death and Strength alone the split is wider (8 of 9 outside
-   against 7 of 25), on those same 7 seeds and found by looking. The queue's "Gap 27's deck half"
+   against 7 of 25, p 0.004), but on those same 7 seeds, by that same hand type, and found by looking. The queue's "Gap 27's deck half"
    holds what's left.
    An eternal's slot is held for good, yet was compared only with the stand-ins (until the Done
    2026-12-11 lines below): fixture

@@ -1285,19 +1285,21 @@ at the end of this section with the next number.
   spectral picks counted against the advice's (gaps 27, 7 and 2), at f6b8c4b's advice, cloud. Of 286
   picks from Tarot and Spectral packs (41 seeds) 232 had such a card on offer and the owner took one in
   80; the advice read 47 of those within 3% of its best, against 38 of 51 sampled others (59% against
-  75%, p about 0.09). Their targets against the advice's own on the same card: +0.3 points at this ante's
-  boss (standard error 0.3), two clear misses (35K1TYBU a2-r2, GA74B7U3 a4-r8). The leaders the advice
-  put above theirs mostly do better through the next ante's boss: enhancement and suit tarots by 3.5% of
-  the last blind's score (1.4%; 18 packs), The Wheel of Fortune in all 6 of its packs (played again
-  2026-12-22: BAVANG15 a5-r10 6.5 points at the next boss against 3.0 for the owner's Death).
-  A tarot's odds on 150 rounds move the pick in some packs (gap 7).
-  Corrected after a three-provider review of 8e4ccc6: 600 rounds were called ready to build, on a
-  reference that left skipping on 300 rounds and shared its first 600 rounds with the 600-round run, so
-  it is a lead to test, pairing first; Straight boards were called a lead, on a split of 13 picks from 7
-  seeds with a hand type that names Straight where hardly one was played; boards where skipping ranks
-  under 0.05 were called as good as lost, and 4 of those 8 picks are in runs the owner won.
-  Not measured: what a deck shape is worth by Ante 8 (the queue's "Gap 27's deck half"). Rows, scripts
-  and what wasn't kept: the fixtures repo's `patches/deck-shaping-count-2026-12-21.*`.
+  75%, p about 0.09; 46 and 34 before counting the Mega packs where the owner took its leader second).
+  Their targets against the advice's own on the same card: +0.3 points at this ante's boss (standard
+  error 0.3), two clear misses (35K1TYBU a2-r2, GA74B7U3 a4-r8). The leaders the advice put above theirs
+  mostly do better through the next ante's boss: enhancement and suit tarots by 3.5% of the last blind's
+  score (1.4%; 18 packs; 2.3% ± 1.3% without the 2 led by Justice, whose Glass never breaks there; at
+  this ante's boss no better, −0.8 points ± 0.9), The Wheel of Fortune in all 6 of its packs by the last
+  blind's score (played again 2026-12-22: BAVANG15 a5-r10 6.5 points at the next boss against 3.0 for
+  the owner's Death). A tarot's odds on 150 rounds move the pick in some packs (gap 7). Corrected after
+  a three-provider review of 8e4ccc6: 600 rounds were called ready to build, on a reference that left
+  skipping on 300 rounds and shared its first 600 rounds with the 600-round run, so it is a lead to
+  test; Straight boards were called a lead, on a split of 13 picks from 7 seeds with a hand type that
+  names Straight where hardly one was played; boards where skipping ranks under 0.05 were called as good
+  as lost, and 4 of those 8 picks are in runs the owner won. Not measured: what a deck shape is worth by
+  Ante 8 (the queue's "Gap 27's deck half"). Rows, scripts and what wasn't kept: the fixtures repo's
+  `patches/deck-shaping-count-2026-12-21.*`.
 
 ## The parity tier's first run
 
