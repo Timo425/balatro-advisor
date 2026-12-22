@@ -270,13 +270,12 @@ run data a cloud card waits on) runs it itself before the owner starts one.
   and follows queue rules, including the bounded check on a diagnosis. Report rejections
   and any card title and commit. For owner-requested review only, ask whether and where
   to queue the draft.
-- **The queue and the claims work as on any machine** (the queue's header): the queue read from
-  origin/main, the card claimed with `tools/claim.py`, `docs/queue.md` edited in the session's own
-  commits. If `claim.py` can't push, say so and stop before any work: a card no claim names is
-  free to every other chat.
-- **Both repos push to main** (`git fetch`, rebase, `git push origin HEAD:main`), with no PR, also
-  when the session was started on a branch of its own. Work that landed on another branch
-  anyway is merged as "A cloud session's PR" says.
+- **One card per cloud session; claims work as on any machine** (queue header): read the queue on
+  origin/main, claim with `tools/claim.py` (if it can't push, stop first: unclaimed cards stay
+  free), edit `docs/queue.md` in your own commits. After pushing, releasing the claim, and giving
+  the cloud handoff, stop — don't start another card or ask for more work unless the owner asks.
+- **Both repos push to main** (`git fetch`, rebase, `git push origin HEAD:main`), no PR, even if
+  started on a branch. Anything that landed on a branch merges as "A cloud session's PR" says.
 
 ## Refining the advice (required workflow)
 
