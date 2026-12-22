@@ -1546,8 +1546,7 @@ chance shown at 10-90% reads low, the bot's bosses at their blind select (69: 62
 through) and the owner's calibration log (44: 65% shown, 80% won), 2.8 standard errors
 together, at 90%+ as shown (283 bot bosses in all: 84% shown, 86% through), under 10% too few
 to tell (counted
-again and measured 2026-12-22: the simulated player behind the odds is a part of it, the rest not
-settled; design.md gap 6, "Blinds at risk").
+again and measured 2026-12-22: it holds, why isn't settled; design.md gap 6, "Blinds at risk").
 The 56b00e3 batch (2026-12-09; native beside WoW, the CPU's boost off for its last half, so its
 hours don't compare): 2 wins (BAVANG09, 23), mean ante 5.08, past Ante 5 9 runs; 62 skips (by tag:
 Meteor 11, Investment 8, Buffoon 8, Speed 5, Economy 5, Charm 5, Rare, Uncommon, Garbage and
