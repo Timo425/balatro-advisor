@@ -81,7 +81,9 @@ verdict on the advice. As of 2026-10-24 the bot:
   Emperor is bought/picked/used with its generated tarots used or held as the advice says), a shop
   or pack one needing consumable space with your consumable slots full ("needs a free consumable
   slot"), a held Aura ("BalatroBot's use can't select its card": use.lua selects cards only for a
-  consumable with `max_highlighted`), a pack
+  consumable with `max_highlighted`), a card you hold that the advice would use beside a tag's open
+  pack ("held, BalatroBot can't use it with a pack open": use.lua takes a blind or a shop, and no
+  shop comes after a tag's pack; counted since 2026-12-22), a pack
   pick that goes on cards whose value names none ("no cards named"), a skip whose tag is not
   valued at all (Foil, Double, Juggle on a Small blind…), and a blind whose analysis failed: it
   plays (an analysis past `ANALYSIS_TIMEOUT_S`, 300 s, counts as failed there; anywhere else it
@@ -479,12 +481,42 @@ def can_sell_joker(gs, o, for_slot=False):
     return True
 
 
+def at_blind_select(gs):
+    """Whether a blind waits to be selected in `gs`: at the blind select, also under a tag's pack
+    opened there; never in a shop or a pack opened from one."""
+    return any((b or {}).get("status") == "SELECT" for b in (gs.get("blinds") or {}).values())
+
+
+def row(gs):
+    """The jokers' keys in `gs`, in their places."""
+    return [j.get("key") for j in cards(gs, "jokers")]
+
+
+def row_moved(a, gs):
+    """Whether the joker row in `gs` isn't the one this analysis names its places in (its `jokers`,
+    in the save's order): an analysis or an agent's choice takes seconds to minutes, and a sale by
+    a place of the row before is of the wrong joker."""
+    return bool(a.get("jokers")) and [j.get("key") for j in a["jokers"]] != row(gs)
+
+
+def moved(gs, live):
+    """Whether a step moved what an analysis's options rest on: money, jokers or consumables."""
+    return live["money"] != gs["money"] or row(live) != row(gs) or [c.get("key") for c in cards(live, "consumables")] != [c.get("key") for c in cards(gs, "consumables")]
+
+
+def unvalued(o):
+    """Whether the advisor doesn't value this tarot or spectral itself ("not valued": Ectoplasm; "(not
+    modelled)": an effect on a card it can't play). A side effect it names beside a value ("not
+    modelled: Campfire's growth from the sale") isn't that."""
+    return "not valued" in o["note"] or "(not modelled)" in o["note"]
+
+
 def why_not_tarot(o, gs):
     """Why the bot doesn't take this shop tarot or spectral option (bought, then used or held for
     a blind; or used from your consumables), as `not_followed` words it; None when it can. The
     advisor's own words decide "not valued" (its note: Ectoplasm, ...)."""
     key = o.get("key")
-    if "not valued" in o["note"] or "not modelled" in o["note"]:
+    if unvalued(o):
         return "not valued"
     if key in MAKES_JOKER and not free_joker_slot(gs) and not can_sell_joker(gs, o, for_slot=True):
         return "needs a free joker slot"
@@ -509,7 +541,7 @@ def why_not_pick(o, a, gs):
     """Why the bot doesn't take this tarot or spectral pick from the open pack (used at once, on
     the cards its value names when it goes on cards), as `not_followed` words it; None when it can."""
     key = o.get("key")
-    if "not valued" in o["note"] or "not modelled" in o["note"]:
+    if unvalued(o):
         return "not valued"
     if key in MAKES_CONSUMABLES and not free_consumable_slot(gs):
         return "needs a free consumable slot"
@@ -858,6 +890,9 @@ def shop(sims, log):
             break
         a = analyze(sims, keep="shop")
         gs = rpc("gamestate")
+        if row_moved(a, gs):
+            log.append("shop: the jokers moved during the analysis, analysed again")
+            continue
         money = gs["money"]
         log_shop(a, gs, log)
         rnd = a["rounds"][a["options_round"]] if a.get("rounds") else {}
@@ -884,13 +919,22 @@ def shop(sims, log):
             if pick == 0:
                 break
             o = choices[pick - 1]
+            live = rpc("gamestate")  # (the choice took a while: act on the shop as it is now)
+            if moved(gs, live):
+                log.append("shop: moved while the agent chose, analysed again")
+                AGENT.note(f"The shop changed before your last move ({moves[pick]}); it wasn't made.")
+                failed.clear()
+                continue
+            gs = live
             try:
                 acted = take(o, a, gs, sims, log, force=True)
             except RpcError as e:
                 log.append(f"shop {o['label']} failed: {e}")
                 acted = None
                 AGENT.note(f"Your last move ({moves[pick]}) failed in the game: {e}")
-            if not acted:
+            if acted or moved(gs, rpc("gamestate")):
+                failed.clear()  # (the shop is another one now, also after a move that failed half way)
+            else:
                 failed.add((o["kind"], o.get("key"), o.get("sell_index"), o.get("sell_key")))
                 if not AGENT.pending:
                     AGENT.note(f"The bot can't carry out your last move ({moves[pick]}); it's not offered again this shop.")
@@ -916,9 +960,7 @@ def shop(sims, log):
                 # buy before a refused sale/use) moved the jokers, consumables or money: the
                 # options' places are stale, so analyse again
                 live = rpc("gamestate")
-                if (live["money"] != gs["money"]
-                        or [j.get("key") for j in cards(live, "jokers")] != [j.get("key") for j in cards(gs, "jokers")]
-                        or [c.get("key") for c in cards(live, "consumables")] != [c.get("key") for c in cards(gs, "consumables")]):
+                if moved(gs, live):
                     failed.clear()
                     acted = "changed"
                     break
@@ -1046,13 +1088,14 @@ def take(o, a, gs, sims, log, force=False):
     if kind == "tarot":
         if why_not_tarot(o, gs):
             return None
-        needs_room = key in MAKES_JOKER and not free_joker_slot(gs)
         if not held(o):
             i = index_of_key(gs, "shop", key)
             if i is None:
                 return None
             rpc("buy", card=i)
             gs = rpc("gamestate")
+            if index_of_key(gs, "consumables", key) is None:
+                raise RpcError(f"{key} not held after buying it")
             if key in NEEDS_HAND:
                 FOR_BLIND.append(key)
                 log.append(f"buy {o['label']} for the next blind")
@@ -1065,7 +1108,7 @@ def take(o, a, gs, sims, log, force=False):
         elif index_of_key(gs, "consumables", key) is None:
             return None
         sold = False
-        if needs_room:
+        if key in MAKES_JOKER and not free_joker_slot(gs):  # (as it is now, the buy made)
             if not sell_for(o, gs, for_slot=True):
                 raise RpcError("needs a free joker slot")
             sold = True
@@ -1073,9 +1116,8 @@ def take(o, a, gs, sims, log, force=False):
             gs = rpc("gamestate")
             if not free_joker_slot(gs):
                 raise RpcError("sale did not free a joker slot")
-        # bought, its money spent: a use the game refuses (no joker it can hit, ...) leaves it
-        # held, and the shop is analysed again; after a sale (or for a held card), re-raise so
-        # `not_followed` records the refusal accurately and `shop` re-analyses.
+        # a use the game refuses (no joker it can hit, ...) leaves it held, its price and any sale
+        # spent: raised, so `not_followed` has the refusal and `shop` analyses again.
         # Card:sell_card() (card.lua:1591-1635) keeps G.CONTROLLER.locks.selling_card and STOP_USE
         # briefly past sell.lua's return; wait for that transient unlock before counting a refusal.
         try:
@@ -1095,8 +1137,7 @@ def take(o, a, gs, sims, log, force=False):
             log.append(f"use {o['label']}")
         except RpcError as e:
             log.append(f"use {o['label']} failed{' after sale' if sold else ''}: {e}")
-            if held(o) or sold:
-                raise
+            raise
         return "tarot"
     if kind == "pack" and key.startswith(("p_buffoon", "p_celestial", "p_arcana", "p_spectral", "p_standard")):
         i = index_of_key(gs, "packs", key)
@@ -1197,11 +1238,17 @@ def open_pack(sims, log):
     it couldn't make ("pack pick needing a sale: …"), a pick the game refused or not found. A pick
     refused after its sale went through skips the pack: the analysis's other sales were named
     for the board before it."""
-    for _ in range(3):
+    for _ in range(5):  # (a Mega pack's two picks, a look at the pack closed, two analyses again)
         gs = rpc("gamestate")
         if gs["state"] != "SMODS_BOOSTER_OPENED":
             return
         a = analyze(sims, keep="pack")
+        gs = rpc("gamestate")  # (as it is now, the analysis done: a sale is by its places)
+        if gs["state"] != "SMODS_BOOSTER_OPENED":
+            return
+        if row_moved(a, gs):
+            log.append("pack: the jokers moved during the analysis, analysed again")
+            continue
         # (the shop's own options follow the pack's picks, flagged as the shop's line flags them)
         log.append(f"pack screen ${gs['money']} · " + " | ".join(f"{o['kind']} {o['label']} r{o.get('rank') or 0:.3g}"
                                                                  f"{' (unaffordable)' if o.get('unaffordable') else ''}" for o in a.get("options", [])))
@@ -1221,6 +1268,14 @@ def open_pack(sims, log):
                                 "Moves lists only the picks the bot can carry out.")
             if pick:
                 o = picks[pick - 1]
+                live = rpc("gamestate")
+                if live["state"] != "SMODS_BOOSTER_OPENED":
+                    return
+                if moved(gs, live) or pack_index(o, live) != pack_index(o, gs):
+                    log.append("pack: moved while the agent chose, analysed again")
+                    AGENT.note(f"The pack changed before your last pick ({o['label']}); it wasn't made.")
+                    continue
+                gs = live
                 why = pick_from_pack(o, gs, log, targets_of(a, o.get("key")) if o["kind"] == "tarot" else None)
                 if why:
                     AGENT.note(f"Your last pick ({o['label']}) wasn't made: {why}.")
@@ -1229,11 +1284,24 @@ def open_pack(sims, log):
                 log.append("skip the pack")
                 rpc("pack", skip=True)
             return
-        took, why_not = None, None
-        for o in a.get("options", []):
+        took, why_not, first = None, None, None
+        opts = a.get("options", [])
+        # A card you hold the advice would use first. Since 2026-12-22 the advice lists those after
+        # the pack's picks and the skip, with the shop behind the pack, whose own screen comes next
+        # and is followed there; a tag's pack, opened at the blind select (a blind waits to be
+        # selected, which none does in a shop), has no shop behind it, so none comes: said here
+        beside = opts[next((i for i, o in enumerate(opts) if o["kind"] == "skip"), len(opts)) + 1:]
+        if beside and held(beside[0]) and beside[0].get("beats_keep") and at_blind_select(gs):
+            first = f"held, BalatroBot can't use it with a pack open: {beside[0]['kind']} {beside[0]['label']}"
+        for o in opts:
             if o["kind"] == "skip":
                 break
             if not o["label"].startswith("pick "):
+                # (an older build's list: held cards among the picks) one ranked above every
+                # pick: the game would let you use it here, BalatroBot's `use` only in a blind or
+                # a shop (use.lua `requires_state`)
+                if held(o) and first is None and why_not is None and not o.get("unaffordable"):
+                    first = f"held, BalatroBot can't use it with a pack open: {o['kind']} {o['label']}"
                 continue
             if o["kind"] not in ("joker", "planet", "card", "tarot"):
                 why = "pack"  # a kind the bot doesn't take
@@ -1252,14 +1320,18 @@ def open_pack(sims, log):
                 gs = rpc("gamestate")
                 if gs["state"] != "SMODS_BOOSTER_OPENED":  # a refused pick still closed the pack
                     break
-        if why_not is not None:
-            NOT_FOLLOWED.append(why_not)
+        NOT_FOLLOWED.extend(w for w in (first, why_not) if w is not None)
         if took is None:
             gs = rpc("gamestate")
             if gs["state"] == "SMODS_BOOSTER_OPENED":
                 log.append("skip the pack")
                 rpc("pack", skip=True)
             return
+    # still open after that many looks (an agent's pick refused each time): never left open under
+    # the shop's next move
+    if rpc("gamestate")["state"] == "SMODS_BOOSTER_OPENED":
+        log.append("skip the pack (loop guard)")
+        rpc("pack", skip=True)
 
 
 # Tags whose value in skip-or-play is a pick the bot doesn't make yet (none since 2026-11-15:
