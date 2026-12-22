@@ -223,7 +223,9 @@ its conclusion here:
 - **It measures the advice only where the bot follows it.** Each run records the top choices it
   couldn't take (`not_followed`); `tools/botrun.py`'s docstring keeps the list of what it follows.
   Since 2026-12-22 it buys a shop tarot that goes on cards and holds it until Best play says "use X
-  first" (gap 31); a run before then refused each one. Not followed today: Aura, and any shop
+  first" (gap 31); a run before then refused each one. Buying it follows the shop's ranking, holding it
+  Best play, and one never named keeps its slot without being counted as not followed: read the
+  run's `blind_cards` (bought, used, left at the end) beside `not_followed`. Not followed today: Aura, and any shop
   consumable while your consumable slots are full (a planet too, which the game would let you buy and
   use at once).
 - **The same game seed and advisor seed give the same run,** so before and after pair seed by seed.

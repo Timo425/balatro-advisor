@@ -59,7 +59,8 @@ verdict on the advice. As of 2026-10-24 the bot:
   "(you have it)" option is worth it (Blue Seals' planets, which it had held unused, and The
   High Priestess's; a held one that acts on the cards in hand or goes on cards is used only in a
   blind, on Best play's word, below, as the game allows: its "(you have it)" option ranked first in
-  the shop is passed over, and isn't counted since 2026-12-22, "used in a blind" before); since 2026-11-24, a money card's "hold it" option (The Hermit,
+  the shop is passed over, and since 2026-12-22 counted, "used in a blind", only where the bot will
+  never use it: one acting on the whole hand it didn't buy); since 2026-11-24, a money card's "hold it" option (The Hermit,
   Temperance, where a shop ahead pays more) bought and kept; a planet Best play says to use first; a Standard pack's playing-card pick (found by its label),
   the pack bought when the advisor ranks it first (valued since 2026-11-22; the Standard Tag
   still isn't). Before, every voucher, tarot and spectral was left and every "use X first"
@@ -71,7 +72,8 @@ verdict on the advice. As of 2026-10-24 the bot:
   (or one it can't make) plays Best play's best move without a use, where its list has one. Since
   2026-12-22 a shop's tarots and spectrals that go on cards too (Aura aside, below), bought with a
   free consumable slot and held until Best play names them (the log: "buy X to use in a blind",
-  then "use X on ... first"; one it never names stays held, and keeps its slot). Before, all were
+  then "use X on ... first"; one it never names stays held, and keeps its slot: the run's
+  `blind_cards` lists those bought, used on cards and left at the end). Before, all were
   refused ("would hold it until Best play uses it (gap 2)").
 - doesn't: a held tarot whose own value names cards in the hand when Best play doesn't say to use
   it first: held, and logged once a blind ("hold X: its value names …"; that value is against
@@ -527,9 +529,12 @@ def needs_cards(key):
 
 
 def for_blind(o):
-    """Whether this shop option is a tarot or spectral you hold that waits for a blind: used there on
-    Best play's word (`tarot_to_use`), so its rank in the shop is no choice the bot passed up."""
-    return o["kind"] == "tarot" and held(o) and needs_cards(o.get("key"))
+    """Whether this shop option is a tarot or spectral you hold that the bot will use in a blind: on
+    Best play's word (`tarot_to_use`), or at the next one's start (`FOR_BLIND`), so its rank in the shop
+    is no choice the bot passed up. Not one it never uses: Aura (`USE_CANT_SELECT`), or one acting
+    on the whole hand it didn't buy (Best play names none: docs/design.md gap 3)."""
+    key = o.get("key")
+    return o["kind"] == "tarot" and held(o) and needs_cards(key) and key not in USE_CANT_SELECT and (key not in NEEDS_HAND or key in FOR_BLIND)
 
 
 def why_not_tarot(o, gs):
@@ -546,7 +551,7 @@ def why_not_tarot(o, gs):
     if key in USE_CANT_SELECT:
         return "BalatroBot's use can't select its card"
     if held(o):
-        return "used in a blind" if for_blind(o) else None
+        return "used in a blind" if needs_cards(key) else None
     if not free_consumable_slot(gs):
         return "needs a free consumable slot"
     return None
@@ -1324,7 +1329,7 @@ def open_pack(sims, log):
         # selected, which none does in a shop), has no shop behind it, so none comes: said here
         # (picks worth less than the skip come between it and them)
         # (one that needs cards in hand can't be used in a pack that deals none: it waits for a blind)
-        waits = lambda o: for_blind(o) and not cards(gs, "hand")
+        waits = lambda o: o["kind"] == "tarot" and held(o) and needs_cards(o.get("key")) and not cards(gs, "hand")
         beside = [o for o in opts[next((i for i, o in enumerate(opts) if o["kind"] == "skip"), len(opts)) + 1:]
                   if not o["label"].startswith("pick ") and not waits(o)]
         if beside and held(beside[0]) and beside[0].get("beats_keep") and at_blind_select(gs):
@@ -1555,6 +1560,21 @@ def game_pids():
         except OSError:
             pass
     return pids
+
+
+def other_bots(*scripts):
+    """What of these tools (`botrun.py`, `livecheck.py`) runs on this PC beside this process, as (pid,
+    command): the native game, its port and Profile 3 take one at a time, and a tool holds the profile
+    for some seconds before its game is up and after it closes."""
+    found = []
+    for d in [] if WINDOWS else pathlib.Path("/proc").iterdir():
+        try:
+            argv = (d / "cmdline").read_bytes().decode(errors="replace").split("\0") if d.name.isdigit() and int(d.name) != os.getpid() else [""]
+        except OSError:
+            continue
+        if "python" in argv[0] and any(a.rsplit("/", 1)[-1] in scripts for a in argv[1:4]):
+            found.append((int(d.name), " ".join(argv).strip()))
+    return found
 
 
 def game_rss_mb():
@@ -1977,6 +1997,15 @@ def commit():
     return (out.stdout.strip() + ("+" if dirty else "")) or None
 
 
+def blind_cards(log, gs):
+    """What became of the tarots and spectrals that go on cards bought in a shop: those bought, every
+    held one used on cards, and those still held at the run's end. One bought and never named by
+    Best play isn't in `not_followed` (holding it is the advice), but keeps its slot."""
+    return {"bought": [m[1] for x in log if (m := re.fullmatch(r"buy (.+) to use in a blind", x))],
+            "used": [m[1] for x in log if (m := re.fullmatch(r"use (.+) on .+ first", x))],
+            "left": [c.get("label") for c in cards(gs, "consumables") if c.get("set") in ("TAROT", "SPECTRAL") and c.get("key") not in TARGET_FREE]}
+
+
 def one_run(args, n, seed=None):
     global ANALYSIS_S, KEEP_DIR
     ANALYSIS_S = 0.0
@@ -2081,6 +2110,7 @@ def one_run(args, n, seed=None):
         "ended": "game crashed" if crashed else "won" if won(gs) else "game over" if gs["state"] == "GAME_OVER" else "errors" if not restarted else "restart",
         "errors": sum(1 for l in log if l.startswith("error")), "shop_money": shop_money, "ante2_reach": ante2_reach, "skips": skips, "never_skip": args.never_skip, "label": args.label, "advisor_seed": ADVISOR_SEED, "sims": args.sims, "commit": commit(), "game": GAME,
         "not_followed": NOT_FOLLOWED[:],
+        "blind_cards": blind_cards(log, gs),
         **({"resumed_from": str(KEEP_DIR / AGENT.resumed_from)} if resume else {}),
         **({"agent": {"model": args.agent_model, "thinking": args.agent_thinking, "view": args.agent_view,
                       **({"cli": args.agent_cli} if args.agent_cli != "vibe" else {}), **AGENT.counts}} if AGENT else {}),
@@ -2172,6 +2202,8 @@ def main():
     started_from = None  # Windows, native: the profile settings.jkr had before botrun started the game
     if NATIVE:
         check_native_luajit()
+        if checks := other_bots("livecheck.py"):
+            sys.exit(f"a live check is playing (pid {checks[0][0]}): wait for it, a few minutes")
     try:
         rpc("health")
         if NATIVE and not game_pids():

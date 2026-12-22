@@ -579,10 +579,10 @@ class BotrunJudgementEmperorTest(unittest.TestCase):
             self.assertEqual(self._run_shop(gs, [a, a])[0], [])
 
     def test_a_lower_option_refused_after_its_buy_is_recorded_too(self):
-        death = _opt("Death", key="c_death", cost=3)
+        aura = _opt("Aura", key="c_aura", cost=3)  # (one the bot can't use)
         emperor = _opt("The Emperor", key="c_emperor", cost=3, rank=0.8)
-        gs = _shop_gs([], shop=[_item("c_death"), _item("c_emperor")])
-        calls, _, _, _ = self._run_shop(gs, [_advice(death, emperor, LEAVE)], use_error="refused")
+        gs = _shop_gs([], shop=[_item("c_aura"), _item("c_emperor")])
+        calls, _, _, _ = self._run_shop(gs, [_advice(aura, emperor, LEAVE)], use_error="refused")
         self.assertEqual([c for c in calls if c[0] != "next_round"], [("buy", {"card": 1}), ("use", {"consumable": 0})])
         self.assertIn("shop: tarot The Emperor (refused)", botrun.NOT_FOLLOWED)
 

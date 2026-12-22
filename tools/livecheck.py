@@ -19,14 +19,16 @@ can differ from what the save's run did. A state loaded again plays the same fro
 game's own random numbers were saved with it.
 
 It plays the native game (botrun's `--game native`, no window) on the bot's Profile 3, and one at a time:
-it stops if another bot or game answers on BalatroBot's port. Profile 3 is copied first and put back
+it stops if another bot runs or a game answers on BalatroBot's port, and botrun won't start natively beside it. Profile 3 is copied first and put back
 afterwards, also after an error or Ctrl-C. Output goes to a folder of its own (`--out`, by default a new
 one under ~/.local/share/balatro-advisor/livecheck/): `check.json`, the kept moments under `shops/`
 (tools/botcheck.py reads them) and, while it runs, the profile's copy. `--botrun` runs another
-checkout's botrun.py, for the same state before a change.
+checkout's botrun.py, for the same state before a change (from the commit after d816bc2 on: older ones can't
+be run by this tool).
 
-Exit status: 0 when every state was played as far as asked, 1 when one wasn't (an error, the time limit).
-What the bot did there is for you to read."""
+Exit status: 0 when every state was played as far as asked, 1 when one wasn't (an error, the time limit,
+a game over). Whether the bot did the right thing there, a call the game refused included, is for you to
+read."""
 import argparse
 import importlib.util
 import json
@@ -69,13 +71,8 @@ def screen_of(path):
 
 def refuse_if_busy(bot):
     """Stops when another bot plays: one game holds the port and Profile 3 at a time."""
-    for d in pathlib.Path("/proc").iterdir():  # a series between two runs has no game up
-        try:
-            argv = (d / "cmdline").read_bytes().split(b"\0") if d.name.isdigit() and int(d.name) != os.getpid() else [b""]
-        except OSError:
-            continue
-        if b"python" in argv[0:1][0] and any(a.rsplit(b"/", 1)[-1] in (b"botrun.py", b"livecheck.py") for a in argv[1:4]):
-            sys.exit(f"a bot is running already (pid {d.name}: {b' '.join(argv).decode(errors='replace')[:120]}): wait for it")
+    if others := bot.other_bots("botrun.py", "livecheck.py"):  # (a series between two runs has no game up)
+        sys.exit(f"a bot is running already (pid {others[0][0]}: {others[0][1][:120]}): wait for it")
     if bot.game_pids():
         sys.exit("the bot's native game is running (another chat's check or series?): wait for it")
     try:
@@ -98,11 +95,18 @@ class Profile:
         shutil.copy2(self.dir / self.parts[1], self.copy / self.parts[1])
 
     def restore(self):
-        folder = self.dir / self.parts[0]
-        aside = self.copy / "played"
-        folder.rename(aside)  # (the copy goes in whole before what the check played is let go)
-        shutil.copytree(self.copy / self.parts[0], folder)
-        shutil.copy2(self.copy / self.parts[1], self.dir / self.parts[1])
+        """The copy put in place whole before what the check played is let go; a second Ctrl-C waits."""
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, signal.SIG_IGN)
+        folder, new, played = (self.dir / f"{self.parts[0]}{x}" for x in ("", "-livecheck-new", "-livecheck-played"))
+        try:
+            shutil.copytree(self.copy / self.parts[0], new)
+            folder.rename(played)  # (beside it, not in the output folder: that can be on another disk)
+            new.rename(folder)
+            shutil.copy2(self.copy / self.parts[1], self.dir / self.parts[1])
+        except OSError as e:
+            sys.exit(f"Profile 3 NOT put back ({e}): copy {self.copy}'s {self.parts[0]}/ and {self.parts[1]} into {self.dir} by hand")
+        shutil.rmtree(played)
         shutil.rmtree(self.copy)
         print("  (Profile 3 put back as it was)")
 
@@ -239,9 +243,16 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))  # (so the profile is put back)
     profile, calls, done = Profile(bot, out), [], []
     real = traced(bot, calls)
+    launch, launched = bot.launch_game, []
+    bot.launch_game = lambda: (launched.append(True), launch())
     profile.save()
     try:
-        was = bot.start_game()
+        try:
+            was = bot.start_game()
+        except BaseException:  # stopped or failed while starting: its own game isn't left on the profile
+            if launched:
+                bot.close_game()
+            raise
         try:
             for path in args.states:
                 print(f"\n{path.parent.name}/{path.stem}" + (f" with {', '.join(args.add)} added" if args.add else ""))
@@ -254,7 +265,7 @@ def main():
     finally:
         profile.restore()
     print(f"written to {out / 'check.json'}")
-    sys.exit(any("error" in r for r in done))
+    sys.exit(any("error" in r or r["ended"] == "game over" for r in done))
 
 
 if __name__ == "__main__":
