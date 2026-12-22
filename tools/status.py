@@ -188,7 +188,7 @@ def shop_checks():
 def rules_size():
     """Antigravity reads a rule file up to 24,000 bytes, includes expanded (its agy-customizations
     skill, docs/rules.md), and cuts the rest: GEMINI.md includes CLAUDE.md, AGENTS.md includes
-    docs/workflow.md (its steps, which CLAUDE.md imports), so past that a file's end never
+    docs/workflow.md (its steps, which CLAUDE.md points to), so past that a file's end never
     reaches it"""
     for name, via in (("CLAUDE.md", "GEMINI.md"), ("docs/workflow.md", "AGENTS.md")):
         n = (REPO / name).stat().st_size

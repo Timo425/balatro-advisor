@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Screenshots of the live page on a saved state: what the owner sees, for checking page text and
-layout before a commit (CLAUDE.md: "The live page's text is for the owner mid-game").
+layout before a commit (CLAUDE.md: "The live page's text is for a player mid-game").
 
 Runs `balatro-advisor ui` on the state (its own scratch data folder, so the history and timings
 stay untouched), keeps each screen the page is served on the way (the first ranking, the full

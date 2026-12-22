@@ -28,8 +28,8 @@ run data a cloud card waits on) runs it itself before the owner starts one.
   `.sha256` in the same sitting (its README), or cloud runs stop matching the main PC's. A cloud
   session that patches one pushes the refreshed archive the same way (its own runs' logs and save left
   out) and queues a `Where: local` card for the main PC to install it.
-- **Long checks run detached** (`setsid nohup <check> > <log> 2>&1 &`), split as anywhere by "Split
-  runs over ~50 minutes", a part sized at 1.5-3x the main PC's time (the first cloud snapshot took 1.5x, one run) (its `tools/checks.py --times`
+- **Long checks run detached** (`setsid nohup <check> > <log> 2>&1 &`), split as CLAUDE.md's
+  "Heavy jobs" says, a part sized at 1.5-3x the main PC's time (the first cloud snapshot took 1.5x, one run) (its `tools/checks.py --times`
   log is copied to the data folder as `main-pc-checks.tsv`: `--log` reads it). Poll the log every few
   minutes within the turn and don't end the turn while a check or the independent review's
   subagent runs: the VM stops a few minutes

@@ -3,7 +3,7 @@
 How the advice is built, and how to change it. New here: read "In plain words" first. Finished work
 and old measurements are in [design-history.md](design-history.md). Read this before changing what the advice says
 (`CLAUDE.md` says how much of it). The required workflow for a change (fixture, diagnosis, fix,
-proof, review, record) is in `CLAUDE.md`.
+proof, review, record) is in [workflow.md](workflow.md).
 
 ## The question every piece of advice answers
 
