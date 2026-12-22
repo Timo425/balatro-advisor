@@ -57,6 +57,28 @@ Fix-forward after d4e1031: blind-odds attribution, best_play_round harness, gap 
 
 ## Queue
 
+## Fix-forward after 0c41ef9: Trading Card board parity, centered calibration SEs, oracle-residual wording, own_matches.py paths, and Path A scope (gap 6)
+
+Where: any (`crates/core/tests/blind_odds.rs`, `docs/design.md`, `docs/queue.md`, and fixtures `patches/gap6-blinds-at-risk-2026-12-22/{an.py,groups.py,own_matches.py,README.md}`; no production advice change unless a separate engine card fixes `Board::discard_eating`)
+
+_Placed at the top 2026-12-22 after the three-provider task-end fan-out review (`~/.local/share/balatro-advisor/reviews/2026-12-22-1448-blind-odds-fix-forward-{astra,neon}.md` and cloud fixtures `reviews/2026-12-22-1106-blind-odds-fix-forward-{independent,second,claims-check}.md`) of `ced1047~1..0c41ef9` / `4a44c19~1..4a44c19` confirmed the headline attribution repair and `Carried` parity on accepted boards, while identifying two verified Medium measurement issues and three Low doc/script issues._
+
+What to fix (all verified in the 2026-12-22 fan-out review; amend `"What's left of gap 6"` in place rather than duplicating it):
+1. **Med — Guard `blind_odds_best_play` against Trading Card tally asymmetry with `sim::play_round` (`crates/core/tests/blind_odds.rs:257-275`, `crates/core/src/engine/score.rs:1320-1323,3991-3994`, `crates/core/src/sim.rs:5684-5690`):**
+   - `Carried::discard` calls `self.b.count_deck(&left)` after Trading Card destroys a card, updating `steel_tally`, `stone_tally`, `driver_tally`, and `nine_tally`, whereas `Board::discard_eating` decrements only `playing_cards` and `sim::play_round` does not recount. On a board holding Trading Card alongside Driver's License (at 16 enhanced cards), Steel Joker, or Stone Joker, discarding the same single card leaves Best play and the simulated player scoring different boards (`Carried::apart` only checks `Carried` internally).
+   - 0 of the 106 archived at-risk blinds hold Trading Card, so no archived figure changes. For this test-only harness, either refuse boards combining Trading Card with a tally-reading joker (`j_drivers_license`, `j_steel_joker`, `j_stone_joker`, `j_cloud_9`) in `Carried::set` (with a unit test) or explicitly document the asymmetry and add a cross-player regression; fixing `Board::discard_eating` / `sim::play_round` itself belongs to a separate advice card.
+2. **Med — Reconcile uncentered vs. centered by-seed cluster standard errors (`patches/gap6-blinds-at-risk-2026-12-22/{an.py:21-23,groups.py:10-13}` vs. `{cited.py:16-19,bpan.py:12-16}`, `docs/design.md:1214-1225`):**
+   - `an.py` and `groups.py` compute `sqrt(sum(g_s^2)) / N` without subtracting `n_s * mean` (a zero-null score SE), whereas `cited.py:16-19` (`gap()`, while `cited.py` also imports `an.line`) and `bpan.py:12-16` center each seed cluster around the sample mean. Both conventions appear in `docs/design.md` gap 6 under one label (`"(standard errors by seed here)"`).
+   - Recalculated with centered seed clusters (same `N` denominator): 125 historical blinds `±4.55 -> ±4.17 pp`, 106 replayed blinds `±4.98 -> ±4.58 pp`, oracle-adjusted residual `±4.61 -> ±4.45 pp` (also 70 advisor `±7.21 -> ±6.18`, 25 owner `±7.31 -> ±6.25`, 8 consumables `±14.86 -> ±11.13`). Either switch `an.py` / `groups.py` (which also updates `cited.py`'s `line` calls) and `docs/design.md` / `docs/queue.md` to centered cluster SEs consistently, or label the uncentered figures explicitly as zero-null score SEs.
+3. **Low — Clarify the `+6.8 ± 4.6 pp` hypothetical oracle residual wording (`docs/design.md:1223-1224`):**
+   - `"Were the oracle's rounds the ones shown, 6.8 ± 4.6 points would be left"` invites reading `won - or` (the oracle's own 40/100 rounds, which leaves `+5.83 pp`), whereas `6.80 pp` (`cited.py:29-30`) is `won - (now + (or - orsame))` (the 5,000-round player prediction adjusted by the paired oracle lift). State the paired adjustment explicitly.
+4. **Low — Make `own_matches.py` portable off the cloud VM (`patches/gap6-blinds-at-risk-2026-12-22/own_matches.py:11-21`, `README.md:14,50`):**
+   - `own.json` stores cloud paths under `/root/.local/share/balatro-advisor/history/...`, so running `python3 own_matches.py <binary>` locally fails with `JSONDecodeError`. Rewrite `/root/.local/share/balatro-advisor` to `D` (`~/.local/share/balatro-advisor`) before invoking `balatro-advisor state` and globbing sibling saves.
+5. **Low — Scope a null uniform-shift result in `"What's left of gap 6"` Path A (`docs/queue.md:988`):**
+   - A uniform +5 to +11 pp shift across all 10–90% blinds tests overall survival pessimism (economy/reroll/skip trade-offs), not a board-differential simulated-player blind spot (where one candidate board's simulated odds could read low while leaving does not, e.g., the undiagnosed Blackboard lead: Best play +19 pp on 5 blinds). Amend Path A's null branch so `"next to nothing moves"` is recorded specifically for uniform pessimism rather than ruling out differential mechanic errors.
+
+Done = Trading Card asymmetry guarded or documented with a unit test and `cargo test` / `clippy` passing, SE convention unified or labelled in scripts and docs, residual wording and Path A scope clarified in `docs/design.md` / `docs/queue.md`, `own_matches.py` fixed in fixtures, and a bounded claim checker passed on the updated docs/queue text; committed and pushed.
+
 ## Fix-forward after 8323e45: Gap 8 Dagger/Madness bounds, Gap 18 Glass run-cost and Glass Joker checks, and save-count wording (gap 8, gap 18)
 
 Where: any (`docs/design.md`, `docs/design-history.md`, `docs/queue.md`, plus targeted measurement probes on saved owner/bot states; no production advice code change until step 2 bounds warrant one)
