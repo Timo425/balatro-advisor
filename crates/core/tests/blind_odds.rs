@@ -124,6 +124,11 @@ struct Carried {
     rng: Rng,
 }
 
+/// The jokers that read the counts `Board::count_deck` sets beside the deck's size: Steel Joker
+/// (`steel_tally`), Stone Joker (`stone_tally`), Driver's License (`driver_tally`), Cloud 9
+/// (`nine_tally`)
+const TALLY_READERS: [&str; 4] = ["j_steel_joker", "j_stone", "j_drivers_license", "j_cloud_9"];
+
 impl Carried {
     /// Round `i` of `sim::round_results(_, start, _, seed)` as `sim::play_round` sets and deals it
     /// (the same draws: the blind's random setup, the pile), from `run` with its jokers as they sit.
@@ -142,6 +147,15 @@ impl Carried {
         // would count only where every round was won first
         if let Some(j) = b.jokers.iter().find(|j| !j.debuff && (balatro_advisor::engine::CHANGE_IN_ROUND.contains(&j.key.as_str()) || j.key == "j_hit_the_road")) {
             return Err(format!("{}: its numbers move in the round", j.key));
+        }
+        // a card Trading Card destroys leaves the deck's counts here (`Carried::discard` counts the
+        // deck again) but not in the simulated player's round (`Board::discard_eating` lowers only
+        // `playing_cards`, `sim::play_round` counts nothing again): with a joker reading those
+        // counts the two would score different boards after the same discard
+        if b.jokers.iter().any(|j| j.key == "j_trading")
+            && let Some(j) = b.jokers.iter().find(|j| TALLY_READERS.contains(&j.key.as_str()))
+        {
+            return Err(format!("j_trading beside {}: the deck's counts after its destroyed card not carried alike", j.key));
         }
         let mut r = run.clone();
         r.screen = save::Screen::SelectingHand;
@@ -524,6 +538,23 @@ fn a_card_trading_card_destroys_leaves_the_deck() {
     // a later single discard is thrown, not destroyed
     c.discard(&[0]);
     assert_eq!((c.r.dollars, c.r.full_deck().len(), c.r.discard_pile.len()), (13.0, 51, 1));
+}
+
+#[test]
+fn trading_card_beside_a_deck_count_reader_is_not_carried() {
+    let hand = cards(&[13, 12, 9, 7, 6, 5, 3, 2]);
+    for reader in TALLY_READERS {
+        let r = run_with(&["j_trading", reader], &hand, 800.0, false);
+        let err = Carried::set(&r, &start_of(&r, 42).unwrap().2, 0, 7).err().unwrap_or_else(|| panic!("{reader} carried"));
+        assert!(err.starts_with("j_trading beside"), "{reader}: {err}");
+        // and so Best play's round isn't played either
+        assert!(best_play_on(&r).is_err(), "{reader}");
+        // each alone is carried
+        for alone in [&["j_trading"][..], &[reader][..]] {
+            let r = run_with(alone, &hand, 800.0, false);
+            assert!(Carried::set(&r, &start_of(&r, 42).unwrap().2, 0, 7).is_ok(), "{alone:?}");
+        }
+    }
 }
 
 #[test]

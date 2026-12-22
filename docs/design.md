@@ -1211,19 +1211,20 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    *Shown against won:* counted again with the runs added since 2026-12-07, a moment saved under
    two run labels once, 125 blinds shown at 10-90% (the advisor bot's 70 bosses at their blind
    select, 11 of its LLM runs', 44 blinds of the owner's log; 51 seeds) were won 76.8% of the
-   time, 65.5% expected: +11.3 ± 4.6 points (standard errors by seed here). The 106 with a save to
+   time, 65.5% expected: +11.3 ± 4.2 points (standard errors by seed here: each seed's blinds summed about the mean, a cluster-robust error of the mean). The 106 with a save to
    replay (all 81 of the bot's, 25 of the owner's), replayed at 5,000 rounds each: 65.4%, 76.4%
-   won: +11.0 ± 5.0. By who played: the advisor bot +13.5 ± 7.2 (70), the owner +11.1 ± 7.3 (25);
+   won: +11.0 ± 4.6. By who played: the advisor bot +13.5 ± 6.2 (70), the owner +11.1 ± 6.2 (25);
    the LLM runs' 11 lean −5.4, all on one seed, so nothing says that group differs.
    *This player against the oracle:* on the same simulated rounds of those 106 the oracle wins 4.2
    ± 0.6 points more (100 rounds each, 40 under a boss that turns cards down). It is what a
    better player of these simulated rounds would win, not a share of the wins the games had: the
    oracle tries only this player's best play and a set list of discards, takes over only where
    24 futures put a move 2 standard errors ahead, and plays those futures by this player's rules,
-   so nor is it the most Best play could win. Were the oracle's rounds the ones shown, 6.8 ± 4.6
-   points would be left. Whether blinds where the oracle gains more also lean more
-   isn't shown either way: the 53 it gains most on lean +15.6 ± 6.6 (+12 to +16 by how blinds tied at
-   the middle are split), the other 53 +6.4 ± 6.7, but blind
+   so nor is it the most Best play could win. Were the chance shown this player's 5,000-round one
+   raised by the oracle's gain on the same rounds (paired: the oracle's own 100 or 40 rounds, read
+   alone, leave 5.8), 6.8 ± 4.5 points would be left. Whether blinds where the oracle gains more also lean more
+   isn't shown either way: the 53 it gains most on lean +15.6 ± 5.6 (+12 to +16 by how blinds tied at
+   the middle are split), the other 53 +6.4 ± 7.0, but blind
    by blind the two barely correlate (+0.05).
    *What it isn't:* too few rounds; the range picking unlucky draws (of all 431 blinds replayed,
    the 103 that the replay puts in it: 64.6% against 75.7%); Mr. Bones (none held). *Old code,* as far as it
@@ -1233,9 +1234,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    blind's chance is logged at the first look before a hand is played, which can come after a
    discard or a consumable, and the match took the round's first save: three of the 25
    were logged after such a move, so later than the save replayed (FIPKWV7K's Ante 6 boss, 545MMUWQ's Ante 7 boss,
-   M9T2ND47's Ante 4 Small Blind). Without those three and Q84UC3NR's: +10.7 ± 5.2 on 102, the oracle +4.2.
-   *Held consumables,* unused in the simulated rounds: the 98 blinds with none lean +9.6 ± 5.1, the
-   8 holding some +27.8 ± 14.9; were those 8 all won, that adds 3.0 points over the 106, at most. What
+   M9T2ND47's Ante 4 Small Blind). Without those three and Q84UC3NR's: +10.7 ± 4.7 on 102, the oracle +4.2.
+   *Held consumables,* unused in the simulated rounds: the 98 blinds with none lean +9.6 ± 4.8, the
+   8 holding some +27.8 ± 11.1; were those 8 all won, that adds 3.0 points over the 106, at most. What
    using them was worth wasn't measured.
    *Best play in this player's place:* its quick pass playing every move, 20 rounds a blind, on 26
    blinds the test could carry (no consumable, no joker whose numbers move in the round, not The
@@ -1244,10 +1245,13 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    ± 3.6 over the oracle. Read it as rough: 20 rounds a blind on deals of its own, on blinds
    picked by hand from what the test could carry (9 more it can carry weren't played). (The test then also left out a discard's money and levels, a card Trading
    Card destroys and the joker order Best play names, and filled a short hand at once, mended
-   since, `Carried`; none of the 26 holds such a joker or starts short.)
+   since, `Carried`; none of the 26 holds such a joker or starts short. Trading Card beside a joker
+   reading the deck's counts, Steel Joker, Stone Joker, Driver's License or Cloud 9, is refused since:
+   its destroyed card leaves those counts in `Carried` but not in the simulated player's round, which
+   lowers only the deck's size; none of the 106 holds Trading Card.)
    The two Needle blinds played again on the same deals: BAVANG10-9's went from 6 of 20 to 10 (this
    player 6 both times), BAVANG10-10's stayed at 20. In the games those 26 were won 65.4% of the time, as this player's 64.5% and under
-   Best play's 78.8%; the whole lean sits in the 80 it wasn't replayed on (+14.2 ± 5.0), 25 of
+   Best play's 78.8%; the whole lean sits in the 80 it wasn't replayed on (+14.2 ± 4.5), 25 of
    them under a boss the test can't carry (3.7 of the 80's 11.4 wins more than expected).
    *Leads, looked for after the fact, not diagnosed:* the bosses that turn cards down (oracle +8.2 ±
    2.0 on 15 blinds, The Fish +10.0 on 7 and The Wheel +11.9 on 4, against +3.5 ± 0.6 on the other
