@@ -181,6 +181,41 @@ impl Card {
         Card { rank, suit, enhancement: None, edition: None, seal: None, perma_bonus: 0.0, debuff: false, face_down: false, played_this_ante: false }
     }
 
+    /// A Stone card, its front hidden (`front_hidden`): what Marble Joker adds
+    pub fn stone() -> Card {
+        Card { enhancement: Some(Enhancement::Stone), ..Card::new(Rank::ACE, Suit::Spades) }
+    }
+
+    pub fn is_stone(&self) -> bool {
+        self.enhancement == Some(Enhancement::Stone)
+    }
+
+    /// The card as the game shows it: a Stone card's rank and suit, which the save keeps and the
+    /// card doesn't show (card.lua `Card:draw` draws no front on one, common_events.lua
+    /// `generate_card_ui` names only the enhancement), replaced by one fixed front, the same for
+    /// every Stone, so nothing can read the real one (gap 24). Nothing may read the fixed one as
+    /// a rank or a suit either: a Stone has none in play (`Card:get_id`, `Card:is_suit`), and
+    /// its chips are `own_chips`. What still does: a Stone taken off by Vampire or Midas Mask in a
+    /// simulated round (the register, docs/design.md), and `order_key`, which puts Stones first, so
+    /// they're among the 16 cards a bigger hand's best play is looked for in (`sim::best_play`):
+    /// 50 Chips that always score.
+    pub fn front_hidden(self) -> Card {
+        if self.is_stone() { Card { rank: Rank::ACE, suit: Suit::Spades, ..self } } else { self }
+    }
+
+    /// The chips the card scores by what it is, before its enhancement's, edition's and permanent
+    /// bonuses: its rank's, a Stone card's 50 (card.lua `Card:get_chip_bonus`), for the orders
+    /// that throw or keep the lowest cards first. A debuffed Stone's are none: it scores nothing
+    /// and has no rank or suit to make a hand with, where another debuffed card still pairs
+    /// (Verdant Leaf's debuff ends at a joker's sale; until then it counts as dead too).
+    pub fn own_chips(&self) -> f64 {
+        match (self.is_stone(), self.debuff) {
+            (true, true) => 0.0,
+            (true, false) => 50.0,
+            _ => self.rank.chips(),
+        }
+    }
+
     /// The same card as far as play goes (rank, suit, enhancement, seal, edition), whatever its
     /// debuff or face-down state.
     pub fn same_kind(&self, other: &Card) -> bool {
@@ -219,7 +254,8 @@ impl Card {
         self.same_kind(other) && bonus && self.debuff == other.debuff && self.face_down == other.face_down && self.played_this_ante == other.played_this_ante
     }
 
-    /// `K♠ [glass] (foil) <Red>`
+    /// `K♠ [glass] (foil) <Red seal>`; a Stone card, which shows no rank or suit, `Stone (foil)
+    /// <Red seal>`
     pub fn label(&self) -> String {
         // A face-down card (The House, Wheel, Mark, Fish) stays unknown: the save knows it,
         // the player doesn't, so neither does the advisor
@@ -232,8 +268,8 @@ impl Card {
             Suit::Clubs => "♣",
             Suit::Diamonds => "♦",
         };
-        let mut s = format!("{}{}", self.rank.short(), sym);
-        if let Some(e) = self.enhancement {
+        let mut s = if self.is_stone() { "Stone".to_string() } else { format!("{}{}", self.rank.short(), sym) };
+        if let Some(e) = self.enhancement.filter(|_| !self.is_stone()) {
             s += &format!(" [{e:?}]").to_lowercase();
         }
         if let Some(e) = self.edition {
@@ -374,6 +410,8 @@ pub fn fixed_order(hand: &[Card]) -> Vec<usize> {
 /// the card itself: only what you can see. The boss's own rule (The Mark turns down only face
 /// cards) isn't named here; the advice's draws of what the cards could be read it (`sim::Hidden`).
 pub fn hand_labels(hand: &[Card]) -> Vec<String> {
+    // (a Stone card's place among the Stones says nothing you can read)
+    let hand: &[Card] = &hand.iter().map(|c| c.front_hidden()).collect::<Vec<_>>();
     let up: Vec<&Card> = hand.iter().filter(|c| !c.face_down).collect();
     let all_bounds = sort_bounds(hand);
     let bounds = |i: usize, by_suit: bool| all_bounds[i][by_suit as usize];
@@ -568,6 +606,20 @@ mod tests {
         let by_suit = hand("AS 3D ?2D 7D 4H 2C KC QS:stone");
         let at = |h: &[Card]| fixed_order(h).iter().map(|&i| h[i].order_key()).collect::<Vec<_>>();
         assert_eq!(at(&by_suit), at(&a));
+    }
+
+    #[test]
+    fn a_stone_card_is_shown_and_read_without_its_front() {
+        // The game draws no front on a Stone card and its tooltip names no rank or suit (gap 24):
+        // two Stones with different fronts are named and read the same, edition and seal kept.
+        // Fails if a Stone's name or its hidden form says its front again.
+        let (a, b) = (hand("2D:stone:holo")[0], hand("KS:stone:holo")[0]);
+        assert_eq!((a.label(), b.label()), ("Stone (holo)".to_string(), "Stone (holo)".to_string()));
+        assert_eq!(a.front_hidden(), b.front_hidden());
+        assert_eq!(a.front_hidden().edition, Some(Edition::Holo));
+        assert_eq!(hand("2D")[0].front_hidden(), hand("2D")[0], "any other card shows its front");
+        assert_eq!(hand("KS:glass")[0].label(), "K♠ [glass]");
+        assert_eq!((a.own_chips(), hand("KS:glass")[0].own_chips()), (50.0, 10.0));
     }
 
     #[test]

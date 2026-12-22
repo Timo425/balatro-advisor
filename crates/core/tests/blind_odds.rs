@@ -62,6 +62,8 @@ fn play(b: &Board, start: &sim::RoundStart, n: usize, seed: u64, oracle: usize) 
 /// a blind too), its board and the round's start; none where the save holds neither
 fn start_of(run: &save::RunState, seed: u64) -> Option<(save::RunState, Board, sim::RoundStart)> {
     let data = GameData::bundled();
+    // As the analysis reads it: a Stone card's rank and suit stay unknown (`advise.rs` `analyze`)
+    let run = &*run.fronts_hidden();
     // `advise.rs` `analyze_ordered`: arranged, but not face down (Amber Acorn's blind)
     let arranged = if run.jokers_seen() {
         let order = advise::arranged_order_as_valued(&Board::from_run(run, data), run, &run.full_deck());

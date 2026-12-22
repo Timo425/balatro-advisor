@@ -38,6 +38,7 @@ Older checks and finished steps: [queue-history.md](queue-history.md). Words lik
 Finished since the last direction check:
 Fix-forward after 68fcaa5: shop_judge consumable legality & stand-ins, ui.html holdLeave & handless-pack held-card label, and gap 32 queue stop guard (gap 32)
 Sampled hands that aren't the round's: Card Sharp's later hands, the hand size
+Gap 24: a Stone card shown as a Stone, its front read only where you saw it
 
 ## Queue
 
@@ -297,27 +298,6 @@ Prompt:
 Done = no part of the advice gives a charged Invisible Joker's slot to anything but its copy, nor sells one for room it won't free once charged; Invisible's part of gap 36 (e) closed where the copy is valued. Claim it by the queue header's rule; finishing, delete your claim file.
 ```
 
-## Gap 24: a Stone card shown as a Stone, its front read only where you saw it
-
-Where: any (the advice and the page, on saved states)
-
-_In play: a Stone card shows no rank or suit in the game, but the save still holds them, so the page can tell you to play a "2♦ [stone]" you have never seen as a 2♦ and can't find in your hand._
-
-_Moved up 2026-12-05 by the direction check: the owner reported it again in their BAVANG15 run, the third time ("its not the first or 2nd time i see this or report this"), and the comparison of their play with the advice's is the way they asked gaps to be found (docs/owner-view.md, 2026-12-05)._
-
-_Found 2026-12-05 by the owner's BAVANG15 run (Ante 4, The Pillar): the page named a "2♦ [stone]" (holo, Gold Seal) the owner never saw as a 2♦ ("at no point did i know its a 2 diamond so why does it tell me that? i thought that gap was already fixed?": face-down cards were, gap 25; Stone fronts weren't). docs/design.md gap 24 holds the fix: a front known only where the history saw the card before it turned Stone (`sort_id`), shown as "Stone (?)" otherwise, read nowhere it isn't known. Changes the page and the advice where a front is read (counts over the hand's and deck's suits and ranks, Best play's names and order) Why there was no card before: gap 24 was written up in full on 2026-10-11 (five commits that day: the `sort_id` rule, look-alike Stones, the order line naming a hidden front) and the owner rated it medium, but no version of the queue since 2026-10-23 held a card for it, and none of this PC's chats since 2026-12-02 offered one (older transcripts are gone). The owner: "its not the first or 2nd time i see this or report this"._
-
-Worth: Stones in the owner's saved states: not counted; seen three times (two runs 2026-10-11, this one); its one measured cost, I6XKKH65's Ante 4 Big Blind: Best play's order named a Q♠ the owner couldn't see, 99.8% → 84% on that hand.
-
-Prompt:
-```
-1. Read docs/design.md gap 24 and gap 25 (the face-down rule it follows), `save.rs`, how the page names cards (`ui.html`), and every count over the hand's or deck's suits and ranks.
-2. Measure first (CLAUDE.md step 2): the owner's states with a Stone in hand or deck, and where a front is read.
-3. Read `sort_id`, mark each Stone's front known or unknown, show it as gap 24 says, value an unknown front over what it could be where it matters; prove it per step 4, look at the page drawn (`tools/page_shot.py`), commit and push.
-
-Done = no text or value uses a Stone's front the player never saw.
-```
-
 ## The hands' times played valued (gap 18's rest)
 
 Where: any
@@ -416,6 +396,16 @@ _Left 2026-12-22 by "Sampled hands that aren't the round's: Card Sharp's later h
 Worth: small in picks. That card's change moved none of 194 shops' top three picks (the 144 judge shops and 50 with Card Sharp, Acrobat, Dusk, Supernova or Obelisk owned), and typical reaches no Best play pick; its effect is the page's share and `rank_value`'s ×0.1 term (which jokers of the pool the shop simulates in full: 4 of 76 fixtures swapped one). Card Sharp is owned in 933 of the owner's 6,533 states (9 of 53 seeds), Loyalty Card's pool score gain reads exactly 0 on 38 of the 76 fixtures and exactly 3.0 (its ×4 on every deal) on 5.
 
 What's wrong: `sim::typical_hands_detail` moves its rounds on by hand, copying part of `Board::after_hand` (the hand types' counts, the hands left, `deck_remaining`): (1) the rest of what the game moves isn't counted: the run's `hands_played` (Loyalty Card's turn: every deal at the save's count), Ice Cream's and Seltzer's wear, the growth `engine::CHANGE_IN_ROUND` names (Green Joker, Ride the Bus, Obelisk's), a joker eaten; (2) each deal is dealt fresh from the full deck and its play is the best at a round's first hand, so the deals repeat a type less than the simulated rounds (on FHEJG3QR a3-r4, 49-59% of the later hands there; Card Sharp's typical share is 27% where the simulated rounds, every hand played, score 35% less without it: 5,880 against 3,846 over 2,000 rounds, measured 2026-12-22 at ba61986); (3) the mean is a hand's, so a joker that adds hands moves it only through the jokers that read the round (Burglar added beside Card Sharp gains 0.14-0.20 on 5 fixtures, through Card Sharp's repeats over more hands alone: its 3 hands themselves count nothing there); beside Acrobat or Dusk the other way, by reading only: their ×3 on 1 deal in 7 rather than 1 in 4, so Burglar would read lower, no fixture runs it (Acrobat owned on one bot seed, BAVANG18). The fix: the round moved on by `Board::after_hand` on each deal's scored outcome (its `meta` rebuilt when the jokers change), and the later hands dealt from what the round leaves (the held cards kept, drawn from the shrinking pile) while every board compared still sees the same draws; or measured to be small and recorded in the register row "Typical hands". Changes the valuation; test level 1.
+
+## What's left of gap 24: the card a Stone turns back into
+
+Where: any (the owner's saved states)
+
+_Found 2026-12-21 by the card "Gap 24: a Stone card shown as a Stone, its front read only where you saw it", whose step 3 (read `sort_id`, value an unknown front over what it could be) was left out for its worth. A Stone is now named "Stone" everywhere and its hidden rank and suit are read nowhere; a tarot that would turn one into another card isn't put on it, though a player who made that Stone with The Tower knows what comes back. docs/design.md gap 24, "Left", has what building it needs: look-alike Stones, Marble Joker's random ones, a history that lost the card._
+
+Worth: a Stone in hand with a tarot held or in the open pack that would take it off: 35 of 15,643 saved states (28 the owner's, on 5 seeds; 7 the bot's, on 3); a Stone in the deck, none in hand, and such a tarot held, in the pack or in the shop: 201 more. No saved state with a Stone has a Vampire owned or on offer. How far a pick moves there: not measured.
+
+What it changes: the advice (tarots on a Stone; Vampire's strip in the simulated round). Test level: step 4's snapshot, and the history and shop checks on the states above.
 
 ## A joker made or picked for free read at the price a shop asks for it (Judgement, Wraith, Buffoon packs, the joker tags)
 
@@ -1126,9 +1116,9 @@ Done = the simulated player's Verdant Leaf sale chosen by the round's measure, o
 
 ## What's left of gap 15: The Pillar's cost read per card, and the simulated player steered by it
 
-Worth: 103 of the owner's 2,347 saved in-blind states are a Small or Big Blind before The Pillar (15 of 52 runs). On today's code (be28571) 38 of 175 picks there moved, judged through The Pillar 4 better, 2 worse (−1.5%, −1.3%) and 32 tie or unclear averaging −0.4% (each within noise, leaning worse together, about −12 points against the four better's +105): this card is about those small moves and the cases the fit can't read yet. How far it moves a pick: the lone Stone card on I6XKKH65's last hand is about 0.5% below K♣ 2♣ by the reference search (one seed of three; tied on two); `ride_the_bus_queens_dig` keeps the Queens out on its replay seed only. The rest not measured.
+Worth: 103 of the owner's 2,347 saved in-blind states are a Small or Big Blind before The Pillar (15 of 52 runs). On today's code (be28571) 38 of 175 picks there moved, judged through The Pillar 4 better, 2 worse (−1.5%, −1.3%) and 32 tie or unclear averaging −0.4% (each within noise, leaning worse together, about −12 points against the four better's +105): this card is about those small moves and the cases the fit can't read yet. How far it moves a pick: the lone Stone card on I6XKKH65's last hand is level with K♣ 2♣ by the reference search (2026-12-22: no longer the pick on any of three seeds); `ride_the_bus_queens_dig` keeps the Queens out on its replay seed only. The rest not measured.
 
-_Found 2026-11-30 by "Gap 15: Best play weighs The Pillar's cards" (be28571, WSL laptop) and its two reviews; docs/design.md gap 15, "Done 2026-11-30", its "Left" (1)-(5). Changes valuation (`value::Ahead::played`, `ridge`) and the simulated player (`play_growth`, `growth_play`, `spare_instead`, `with_fillers`); level 1 with the snapshot and the history check on `BAV_HOLDS=bl_pillar` (`BAV_SAMPLE=0`), judged through The Pillar (`history_judge`, `BAV_JUDGE_CHAIN=8`: about 15 minutes for the picks and 25 for the judge on the WSL laptop). Fixture `pillar_last_hand_keeps_steel_and_stones` waits in `pending_expect` on it._
+_Found 2026-11-30 by "Gap 15: Best play weighs The Pillar's cards" (be28571, WSL laptop) and its two reviews; docs/design.md gap 15, "Done 2026-11-30", its "Left" (1)-(5). Changes valuation (`value::Ahead::played`, `ridge`) and the simulated player (`play_growth`, `growth_play`, `spare_instead`, `with_fillers`); level 1 with the snapshot and the history check on `BAV_HOLDS=bl_pillar` (`BAV_SAMPLE=0`), judged through The Pillar (`history_judge`, `BAV_JUDGE_CHAIN=8`: about 15 minutes for the picks and 25 for the judge on the WSL laptop). Fixture `pillar_last_hand_keeps_steel_and_stones` holds in full since gap 24's Stone cards (2026-12-22), on its own seed only: another seed still plays one Stone alone._
 
 _Amended 2026-12-01 by "Simulated player: a debuffed joker steers no play" (1255abe): one more case for step 3's fillers against the draw. In P4NKP4S7's Ante 3 shop (a perished Half Joker), the fillers that change turns on moved Blue Joker below an Arcana Pack and, on a second save of that shop, below leaving, inside the tie band. The shop judge calls both worse (0.053 ± 0.019, 0.042 ± 0.018). Blue Joker reads the cards left in the deck, which free fillers cycle (unverified; docs/design.md gap 7)._
 

@@ -1765,6 +1765,9 @@ fn pillar_replay_unsure(run: &RunState) -> bool {
 /// they sit. Each hand Best play weighs takes its own order on top (`engine::score`'s copy
 /// moves, Best play's `jokers`).
 pub fn analyze(run: &RunState, data: &GameData, gold: Option<&GoldReport>, opts: &Options) -> Analysis {
+    // The advice is worked out on the run as the game shows it: a Stone card's rank and suit are
+    // hidden (`RunState::fronts_hidden`, gap 24)
+    let run = &*run.fronts_hidden();
     // With a deadline (`Options::progress`): a shop's or an open pack's first ranking is asked
     // for and held (a blind select's answer so far too, `FirstSink`), and once it is, past the
     // deadline the analysis unwinds (`progress::TimeUp`) and answers with it; the races stop at
@@ -4518,6 +4521,7 @@ fn analysis_notes(ctx: &Ctx, run: &RunState, skips: bool, holds: bool, grows: bo
         // the rounds simulated under a boss that turns cards down (`Board::stays_flipped`), not
         // disabled as its blind is set (Chicot, the save's: as `round_unmodelled` reads it)
         .chain(ctx.specs.iter().any(|x| (crate::engine::score::turns_cards_down(&x.blind_key) && !x.start.disabled && !ctx.base.at_blind_set(&x.start).0.blind.disabled) || x.start.pool.as_deref().is_some_and(|p| p.iter().any(|(k, _)| crate::engine::score::turns_cards_down(k)))).then_some(TURNED_DOWN_NOTE))
+        .chain((ctx.fresh_deck.iter().any(Card::is_stone) || ctx.base.jokers.iter().any(|j| j.key == "j_marble")).then_some(STONE_NOTE))
         .chain((run.hand.len() > sim::ALL_MOVES_MAX).then_some(
             "A big hand: Best play's moves come from the hand's structure (its plays whose cards can all score, and with face-down cards every play holding one, the best few of each kind and then by score now; its structure's discards), not every move; the simulated player's best play looks only at its 16 highest cards.",
         ))
@@ -4527,6 +4531,9 @@ fn analysis_notes(ctx: &Ctx, run: &RunState, skips: bool, holds: bool, grows: bo
 /// Said where an eternal joker on offer takes a slot of your row (`LongRun::slot_held`,
 /// `value::ANTE8_SLOTS`)
 const ETERNAL_NOTE: &str = "An eternal joker on offer holds its slot to the end of the run: its By Ante 8 is read against what a strong Ante 8 board holds in that slot, the k-th weakest of its jokers when it would be your k-th eternal (the ones you hold that take a slot, then it; a heuristic, measured on the owner's late boards, 13 runs: a typical find for the first, about a ×1.3 one for the second, ×1.8 the third, ×2.2 the fourth, ×2.7 past it; each slot past a 5-slot row a typical find's, a Negative's own not among them), as far as the antes left still find one (all of it to Ante 3, then by the antes left). One weaker than that keeps only its share of it (×1.1 against ×1.8 keeps 1.1/1.8 of its By Ante 8); a stronger one, or a Negative (which brings its own slot), is unchanged.";
+
+/// Said where your deck holds a Stone card or Marble Joker makes them (`RunState::fronts_hidden`)
+const STONE_NOTE: &str = "A Stone card's own rank and suit are hidden in the game, so nothing here reads them. Not modelled: the card that turns up when a Stone stops being one. A tarot that would turn a Stone into another card isn't put on it, and where Vampire (or Midas Mask with Pareidolia) does it in a simulated round, the card is taken as an Ace of Spades (heuristic).";
 
 /// Said where the next ante is read (`next_boss_pool`)
 const NEXT_ANTE_NOTE: &str = "The next ante's boss is one of the bosses the game can draw there (the least drawn so far of those allowed at that ante; when the next ante is the last, its five final bosses), each as likely: each simulated round meets one, with its own target and its rule where it's simulated; its reach is shown against a plain boss's target (2× the base). An option with no simulated chance there has it read off its scores as your board's against each boss (simulated on its own rounds, heuristic: a lognormal for each), moved together to your board's chance there. At the last ante nothing past its boss is counted.";
@@ -7683,7 +7690,10 @@ fn tarot_values(
         // where one of what it could be can take it)
         let hand_cards: Vec<usize> = (0..deck.len()).filter(|&i| ih[i] && outcomes.iter().all(|&(_, e)| targetable(e, deck, i, draws))).collect();
         if hand_cards.len() < min {
-            return Some(if (0..deck.len()).filter(|&i| ih[i]).count() >= min { TarotValue { note: format!("{what}: no card in hand it can go on"), ..base } } else { base });
+            // (a Stone card can take it: only what it would turn into can't be told)
+            let stones = (0..deck.len()).any(|i| ih[i] && outcomes.iter().any(|&(_, e)| consumable::can_target(e, &deck[i]) && !consumable::outcome_shown(e, &deck[i])));
+            let why = if stones { "what it does to a Stone card isn't valued, and no other card can take it" } else { "no card in hand it can go on" };
+            return Some(if (0..deck.len()).filter(|&i| ih[i]).count() >= min { TarotValue { note: format!("{what}: {why}"), ..base } } else { base });
         }
         // D8's tie rule is for the use-now decision on the hand on screen of a consumable you'd
         // hold (one you have, a shop's you'd buy), which not using keeps; a sampled hand has no
@@ -8200,13 +8210,14 @@ fn drawn_apply(effect: crate::engine::consumable::CardEffect, deck: &[Card], set
     if t.iter().all(|&i| consumable::can_target(effect, &deck[i])) { consumable::apply(effect, deck, &t) } else { deck.to_vec() }
 }
 
-/// Whether `effect` can go on deck card `i`: a face-down one (`draws`) when one of what it could
-/// be can take it
+/// Whether `effect` can go on deck card `i` and you can tell what it would become
+/// (`consumable::outcome_shown`: not a new enhancement on a Stone card); a face-down one
+/// (`draws`) when one of what it could be can take it
 fn targetable(effect: crate::engine::consumable::CardEffect, deck: &[Card], i: usize, draws: &[Vec<(usize, usize)>]) -> bool {
     use crate::engine::consumable;
     match touches(&[i], draws) {
-        true => draws.iter().any(|d| consumable::can_target(effect, &deck[drawn_targets(&[i], d)[0]])),
-        false => consumable::can_target(effect, &deck[i]),
+        true => draws.iter().map(|d| &deck[drawn_targets(&[i], d)[0]]).any(|c| consumable::can_target(effect, c) && consumable::outcome_shown(effect, c)),
+        false => consumable::can_target(effect, &deck[i]) && consumable::outcome_shown(effect, &deck[i]),
     }
 }
 
@@ -14756,6 +14767,40 @@ mod tests {
             a
         };
         assert!(make("AH 9H 5H KS 7S 3D QC 2C", false) == make("2C QC 3D 7S KS 5H 9H AH", true), "the advice changed with the order of the cards");
+    }
+
+    #[test]
+    fn the_advice_doesnt_read_a_stone_cards_front() {
+        // A Stone card in hand, draw pile and discards with The Magician held, the Stones' real
+        // fronts (which the game never shows) two different sets: the whole answer is the same, and
+        // says none of them. Fails if any text or value reads a Stone's front (gap 24).
+        let make = |fronts: [&str; 3]| {
+            let mut r = shop_run(&[("j_joker", None, None)], &[]);
+            r.screen = crate::save::Screen::SelectingHand;
+            r.shop = None;
+            let stone = |f: &str| Card::parse(&format!("{f}:stone")).unwrap();
+            r.hand = Card::parse_list("AH 9H 5H KS 7S 3D QC").unwrap();
+            r.hand.push(stone(fronts[0]));
+            let mut pile: Vec<Card> = crate::bench::standard_deck().into_iter().filter(|c| !r.hand.iter().any(|h| h.rank == c.rank && h.suit == c.suit)).filter(|c| !["2♣", "2♦", "K♥", "8♣", "9♦"].contains(&c.label().as_str())).collect();
+            r.discard_pile = pile.split_off(pile.len() - 5);
+            pile.push(stone(fronts[1]));
+            r.draw_pile = pile;
+            r.discard_pile.push(stone(fronts[2]));
+            r.consumables = vec![crate::save::ItemCard { key: "c_magician".into(), name: "The Magician".into(), set: "Tarot".into(), cost: 3, edition: None, card: None, rental: false, eternal: false, perishable: None, ability: serde_json::Value::Null }];
+            r.blinds[0].state = "Current".into();
+            r.current_blind = Some(crate::save::CurrentBlind {
+                key: "bl_small".into(), name: "Small Blind".into(), target: 1500.0, scored: 0.0, disabled: false, hands_seen: vec![], only_hand: None,
+            });
+            let mut a = serde_json::to_value(analyze(&r, GameData::bundled(), None, &quick())).unwrap();
+            for k in ["elapsed_ms", "steps_ms", "save_age_secs"] {
+                a.as_object_mut().unwrap().remove(k);
+            }
+            a
+        };
+        let (a, b) = (make(["2C", "2D", "KH"]), make(["KH", "8C", "9D"]));
+        assert!(a == b, "the advice changed with what a Stone card hides");
+        let text = a.to_string();
+        assert!(text.contains("Stone") && ["2♣", "2♦"].iter().all(|f| !text.contains(f)), "a Stone card named by its front");
     }
 
     #[test]

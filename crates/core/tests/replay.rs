@@ -70,6 +70,12 @@ fn replayed_states_give_the_expected_advice() {
         if let Some(o) = &out {
             std::fs::write(o.join(f.file_name().unwrap()), snapshot_text(a.clone())).unwrap();
         }
+        // no text names a Stone card by the rank and suit the game hides (gap 24): it's "Stone",
+        // never "2♦ [stone]" (that nothing is worked out from them either is the unit test's:
+        // advise.rs `the_advice_doesnt_read_a_stone_cards_front`)
+        if a.to_string().contains("[stone]") {
+            failures.push(format!("{name}: a Stone card named by its hidden front"));
+        }
         // every target the advice names (a tarot's, a Best play "use X first"'s) is a place in
         // your hand labelled as the hand shows that card (`hand_labels`: debuffs marked, face-down
         // ones by place), one place a card, as a bot would select it. (Which deck card was valued

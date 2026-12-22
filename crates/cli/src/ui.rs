@@ -457,7 +457,8 @@ fn log_timing(run: &save::RunState, pass: &str, how: Result<&advise::Analysis, &
 /// What the run is, as far as the advice goes: reordering your hand changes the file but not
 /// this (unless a card is face down: then the order tells you something)
 fn fingerprint(r: &save::RunState) -> String {
-    let mut same = r.clone();
+    // (as the advice reads it: two Stone cards that look the same are the same)
+    let mut same = r.fronts_hidden().into_owned();
     if !same.hand.iter().any(|c| c.face_down) {
         same.hand.sort_by_key(|c| c.label());
     }

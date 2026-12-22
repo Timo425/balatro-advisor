@@ -163,6 +163,11 @@ impl<'a> Session<'a> {
     }
 
     fn from_cow(run: Cow<'a, RunState>, data: &'a GameData) -> Self {
+        // (a Stone card's rank and suit are hidden: gap 24)
+        let run = match run {
+            Cow::Borrowed(r) => r.fronts_hidden(),
+            Cow::Owned(r) => Cow::Owned(r.fronts_hidden().into_owned()),
+        };
         let id = NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed);
         let base = Board::from_run(&run, data);
         let full_now = run.full_deck();
@@ -284,12 +289,13 @@ impl<'a> Session<'a> {
         // Cards after the plan: changes land on the hand first, then the draw pile
         let mut hand = run.hand.clone();
         let mut pile = run.draw_pile.clone();
-        let same = |a: &Card, b: &Card| a.same_kind(b);
+        // (a Stone card named with any rank and suit is one of yours)
+        let same = |a: &Card, b: &Card| a.same_kind(&b.front_hidden());
         for (from, to) in &plan.set_cards {
             if let Some(c) = hand.iter_mut().find(|c| same(c, from)) {
-                *c = *to;
+                *c = to.front_hidden();
             } else if let Some(c) = pile.iter_mut().find(|c| same(c, from)) {
-                *c = *to;
+                *c = to.front_hidden();
             } else {
                 return Err(format!("no card {} in your hand or draw pile", from.label()));
             }
@@ -303,7 +309,7 @@ impl<'a> Session<'a> {
                 return Err(format!("no card {} to remove", c.label()));
             }
         }
-        pile.extend(plan.add_cards.iter().copied());
+        pile.extend(plan.add_cards.iter().map(|c| c.front_hidden()));
         let full_after: Vec<Card> = hand.iter().chain(pile.iter()).chain(run.discard_pile.iter()).copied().collect();
 
         // Money: the jokers sold and bought (by key, as above), and the rentals of the board you'd hold.
@@ -521,6 +527,7 @@ impl<'a> Session<'a> {
 }
 
 pub fn run(run: &RunState, data: &GameData, plan: &Plan, sims: usize, seed: u64) -> Result<Outcome, String> {
+    let run = &*run.fronts_hidden();
     let session = Session::new(run, data);
     let mut p = session.prepare(plan)?;
     let money = session.plan_money(&p, sims, seed);
@@ -572,6 +579,7 @@ pub struct ChainRound {
 /// `advise::next_boss_pool`, at a plain one's target, as `run`'s next ante; none at the win ante).
 /// Only from a shop or a blind's select: a round in play has its own start (`run`).
 pub fn chained_rounds(run: &RunState, data: &GameData) -> Result<Vec<ChainRound>, String> {
+    let run = &*run.fronts_hidden();
     if run.blind_in_play().is_some() {
         return Err("a blind is in play: the chained rounds start from a shop or a blind's select".into());
     }
@@ -643,6 +651,7 @@ pub fn chained(run: &RunState, data: &GameData, legs: &[Vec<String>], sims: usiz
     if legs.len() < rounds.len() {
         return Err(format!("{} rounds ahead but jokers named for {}", rounds.len(), legs.len()));
     }
+    let run = &*run.fronts_hidden();
     let base = Board::from_run(run, data);
     let full: Vec<Card> = run.hand.iter().chain(run.draw_pile.iter()).chain(run.discard_pile.iter()).copied().collect();
     let mut start_board = base.clone();
@@ -919,6 +928,15 @@ mod tests {
             });
             r
         };
+        // a Stone card is one of yours under any rank and suit, and is given without them (gap 24)
+        let mut stony = make_run(2);
+        stony.draw_pile.push(Card::parse("2D:stone").unwrap());
+        let session = Session::new(&stony, data);
+        let of = |t: &str| Card::parse(t).unwrap();
+        let prep = session.prepare(&Plan { remove_cards: vec![of("9H:stone")], ..Default::default() }).unwrap();
+        assert_eq!(prep.pile.iter().filter(|c| c.is_stone()).count(), 0);
+        let prep = session.prepare(&Plan { set_cards: vec![(of("7H"), of("7H:stone"))], add_cards: vec![of("KC:stone")], ..Default::default() }).unwrap();
+        assert_eq!(prep.pile.iter().filter(|c| **c == Card::stone()).count(), 3);
         for ante in [2, 8] {
             let r = make_run(ante);
             let session = Session::new(&r, data);

@@ -124,6 +124,25 @@ pub struct RunState {
     pub snapshot: Snapshot,
 }
 
+impl RunState {
+    /// The run as the game shows it: every Stone card's front hidden (`Card::front_hidden`), in
+    /// your hand and deck, an open pack and the shop. The advice is worked out on this run
+    /// (`advise::analyze`, `whatif`), so nothing in it can read a front you can't see.
+    pub fn fronts_hidden(&self) -> std::borrow::Cow<'_, RunState> {
+        let shop_cards = self.shop.iter().flat_map(|s| &s.other_cards);
+        let mut cards = self.hand.iter().chain(&self.draw_pile).chain(&self.discard_pile).chain(self.open_pack.iter().chain(shop_cards).filter_map(|c| c.card.as_ref()));
+        if !cards.any(Card::is_stone) {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut run = self.clone();
+        let items = run.open_pack.iter_mut().chain(run.shop.iter_mut().flat_map(|s| &mut s.other_cards)).filter_map(|c| c.card.as_mut());
+        for c in run.hand.iter_mut().chain(&mut run.draw_pile).chain(&mut run.discard_pile).chain(items) {
+            *c = c.front_hidden();
+        }
+        std::borrow::Cow::Owned(run)
+    }
+}
+
 /// Weights the shop uses to pick what each card slot is (`create_card_for_shop`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ShopRates {

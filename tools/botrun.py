@@ -1205,7 +1205,9 @@ def card_label(c):
     v, m = c.get("value") or {}, c.get("modifier") or {}
     rank = {"T": "10"}.get(v.get("rank"), v.get("rank"))
     s = f"{rank}{SUITS.get(v.get('suit'), '?')}"
-    if m.get("enhancement"):
+    if (m.get("enhancement") or "").lower() == "stone":  # shows no rank or suit
+        s = "Stone"
+    elif m.get("enhancement"):
         s += f" [{m['enhancement'].lower()}]"
     if m.get("edition"):
         s += f" ({m['edition'].lower()})"

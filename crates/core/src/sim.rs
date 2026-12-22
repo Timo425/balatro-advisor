@@ -191,7 +191,7 @@ fn with_kickers(hand: &[Card], m: u64, splash: bool) -> Vec<u64> {
 /// that counts) before the rest, then by chips, then position
 fn junk_order(hand: &[Card], idx: &mut [usize]) {
     let plain = |c: &Card| c.debuff || (c.enhancement.is_none() && c.edition.is_none() && c.seal.is_none());
-    idx.sort_by(|&a, &c| plain(&hand[c]).cmp(&plain(&hand[a])).then(hand[a].rank.chips().total_cmp(&hand[c].rank.chips())).then(a.cmp(&c)));
+    idx.sort_by(|&a, &c| plain(&hand[c]).cmp(&plain(&hand[a])).then(hand[a].own_chips().total_cmp(&hand[c].own_chips())).then(a.cmp(&c)));
 }
 
 /// Of each kind of play (its hand and how many cards it plays), the best this many by score
@@ -859,9 +859,10 @@ pub fn with_fillers(b: &Board, hand: &[Card], play: &[usize]) -> Vec<usize> {
         return out;
     }
     let held: Vec<usize> = (0..hand.len()).filter(|i| !out.contains(i)).collect();
-    let suit_count = |s: Suit| held.iter().filter(|&&i| hand[i].suit == s).count();
+    // (a Stone card has no suit or rank: card.lua `Card:is_suit`, `Card:get_id`)
+    let suit_count = |s: Suit| held.iter().filter(|&&i| hand[i].suit == s && !hand[i].is_stone()).count();
     let flush_suit = Suit::ALL.into_iter().max_by_key(|&s| suit_count(s)).filter(|&s| suit_count(s) >= 3);
-    let pairs = |i: usize| held.iter().any(|&k| k != i && hand[k].rank == hand[i].rank);
+    let pairs = |i: usize| held.iter().any(|&k| k != i && hand[k].rank == hand[i].rank && !hand[k].is_stone());
     let mut junk: Vec<usize> = held
         .iter()
         .copied()
@@ -2646,7 +2647,7 @@ fn dig_for(parts: &HandParts, keep: &[usize], held: &[usize], discards: i64) -> 
         return Some((toss, false));
     }
     let mut toss = free.clone();
-    toss.sort_by(|&a, &c| hand[a].rank.chips().total_cmp(&hand[c].rank.chips()));
+    toss.sort_by(|&a, &c| hand[a].own_chips().total_cmp(&hand[c].own_chips()));
     toss.truncate(5);
     let mut dig: Vec<usize> = parts.best(&free).map(|p| p.cards).unwrap_or_default();
     for i in toss {
@@ -2670,7 +2671,7 @@ fn dig_for(parts: &HandParts, keep: &[usize], held: &[usize], discards: i64) -> 
 fn throw_order(parts: &HandParts, free: &[usize]) -> Vec<usize> {
     let hand = parts.hand;
     let mut out = free.to_vec();
-    out.sort_by(|a, c| hand[*a].rank.chips().total_cmp(&hand[*c].rank.chips()));
+    out.sort_by(|a, c| hand[*a].own_chips().total_cmp(&hand[*c].own_chips()));
     let Some(after) = parts.card_discards() else { return out };
     let stay: Vec<usize> = (0..hand.len()).filter(|i| !free.contains(i)).collect();
     let Some(r) = (!stay.is_empty()).then(|| parts.best(&stay)).flatten() else { return out };
@@ -2962,7 +2963,7 @@ fn structure_discards(b: &Board, hand: &[Card], deck: &[Card], discards: i64, be
                 continue;
             }
             let mut toss: Vec<usize> = (0..hand.len()).filter(|i| !keep.contains(i) && !(with_pay && pay.contains(i))).collect();
-            toss.sort_by(|&a, &c| hand[a].rank.chips().total_cmp(&hand[c].rank.chips()).then(a.cmp(&c)));
+            toss.sort_by(|&a, &c| hand[a].own_chips().total_cmp(&hand[c].own_chips()).then(a.cmp(&c)));
             toss.truncate(5);
             if !toss.is_empty() {
                 out.push(Move::Discard(toss));
@@ -8903,6 +8904,34 @@ mod tests {
         let without = outcomes_after(&off, &start, &first, 0..50, 3, &[]);
         for (w, o) in with.iter().zip(&without) {
             assert!(w.total >= 3.0 * o.total - 1.0, "×3 after four Jacks: {} vs {}", w.total, o.total);
+        }
+    }
+
+    #[test]
+    fn a_stone_card_pairs_with_nothing_kept() {
+        // A Stone card has no rank or suit (card.lua `Card:get_id`, `Card:is_suit`), so the A♥
+        // beside one with an Ace's front is still junk to throw in, and two Spades beside one with
+        // a Spade's front aren't three to keep for a flush. Fails if either reads the Stone's front.
+        let b = sample_board(&["j_joker"]);
+        let of = |stone: &str| with_fillers(&b, &Card::parse_list(&format!("KS KH AH 5S 3S {stone}")).unwrap(), &[0, 1]);
+        assert_eq!(of("AS:stone"), of("9D:stone"));
+        assert_eq!(of("AS:stone").len(), 5);
+    }
+
+    #[test]
+    fn a_stone_card_is_thrown_after_the_lower_cards() {
+        // A Stone card is worth 50 Chips (card.lua `Card:get_chip_bonus`), more than an Ace:
+        // whatever its front, it's thrown last (gap 24)
+        let b = sample_board(&["j_joker"]);
+        for front in ["2C", "AS"] {
+            let hand = Card::parse_list(&format!("{front}:stone KS AH 5D")).unwrap();
+            let parts = HandParts::new(&b, &hand);
+            assert_eq!(throw_order(&parts, &[0, 1, 2, 3]), vec![3, 1, 2, 0]);
+            assert_eq!(dig_for(&parts, &[2], &[], 1), Some((vec![3, 1, 0], false)));
+            // debuffed (The Pillar) it scores nothing and helps no hand: thrown first
+            let mut dead = hand.clone();
+            dead[0].debuff = true;
+            assert_eq!(throw_order(&HandParts::new(&b, &dead), &[0, 1, 2, 3]), vec![0, 3, 1, 2]);
         }
     }
 

@@ -1519,7 +1519,7 @@ impl Board {
                     }
                 }
                 "j_marble" => {
-                    let stone = Card { enhancement: Some(Enhancement::Stone), ..Card::new(crate::model::Rank(14), Suit::Spades) };
+                    let stone = Card::stone();
                     s.deck.push(stone);
                     self.added_cards.push(stone);
                     self.stone_tally += 1;

@@ -325,6 +325,8 @@ fn player_against_oracle() {
         let name = f.file_stem().unwrap().to_string_lossy().to_string();
         let v: Value = serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
         let run: RunState = serde_json::from_value(v["state"].clone()).unwrap();
+        // (a Stone card's front hidden, as the advice plays the board)
+        let run = run.fronts_hidden().into_owned();
         let b = Board::from_run(&run, GameData::bundled());
         if let (true, Some(cb)) = (run.screen.in_blind(), &run.current_blind) {
             // face-down cards drawn as the advice draws them (`advise::face_down_drawn`)

@@ -95,6 +95,9 @@ def item(c):
     v = c.get("value") or {}
     name = (f"{v['rank']}{SUITS.get(v.get('suit'), v.get('suit'))}" if c.get("set") in ("DEFAULT", "ENHANCED") and v.get("rank")
             else c.get("label"))
+    if str(m.get("enhancement") or "").lower() == "stone":  # the game shows no rank or suit on one
+        name = "Stone Card"
+        tags = [t for t in tags if t != "stone"]
     return f"{name}{' (' + ', '.join(tags) + ')' if tags else ''}: {v.get('effect', '')}".rstrip(": ")
 
 
@@ -117,9 +120,10 @@ def game_view(gs):
     suits = {}
     extras = {}
     for d in deck:
-        s = SUITS.get((d.get("value") or {}).get("suit"), "?")
-        suits[s] = suits.get(s, 0) + 1
         m = d.get("modifier") or {}
+        if str(m.get("enhancement") or "").lower() != "stone":  # the game's deck view counts none in a suit
+            s = SUITS.get((d.get("value") or {}).get("suit"), "?")
+            suits[s] = suits.get(s, 0) + 1
         for k in ("enhancement", "edition", "seal"):
             if m.get(k):
                 extras[str(m[k]).lower()] = extras.get(str(m[k]).lower(), 0) + 1

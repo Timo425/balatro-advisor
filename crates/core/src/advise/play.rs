@@ -89,6 +89,8 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
                 continue;
             }
             let Some((effect, 1, 1)) = data.center(&held.key).and_then(|x| consumable::card_effect(&held.key, &x.config)) else { continue };
+            // (a Stone card in the draw pile only where you can tell what it would become)
+            let kinds: Vec<Card> = kinds.iter().filter(|k| consumable::outcome_shown(effect, k)).copied().collect();
             let val = |card: &Card, rounds: usize| idx_of(card).map(|i| lr.deck_value(&consumable::apply(effect, deck, &[i]), 0.0, rounds));
             // its searched target, not the best of noisy values; never below not using it
             // (1.0: your deck as it is, exact on the same rounds); on a face-down card, the decks
@@ -185,7 +187,8 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
                 sim::Move::Discard(v) => {
                     let mut v = v.clone();
                     v.sort_by_key(|&i| match drawn(st, i) {
-                        false => (false, std::cmp::Reverse(hand[i].rank.0), hand[i].suit as u8, 0),
+                        // (Stone cards last, as the game sorts them)
+                        false => (false, std::cmp::Reverse(if hand[i].is_stone() { 0 } else { hand[i].rank.0 }), hand[i].suit as u8, 0),
                         true => (true, std::cmp::Reverse(0), 0, hand_order.get(i).copied().unwrap_or(usize::MAX)),
                     });
                     sorted_discard = v;

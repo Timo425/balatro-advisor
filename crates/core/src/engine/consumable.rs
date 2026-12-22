@@ -144,6 +144,14 @@ pub fn can_target(effect: CardEffect, card: &Card) -> bool {
     !matches!(effect, CardEffect::Edition(_)) || card.edition.is_none()
 }
 
+/// Whether you can tell what the effect makes of `card`: not another enhancement, a rank or a
+/// suit on a Stone card, whose own rank and suit you can't see (`Card::front_hidden`): the
+/// enhancement would turn up a card you don't know (one that's Stone again wouldn't), the others
+/// change a front that stays hidden. `apply` leaves such a Stone the card it is.
+pub fn outcome_shown(effect: CardEffect, card: &Card) -> bool {
+    !card.is_stone() || !matches!(effect, CardEffect::Enhance(e) if e != Enhancement::Stone) && !matches!(effect, CardEffect::Suit(_) | CardEffect::UpRank | CardEffect::Rank(_))
+}
+
 /// What a set of outcomes does, for a note ("Steel", "Polychrome 15% / Holo 35% / Foil 50%")
 pub fn outcomes_label(outcomes: &[(f64, CardEffect)]) -> String {
     match outcomes {
@@ -199,9 +207,18 @@ pub fn modelled(effect: CardEffect) -> bool {
 }
 
 /// `deck` with the effect used on the cards at `targets` (in the order you'd pick them; for
-/// Death the left one first). Copies are added at the end; destroyed cards are removed.
+/// Death the left one first). Copies are added at the end; destroyed cards are removed. A Stone
+/// card it would change into one you can't tell (`outcome_shown`) stays as it is: exact for a new
+/// rank or suit (still a Stone, nothing to see), not modelled for a new enhancement.
 pub fn apply(effect: CardEffect, deck: &[Card], targets: &[usize]) -> Vec<Card> {
     let mut d = deck.to_vec();
+    let shown: Vec<usize>;
+    let targets = if targets.iter().all(|&i| outcome_shown(effect, &d[i])) {
+        targets
+    } else {
+        shown = targets.iter().copied().filter(|&i| outcome_shown(effect, &d[i])).collect();
+        &shown
+    };
     match effect {
         // card.lua `Card:set_ability` rebuilds the card's `ability`, keeping only its
         // `perma_bonus`: a card played this ante is one no longer (The Pillar's debuff leaves it)
@@ -278,6 +295,29 @@ mod tests {
         let (ouija, size) = hand_outcomes("c_ouija").unwrap();
         assert_eq!((ouija.len(), size, ouija[0].1, ouija[12].1), (13, -1, CardEffect::Rank(Rank(2)), CardEffect::Rank(Rank(14))));
         assert!((ouija.iter().map(|o| o.0).sum::<f64>() - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn what_becomes_of_a_stone_card_is_known_only_where_its_front_isnt_read() {
+        // The Magician on a Stone card turns up a rank and suit you never saw (gap 24); a seal, an
+        // edition, copies and destroying read none of it. Fails if an enhancement's outcome on a
+        // Stone is taken for known.
+        let cards = Card::parse_list("2D:stone 2D:glass").unwrap();
+        for k in ["c_magician", "c_chariot", "c_world", "c_strength"] {
+            assert!(!outcome_shown(effect(k).0, &cards[0]) && outcome_shown(effect(k).0, &cards[1]), "{k}");
+        }
+        for k in ["c_trance", "c_cryptid", "c_hanged_man", "c_death"] {
+            assert!(outcome_shown(effect(k).0, &cards[0]), "{k}");
+        }
+        assert!(outcome_shown(CardEffect::Edition(Edition::Foil), &cards[0]));
+        // the Stone stays one, whatever the draw of a face-down card made it (`sim::effect_on`);
+        // the other card changes
+        let lucky = apply(effect("c_magician").0, &cards, &[0, 1]);
+        assert_eq!((lucky[0], lucky[1].enhancement), (cards[0], Some(Enhancement::Lucky)));
+        // The Tower on a Stone card is a Stone again, no longer one played this ante (The Pillar)
+        let mut played = cards.clone();
+        played[0].played_this_ante = true;
+        assert!(!apply(effect("c_tower").0, &played, &[0])[0].played_this_ante);
     }
 
     #[test]

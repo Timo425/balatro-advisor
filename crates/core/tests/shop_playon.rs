@@ -1158,6 +1158,8 @@ impl Judge {
 
     /// `open` on a run already loaded
     fn of_run(path: &str, run: save::RunState, sims: usize) -> OpenedState {
+        // (the decks compared with the advice's, `compose`: a Stone card's front hidden as there)
+        let run = run.fronts_hidden().into_owned();
         let data = GameData::bundled();
         let mut pool: [Vec<(String, i64)>; 4] = Default::default();
         for k in advise::shop_pool(&run, data) {
