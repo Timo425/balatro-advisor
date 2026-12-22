@@ -61,6 +61,23 @@ Fix-forward after c8b77fd: Glass probe growth/arrangement & reranking, owned Dag
 
 ## Queue
 
+## Fix-forward after 1ae0ad1: test Glass Joker after the break and clarify the Glass comparisons (gaps 18 and 8)
+
+Where: any (scratch probe and docs, no production advice change)
+
+_In play: If a Glass card breaks, Glass Joker grows for the next hand. How much does that help win the round?_
+
+The review of 1ae0ad1 and fixtures 27d66ec~1..24b7f94 found that the owned test in H86 still misses item 6 of the card at 68fcaa5. Use the private patches/gap8-gap18-probes-2026-12-22b files. Amend H86, docs/design.md and the existing gap 18 and 8 cards in place.
+
+1. In gj2 on 41EW553P a5-r12 the ×1 pick plays the Glass A♦ (3.25% round win chance), the preset ×1.75 pick the Glass 10♦ (29.88%). Both presets apply before the selected play. Withdraw the seven-point estimate for breaking the A♦. Keep these as sensitivity readings. Build a legal synthetic owned row with a second hand to play. Score the same first hand at ×1 in both branches. Keep the Glass on survival, remove it and grow the joker to ×1.75 on destruction. Check the subsequent hand on both states with matched draws, record scores and any change to the round result. Keep the inputs and raw checks in private fixtures.
+2. Report the two settled pairwise crossings among 15 sampled rounds. Both moves end the round in those two examples, not throughout the sample (F67C37FV plays on). The probe compares the original pick with one alternative, without rerunning the race. For 7JR7ZTZ6 with The World, distinguish the visible 8♣ alone (candidate 119, −2.21%) from the higher-estimate alternative including a face-down card (135, −2.49%). Keep that moment unsettled.
+3. Qualify gap 8's “Not measured” for Glass Joker. Preset multipliers were tested on offers and synthetic rows. Distinguish those tests from growth after a break.
+4. Initialize the added joker from its own data. The scratch probe clones the first joker without resetting its sale value. On F67C37FV that copies Cloud 9’s $6 into a row with Swashbuckler, which sums other jokers’ sale values. Recheck any retained claims on this board. BLZMQ7NJ has one hand left and cannot test a subsequent hand this round.
+5. Check the five small differences with the production comparison and ordering rules before claiming ties or first picks. On 41EW553P a4-r10 (1791559629946), comparing the discard against the adjusted Two Pair on 512 paired samples gives positive better_by despite a difference below 1% (compare.rs checks this before equality). Discarding the K♠ leaves both Glass aces in hand. Call this unsettled and distinguish pairwise evidence from a full race.
+6. Retire the obsolete “2 past” and face-down counts in the earlier gap 18 paragraph. In H85 make “had none yet” explicit. N2ELPHBR a1-r3 and a2-r5 had zero Dagger Mult.
+
+Done when the two-branch check and bounded claims check pass and the docs agree. Analysis only. Leave the production step on the parked gap 18 card.
+
 ## Fix-forward after 68fcaa5: shop_judge consumable legality & stand-ins, ui.html holdLeave & handless-pack held-card label, and gap 32 queue stop guard (gap 32)
 
 Where: any (`crates/core/tests/shop_playon.rs`, `crates/core/tests/shop_picks.rs`, `crates/cli/src/ui.html`, `crates/core/src/advise.rs`, `docs/queue.md`, plus `tools/page_shot.py` check)
