@@ -2,8 +2,10 @@
 
 `docs/design.md` is the architecture: the four stages every piece of advice goes through (moves
 tried, simulated player, valuation, noise), the patterns and rules, the register of hand-set values
-and the retire list. Before changing what the advice says, read its top (to "Known gaps"), that
-section's "Where things stand" and the gaps your card names; the rest by search when you meet it.
+and the retire list. Before changing what the advice says, read its orientation sections (the
+question, the four stages, the patterns and rules, the retire list, what strong play does), "Where
+things stand" and the gaps your card names. The assumption register is a lookup table for the
+values your change touches; look the rest up as you meet it.
 Every change to how the advice
 decides or values things follows these steps, in order:
 
