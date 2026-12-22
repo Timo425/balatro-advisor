@@ -37,6 +37,7 @@ Older checks and finished steps: [queue-history.md](queue-history.md). Words lik
 
 Finished since the last direction check:
 Fix-forward after 68fcaa5: shop_judge consumable legality & stand-ins, ui.html holdLeave & handless-pack held-card label, and gap 32 queue stop guard (gap 32)
+Sampled hands that aren't the round's: Card Sharp's later hands, the hand size
 
 ## Queue
 
@@ -343,32 +344,6 @@ Prompt:
 Done = a play's hands' times played counts by Ante 8 through the projection, or the numbers recorded in gap 18 showing it isn't worth it.
 ```
 
-## Sampled hands that aren't the round's: Card Sharp's later hands, the hand size
-
-Where: any (the parity tier, if it changes `Board::at_blind_set`)
-
-_In play: some joker values come from sample hands dealt as the round's first hand. Card Sharp pays only from the second hand of a type, so there it reads as doing nothing (as found 2026-10-23)._
-
-_Found reviewing #13 (2026-10-23). Small; changes valuation._
-
-Background:
-```
-balatro-advisor (Rust, this folder) values jokers and cards partly on "typical" hands: `advise.rs` `Ctx::typical_n` (each joker's score share, the candidate pool's score_gain, which feeds the shops' find) and `best_order` (joker order) score one best play per sampled deal on a fresh round's board (`Board::at_blind_set`, which since #13 resets the round as state_events.lua `new_round` does). Two mismatches with the round those hands stand for, both older than #13: (a) every sampled hand is the round's first, so Card Sharp (card.lua: ×3 if the hand type was already played this round, `played_this_round > 1`) never fires in typical, its share, its pool score_gain or the order advice, while the simulated rounds (`sim.rs`, `Board::after_hand`) count it; before #13 it fired falsely instead, from last round's counts left in the save (12 of 22 fixtures moved when that was fixed). (b) Hands sampled for tarot, pack and card valuation (`advise/value.rs` ~917, `advise.rs` ~1514, ~2700, ~3246, ~3455) use `run.hand_size`, a fresh round's, so a round in progress with a Juggle Tag (+3 each) or under The Manacle (−1) is sampled at the wrong size; the round's own size is `RunState::round_hand_size()` in play, or the start after `Board::at_blind_set` for a fresh round. Game source is ground truth (unzip -p ~/.steam/debian-installation/steamapps/common/Balatro/Balatro.exe card.lua); never copy Lua into the repo.
-```
-
-Prompt:
-```
-0. First, detach this session: call `detach_session` with "self" (load `mcp__ccd_session_mgmt__detach_session` via ToolSearch). If the app refuses, say so in one line and carry on.
-
-1. Where we are now (written 2026-10-23, may be stale): `git log --oneline -15`, read `Ctx::typical_n`, `best_order`, `sim::typical_hands_detail` and the hand-sampling sites named above. If another chat is on a branch or running a heavy job (`git branch --show-current`, `pgrep -af 'cargo|balatro-advisor'`), stop and tell the owner.
-
-2. Follow CLAUDE.md's "Refining the advice" workflow in full. Measure first: how much Card Sharp's typical value and share differ from what its simulated rounds give it, on a board with it and the fixture drunkard_obelisk_sell_screen. Fix generally: typical hands stand for a round's hands, so they see the hands before them in the round as the game counts them (e.g. each sampled hand at a position in the round, `played_this_round` from the hands before it), not a Card Sharp branch; or, if typical must stay a first hand, say so in docs/design.md as a known gap with the measured size. Then (b): the sampled hand size from the round the sample stands for, one source for all sites.
-
-3. Prove it in full (cargo test exit 0, clippy, the snapshot diff with every difference explained, the history check; the player benchmark only if the simulated round changes), the advisor-reviewer, commit with the `valuation:` prefix and push to main.
-
-Done = Card Sharp valued in typical as its rounds count it (or the gap recorded with its size), the sampled hand size the round's, proven and reviewed.
-```
-
 ## One click on the live page: "this advice looks wrong" saves a fixture
 
 Where: the game (the live page)
@@ -429,6 +404,18 @@ Done = the table exists, and what follows from it is carded. Claim it by the que
 ## Found along the way
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## Typical hands moved on by the engine's own after-hand step
+
+Where: any (the parity tier only if `Board::after_hand` itself changes)
+
+_In play: a joker's share of the typical hand (the page's %, and the score gain in the shop's tables) now counts Card Sharp's later hands and Acrobat's last, but Card Sharp still reads about half what its rounds give it (27% on a board where selling it takes the boss from 48% to 2%), Loyalty Card reads as all or nothing, and Ice Cream's and Green Joker's change over a round isn't counted._
+
+_Left 2026-12-22 by "Sampled hands that aren't the round's: Card Sharp's later hands, the hand size" (its commit names it; the reviews: the fixtures repo's `reviews/2026-12-22-1936-sampled-hands-*.md`)._
+
+Worth: small in picks. That card's change moved none of 194 shops' top three picks (the 144 judge shops and 50 with Card Sharp, Acrobat, Dusk, Supernova or Obelisk owned), and typical reaches no Best play pick; its effect is the page's share and `rank_value`'s ×0.1 term (which jokers of the pool the shop simulates in full: 4 of 76 fixtures swapped one). Card Sharp is owned in 933 of the owner's 6,533 states (9 of 53 seeds), Loyalty Card's pool score gain reads exactly 0 on 38 of the 76 fixtures and exactly 3.0 (its ×4 on every deal) on 5.
+
+What's wrong: `sim::typical_hands_detail` moves its rounds on by hand, copying part of `Board::after_hand` (the hand types' counts, the hands left, `deck_remaining`): (1) the rest of what the game moves isn't counted: the run's `hands_played` (Loyalty Card's turn: every deal at the save's count), Ice Cream's and Seltzer's wear, the growth `engine::CHANGE_IN_ROUND` names (Green Joker, Ride the Bus, Obelisk's), a joker eaten; (2) each deal is dealt fresh from the full deck and its play is the best at a round's first hand, so the deals repeat a type less than the simulated rounds (on FHEJG3QR a3-r4, 49-59% of the later hands there, about a quarter in the deals by the typical mean's ×1.37); (3) the mean is a hand's, so a joker that adds hands moves it only through the jokers that read the round (Burglar added beside Card Sharp gains 0.14-0.20 on 5 fixtures, through Card Sharp's repeats over more hands alone: its 3 hands themselves count nothing there). The fix: the round moved on by `Board::after_hand` on each deal's scored outcome (its `meta` rebuilt when the jokers change), and the later hands dealt from what the round leaves (the held cards kept, drawn from the shrinking pile) while every board compared still sees the same draws; or measured to be small and recorded in the register row "Typical hands". Changes the valuation; test level 1.
 
 ## A joker made or picked for free read at the price a shop asks for it (Judgement, Wraith, Buffoon packs, the joker tags)
 
