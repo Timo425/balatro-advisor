@@ -46,6 +46,7 @@ Fix-forward after e64096b: show gaps in save searches and uncertainty about who 
 What's left of gap 12: Paint Brush's hand size reads as nearly nothing at the next ante and by Ante 8
 Tarots and spectrals that shape the deck toward one hand: the owner's picks against the advice's
 Gap 8: Ceremonial Dagger and unprojected growers
+Blind odds at risk read low: shown 10-90%, 63% shown and 74% won
 
 ## Queue
 
@@ -251,31 +252,6 @@ Worth: 6 of the 19 open packs in the 2026-12-10 list of 66 states have a shop it
 
 What's wrong: on an open pack, the shop items behind it are ranked and judged as if they replaced the pack's pick, where the screen gives the pick (or the skip) first and the shop after it. Changes the shop's ranking on an open pack (the picks against the skip, the shop items as what comes after) and the judge (a shop item there played after the pick the advice leads with). Level 1: the snapshot on the open-pack fixtures, and the shop check on the 19 open packs with the judge.
 
-## Blind odds at risk read low: shown 10-90%, 63% shown and 74% won
-
-Where: any (the bot's and the owner's saved states; the calibration log)
-
-_In play: a blind the page calls risky is won more often than it says. This card finds out why; it doesn't change the advice._
-
-_Moved up 2026-12-12 by the direction check: a bias measured in both data sets (about 11 points low on 69 of the bot's 283 boss selects and 44 of the owner's 263 blinds) in the range where the odds decide shop survival, skip-or-play and the quick pass's goals._
-
-_Found 2026-12-07 by reading the benchmark's 8faf446 batch (the vault note's "Patterns at 8faf446"), calibrating its Ante 1 skips. Two sources: a boss's chance at its blind select (`blinds[].p_win`, the simulated round with the simple play/discard policy: the page's caveat "Blind odds use a simple play/discard policy, not perfect play") against whether the run got past that ante, on every bot run with saved moments (all labels and machines, 283 bosses); and the owner's own log (`calibration.jsonl`: their play with the page, every blind slot, 263 paired). Both hold at 90% and over. Under 10% the counts are too small to tell (bot 17 bosses, 0.3 shown, 1 through; owner 11 blinds, 0.2 shown, 2 won: the same direction as below). Between 10% and 90%, where a blind is at risk, both read low: the bot's 69 bosses 62% shown, 71% through (1.8 standard errors of the sum); the owner's 44 blinds 65% shown, 80% won (2.2); together 113, 63% shown, 74% won (2.8). Where in that range differs by source, and the bands were looked at many ways, so no band is the finding: the bot's bosses at 10-50% (18: 34% shown, 72% through) against its 50-90% as shown (51: 72%, 71%); the owner's at 70-90% (24: 83% shown, all won) against their 10-50% (12: 6 won, about 4 shown). Holding consumables doesn't separate the bot's under 50% (holding one: 1.5 shown, 5 through; none: 4.9, 9). Not explained: the bot and the owner play a blind with Best play, the odds come from the simulated player (gap 6: the oracle wins 3.6 points more on average, up to 9.5-14 on some boards), and Best play uses held consumables (gap 4); gap 6's parked card "What's left of gap 6: the last hand's reach estimates at one resolution" is about the simulated player's last hand, a possible part of it: a cause found there goes to that card, not a new one)._
-
-_Amended 2026-12-09 by "The bot follows skip-or-play: measured" (`docs/design-history.md`, the 56b00e3 batch, corrected after an outside review): skip-or-play's chance through the ante, read at the ante's last blind select with its shops in the money's walk (another measure than this card's boss at its select), leans the same way at 10-95% (78 verdicts, 51.6 expected, 63 through) and reads about as shown under 10% (32, 0.4, 2). Its next ante's chance under 10% reads low: gap 39 (j)'s amendment._
-
-Worth: the range where a blind is at risk, so where the odds decide most (shop survival, skip-or-play, the quick pass's goals): 69 of the bot's 283 boss selects and 44 of the owner's 263 blinds; about 11 points read low there on average. How far the shop's or skip-or-play's picks move if the odds there read right: not measured. What a chance read low does: a risky line (a skip, a sale, leaving the shop) reads worse than it is, and a buy's lift is read on the wrong part of the curve.
-
-What's wrong: a blind shown at 10-90% is won about 11 points more often than shown, on 113 blinds from two sources. First make sure it holds and find why, before changing anything: more of the bot's saved bosses as runs add them, and the simulated player against Best play on the same rounds (the policy, gap 6), the held consumables (gap 4), the boss's rule as simulated (gap 15), the measure (the chance from too few rounds). Changes the advice only through the card the cause leads to; this card measures (level 1).
-
-Prompt:
-```
-1. Read docs/design.md gaps 6, 4 and 15, the register's simulated player rows, and how a blind's `p_win` is made (advise.rs `blind_views`, the simulated round's runs).
-2. The states: the bot's `~/.local/share/balatro-advisor/bot/shops/*/*-blind.advice.json` (and the bot-*/ copies) whose boss is on offer (`state` "Select") at `p_win` 0.1-0.9, the run's `runs.jsonl` row saying whether it passed that ante; the owner's `calibration.jsonl` predictions at 0.1-0.9 with their saved state in the history. First the count again with the runs added since (does 63% against 74% hold?); then on each, the chance with the simulated player against Best play's own play of the same rounds (tests/player.rs' oracle, or Best play replayed over the draws), and with the consumables held used and not.
-3. Name the stage; record the measure in docs/design.md (the gap it lands in, the register's blind odds row) and card the fix by the queue header's "Placing a card". No change to the advice here.
-
-Done = why the at-risk odds read low is known and carded, or a larger count shows it within noise.
-```
-
 ## The live page's older texts in the player's words
 
 Where: any (`tools/page_shot.py` on saved states: a headless Chrome)
@@ -454,6 +430,18 @@ Worth: small where measured, the Dagger not settled. Its growth counted free by 
 A lead cheaper than the whole: only the loss, for what is bought beside a Madness owned and for one bought onto a full row (A7LD1T91 a6-r16: today's advice puts it first; the judge reads the two picks even to the next boss), without the longer growth; the review's findings on the loss still to be settled.
 
 What's wrong: docs/design.md gap 8. By step: (1) a joker's loss measured over the growth runs' rounds (`sim::grown_over`) for every joker, not a formula for one; (2) Madness's step in `setting_blind` from the patch, the joker it takes chosen by the joker, not by its place in the row; (3) the Dagger's step, its hold in `PLACE_UNMODELLED` lifted, the order search scoring each order on the board `Board::at_blind_set` returns; (4) the bosses' odds on the row the blinds before them leave: gap 28's chain, parked on the owner's word, or named as not counted. Changes the engine and the valuation; test level 1 and the parity tier (its `SETTING_BLIND` group).
+
+## The calibration log counts a blind as lost when the page sees another run
+
+Where: any (code and a test; the owner's log is in the data repo too)
+
+_In play: nothing changes on the page; its record of how often a shown chance came true counts some won blinds as lost._
+
+_Found 2026-12-22 by "Blind odds at risk read low": `calibration.rs` `Tracker::observe` closes every open blind as lost when the state it's given is another run or none ("the old run ended in that blind"). Three of the owner's logged losses are of runs that went on to later antes: LVZ4W3KB-1-Boss (its last save is at Ante 4), 7JR7ZTZ6-7-Big (Ante 9), 35K1TYBU-3-Small (Ante 5), each shown at 100%. A fourth, 892GTHNB-5-Small (shown at 97%), was logged lost while its saves already show the Small Blind defeated and the run at that ante's boss; why it was still open then isn't diagnosed._
+
+Worth: 4 of the log's 24 losses, and 3 of its 4 losses at 99% and over, so the log's top band reads worse than it is; none found among its 9 losses at 10-90% (4 of those have no saves left to check). No pick moves (the log is evidence, `balatro-advisor calibration`).
+
+What's wrong: a blind the page lost sight of is written down as lost. Changes the log only, not the advice: leave such a blind open unless its run was seen lost, and close it when that run comes back; the four old lines corrected or left out by the reader. Level 1: a test with a run left and returned to.
 
 ## Gap 27's deck half: tarots that build toward a hand, valued by where the deck is heading
 
@@ -1003,9 +991,13 @@ Done = (a) cut where the values stay or recorded as not worth it; (e) fixed thro
 
 ## What's left of gap 6: the last hand's reach estimates at one resolution
 
+_In play: a risky blind is won more often than the page says, in part because the odds come from a player weaker than Best play._
+
+_Amended 2026-12-22 by "Blind odds at risk read low: shown 10-90%, 63% shown and 74% won" (docs/design.md gap 6, "Blinds at risk, 2026-12-22"): blinds shown at 10-90% are won 11.3 ± 4.6 points more often than shown (125 blinds, 51 seeds). This player is a measured part of it: on the same rounds the oracle wins 4.2 ± 0.6 more (106 blinds). The other 6.8 ± 4.6 isn't settled: Best play wins 8.5 ± 3.5 more than this player on the 26 blinds it could be replayed on, but those 26 show no lean in the games themselves; the lean is all in the 80 it wasn't replayed on (growing jokers, consumables, bosses the test can't carry). Two leads, looked for after the fact and not diagnosed: the bosses that turn cards down (oracle +8.2 ± 2.0 on 15 blinds, The Fish and The Wheel most, against +3.5 on the rest), and Blackboard (Best play +19 on 5 blinds of two seeds, mostly at The Psychic; the oracle nothing). The tool: `crates/core/tests/blind_odds.rs`; the blinds, outputs and scripts: the fixtures repo's `patches/gap6-blinds-at-risk-2026-12-22/`._
+
 _Found 2026-12-02 by "Simulated player: held_1h3d's loss since the last hand is weighed by reaching the score (gap 6)" (cloud, d0f7636 and 43f76ac) and its reviews._
 
-Worth: 2,766 of the owner's 6,296 saved states (44%, 24 of 52 runs) hold a board whose score reads held cards (mostly Steel cards), so every round their analysis simulates has such a last hand; 35 of the 88 saved last hands with a discard left are on one. How far what is left moves a pick there: on the bench the boards whose only reader is Steel cards lean slightly lower with 16 draws (enhanced_1h3d −0.3 ± 0.1, trousers_goad_1h3d and enhanced_hook_1h3d −0.1) and a points floor (dropped) took them to +0.3 to +0.4: about that much a one-hand round there; on the owner's saves the commit it comes from moved no Best play pick of 134 blind states and no shop top of 144.
+Worth: the at-risk leads (2026-12-22): 81 of the bot's 287 boss selects (11 of the 81 and 40 of the 287 in LLM runs) and 44 of the owner's 263 logged blinds are shown at 10-90%, where the chance reads about 11 points low; of the 106 replayed, 15 are under a boss that turns cards down and 8 hold Blackboard (owned in 927 of the owner's saved states and 428 of the bot's, on 6 seeds each). How far a pick moves when the chance reads right: not measured. The last hand's resolution: 2,766 of the owner's 6,296 saved states (44%, 24 of 52 runs) hold a board whose score reads held cards (mostly Steel cards), so every round their analysis simulates has such a last hand; 35 of the 88 saved last hands with a discard left are on one. How far what is left moves a pick there: on the bench the boards whose only reader is Steel cards lean slightly lower with 16 draws (enhanced_1h3d −0.3 ± 0.1, trousers_goad_1h3d and enhanced_hook_1h3d −0.1) and a points floor (dropped) took them to +0.3 to +0.4: about that much a one-hand round there; on the owner's saves the commit it comes from moved no Best play pick of 134 blind states and no shop top of 144.
 
 Background:
 ```
@@ -1015,10 +1007,11 @@ balatro-advisor (Rust, this folder): docs/design.md gap 6, paragraph "The round'
 Prompt:
 ```
 1. Where we are now: `git log --oneline -15 origin/main`, `tools/status.py`, docs/owner-view.md, gap 6's paragraph and the register row above.
-2. Diagnose before fixing (CLAUDE.md workflow): one budget for the last hand's three reach estimates (or held cards scored exactly over the pile's kinds), `left_after` by each draw's reach, and the reach of a completion counting the held cards a later dig gathers. Measure on the player bench (20,000 rounds a board, paired; BAV_WINS_OUT/BAV_WINS_BEFORE) whether it moves the held-card boards and closes enhanced_1h3d's −0.3, with a `decide_cards` test from a logged enhanced_1h3d last hand. No hand-set floor.
-3. Prove it with CLAUDE.md step 4, the reviewer, update gap 6 and the register, commit with the `simulated player:` prefix and push.
+2. The at-risk blinds first (the amendment of 2026-12-22). (a) Settle what the rest of the gap is: carry growing jokers and held consumables from hand to hand in `best_play_round` (`tests/blind_odds.rs`), replay Best play on the blinds left out, and set its chance beside what happened there. (b) The two leads: print the simulated player's moves beside Best play's (`BAV_TRACE` prints Best play's only) on the same deals, read the rounds one wins and the other loses (BAVANG10-9 a6-r15 and BAVANG10-10 a6-r17 for Blackboard) and the decisions the oracle takes over under The Fish and The Wheel (gap 25 (a) has what was tried), and name what the player's rules miss. Before building a rule (the cards held shaped for what the score reads, not one joker), say what it can win and what it costs in time. Judge it on the bench and on boards the leads weren't picked from, or at least another `BAV_SEED`.
+3. Then, or if those come to nothing, diagnose before fixing (CLAUDE.md workflow): one budget for the last hand's three reach estimates (or held cards scored exactly over the pile's kinds), `left_after` by each draw's reach, and the reach of a completion counting the held cards a later dig gathers. Measure on the player bench (20,000 rounds a board, paired; BAV_WINS_OUT/BAV_WINS_BEFORE) whether it moves the held-card boards and closes enhanced_1h3d's −0.3, with a `decide_cards` test from a logged enhanced_1h3d last hand. No hand-set floor.
+4. Prove it with CLAUDE.md step 4, the reviewer, update gap 6 and the register, commit with the `simulated player:` prefix and push.
 
-Done = one resolution for the last hand's reach estimates and enhanced_1h3d's −0.3 closed, or measured and recorded in gap 6 as not worth it.
+Done = the at-risk leads fixed or recorded in gap 6 as not worth it, and one resolution for the last hand's reach estimates and enhanced_1h3d's −0.3 closed, or measured and recorded there as not worth it.
 ```
 
 ## Two of one joker on offer: "as if bought" and the owner's choices tell them apart
