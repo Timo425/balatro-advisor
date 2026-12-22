@@ -19,12 +19,12 @@ can differ from what the save's run did. A state loaded again plays the same fro
 game's own random numbers were saved with it.
 
 It plays the native game (botrun's `--game native`, no window) on the bot's Profile 3, and one at a time:
-it stops if another bot runs or a game answers on BalatroBot's port, and botrun won't start natively beside it. Profile 3 is copied first and put back
+it stops if another bot runs or a game answers on BalatroBot's port, and botrun won't start beside it. Profile 3 is copied first and put back
 afterwards, also after an error or Ctrl-C. Output goes to a folder of its own (`--out`, by default a new
 one under ~/.local/share/balatro-advisor/livecheck/): `check.json`, the kept moments under `shops/`
 (tools/botcheck.py reads them) and, while it runs, the profile's copy. `--botrun` runs another
-checkout's botrun.py, for the same state before a change (from the commit after d816bc2 on: older ones can't
-be run by this tool).
+checkout's botrun.py, for the same state before a change (from 7c426a9 on: this tool can't run
+older ones).
 
 Exit status: 0 when every state was played as far as asked, 1 when one wasn't (an error, the time limit,
 a game over). Whether the bot did the right thing there, a call the game refused included, is for you to
@@ -53,8 +53,8 @@ def load_botrun(path, out):
     spec = importlib.util.spec_from_file_location("botrun_live", path)
     bot = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bot)
-    if bot.GAME != "native" or bot.OUT != out:
-        sys.exit(f"{path} doesn't take BAV_GAME when imported (a botrun older than this tool)")
+    if bot.GAME != "native" or bot.OUT != out or not hasattr(bot, "other_bots"):
+        sys.exit(f"{path} is a botrun from before 7c426a9: this tool can't run it")
     return bot
 
 
@@ -82,12 +82,23 @@ def refuse_if_busy(bot):
     sys.exit("a game answers on BalatroBot's port already: wait for it, or close it")
 
 
+def no_more_stops():
+    """From here on a second Ctrl-C or stop waits: the game is closed for good, then the profile put back."""
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, signal.SIG_IGN)
+
+
 class Profile:
     """The bot's Profile 3 and settings.jkr, copied before the game starts and put back after."""
 
     def __init__(self, bot, out):
         self.dir, self.copy = bot.APPDATA, out / "profile-before"
         self.parts = [str(bot.BOT_PROFILE), "settings.jkr"]
+        self.new, self.played = (self.dir / f"{self.parts[0]}-livecheck-{x}" for x in ("new", "played"))
+        for left in (self.new, self.played):
+            if left.exists():
+                sys.exit(f"{left} is left from a check whose Profile 3 wasn't put back: see that {self.dir / self.parts[0]} "
+                         "is right (that check's profile-before/ has its copy), then remove it")
 
     def save(self):
         self.copy.mkdir()
@@ -95,17 +106,16 @@ class Profile:
         shutil.copy2(self.dir / self.parts[1], self.copy / self.parts[1])
 
     def restore(self):
-        """The copy put in place whole before what the check played is let go; a second Ctrl-C waits."""
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            signal.signal(sig, signal.SIG_IGN)
-        folder, new, played = (self.dir / f"{self.parts[0]}{x}" for x in ("", "-livecheck-new", "-livecheck-played"))
+        """The copy put in place whole before what the check played is let go."""
+        no_more_stops()
+        folder, new, played = self.dir / self.parts[0], self.new, self.played
         try:
             shutil.copytree(self.copy / self.parts[0], new)
             folder.rename(played)  # (beside it, not in the output folder: that can be on another disk)
             new.rename(folder)
             shutil.copy2(self.copy / self.parts[1], self.dir / self.parts[1])
         except OSError as e:
-            sys.exit(f"Profile 3 NOT put back ({e}): copy {self.copy}'s {self.parts[0]}/ and {self.parts[1]} into {self.dir} by hand")
+            sys.exit(f"Profile 3 NOT put back ({e}): copy {self.copy}'s {self.parts[0]}/ and {self.parts[1]} into {self.dir} by hand, and remove {new.name} and {played.name} there")
         shutil.rmtree(played)
         shutil.rmtree(self.copy)
         print("  (Profile 3 put back as it was)")
@@ -239,9 +249,11 @@ def main():
     bot = load_botrun(args.botrun.expanduser().resolve(), out)
     refuse_if_busy(bot)
     bot.check_native_luajit()
+    profile = Profile(bot, out)
     out.mkdir(parents=True)
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))  # (so the profile is put back)
-    profile, calls, done = Profile(bot, out), [], []
+    for sig in (signal.SIGTERM, signal.SIGHUP):  # (so the profile is put back; SIGHUP: the terminal closed)
+        signal.signal(sig, lambda *_: sys.exit("stopped"))
+    calls, done = [], []
     real = traced(bot, calls)
     launch, launched = bot.launch_game, []
     bot.launch_game = lambda: (launched.append(True), launch())
@@ -250,6 +262,7 @@ def main():
         try:
             was = bot.start_game()
         except BaseException:  # stopped or failed while starting: its own game isn't left on the profile
+            no_more_stops()
             if launched:
                 bot.close_game()
             raise
@@ -261,6 +274,7 @@ def main():
                 (out / "check.json").write_text(json.dumps(done, indent=1, ensure_ascii=False))
                 print(f"  {rec.get('error') or rec.get('ended')} · {rec['seconds']} s · not followed: {'; '.join(rec['not_followed']) or 'nothing'}")
         finally:
+            no_more_stops()
             bot.stop_game(was)
     finally:
         profile.restore()

@@ -7,14 +7,16 @@ Run from the repository root with: python3 -m unittest discover -s tests -v
 import json
 import pathlib
 import signal
+import subprocess
 import sys
 import tempfile
+import time
 import types
 import unittest
 import zlib
 from unittest.mock import patch
 
-from tools import livecheck
+from tools import botrun, livecheck
 
 
 class Bot:
@@ -52,6 +54,8 @@ class Bot:
         return 3
 
     def close_game(self):
+        signal.raise_signal(signal.SIGINT)  # (a second Ctrl-C while the game closes)
+        signal.raise_signal(signal.SIGTERM)
         self.closed += 1
 
     def stop_game(self, was):
@@ -71,7 +75,7 @@ class LiveCheck(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = pathlib.Path(tmp.name)
-        for sig in (signal.SIGINT, signal.SIGTERM):
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             self.addCleanup(signal.signal, sig, signal.getsignal(sig))
 
     def save(self, state, name="shop.jkr"):
@@ -121,9 +125,25 @@ class LiveCheck(unittest.TestCase):
             e = self.run_main(bot, self.save(5))
         self.assertIn(str(bot.OUT / "profile-before"), str(e.code))
         self.assertEqual((bot.OUT / "profile-before/3/profile.jkr").read_text(), "before")
+        bot.OUT = self.tmp / "next"  # what it left stops the next check before a game starts
+        self.assertIn("3-livecheck-new", str(self.run_main(bot, self.save(5)).code))
+        self.assertEqual((bot.closed, bot.OUT.exists()), (1, False))
 
     def test_only_a_shop_or_a_blind_select_starts_a_check(self):
         self.assertEqual([livecheck.screen_of(self.save(n)) for n in (5, 7, 9, 1)], ["SHOP", "BLIND_SELECT", None, None])
+
+    def test_botrun_sees_a_live_check_and_nothing_else(self):
+        # (`-c` waits on stdin with the script's name among its arguments, as a running tool has it)
+        for name, seen in (("tools/livecheck.py", True), ("notes-livecheck.py", False)):
+            p = subprocess.Popen([sys.executable, "-c", "input()", name], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            try:
+                for _ in range(100):  # until the child has its own command line
+                    if name.encode() in pathlib.Path(f"/proc/{p.pid}/cmdline").read_bytes():
+                        break
+                    time.sleep(0.01)
+                self.assertEqual(p.pid in [pid for pid, _ in botrun.other_bots("livecheck.py")], seen)
+            finally:
+                p.communicate(b"\n")
 
 
 if __name__ == "__main__":

@@ -2200,10 +2200,10 @@ def main():
         AGENT = agent_play.Agent(args.agent_model, args.agent_thinking, args.deck, args.stake, OUT / "agent", STATE,
                                  numbers=args.agent_view == "advisor", cli=args.agent_cli)
     started_from = None  # Windows, native: the profile settings.jkr had before botrun started the game
+    if checks := other_bots("livecheck.py"):  # (whichever game is asked for: its game answers on the port)
+        sys.exit(f"a live check is playing (pid {checks[0][0]}): wait for it, a few minutes")
     if NATIVE:
         check_native_luajit()
-        if checks := other_bots("livecheck.py"):
-            sys.exit(f"a live check is playing (pid {checks[0][0]}): wait for it, a few minutes")
     try:
         rpc("health")
         if NATIVE and not game_pids():

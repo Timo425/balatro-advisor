@@ -1742,7 +1742,8 @@ find counts by its mean score (`Scores::ratio_for`), and the counts above are ou
 refused, 9 times in 8 of 56b00e3's 25 runs. On the 4,813 kept moments with their advice, the old bot
 against the new differs at 41: 36 buy such a card, 5 only stop counting a held one ranked first in the
 shop as advice not followed. In the real game from three saved shops (`tools/livecheck.py`, the runs of
-21:53 and 21:57, made before 7c426a9's fixes to the tool itself) each one bought was used where Best play named
+21:53 and 21:57, made before 7c426a9's fixes to the tool itself; the second ran BAVANG18's shop again for three
+blinds, as one hadn't been enough, and BAVANG08's ended in a game over in its second) each one bought was used where Best play named
 it: BAVANG05 a7-r17, Death in the next blind on J♥ 2♥ [mult], J♥ becoming the second 2♥ [mult];
 BAVANG08 a3-r6, The Empress in the first blind played, on Q♠ 8♠; BAVANG18 a2-r2, The Hierophant held through two
 blinds and used in the third, on Q♦ 10♠. Three buys, so no rate: how often Best play names one in the
