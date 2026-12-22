@@ -594,6 +594,8 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
     - [H17](design-history.md#h17) 2026-10-24 (gaps 36, 33): the joker a buy replaces is chosen by
       the ranking's measure, none kept by name.
   - *Best play, the simulated player and growth:*
+    - [H85](design-history.md#h85) 2026-12-22 (gap 8): Ceremonial Dagger's, Madness's and Fortune
+      Teller's growth measured: few picks move, nothing changed; Madness built, not kept.
     - [H70](design-history.md#h70) 2026-12-03 (gap 34): banking a junk hand before the winning one:
       measured on its fixture, closed; other boards not measured.
     - [H69](design-history.md#h69) 2026-12-03 (gap 18): the simulated player weighs a growing play
@@ -685,7 +687,7 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
     - [H41](design-history.md#h41) 2026-11-09 (gaps 20, 25): a built big face-down hand's analysis takes about half the time, same decisions; on the owner's own hands little changed, the slowest still 15-22 minutes.
     - [H2](design-history.md#h2) 2026-10-12 (gap 20): a simulated round 40% cheaper; measured and
       dropped: fewer simulations (saves 13%), a shop quick pass first, a cache across analyses.
-- **Next:** Ceremonial Dagger's value (gap 8). This ante's blinds chained in the shop (gap 28)
+- **Next:** the queue's order. This ante's blinds chained in the shop (gap 28)
   parked on the owner's word 2026-12-04: the chained shop judge read its moved picks about even.
 - **Not built yet** (ideas, not gaps): a rush check ("skip every small and big blind to Ante
   8", with perishables that age only on played rounds, separate from the options ranking); a
@@ -1556,7 +1558,13 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    played (Delayed Gratification, Trading Card, Faceless Joker) is measured since 2026-10-25
    (a round's money with and without the joker on this ante's plain blinds: `LongRun::income`,
    gap 36). The general fix for the loss: measured from projected rounds (the board at a
-   round's end against its start). Not
+   round's end against its start). Measured 2026-12-22 and nothing changed
+   ([H85](design-history.md#h85)): Dagger's growth counted free by Ante 8 moves the first pick in 1
+   of the 10 saved shop visits that offered one (the owner's own buy; its Mult at the next bosses not
+   counted); Madness's growth and loss, built as a formula and not kept, moved it in 8 of 46, 2
+   better, 1 worse and 3 even by the shop judge (2 on lost boards not judged). What's left: a loss by
+   Ante 8 measured in the growth runs, which play rounds one after another (`sim::grown_over`); the
+   bosses' odds see it only with gap 28's chain, each blind there simulated alone on today's row. Not
    modelled in the discard step: Purple Seal's Tarot (raised in play 2026-10-11, run
    BLZMQ7NJ, The Eye: discarding a Purple Seal 2♠ gave Justice, Glass on a Straight's J♦ took
    its last hand from 49,084 to 76,828 and won the round. The Tarot is random, but going for
@@ -3408,7 +3416,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      above) and each candidate play costs a growth pass. Supernova's is another blocker: its
      +1 on a hand does last into every later round, but its growth isn't projected at all (gap
      8's unprojected growers), so the base it adds to is today's. Valuing a play by its counts
-     needs the projection to carry them as its rounds move them: the gap 8 card's, ahead of the
+     needs the projection to carry them as its rounds move them: the first step of the
      queue card for it. How often: Obelisk on 63 of the owner's 6,298 saved states (2 runs of 52,
      a lead of at most 1 play), Supernova on 277 (6 runs), none of the bot's 5,333.
    - What isn't modelled in a hand: what grows when a played card is destroyed (card.lua's

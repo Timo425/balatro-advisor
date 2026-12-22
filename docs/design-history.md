@@ -1214,6 +1214,49 @@ at the end of this section with the next number.
   repo's
   `patches/gap12-paint-brush-probe-2026-12-21.txt`, `.patch` and `-2.patch`.
 
+### H85
+
+- **Measured 2026-12-22, nothing changed:** Ceremonial Dagger, Madness and the growers valued at
+  their size now (gap 8), on 8e4ccc6, cloud. How often (`tools/find_saves.py`: the owner's 6,533
+  states in 53 runs, and the advisor bot's among this machine's 7,946; in brackets the seeds, then the
+  shop visits, one a seed, ante and round): Dagger owned in 217 of the owner's states (5, 19) and none
+  of the bot's, on offer in 20 (9, 7) and 20 (5, 3); Madness owned in 65 (2, 7) and 300 (2, 29), on
+  offer in 17 (7, 5) and 38 (4, 5); Fortune Teller owned in 217 (4, 16) and 25 (1, 13), on offer in
+  38 (12, 10) and 56 (11, 12); Hiker never owned, on offer in 7 and 40; Glass Joker on offer in 3 of
+  the bot's; Caino none. An open pack that offered one isn't in the visits.
+  *Dagger, its growth counted free by Ante 8 only* (+8 Mult an ante, the low end of what the
+  owner's grew: +24 over Antes 1-4 on N2ELPHBR, +8 to +10 in 2-3 blinds on three others; nothing
+  charged for the jokers eaten; its Mult at this ante's and the next one's bosses not counted, so
+  this is no upper bound): first in 1 of the 10 visits that offered one (N2ELPHBR a1-r3, 1.173 for a
+  Jumbo Arcana Pack → 1.271, the buy the owner made there); the other 9 keep their pick.
+  *Fortune Teller* the same way (+3 an ante, the owner's 2-3 tarots used): no first pick moves in the
+  22 visits that offered one; its By Ante 8 rises in 17 of them, its rank to 3rd at best. Shops with a
+  Dagger or a Fortune Teller owned: not measured.
+  *Madness, built and not kept:* played as the game does at a simulated Small or Big Blind (+×0.5, a
+  random other joker destroyed, never an Eternal), and in the long run grown to Ante 8, what it
+  destroys off the projected board and a find bought again for each, as far as the ante's money goes.
+  On its 46 saved shop visits (10 with one on offer, 36 owned; 7 seeds) 8 first picks moved, all on
+  the seeds A7LD1T91 and BAVANG11 (one the owner's), 2 on lost boards. The shop judge on the other 6,
+  both sides on the patched engine: 2 better, both an Arcana Pack for a joker bought beside a
+  Madness owned (A7LD1T91 a2-r3 +0.095 ± 0.035, a3-r5 +0.079 ± 0.024), 1 worse, a Madness bought
+  at Ante 1 for the Buffoon Pack, its growth now counted to Ante 8 (-0.182 ± 0.056), 3 within,
+  summing +0.023. Among the three: A7LD1T91 a6-r16 (the owner's, $127, seven jokers in seven slots),
+  where today's advice puts buying a $1 rental Madness first, none of the jokers left beside it
+  Eternal; the patch puts a reroll first and the owner left it (+0.001 ± 0.003: the board passes the
+  next boss either way, and the judge stops there).
+  What the first review found in the patch (before what is bought again was held to the ante's money;
+  the rest still stands): this ante's boss and the next one's are played on the full row at today's
+  ×Mult, though the blinds before them each took a joker (their odds are simulated alone: gap 28); the
+  hold-it-an-ante floor (`floor_for`) charges nothing for a Madness on offer, nor for a joker beside
+  yours on a row with 3 or more it can take; a destroyed joker's place is paid for twice (as rent and
+  as an empty slot's find) and reads as free from the next shop on; growth and loss count different
+  blinds; the joker taken depends on where it sits, so two orders of one row lose different ones on
+  the same draws. It is a formula for one joker where the gap wants a loss measured over the rounds.
+  The patch with its tests, the judge's lines and that review: the fixtures repo's
+  `patches/gap8-madness-2026-12-22.patch` and `.txt`.
+  Bot runs that held one lost 4-5 jokers to it, $19-27 of them (A7LD1T91-2, its Gros Michel maybe by
+  itself; BAVANG11-4 and -5, until only Eternals were left).
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6
