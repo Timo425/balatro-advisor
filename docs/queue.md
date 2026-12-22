@@ -833,25 +833,21 @@ Done = a rolled payout's money counted wherever a round's money is measured, and
 ```
 
 
-## The rules, shorter: CLAUDE.md, docs/workflow.md and this header in one pass
+## The rules, shorter: docs/workflow.md and this header
 
-Where: local (the owner's global rules in the vault)
+Where: any (docs only)
 
-_Parked 2026-12-04 on the owner's word: its value isn't measured (Worth below), and the rules changed four times that day (the queue in the repo, claims, the rebase rule, `Where:`), so a rewrite now would shorten rules still moving and mix its effects with theirs. Back above "Found along the way" only when the workflow has run several real cards since without a rule change and the rules' length shows as a cost seen in a card (a chat that missed or misread a buried rule, or time spent on them), named in a line here._
+_Parked 2026-12-04 on the owner's word. CLAUDE.md and the owner's global rules were done on 2026-12-22 (39a511c): short signposts, with docs/workflow.md opened when a task needs it. Back above "Found along the way" when several real cards have run on those and the length of what is left shows as a cost in one (a rule missed or misread, time spent on it), named in a line here._
 
-_Amended 2026-12-04 (owner, after reviews of the plan): start only when no chat is mid-card on the files it rewrites (on 2026-12-04 the deck path's money card and the gap 17 fixes were, with 6-7 hour checks; `tools/claim.py list`), so none re-reads half-rewritten rules on its next pull. Since this card was written the rules gained the queue in this repo and `tools/claim.py` (D23), the rebase rule's moved-states reruns (D12, amended 2026-12-04) and the cards' `Where:` lines: they are rules that hold, to shorten like the rest._
-
-_Placed on top 2026-12-02 by the review of why cards ran long that the owner asked for (WSL laptop); the owner saw the plan._
-
-Worth: every chat loads these rules and re-derives them; they grew from 9 KB (2026-10-15) to about 29 KB, with 15 commits adding work per card and 11 cutting it. How much shorter rules speed a card: not measured. Not a change to what any check proves.
+Worth: every card that touches the advice reads docs/workflow.md (185 lines), and every chat picking a card reads this header. How much shorter rules speed a card or make it better: not measured.
 
 Prompt:
 ```
-1. Read CLAUDE.md, docs/workflow.md, this queue's header, docs/decisions.md's headings, and "Keeping the rules short" in the vault's AI/Agentic/CLAUDE-shared.md. Check with `tools/claim.py list` that no chat is mid-card on these files (the amendment above); if one is, tell the owner and wait.
-2. One pass, net shorter, no new steps, and no rule's meaning changed (a change of meaning is its own card with its evidence): drop dates that only record when a rule came in and incident stories (the evidence stays in docs/decisions.md; a date that tells which data has a property stays), but keep the fact a story taught as the rule's reason, in a clause (the story "2026-12-01: a run went on 4 minutes past the turn's end" goes, "the VM stops a few minutes after a turn ends" stays): a rule stripped to a bare order gets explained away when something odd happens. Also drop exception lists, rules said in two places (the heavy-jobs rule, the rebase rule, the claim re-checks), and rules that no longer hold. Keep every rule that holds, said once, in the file every chat that needs it loads. Keep together the rules that lean on each other and say so where one names the other: the rebase rule's moved-states reruns rely on every fourth history check running in full; `claim.py`'s claims rely on the queue being read as on origin/main; a cloud session's `Where: any` relies on cards carrying the line. docs/workflow.md stays under 24,000 bytes (Antigravity). This header changes by exact-match edits of its sentences, not by a rewrite.
-3. Also a short list, in the final report, of rules that look redundant or low-value by what they cost each card against what they caught (`git log`, docs/decisions.md), recommended for cutting with why, for the owner's yes; cut only those the owner approves. The commit lists each rule dropped and why. A fan-out review (Opus lead) checks that no rule that holds was lost: the lead builds its own list of every rule in the old text (one line each, read from the text itself, not from this chat's account, so a rule told as a story is caught), finds each in the new text or in a cut the owner approved, and reads every deleted or moved passage of the old text against it; this chat's own mapping is evidence, not the check. Commit (`docs:`) and push.
+1. Read CLAUDE.md, docs/workflow.md, this queue's header and docs/decisions.md's headings. Check with `tools/claim.py list` that no chat is mid-card on these files; if one is, tell the owner and wait.
+2. Rewrite both in CLAUDE.md's style, net shorter and with no new steps: what each step is for, said once, with its reason in a clause (a rule stripped to a bare order gets explained away when something odd happens). Evidence and dates stay in docs/decisions.md. Rules that lean on each other stay together: the rebase rule's reruns on every fourth history check running in full; the claims on the queue being read as on origin/main; a cloud session's pick on the cards' `Where:` lines. Keep the step numbers and headings other files name (`grep -rn "step [1-6]"`). This header changes by exact-match edits of its sentences.
+3. A fresh reviewer lists every rule in the old text itself, finds each in the new text or in a listed cut, and names the concrete failure behind each loss that matters. Rules that cost each card more than they caught go to the owner as a short list with why; cut those they approve. Commit (`docs:`) and push.
 
-Done = the rules a chat loads are shorter, with every rule that holds still in them.
+Done = both are shorter, and every rule that holds is still in them.
 ```
 
 ## What's left of gap 39: one measure with the shop ranking, the Big Blind's multiplier, the board the Small leaves, an unvalued tag's skip, leaving shops in every walk
