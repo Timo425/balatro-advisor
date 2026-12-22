@@ -45,6 +45,7 @@ A Claude model as the agent beside Mistral Vibe (`--strategy agent`)
 Fix-forward after e64096b: show gaps in save searches and uncertainty about who played
 What's left of gap 12: Paint Brush's hand size reads as nearly nothing at the next ante and by Ante 8
 Tarots and spectrals that shape the deck toward one hand: the owner's picks against the advice's
+Gap 8: Ceremonial Dagger and unprojected growers
 
 ## Queue
 
@@ -303,45 +304,15 @@ Prompt:
 Done = the fresh reader says what each text on the screenshots tells it, and the owner has looked at one shop and one blind on the main PC.
 ```
 
-## Gap 8: Ceremonial Dagger and unprojected growers
-
-Where: any (the parity tier: `Board::setting_blind`)
-
-_In play: Ceremonial Dagger eats the joker to its right at each blind and keeps growing. The advice values it, and a few others like it, at today's size, as if it never grew again._
-
-_Amended 2026-10-27 by the round's-start card (laptop, commit "engine: the round's start…"): Ceremonial Dagger's and Madness's `setting_blind` (a joker destroyed, their growth) are still not modelled in `Board::setting_blind`, and belong here. Modelling them as the game does was tried and not kept: a joker the advice adds goes at the right end (gap 26: the shop's quick screen, "replace … put it rightmost", `fill_long`'s finds, the option in the long run), so a rightmost Dagger ate every buy (on a fixture with its Dagger moved last, every shop option's measure fell ~15×); and `sim::grown_over` read a grower destroyed as used up while a joker that doesn't grow lasted. Needs first: one placement step for every joker added (gap 26), and a joker's loss priced as an event for every joker; then the engine step itself (Dagger: the joker to its right if not Eternal, +2× its sell value as Mult, `joker_buffer` −1; Madness: +`extra` ×Mult and a random non-Eternal joker on a Small or Big Blind; the victim's `remove_from_deck` through `Joker::round_mods` and `Board::round_resets`), which wasn't committed. The parity tier's `SETTING_BLIND` group holds their 18 setups._
-
-_Amended 2026-11-02 by gap 26's fix (laptop): the placement step exists (`order_search`, `Ctx::placed`, `Ctx::arranged`: every joker added is placed where it scores most), but it holds Ceremonial Dagger and the joker to its right where they sit (`engine::PLACE_UNMODELLED`), as the eat isn't modelled; modelling it lifts that hold, and the order search should then score each order on the board `Board::at_blind_set` returns (it reads only that board's hands today)._
-
-_Amended 2026-12-03 by "Counts a round moves that jokers read, valued (gap 18)" (cloud, 62f19d3, 7668358): Supernova's growth is the hands' times played, which the growth runs (`grown_over`) carry from round to round but every projected round starts from as they are now (`project_as` copies the levels, `add_levels` keeps `played`). Projecting Supernova means the projection carries the counts as its rounds move them; the card "The hands' times played valued (gap 18's rest)" waits on that. Measured (docs/design.md gap 18, "The deck isn't counted"): Obelisk's worth by Ante 8 moves with the lead its board starts from (one state, 16 growth runs each). Supernova is owned on 277 of the owner's 6,298 saved states (6 runs of 52)._
-
-Background:
-```
-balatro-advisor (Rust, this folder) values jokers by Ante 8 through a long-run projection (LongRun, advise/value.rs). What a round does to the jokers is measured from the simulated player's rounds (value::Growths, since 2026-10-17), and shop-event growers (Red Card, Flash Card) through the shops. docs/design.md gap 8 says the growers in neither (Ceremonial Dagger, Glass Joker, Hiker, Caino, Fortune Teller, Supernova) are valued at their size now and labelled so (`unprojected_growth`; a test keeps every growing joker in one of the three groups). Ceremonial Dagger's growth is a choice (what you put to its right; raised in play 2026-10-09: a Dagger read as no better than taking nothing), so it needs a joker's loss as an event the projection can price (Madness's destroyed jokers aren't counted either; the round's own setup, Dagger eating its neighbour and Madness at the blind set, is the `setting_blind` card's: play from it once it lands). Money that depends on how a round is played (Delayed Gratification, Trading Card, Faceless Joker) has no income line. The gap's general fix: both measured from projected rounds (the board at a round's end against its start, a round's money with and without the joker), as the deck path does with a deck's money. "Ceremonial Dagger's value (gap 8)" is on the "Where things stand" Next line. When this card was written (2026-10-22) it was the last of seven queued tasks; a card on the policy's discards also works in gap 8 (burn_pays) and may land first.
-```
-
-Prompt:
-```
-0. First, detach this session: call `detach_session` with "self" (load `mcp__ccd_session_mgmt__detach_session` via ToolSearch). If the app refuses, say so in one line and carry on.
-
-1. Where we are now (written 2026-10-22, may be stale): run `git log --oneline f02cdca..origin/main` and `gh pr list --state all --limit 8`, and read gap 8, gap 18 and "Where things stand" in docs/design.md. If another chat is on a branch or running a heavy job (`git branch --show-current`, `pgrep -af 'cargo|balatro-advisor'`), stop and tell the owner. If part of this has been done meanwhile, do what's left and say so.
-
-2. Follow CLAUDE.md's "Refining the advice" workflow in full. Diagnose first: find saved shop states in `~/.local/share/balatro-advisor/history/` with Ceremonial Dagger (or Hiker, Glass Joker, Supernova, Madness...) on offer or owned, and measure how far their value-at-current-size is from what a projected run gives them. If it barely moves picks, record the numbers in gap 8 and stop. If it does, fix it generally, as the gap says: growth measured from projected rounds (the board at a round's end against its start), with a joker's loss as an event the projection prices (Dagger and Madness eating a neighbour) and round money with and without the joker (Delayed Gratification, Trading Card, Faceless), not a per-joker formula. The game source is ground truth (card.lua calculate_joker, read in place).
-
-3. Prove it in full: cargo test exit 0, clippy, the snapshot diff explained, the history check judged; the player benchmark before/after only if the simulated player or game changes. Then the advisor-reviewer. Update gap 8, the register and "Where things stand", commit with the `valuation:` prefix and push to main.
-
-Done = these growers projected (and `unprojected_growth`'s list shrunk), or the numbers recorded in gap 8 showing it isn't worth it.
-```
-
 ## The hands' times played valued (gap 18's rest)
 
 Where: any
 
-After: Gap 8: Ceremonial Dagger and unprojected growers
-
 _In play: Supernova and Obelisk look at how often you've played each hand this run. Best play doesn't count that playing a hand now changes what they give you later._
 
-Worth: Obelisk owned on 63 of the owner's 6,298 saved states (2 runs of 52, a lead of at most 1 play), Supernova on 277 (6 runs), none of the bot's 5,333 saved states; how far a pick moves: not measured (no per-play worth exists until the projection carries the counts).
+Worth: Obelisk owned on 63 of the owner's 6,533 saved states (2 runs of 53, a lead of at most 1 play), Supernova on 277 (6 runs); on the main PC's bot folders, the advisor bot's own states, Obelisk on 20 (1 seed) and Supernova on 81 (5 seeds) (counted 2026-12-22); how far a pick moves: not measured (no per-play worth exists until the projection carries the counts).
+
+_Amended 2026-12-22: the gap 8 card closed with nothing changed (docs/design-history.md H85), so the projection carrying the counts is this card's own first step: `project_as` copies the levels and `add_levels` keeps `played`, so every projected round starts from today's counts._
 
 _The rest of "Counts a round moves that jokers read, valued (gap 18)" (cloud, 62f19d3, 7668358), put back behind its prerequisite. Yorick's count was built; this half was measured and not built (docs/design.md gap 18, "The deck isn't counted"). The growth runs carry the hands' times played, so Obelisk's worth by Ante 8 moves with the lead its board starts from (×2.4 at none, ×3.2 plain / ×5.9 played for at 14 plays), but every projected round starts from today's counts: read through the projection, a play's +1 is a lead every projected round starts from (lead 0 to 1 moves the value of losing Obelisk by 0.29 on one state, against about 0.07-0.12 for its ×0.4 reset), which would build leads at any price; read through the growth runs, one play is within their noise and costs a growth pass per candidate. Supernova's growth isn't projected at all (gap 8). The scratch measurement: the fixtures repo's `patches/gap18-counts-lead-2026-12-03.patch`._
 
@@ -349,8 +320,8 @@ Changes the advice (valuation: `LongRun`, the round's goals); test level 1: snap
 
 Prompt:
 ```
-1. Read docs/design.md gap 18 ("The deck isn't counted": the hands' times played) and gap 8 as the gap 8 card left them, `LongRun::planet` (a planet's worth through the projection), `project_as`, `add_levels`, `sim::grown_over`.
-2. Diagnose first (workflow step 2): with the projection carrying the counts, on the owner's Obelisk and Supernova states, how far a play's count moves Best play's pick and the round's goals.
+1. Read docs/design.md gap 18 ("The deck isn't counted": the hands' times played) and gap 8, `LongRun::planet` (a planet's worth through the projection), `project_as`, `add_levels`, `sim::grown_over`.
+2. First the projection carries the counts as its rounds move them (the amendment above). Diagnose with it before fixing (workflow step 2): on the owner's Obelisk and Supernova states, how far a play's count moves Best play's pick and the round's goals.
 3. Fix: a play valued by the hands' times played it leaves as a planet is by its level, read through the projection (Supernova's Mult on that hand, Obelisk's lead), not a per-joker formula.
 4. Prove it per CLAUDE.md step 4, gap 18 updated, commit with `valuation:` and push.
 
@@ -469,6 +440,20 @@ Done = the table exists, and what follows from it is carded. Claim it by the que
 ## Found along the way
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## What's left of gap 8: Ceremonial Dagger's and Madness's destroyed jokers, Fortune Teller, Hiker, Glass Joker, Caino
+
+Where: any (the parity tier: `Board::setting_blind`)
+
+_In play: Ceremonial Dagger and Madness destroy your other jokers and grow by it. The advice doesn't count the jokers you lose to them, and the Dagger, Fortune Teller and a few others are valued as if they never grew again._
+
+_Left 2026-12-22 when "Gap 8: Ceremonial Dagger and unprojected growers" was measured and closed with nothing changed: docs/design-history.md H85. Madness was built as a formula; the patch, its tests, the judge's lines and what the review found wrong with it: the fixtures repo's `patches/gap8-madness-2026-12-22.patch` and `.txt`._
+
+Worth: small where measured, the Dagger not settled. Its growth counted free by Ante 8 moves the first pick in 1 of the 10 saved shop visits that offered one, the one the owner bought (its Mult at the next bosses not counted); Fortune Teller's in none of 22; Madness's growth and loss in 8 of 46 (judged 2 better, 1 worse, 3 even, +0.023 in all; 2 on lost boards): the two better were what to buy beside a Madness owned, the worse a Madness on offer read higher for growing to Ante 8. Not measured: shops with a Dagger or a Fortune Teller owned (217 of the owner's 6,533 states each, 5 and 4 seeds), packs that offer one, Hiker (on offer in 47 states, never owned), Glass Joker, Caino.
+
+A lead cheaper than the whole: only the loss, for what is bought beside a Madness owned and for one bought onto a full row (A7LD1T91 a6-r16: today's advice puts it first; the judge reads the two picks even to the next boss), without the longer growth; the review's findings on the loss still to be settled.
+
+What's wrong: docs/design.md gap 8. By step: (1) a joker's loss measured over the growth runs' rounds (`sim::grown_over`) for every joker, not a formula for one; (2) Madness's step in `setting_blind` from the patch, the joker it takes chosen by the joker, not by its place in the row; (3) the Dagger's step, its hold in `PLACE_UNMODELLED` lifted, the order search scoring each order on the board `Board::at_blind_set` returns; (4) the bosses' odds on the row the blinds before them leave: gap 28's chain, parked on the owner's word, or named as not counted. Changes the engine and the valuation; test level 1 and the parity tier (its `SETTING_BLIND` group).
 
 ## Gap 27's deck half: tarots that build toward a hand, valued by where the deck is heading
 
