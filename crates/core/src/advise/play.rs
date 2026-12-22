@@ -46,6 +46,24 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
     // held (rerolls and packs, `Spending`)
     let dollar_gain = ((lr.value(&Gain::money(10.0)) * spending.factor(lr, run.dollars + 10.0) / spending.factor(lr, run.dollars).max(1e-9) - 1.0) / 10.0).max(0.0);
     b.deck_remaining = run.draw_pile.len() as i64;
+    // What each consumable you hold that goes on cards leaves the run by Ante 8 used now, beside
+    // keeping it for a later hand (`TarotValue::kept`, `LongRun::use_or_keep`). Heuristic: a later hand is one you'd be dealt, its best targets there;
+    // the better of several hands you'd see isn't counted, nor what a deck changed sooner does in
+    // this ante's blinds ahead. A round that uses it is worth that much more, where the
+    // rounds show it (`sim::Use::long`).
+    // None: nothing goes on cards, or the run ends with this blind (`tarot_values`)
+    let keeping: Vec<Option<value::UseOrKeep>> = par_map(tarots, |t| {
+        (!t.kept.is_empty()).then(|| {
+            let now: Vec<Vec<Card>> = if t.decks.is_empty() { vec![t.deck.clone().unwrap_or_else(|| ctx.fresh_deck.clone())] } else { t.decks.iter().map(|d| d.1.clone()).collect() };
+            lr.use_or_keep(&now, &t.kept)
+        })
+    });
+    let keeping_of = |key: &str| tarots.iter().zip(&keeping).find(|(t, _)| t.key == key).and_then(|(_, k)| *k);
+    // One to use now on its targets in hand: its deck worth more than yours as it is (over
+    // `EQUAL`; its target race found the set better too), and by the estimate at least what a later
+    // hand's cards would leave on average. The best of several later hands isn't counted, so
+    // below that average it's kept; above it, waiting on could bring more or never find a card
+    let pays_now = |t: &TarotValue| t.use_effect.is_some() && t.targets.is_some() && t.long_mult.unwrap_or(1.0) - 1.0 > compare::EQUAL && keeping_of(&t.key).is_some_and(|k| k.ratio >= 0.0);
     // Cards worth drawing this round: for each consumable you hold that goes on one card, how
     // much more your run is worth with it used on a card in the draw pile than on its target in
     // your hand (the one its search chose: `tarot_values`), by `LongRun::deck_value` (quick
@@ -66,7 +84,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
         }
         let mut out: Vec<(String, Card, f64)> = vec![];
         let mut any_ahead = false;
-        for held in &run.consumables {
+        for held in run.consumables.iter().filter(|_| !super::run_ends_here(run)) {
             if out.iter().any(|(k, _, _)| k == &held.key) {
                 continue;
             }
@@ -96,11 +114,15 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             let than = target.clone().filter(|_| now_f > 1.0).unwrap_or_else(|| deck.clone());
             let against = ahead.filter(|_| !likely.is_empty()).map(|a| a.deck_runs(&than));
             let in_ahead = |k: &Card| ahead.zip(idx_of(k)).zip(against.as_ref()).map_or(0.0, |((a, i), r)| a.deck(&consumable::apply(effect, deck, &[i]), r));
+            // (and worth more on it than kept for a later hand, by which the round counts it: what
+            // it adds over keeping it, as a use on its target in hand is counted, `kept`)
+            let later = keeping_of(&held.key).map_or(1.0, |k| k.kept);
             for (k, g) in likely.into_iter().zip(full) {
-                if g > compare::EQUAL {
+                let over = (now_f + g) / later - 1.0;
+                if g > compare::EQUAL && over > compare::EQUAL {
                     let a = in_ahead(&k);
                     any_ahead |= a > 0.0;
-                    out.push((held.key.clone(), k, g + a));
+                    out.push((held.key.clone(), k, over + a));
                 }
             }
         }
@@ -116,7 +138,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
     let goals = sim::RoundGoals { seen: seen.clone(), ..lr.round_goals(has_seals, dollar_gain, true, ahead, &ctx.base, cards) };
     let counts_ahead = goals.dollar_ahead > 0.0 || goals.planet_ahead.iter().any(|&x| x > 0.0) || seen_ahead || goals.jokers.iter().any(|w| w.ahead.counts()) || !goals.played_ahead.is_empty();
     // one more of each, by what it adds to a won round in both parts (`RoundGoals::value`)
-    let one_more = |w: &sim::JokerWorth, f: usize| goals.value(&sim::Outcome { won: 1.0, grown: sim::Grown { long: (1.0 + w.per[f]).ln(), ahead: w.ahead.up[f] }, ..Default::default() }) - 1.0;
+    let one_more = |w: &sim::JokerWorth, f: usize| goals.value(&sim::Outcome { won: 1.0, grown: sim::Grown { long: (1.0 + w.per[f]).ln(), ahead: w.ahead.up[f], used: 0.0 }, ..Default::default() }) - 1.0;
     let grows: Vec<(String, [f64; 3])> = goals.jokers.iter().map(|w| (data.name(&w.key).to_string(), std::array::from_fn(|f| one_more(w, f)))).collect();
     let worth_drawing: Vec<(String, String, f64)> = seen
         .iter()
@@ -138,7 +160,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             .iter()
             .filter_map(|c| {
                 if let Some(t) = tarots.iter().find(|t| t.key == c.key) {
-                    return t.use_effect.clone();
+                    return t.use_effect.clone().map(|u| sim::Use { long: keeping_of(&t.key).map_or(0.0, |k| k.shown), ..u });
                 }
                 let center = data.center(&c.key).filter(|x| x.set == "Planet")?;
                 let h = center.config.get("hand_type")?.as_str().and_then(crate::engine::HandType::from_name)?;
@@ -150,7 +172,9 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
         // a consumable used first: the cards its value chose (`TarotValue::targets`, whose use
         // this is: `uses` above); a planet goes on none
         let targets_of = |name: &str| tarots.iter().find(|t| t.name == name && t.use_effect.is_some()).and_then(|t| t.targets.clone());
-        let to_opt = |m: &sim::Move, st: &RoundStart, board: &Board, (p, mean, spare, cash, planets, grown): (f64, f64, f64, f64, f64, f64), use_first: Option<String>| {
+        // `hand_order`: each card's place in your hand, those a consumable used first destroyed
+        // left out (`order_of`)
+        let to_opt = |m: &sim::Move, st: &RoundStart, board: &Board, hand_order: &[usize], (p, mean, spare, cash, planets, grown): (f64, f64, f64, f64, f64, f64), use_first: Option<String>| {
             let full = move_hand(st, board);
             let hand = &full[..];
             // A play is shown in the order to play it; a discard by rank (order doesn't matter),
@@ -197,7 +221,13 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             let cards: Vec<String> = idx.iter().map(|&i| label(i)).collect();
             // cards a consumable added aren't in your hand yet: no position
             let indices = idx.iter().filter(|&&i| i < hand_order.len()).map(|&i| hand_order[i]).collect();
-            PlayOption { spare_hands: spare, round_money: cash, action: action.into(), cards, indices, dig, hand: name, score, score_range: range, sure, p_win: p, mean_total: mean, use_targets: use_first.as_ref().and_then(|n| targets_of(n)), use_first, sell_first: None, sell_index: None, sell_key: None, planets, grown, tie: false, blind, then: None, arrange: arrange.0, arrange_indices: arrange.1, jokers: jokers.0, joker_indices: jokers.1 }
+            PlayOption { spare_hands: spare, round_money: cash, action: action.into(), cards, indices, dig, hand: name, score, score_range: range, sure, p_win: p, mean_total: mean, use_targets: use_first.as_ref().and_then(|n| targets_of(n)), use_first, sell_first: None, sell_index: None, sell_key: None, planets, grown, deck_left: 0.0, tie: false, blind, then: None, arrange: arrange.0, arrange_indices: arrange.1, jokers: jokers.0, joker_indices: jokers.1 }
+        };
+        // your hand's places after the consumable used first (one that destroys cards takes its
+        // own away)
+        let order_of = |use_first: Option<&str>, st: &RoundStart| -> Vec<usize> {
+            let gone = use_first.and_then(|n| uses.iter().find(|u| u.name == n)).map_or(vec![], |u| u.removed_from(&st.hand));
+            hand_order.iter().enumerate().filter(|(i, _)| !gone.contains(i)).map(|(_, &p)| p).collect()
         };
         // Exact ties are broken by the cards themselves as you see them (`tie_key`), so neither
         // the order your hand is sorted in nor what a face-down card is changes the advice
@@ -249,12 +279,19 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
                 (kept, !out(0))
             }
         };
+        // a first use of one to use now (`pays_now`): of moves as good it goes before one without
+        // it, so it's named while its cards are in hand (in the race's exact ties too: in an easy
+        // blind most moves are)
+        let use_now = |used: &Option<String>| used.as_ref().and_then(|n| tarots.iter().find(|t| &t.name == n)).filter(|t| pays_now(t));
         type Cand = (sim::Move, Board, RoundStart, Vec<sim::Use>, Option<String>, Option<usize>);
         let moves_of = |st: &RoundStart, b: &Board| moves_of(st, b, seed);
         let mut cands: Vec<Cand> = vec![];
         let firsts = std::iter::once((None, &bb, &start)).filter(|_| keep_in).chain(sales.iter().enumerate().map(|(s, x)| (Some(s), &x.board, &x.start)));
         for (sale, bb, start) in firsts {
-            cands.extend(moves_of(start, bb).into_iter().map(|m| (m, bb.clone(), start.clone(), uses.clone(), None, sale)));
+            // the ways to start: no consumable used first, or each of them (the board and hand it
+            // leaves, the ones still held after it)
+            type Step = (Option<String>, Board, RoundStart, Vec<sim::Use>);
+            let mut steps: Vec<Step> = vec![(None, bb.clone(), start.clone(), uses.clone())];
             for (k, u) in uses.iter().enumerate() {
                 if uses[..k].iter().any(|x| x.name == u.name) {
                     continue;
@@ -270,10 +307,52 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
                     h2 = start.hand.clone();
                     changes = u.at.clone();
                 }
-                let s2 = RoundStart { hand: h2, changes, ..start.clone() };
-                for m in moves_of(&s2, &b2) {
-                    cands.push((m, b2.clone(), s2.clone(), rest.clone(), Some(u.name.clone()), sale));
+                let mut s2 = RoundStart { hand: h2, changes, ..start.clone() };
+                if !u.remove.is_empty() {
+                    // short of the cards destroyed until the draw after the move
+                    s2 = s2.dealt();
                 }
+                steps.push((Some(u.name.clone()), b2, s2, rest));
+            }
+            // Those of the consumables weighed against keeping them, and none used, are narrowed
+            // down as the sales are, before every move after them is tried: the simulated player
+            // plays the round on from each (its first hand with no other used,
+            // `RoundStart::keep_uses`); one clearly worse than the leader is dropped, and of those
+            // shown as good as each other one is kept: one to use now (`use_now`, the most by
+            // Ante 8 first) that doesn't read below none used, else none used (D8). One still undecided at `USE_SCREEN_MAX` rounds
+            // stays too, as do the others held (a planet, Black Hole: nothing gained by waiting)
+            let screened: Vec<usize> = (0..steps.len()).filter(|&c| steps[c].0.as_ref().is_none_or(|n| tarots.iter().any(|t| &t.name == n && keeping_of(&t.key).is_some()))).collect();
+            let mut keep = vec![true; steps.len()];
+            if screened.len() > 1 {
+                let starts: Vec<RoundStart> = screened.iter().map(|&c| RoundStart { keep_uses: true, ..steps[c].2.clone() }).collect();
+                let step = |c: usize| &steps[screened[c]];
+                // `Greater`: x first
+                let prefer = |x: usize, y: usize| {
+                    let worth = |c: usize| use_now(&step(c).0).map_or(0.0, |t| t.long_mult.unwrap_or(1.0));
+                    worth(x).total_cmp(&worth(y)).then_with(|| step(y).0.cmp(&step(x).0))
+                };
+                let screen = compare::race_by_round(
+                    screened.len(),
+                    SEARCH_FIRST,
+                    USE_SCREEN_MAX,
+                    |_| screened.len(),
+                    |c, i| sim::outcomes_played(&step(c).1, &starts[c], i..i + 1, seed, &step(c).3).remove(0),
+                    |o| goals.value(o),
+                    |o| (1.0 - o.won) * (o.total / start.target.max(1.0)).min(1.0),
+                    prefer,
+                    true,
+                );
+                let as_good = |c: usize| c == screen.leader || screen.tied[c];
+                let value = |c: usize| screen.samples[c].iter().map(|o| goals.value(o)).collect::<Vec<f64>>();
+                let none = (0..screened.len()).find(|&c| as_good(c) && step(c).0.is_none()).map(value);
+                let one = (0..screened.len()).filter(|&c| as_good(c) && (step(c).0.is_none() || !none.as_ref().is_some_and(|n| compare::dips_below(&value(c), n)))).max_by(|&x, &y| prefer(x, y));
+                for (c, &at) in screened.iter().enumerate() {
+                    keep[at] = Some(c) == one || (!as_good(c) && screen.left[c].is_none());
+                }
+            }
+            let steps: Vec<Step> = steps.into_iter().zip(keep).filter(|(_, k)| *k).map(|(x, _)| x).collect();
+            for (used, b2, s2, rest) in steps {
+                cands.extend(moves_of(&s2, &b2).into_iter().map(|m| (m, b2.clone(), s2.clone(), rest.clone(), used.clone(), sale)));
             }
         }
         let outcomes = |c: &Cand, range: std::ops::Range<usize>| -> Vec<sim::Outcome> {
@@ -295,7 +374,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
         let utility = |o: &sim::Outcome| goals.value(o);
         let progress = |o: &sim::Outcome| (1.0 - o.won) * (o.total / start.target.max(1.0)).min(1.0);
         let mean_u = |v: &[sim::Outcome]| v.iter().map(utility).sum::<f64>() / v.len().max(1) as f64;
-        let keys: Vec<_> = cands.iter().map(|c| (c.5, c.4.clone(), canon(&c.0, &c.2, &move_hand(&c.2, &c.1)))).collect();
+        let keys: Vec<_> = cands.iter().map(|c| (c.5, use_now(&c.4).is_none(), c.4.clone(), canon(&c.0, &c.2, &move_hand(&c.2, &c.1)))).collect();
         let ck = |c: usize| &keys[c];
         // the budget, halving many moves (`compare::halving`)
         let budget = compare::halving(SEARCH_BUDGET, SEARCH_FIRST, cands.len());
@@ -345,10 +424,14 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
                 let avg = |f: fn(&sim::Outcome) -> f64| v.iter().map(f).sum::<f64>() / k;
                 let (m, b, st, _, use_first, sale) = &cands[c];
                 // what the jokers' numbers add to the round's value (`RoundGoals::value` with them
-                // against without), a lost round nothing
-                let grown = v.iter().map(|o| goals.value(o) - goals.value(&sim::Outcome { grown: sim::Grown::default(), ..*o })).sum::<f64>() / k;
-                let mut o = to_opt(m, st, b, (avg(|o| o.won), avg(|o| o.total), avg(|o| o.spare), avg(|o| o.cash), avg(|o| o.planets), grown), use_first.clone());
+                // against without), a lost round nothing; and what the consumables used add to it
+                let without = |g: fn(sim::Grown) -> sim::Grown| v.iter().map(|o| goals.value(o) - goals.value(&sim::Outcome { grown: g(o.grown), ..*o })).sum::<f64>() / k;
+                let grown = without(|g| sim::Grown { used: g.used, ..Default::default() });
+                let deck_left = without(|g| sim::Grown { used: 0.0, ..g });
+                let order = order_of(use_first.as_deref(), sale.map_or(&start, |s| &sales[s].start));
+                let mut o = to_opt(m, st, b, &order, (avg(|o| o.won), avg(|o| o.total), avg(|o| o.spare), avg(|o| o.cash), avg(|o| o.planets), grown), use_first.clone());
                 o.tie = tied[c];
+                o.deck_left = deck_left;
                 if let Some(s) = sale.map(|s| &sales[s]) {
                     (o.sell_first, o.sell_index, o.sell_key) = (Some(s.name.clone()), Some(s.index), Some(s.key.clone()));
                 }
@@ -369,21 +452,43 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
         // the leader, then its ties, then the rest by their measure
         order.sort_by(|&x, &y| (y == leader).cmp(&(x == leader)).then(tied[y].cmp(&tied[x])).then(score_of(y).total_cmp(&score_of(x))).then(ck(x).cmp(ck(y))));
         // Moves as good as the leader are equal as far as can be told: among them a play that
-        // wins the round right now with no first step goes first (nothing to gain by waiting, no
-        // consumable used or joker sold that it doesn't need), then the best
+        // wins the round right now goes first (nothing to gain by waiting) that uses no consumable
+        // and sells no joker it doesn't need, one to use now (`use_now`) first; then the other
+        // moves that first use one of those, then the best
         // estimate, then how close lost rounds came, then by the cards themselves. The estimate
         // is paired: the leader's value plus each one's difference to it on the rounds both
         // were sampled on (ties stop early; their own averages are over fewer, other rounds).
         let need = start.target - start.scored;
-        // (with no first step: nothing used or sold that it doesn't need, D8)
-        let wins_now = |o: &PlayOption| o.action == "play" && o.use_first.is_none() && o.sell_first.is_none() && o.sure >= need;
+        // one a later hand's cards are worth more on goes after the moves as good without it. Only
+        // between moves shown as good: one the rounds only couldn't tell from the leader (a blind
+        // nearly lost: a third fewer wins can be undecided at the cap) goes by its estimate, as
+        // what keeping one is worth is in it; and one to use now only where its move doesn't read
+        // below the best of the others, however little (a consumable used can't be taken back).
+        let use_order = |o: &PlayOption| match &o.use_first {
+            Some(_) if use_now(&o.use_first).is_some() => 2,
+            Some(n) if tarots.iter().any(|t| &t.name == n && keeping_of(&t.key).is_some()) => 0,
+            _ => 1,
+        };
         let group = order.iter().take_while(|&&c| c == leader || tied[c]).count();
         let prog = |c: usize| outs[c].iter().map(progress).sum::<f64>() / outs[c].len().max(1) as f64;
         let estimate = |c: usize| {
             let k = outs[c].len().min(outs[leader].len());
             score_of(leader) + mean_u(&outs[c][..k]) - mean_u(&outs[leader][..k])
         };
-        order[..group].sort_by(|&x, &y| wins_now(&opts[y]).cmp(&wins_now(&opts[x])).then(estimate(y).total_cmp(&estimate(x))).then(prog(y).total_cmp(&prog(x))).then(ck(x).cmp(ck(y))));
+        let values = |c: usize| outs[c].iter().map(utility).collect::<Vec<f64>>();
+        let shown = |c: usize| c == leader || race.tied[c];
+        let other = order[..group].iter().copied().filter(|&c| shown(c) && use_order(&opts[c]) == 1).max_by(|&x, &y| estimate(x).total_cmp(&estimate(y))).map(values);
+        let in_group = |c: usize| c == leader || tied[c];
+        let uses_first: Vec<u8> = (0..cands.len())
+            .map(|c| match use_order(&opts[if shown(c) { c } else { leader }]) {
+                2 if in_group(c) && other.as_ref().is_some_and(|o| compare::dips_below(&values(if shown(c) { c } else { leader }), o)) => 1,
+                k => k,
+            })
+            .collect();
+        let first_use = |c: usize| uses_first[c];
+        // (nothing used or sold that it doesn't need, D8)
+        let wins_now = |c: usize| opts[c].action == "play" && (opts[c].use_first.is_none() || first_use(c) == 2) && opts[c].sell_first.is_none() && opts[c].sure >= need;
+        order[..group].sort_by(|&x, &y| wins_now(y).cmp(&wins_now(x)).then(first_use(y).cmp(&first_use(x))).then(estimate(y).total_cmp(&estimate(x))).then(prog(y).total_cmp(&prog(x))).then(ck(x).cmp(ck(y))));
         let first = order[0];
         for &c in &order {
             opts[c].tie = c != first && (c == leader || tied[c]);
@@ -528,16 +633,31 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
         Some(mut opts) => {
             let best = opts.remove(0);
             opts.truncate(4);
-            // Held consumables the look-ahead can't use: say so
-            let missing: Vec<&str> = run
-                .consumables
-                .iter()
-                .filter(|c| data.center(&c.key).is_none_or(|x| x.set != "Planet") && !tarots.iter().any(|t| t.key == c.key && t.use_effect.is_some()))
-                .map(|c| c.name.as_str())
-                .collect();
+            // the one used first is gone, and what a card drawn for it is worth with it
+            // (`sim::Use::apply`)
+            let worth_drawing: Vec<_> = worth_drawing.iter().filter(|(_, n, _)| best.use_first.as_ref() != Some(n)).cloned().collect();
+            // Held consumables the look-ahead can't use: say so; and those to keep: one whose
+            // effect it plays that Best play doesn't use first, unless a later hand's cards would add
+            // no more than `EQUAL`; none where the run ends with this blind
+            let modelled = |key: &str| data.center(key).and_then(|x| crate::engine::consumable::card_effect(key, &x.config)).is_some() && tarots.iter().any(|t| t.key == key && t.simulated);
+            let keep = |key: &str| {
+                !super::run_ends_here(run) && tarots.iter().any(|t| t.key == key && best.use_first.as_ref() != Some(&t.name) && keeping_of(key).map_or(t.targets.is_none() && modelled(key), |k| k.kept - 1.0 > compare::EQUAL))
+            };
+            let mut keeps: Vec<&str> = vec![];
+            let mut missing: Vec<&str> = vec![];
+            for c in run.consumables.iter().filter(|c| data.center(&c.key).is_none_or(|x| x.set != "Planet")) {
+                if keep(&c.key) {
+                    keeps.push(&c.name);
+                } else if !tarots.iter().any(|t| t.key == c.key && (t.use_effect.is_some() || t.targets.is_none() && modelled(&c.key))) {
+                    missing.push(&c.name);
+                }
+            }
             let mut tips: Vec<String> = vec![];
             if !missing.is_empty() {
                 tips.push(format!("Not used in this look-ahead (no modelled effect on this hand): {}", missing.join(", ")));
+            }
+            if !keeps.is_empty() {
+                tips.push(format!("Keep for a later hand: {}", keeps.join(", ")));
             }
             // a joker whose sale does something in the round (a charged Invisible Joker's copy,
             // `Board::sale_copies`), sold first by a move shown: not in its value (Diet Cola's
@@ -561,7 +681,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
                 tips.extend(ctx.specs.iter().find(|x| x.in_progress()).and_then(|s| s.start.hidden.as_deref()).and_then(sim::Hidden::fell_back_note));
             }
             let tip = (!tips.is_empty()).then(|| tips.join(". "));
-            Some(PlayAdvice { reference, reference_gap, judged, worth_drawing: worth_drawing.clone(), grows: grows.clone(), counts_ahead, grown: best.grown, then: best.then.clone(), ties: opts.iter().filter(|o| o.tie).count(), planets: Some(best.planets), sell_first: best.sell_first, sell_index: best.sell_index, sell_key: best.sell_key, use_first: best.use_first, use_targets: best.use_targets, spare_hands: Some(best.spare_hands), round_money: Some(best.round_money), action: best.action, cards: best.cards, arrange: best.arrange, arrange_indices: best.arrange_indices, jokers: best.jokers, joker_indices: best.joker_indices, dig: best.dig, indices: best.indices, hand: best.hand, score: best.score, score_range: best.score_range, blind: best.blind, p_win: Some(best.p_win), alternatives: opts, tip, time_limit })
+            Some(PlayAdvice { reference, reference_gap, judged, worth_drawing, grows: grows.clone(), counts_ahead, grown: best.grown, deck_left: best.deck_left, then: best.then.clone(), ties: opts.iter().filter(|o| o.tie).count(), planets: Some(best.planets), sell_first: best.sell_first, sell_index: best.sell_index, sell_key: best.sell_key, use_first: best.use_first, use_targets: best.use_targets, spare_hands: Some(best.spare_hands), round_money: Some(best.round_money), action: best.action, cards: best.cards, arrange: best.arrange, arrange_indices: best.arrange_indices, jokers: best.jokers, joker_indices: best.joker_indices, dig: best.dig, indices: best.indices, hand: best.hand, score: best.score, score_range: best.score_range, blind: best.blind, p_win: Some(best.p_win), alternatives: opts, tip, time_limit })
         }
         None => {
             // your hand as the round has it (a face-down card its stand-in), and what's known of
@@ -632,6 +752,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             grows: grows.clone(),
             counts_ahead,
             grown: 0.0,
+            deck_left: 0.0,
             planets: None,
             then: None,
             ties: 0,
@@ -715,6 +836,10 @@ impl OverDraws {
         OverDraws { name, lo, hi, mean, sure, dig }
     }
 }
+
+/// The most rounds Best play's screen of the consumables it could use first gives each (a
+/// budget): enough to show two as good (about 300, `compare::paired`), so one of them is kept
+const USE_SCREEN_MAX: usize = 512;
 
 /// The most rounds Best play's screen of its first steps gives each (a budget: a step still in
 /// then gets every move, `best_play`)

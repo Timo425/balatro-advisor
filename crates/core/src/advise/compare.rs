@@ -123,6 +123,14 @@ fn paired(a: &[f64], b: &[f64], scale: f64, lost_outright: bool) -> (f64, bool) 
     (better_by(a, b, lost_outright), largest > 0.0 && 3.0 * largest <= k * EQUAL * scale && m.abs() + 2.0 * se < EQUAL * scale)
 }
 
+/// Whether `a` reads below `b` on the same draws, however little (paired difference, 95%): between
+/// two shown as good (`paired`), one a steady small step under the other
+pub(super) fn dips_below(a: &[f64], b: &[f64]) -> bool {
+    let d: Vec<f64> = a.iter().zip(b).map(|(x, y)| x - y).collect();
+    let (m, se) = mean_se(&d);
+    d.len() > 1 && m + 2.0 * se < 0.0
+}
+
 /// How far `a` is shown better than `b` (`paired`'s test: the paired difference less 2
 /// standard errors, with the round not yet seen counted in `b`'s favour where a round can be
 /// lost outright): above 0 is clearly better
@@ -488,6 +496,17 @@ fn race_with<T: Send + Sync>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_steady_small_loss_dips_below_and_noise_doesnt() {
+        // Worth 0.3% less on every round: as good (within `EQUAL`), and still below. The same
+        // size either way by turns, or no difference at all: not below.
+        let b = vec![1.0; 400];
+        let steady: Vec<f64> = b.iter().map(|x| x - 0.003).collect();
+        assert!(paired(&steady, &b, 1.0, true).1 && dips_below(&steady, &b) && !dips_below(&b, &steady));
+        let either: Vec<f64> = (0..400).map(|i| if i % 2 == 0 { 1.003 } else { 0.997 }).collect();
+        assert!(!dips_below(&either, &b) && !dips_below(&b, &b));
+    }
 
     #[test]
     fn estimates_on_the_same_rounds_are_apart_only_by_what_differs() {

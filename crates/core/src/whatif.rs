@@ -376,7 +376,7 @@ impl<'a> Session<'a> {
                 disabled: cb.is_some_and(|c| c.disabled),
                 juggle: 0,
                 short: 0,
-                keep_jokers: false,
+                keep_jokers: false, keep_uses: false,
                 pool: None,
                 ordered: false,
             }
@@ -399,7 +399,7 @@ impl<'a> Session<'a> {
                 hidden: None,
                 changes: vec![],
                 short: 0,
-                keep_jokers: false,
+                keep_jokers: false, keep_uses: false,
                 pool: None,
                 ordered: false,
             };
@@ -591,7 +591,7 @@ pub fn chained_rounds(run: &RunState, data: &GameData) -> Result<Vec<ChainRound>
         hidden: None,
         changes: vec![],
         short: 0,
-        keep_jokers: false,
+        keep_jokers: false, keep_uses: false,
         pool,
         ordered: false,
     };

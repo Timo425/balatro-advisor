@@ -1301,6 +1301,35 @@ at the end of this section with the next number.
   Ante 8 (the queue's "Gap 27's deck half"). Rows, scripts and what wasn't kept: the fixtures repo's
   `patches/deck-shaping-count-2026-12-21.*`.
 
+### H88
+
+- **Done 2026-12-22:** Best play counts the deck a held tarot's or spectral's use leaves for the
+  run, against keeping it for a later hand (gaps 4, 2). Before, in a Small or Big Blind it was no
+  move at all, and in a boss's its lasting change counted nothing. Now a won round with a use
+  counts the log of its deck's value by Ante 8 over what a later hand's cards would leave on
+  average (4 sampled hands), where paired rounds show a difference. Shown as good as not using
+  it, the use comes first when its deck is worth over 1% more than yours, by the estimate at least
+  that average, and the round simulated after it doesn't read below the one without it (D8 amended). The Hanged Man
+  is a move, Death needs the card it copies in hand, and at the win ante's boss a deck counts
+  nothing.
+  The owner's saves hold one that goes on cards in 275 in-blind states of 98 blinds (29 seeds).
+  On each blind's first state Best play names a use first in 47 of 98, was 19; on the last state
+  of the 69 blinds with a later one saved, 34, was 13. Of those 167 picks 78 moved: 30 judged
+  better (+1.5% to +60% of a won round), 23 tie, 19 unclear, 1 worse, 5 whose old
+  pick used a tarot now kept (on the base's code, 2 ties, 2 unclear, 1 old pick better by 1.3%). The judge shares the valuation, so on use or keep it reads the code's
+  own credit back: 7 of the 30 have no spread between rounds, a constant. The worse one, A2LFYPWG
+  a5-r13 (−3.8% ± 1.2% on 1,600 rounds), is the quick pass's reading of Square Joker's growth
+  (gap 18, "What's left"); on the full pass the pick is within 0.8% of the best. FHEJG3QR a3-r5,
+  unclear on 400 rounds, is −1.1% ± 0.3% on 3,200, the same with Obelisk's.
+  Tried and not kept: the use first at up to 1% less than kept, on any tie. It named uses the
+  rounds read a steady 0.3-1.0% worse (LK1JWUX3 a7-r17, ARQU9E56 a3-r9), and where a blind is won
+  2-3% of the time it put a move with a third fewer wins first (EH6FFRAK a7-r17).
+  Time: the default set +2% on hands. Where the rounds can't tell using from keeping, both get
+  their moves: eight of the last states 86.4 → 148.2 s (+72%) on the cloud VM's quick pass, the
+  slowest 16.6 → 29.3 s.
+  Left: gap 4's "Left" (waiting read low, close calls that turn on the seed; the queue's "What's
+  left of gap 4"), and the bot's shop tarots (the queue's "What's left of gap 31").
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6

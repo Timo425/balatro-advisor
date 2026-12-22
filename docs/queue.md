@@ -51,6 +51,8 @@ Glass cards break in the simulated round (card.lua `Card:shatter`)
 An open pack's screen: a shop item ranked among the pack's picks, and judged as if instead of them
 The live page's older texts in the player's words
 Fix-forward after 8e4ccc6: deck-shaping count docs, Gap 7's 600-round lead, and Gap 27's Straight framing (gaps 2, 7, 27)
+Best play counts what a held tarot's use leaves for the run: the simulated round values the deck it ends with (gap 4, gap 2's general fix)
+A held Death for face-up cards needs its right card in hand (gap 25 (a)'s rule on the face-up path)
 
 ## Queue
 
@@ -268,36 +270,6 @@ Prompt:
 3. Read `sort_id`, mark each Stone's front known or unknown, show it as gap 24 says, value an unknown front over what it could be where it matters; prove it per step 4, look at the page drawn (`tools/page_shot.py`), commit and push.
 
 Done = no text or value uses a Stone's front the player never saw.
-```
-
-## Best play counts what a held tarot's use leaves for the run: the simulated round values the deck it ends with (gap 4, gap 2's general fix)
-
-Where: any (the owner's saved in-blind states)
-
-_In play: you hold The Magician. Using it won't help win this blind, but it leaves a better deck for the next ones. Best play names a use only when it helps this blind, so the tarot sits there unused, and the bot doesn't buy such tarots at all._
-
-_Moved up 2026-12-05 by the direction check: the advice the benchmark's 0e95d7f batch couldn't carry out is mostly tarots that go on cards (5 items in 2 runs its own, 5 more in 3 runs waiting on it through "What's left of gap 31"), and the owner's BAVANG15 run asked why a held Magician was never used; the bot buys no shop tarot that goes on cards until this is done._
-
-_Seen again 2026-12-05 by the owner's BAVANG15 run: a held The Magician was never named for use ("hm i wonder why magician is not used in look-ahead, is there a card for this?": this card), and at The Tooth a held The Lovers was named only in "Worth drawing" for cards not in hand, then for none once they were. From a pack the owner also asked about The Lovers used first and The Fool then copying it (two Wilds from one pack): a sequence of uses, past gap 2's one target per consumable. And the benchmark's 0e95d7f batch: in 2 of 25 runs a held Justice, The Hanged Man or The Tower, whose use the shop ranked first, was never named by Best play (5 `not_followed` items)._
-
-_Seen again 2026-12-07 by the benchmark's 8faf446 batch: shop tarots that go on cards, which the bot won't buy while Best play would hold them (gap 2), in 9 of 25 runs (10 items: The Moon, The Hierophant, Justice, The Hanged Man, The Chariot, Strength, The Lovers); a held The Tower the shop ranked for use in a blind, in 1 (BAVANG21, 6 items)._
-
-Worth: a held tarot that goes on cards is used by Best play only where the use raises this blind's chance, so the bot buys none in the shop: the card below, gap 31 (a) (the advisor's top pick refused in 10 of the bot's 161 Gold Stake runs, older code). How much a use that pays only in later blinds adds to a run: not measured.
-
-_Found 2026-11-21 by "A tarot whose target wins this blind is used" (parked) and its review: that card weighs this blind in the target race, but Best play still races a use by this round's value, so a use whose deck pays only later still isn't named, which is what gap 31 (a) waits on; no card for gap 4 was in the queue. docs/design.md gap 2: "The general fix comes with the next gap: the race's best sets go to Best play as separate uses, once a simulated round values the deck it leaves"; gap 4: "It should report the board, deck and consumables it ends with, valued by `LongRun`". Changes the advice (Best play's moves and how they're valued)._
-
-Background:
-```
-balatro-advisor (Rust, this folder). docs/design.md's question at the top (a choice is worth its chance to get through times the long-run value of what it leaves you), gaps 2 and 4; Best play's held-consumable moves (advise/play.rs, `TarotValue::use_effect`), the simulated round's report (`sim`, `seen`, `RoundGoals`), `LongRun::deck_rounds`, the target race (advise.rs `target_race_budget`); tools/botrun.py `why_not_tarot`.
-```
-
-Prompt:
-```
-1. Read gaps 2 and 4 and how Best play values a "use X first" move; say what the fix can be worth per CLAUDE.md step 2 (the owner's blinds holding one: gap 2's count of 2026-11-21; the bot's shop tarots: gap 31 (a)).
-2. Let a use's value in Best play count the deck it leaves for the run (the simulated round reporting the deck it ends with, valued by `LongRun`), so a held one is named when using it now beats holding it, and the race's best sets go to Best play as separate uses.
-3. Prove it per CLAUDE.md step 4, reviewer, record (gaps 2 and 4), commit and push.
-
-Done = Best play names a held tarot's use where the deck it leaves pays later and using it now loses nothing, or gap 4 says why not. Claim it by the queue header's rule; finishing, delete your claim file.
 ```
 
 ## The hands' times played valued (gap 18's rest)
@@ -1043,6 +1015,8 @@ docs/design.md gap 18, "What's left of the look-ahead's gate": (a) one hand deep
 
 ## Gap 13's horizon at the win ante's boss: a win that ends the run worth only the win
 
+_Amended 2026-12-22: a held tarot's deck already counts nothing there, used or on a card still to draw (`advise.rs` `run_ends_here`). Step 3 covers it with the rest; the flag then goes._
+
 Worth: Best play at the win ante's boss, 53 of the owner's 2,347 saved in-blind states (Amber Acorn 17, Cerulean Bell 16, Verdant Leaf 17, Crimson Heart 3); how far a pick moves: not measured. At Verdant Leaf it decides which joker a sale costs: a grower the round's goals count is charged its long-run worth when sold, another joker nothing, and with Gold cards or Blue Seals held a sale nothing needs can lead (docs/design.md gap 15's bend of rule 1).
 
 _Found 2026-11-30 by "Gap 15's Verdant Leaf half" and its second review. Winning the win ante's boss wins the run, but the round's goals (`LongRun::round_goals`: a dollar, a planet, a card drawn, the jokers' long parts) still value what a win leaves as if the run went on (gap 13). Verdant Leaf's sale works round it for now: its money is left out in `sim::leaf_sale` and `play.rs` `leaf_sales` (rule 1 bent, named in gap 15). Changes valuation (the round's goals at the win ante's boss); the history check on `BAV_HOLDS=boss` at Ante 8 (`BAV_ONLY=-a8-`), `BAV_SAMPLE=0`._
@@ -1645,25 +1619,9 @@ Prompt:
 Done = the dig odds' share of the face-down gap is measured, and taken where it pays, or the tries are recorded. Claim it by the queue header's rule; finishing, delete your claim file.
 ```
 
-## A held Death for face-up cards needs its right card in hand (gap 25 (a)'s rule on the face-up path)
-
-_Found 2026-11-06 by the review of "A held consumable on a face-down card's place: matched by place in each draw (gap 25 (a)'s rest)": a held consumable aimed at a face-down card now needs every card it reads in hand (`sim::Use::apply`, `Placed`: Death's right card, Cryptid's original; card.lua `Card:can_use_consumeable`), but the face-up path builds Death's `sim::Use` from the deck it leaves (`advise.rs`, the `use_effect` block after the target race), so only the left card it changes is required: a simulated round can use Death after its right card was played, which the game refuses (Cryptid's original is already required there, by its `(c, c)` swap). Rare. Changes the moves tried (`advise.rs` `use_effect`); quick checks._
-
-Background:
-```
-balatro-advisor (Rust, this folder), docs/design.md gap 25 (a) ("it needs every card it reads still in hand"). `t.target` holds Death's (effect, places); `sim::Placed` is how the face-down path keeps the cards it reads.
-```
-
-Prompt:
-```
-1. Read `advise.rs`'s `use_effect` block (the face-up branch after `down_places`), `sim::Use::apply`, `Placed`, `find_cards`.
-2. Make a held Death on face-up cards require its right card in hand the way the face-down path does (one rule for both: the cards an effect reads), without requiring unchanged targets of an effect on each card alone.
-3. Prove it per CLAUDE.md step 4 (a test: Death's right card played, the use refused; the snapshot), reviewer, record (gap 25 (a)), commit and push.
-
-Done = no simulated round uses a consumable whose card it reads is gone. Claim it by the queue header's rule; finishing, delete your claim file.
-```
-
 ## A consumable that destroys cards in hand during a blind: its odds on the hand it leaves (gap 25)
+
+_Amended 2026-12-22 by "Best play counts what a held tarot's use leaves for the run: the simulated round values the deck it ends with (gap 4, gap 2's general fix)": The Hanged Man is a Best play move now (`sim::Use::remove`, the hand short of its cards until the next draw, not beside a face-down card), so step 2's second half is done for it. Left: the odds in the Tarots list (`simulate_sized`), still a fresh round's, and the four on random cards, which are no move. Its use should also grow Glass Joker and Caino in the round (card.lua `Card:calculate_joker`), which it doesn't._
 
 _Found 2026-11-08 by the review of "Face-down cards a boss turns down: the policy's estimates and a short hand's top-up (gap 25)": the consumables that destroy cards in your hand (card.lua `Card:use_consumeable`: The Hanged Man on its targets; Immolate, Familiar, Grim and Incantation on random ones, the last three adding cards) have their odds this blind as a fresh round with the deck they leave (`advise.rs` `tarot_values`: `simulate_sized` filters `CardEffect::Destroy` out to the fresh round, the random ones call `simulate(decks[0], None, ..)`; docs/design.md gap 25, "Every card effect on your hand but those that destroy cards in it"), while the save after you use one is played as the hand it leaves, short until its next draw (`sim::RoundStart::short`, since 2026-11-08). So their rows value a full fresh deal where Best play then plays the hand left (The Hanged Man on 2 of 8: 6 cards; Immolate: 3; Familiar's 1 out and 3 in: over the hand size, nothing short). The general fix: the cards taken out at their places in the round's hand (and those added put in), then `RoundStart::dealt`, the path every other card effect on your hand takes; perhaps a destroying `sim::Use` too, so using one first becomes a Best play move (none of them is one now). Changes the valuation and maybe the moves tried (`advise.rs` `tarot_values`, `simulate_sized`, `sim::Use`): quick checks plus the history check on saved states holding one of them in a blind._
 
@@ -1767,6 +1725,8 @@ Done = a before already run on this machine isn't run again, and nothing reused 
 
 ## A tarot whose target wins this blind is used: the target race weighs the blind it's used in (gap 2)
 
+_Amended 2026-12-22: gap 4's fix is in (Best play counts the deck a use leaves), so Best play can take several target sets as separate uses and tell them apart by both the blind and the deck; each set is one more way to start, screened first (`play.rs` `USE_SCREEN_MAX`)._
+
 Worth: in the owner's 52 saved runs, about 2 points of one blind's chance: the one blind Best play loses among those analysed (EH6FFRAK, Ante 7's Big Blind at 2.8%) reaches 4.8% with Justice's best Glass (`whatif`, 400 rounds), its boss next at 0.2%. Of 23 of the 91 blinds holding a consumable it reaches (each one's last state holding it: the 13 left with 2 hands or fewer, 2 of the 3 a run's history ends in, 8 more), the quick pass wins 17 at 100% without it, uses it in 4 (two at 88%) and plays one at 99.7% without it; the third run's end (LVZ4W3KB, Ante 4) isn't this case, its race target already the blind's best (docs/design.md gap 2). The bot holds none in a blind (it uses a pack's at once, buys no shop one: gap 31), none of its 161 saved blind selects holds one.
 
 _Parked 2026-11-21 by the Windows laptop (CLAUDE.md step 2: small, on a gap the owner rated medium). The case reproduces at 8208304 as a test: both passes say "no target in your hand makes your run worth more now" and Best play plays A♦ at 0% (the first sighting's 1% no longer shows: the tarot's chance is now not using it). A fix compiles, unproven: in a blind, on the hand on screen, the target race weighs each round's projection by whether the blind in progress is won on that round with the set used (the round `simulate_sized` plays, factored out as `round_after`; a round lost outright; not for a destroying effect), with the case as a scratch test: `tests/fixtures/private/patches/gap2-target-race-weighs-the-blind-2026-11-21.patch` (the fixtures repo). Its cost in a blind's time: not measured (a live round per set and race round), and the patch is only on the Windows laptop. "What's left of gap 31" waited on this card for Best play to name a held tarot whose use pays later; this card doesn't give that (Best play still races a use by this round's value), so it now waits on the gap 4 card below it, which does. Separately, a held consumable's own chance in a blind (`TarotValue::p_win`) is far from Best play's in 4 of those 23 states (Death 0% at PKWV7K Ante 6, where Best play wins without it at 100%; Justice 13% at ZMQ7NJ Ante 6, where Best play wins using it), not read why._
@@ -1793,7 +1753,7 @@ Done = in a blind, a held tarot whose target wins it is offered as a move and va
 
 Where: any (bot runs)
 
-After: Best play counts what a held tarot's use leaves for the run: the simulated round values the deck it ends with (gap 4, gap 2's general fix)
+_Amended 2026-12-22: the card it waited on ("Best play counts what a held tarot's use leaves for the run") is done, docs/design.md gap 4. Best play names a held tarot, The Hanged Man too, in every blind when its cards in hand are worth over 1% more by Ante 8 and at least what a later hand's would leave on average; else its tip says "Keep for a later hand: X" (before: "no modelled effect on this hand"). So (a) can go: `tools/botrun.py` `why_not_tarot`'s refusal, and the docstrings there that still say Best play names a use only when it helps the blind played. Still never named: Aura and those on your whole hand (gap 3)._
 
 _Seen again 2026-12-05 by the benchmark's 0e95d7f batch (`not_followed`): 5 shop tarots that go on cards refused in 3 of 25 runs ("would hold it until Best play uses it": Strength, Death, The Hanged Man, The Lovers), this card. 5 more items in 2 runs were tarots already held (Justice, The Hanged Man, The Tower) whose use the shop ranked first and Best play never named: the card above, "Best play counts what a held tarot's use leaves for the run". The rest are Judgement and The Emperor (the card "The bot makes room for Judgement and uses The Emperor")._
 
@@ -2197,3 +2157,27 @@ Worth: not measured; no advice changes. A chat that searches only the places `do
 _Found 2026-12-21 by the review of "Explain the advice in plain English and separate closed history from active guidance", which moved finished work to `docs/design-history.md`; the files were another chat's claim then ("Find relevant saves across player history, local bots and Colab before ruling a case out")._
 
 One pointer each: `docs/workflow.md` step 2's search list names `docs/design-history.md`, and step 6 says where a finished entry goes (its line in `docs/design.md`, "Where things stand", its full text in the archive under the next H number); `.claude/agents/advisor-reviewer.md` gets the archive beside `docs/design.md` in its "Read first". It adds to the workflow's text, which the owner approves (`docs/workflow.md`, "What needs a decision"): one line to them before committing.
+
+## What's left of gap 4: a held tarot kept for the best of several hands, and a use that doesn't turn on the seed
+
+Where: any (the owner's saved in-blind states)
+
+_In play: Best play says to use The Magician now; recomputed, it can say to keep it, or put it on another card. The choices are close, but nothing says so, and waiting is counted as one average later hand though you'd see several._
+
+Worth: the situation is 275 of the owner's saved in-blind states (98 blinds, 29 seeds). How far the pick moves by it: on 13 of the 98 first states, whether or which tarot is used first differs over seeds 42-44 on 5, only its cards on 3 more. How much of a run that costs: not measured.
+
+_Found 2026-12-22 by "Best play counts what a held tarot's use leaves for the run" and its independent review (fixtures repo, `reviews/2026-12-22-0555-best-play-counts-what-a-held-tarot-s-use-leaves-for-the-run-the-simulated-round.md`, findings 1 and 2). `LongRun::use_or_keep` compares the deck a use now leaves with the average over 4 sampled later hands (`KEPT_HANDS`). Read low: the best of the hands you'd still see. Not counted either: the slot a use frees, which leans the other way. The two standard errors there hold the rounds' and the hands' noise, not the target race's: which cards the tarot goes on changes with the seed too (`TARGET_SCREEN_ROUNDS`, 48 rounds for a later hand's, 128 for yours)._
+
+Background:
+```
+balatro-advisor (Rust, this folder), docs/design.md gap 4 ("Left") and the register row "Keeping a consumable you hold in a blind". `advise.rs` `kept_decks`, `advise/value.rs` `use_or_keep`, `advise/play.rs` `pays_now` and the tie order.
+```
+
+Prompt:
+```
+1. Measure what a wrong call costs first: on the states where seeds differ, the seeds' choices against each other on 3,000 fresh rounds by Ante 8 (`whatif` with the deck each leaves). If the most a pick loses is under 1%, say so in gap 4, have the page show a close call as one, and stop.
+2. Else: waiting as the best of the later hands still to be seen (a stopping rule over the sampled hands, on rounds the targets weren't chosen on, so noise isn't read as gain), and the target race's own error in the comparison.
+3. Prove it per CLAUDE.md step 4 (the 98 first and 69 last states H88 names, at seeds 42-44), reviewer, record (gap 4), commit and push.
+
+Done = use or keep differs by seed only where gap 4 shows it costs nothing, or gap 4 says what it costs. Claim it by the queue header's rule; finishing, release the claim.
+```

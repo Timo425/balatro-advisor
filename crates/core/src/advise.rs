@@ -293,6 +293,9 @@ pub struct PlayAdvice {
     /// What the round leaves the jokers in `grows` (see `PlayOption::grown`)
     #[serde(skip_serializing_if = "is_zero_f64")]
     pub grown: f64,
+    /// What the consumables used in the round leave your deck (see `PlayOption::deck_left`)
+    #[serde(skip_serializing_if = "is_zero_f64")]
+    pub deck_left: f64,
     /// The jokers whose numbers a round leaves them with count in its value (`PlayOption::grown`):
     /// (name, what one more Mult, ×Mult and Chip adds by Ante 8 and to the chance of getting
     /// through this ante's blinds still ahead, as a share of your run)
@@ -410,6 +413,10 @@ pub struct PlayOption {
     /// nothing: counted in the ranking, `sim::RoundGoals::value`)
     #[serde(skip_serializing_if = "is_zero_f64")]
     pub grown: f64,
+    /// What the held consumables used in the round leave your deck worth by Ante 8 beside keeping
+    /// them for a later hand (`sim::Use::long`), in `grown`'s unit (counted in the ranking)
+    #[serde(skip_serializing_if = "is_zero_f64")]
+    pub deck_left: f64,
     /// As good as the best move, as far as the simulation can tell
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tie: bool,
@@ -882,6 +889,11 @@ pub struct TarotValue {
     /// deals no hand): its cards are chosen in the next blind's hand, where it's valued again
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub targets_later: bool,
+    /// One you hold in a blind that goes on cards: the deck it would leave used on each of the
+    /// hands you'd hold later (`KEPT_HANDS`, on its best targets there), for what keeping it is
+    /// worth beside using it now (`LongRun::use_or_keep`; gap 4)
+    #[serde(skip)]
+    pub kept: Vec<Vec<Card>>,
 }
 
 /// The cards a consumable goes on (`TarotValue::targets`, `PlayOption::use_targets`), as the
@@ -1335,6 +1347,9 @@ const TAROT_SCREEN_ROUNDS: usize = 48;
 /// The rounds a screened tarot is projected to Ante 8 on (`TarotBudget`; 48 left late-ante
 /// values up to 0.4 off the full projection's)
 const TAROT_SCREEN_LONG: usize = 100;
+/// The hands you'd hold a held consumable is valued on when it's kept for later
+/// (`TarotValue::kept`): a budget
+const KEPT_HANDS: usize = 4;
 /// The search over a consumable's targets (`compare::race` on the deck projection): rounds in
 /// the first batch, the most rounds (targets still undecided then are too close for the pick
 /// to matter: the pick is then valued on the full projection), and the budget as in Best play's.
@@ -1899,7 +1914,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 disabled: cb.disabled,
                 juggle: 0,
                 short: 0,
-                keep_jokers: false,
+                keep_jokers: false, keep_uses: false,
                 pool: None,
                 ordered: false,
             }
@@ -1945,7 +1960,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 hidden: None,
                 changes: vec![],
                 short: 0,
-                keep_jokers: false,
+                keep_jokers: false, keep_uses: false,
                 pool: Some(pool),
                 ordered: false,
             },
@@ -4403,9 +4418,20 @@ const HEURISTICS: [&str; 8] = [
         "Shop options are told apart by the simulation's own noise: one is listed above another, or above keeping your money, only when it's ahead by more than 2 standard errors of their difference on the simulated rounds and shops both rest on, with 3% of the rank counted in for what no round shows (the By Ante 8 projection's own luck, a pack's or a reroll's cards, an estimate, an effect left out). Closer than that is a tie (≈), keeping your money first; skipping an open pack goes after the pack's picks worth more that leave no less money (its cards are gone once it closes). A round's chance under 3 wins in its rounds counts as that much for every option (it can't be told from none), so where a round is lost whatever you pick, what each option leaves you ranks them, the money it spends included.",
 ];
 
+/// The win ante's boss is in play: winning it wins the run, so no deck is played after it, and
+/// what a consumable leaves yours counts nothing, used or on a card still to draw (gaps 4, 13)
+fn run_ends_here(run: &RunState) -> bool {
+    run.ante == run.win_ante && run.screen.in_blind() && run.blinds.iter().any(|b| b.slot == "Boss" && b.state == "Current")
+}
+
+/// Whether a blind is in play and a consumable held goes on cards in it (`TarotValue::kept`)
+fn in_blind_with_cards_to_change(run: &RunState) -> bool {
+    run.screen.in_blind() && !run.hand.is_empty() && run.consumables.iter().any(|c| c.set != "Planet" && GameData::bundled().center(&c.key).is_some_and(|x| crate::engine::consumable::card_outcomes(&c.key, &x.config).is_some()))
+}
+
 /// The heuristics an analysis names (`Analysis::heuristics`): every analysis' (`HEURISTICS`), then
 /// those of what it holds: the next ante's boss, a skip-or-play verdict (`skips`), a money card
-/// held to a shop ahead (`holds`), a Standard pack, Best play's growth (`grows`) and blinds ahead (`counts_ahead`), face-down cards, a boss
+/// held to a shop ahead (`holds`), one that goes on cards held in a blind (`KEEP_NOTE`), a Standard pack, Best play's growth (`grows`) and blinds ahead (`counts_ahead`), face-down cards, a boss
 /// that turns cards down, a big hand
 fn analysis_notes(ctx: &Ctx, run: &RunState, skips: bool, holds: bool, grows: bool, counts_ahead: bool) -> Vec<&'static str> {
     HEURISTICS
@@ -4416,6 +4442,7 @@ fn analysis_notes(ctx: &Ctx, run: &RunState, skips: bool, holds: bool, grows: bo
         .chain(run.shop.iter().flat_map(|s| &s.boosters).any(|b| b.key.starts_with("p_standard")).then_some(STANDARD_NOTE))
         // an eternal joker on offer whose slot is held for good (`LongRun::slot_held`)
         .chain((run.shop.iter().flat_map(|s| &s.jokers).any(|j| j.eternal && j.edition != Some(Edition::Negative)) || run.open_pack.iter().any(|c| c.set == "Joker" && c.eternal && c.edition != Some(Edition::Negative))).then_some(ETERNAL_NOTE))
+        .chain(in_blind_with_cards_to_change(run).then_some(KEEP_NOTE))
         .chain(grows.then_some(
             "Best play counts what the round's hands and discards leave the jokers that grow or fade in a round, by what one more Mult, ×Mult or Chip adds by Ante 8 (measured on a step of +2 Mult, +×0.25 or +10 Chips, taken as linear; a fall never costs more than losing the joker; several jokers' factors multiplied, heuristic), a joker's counter by its progress toward its next step (each card discarded a 23rd of Yorick's next ×Mult, linear over its turn, also where the run ends before the step lands: heuristic) and, in this ante, by what they do to the chance of getting through the blinds still ahead (see the note on those); the simulated player aims for it in how it finishes the round (the winning play worth most, or playing on for growth on a few simulated futures) and, with no win on the table, in a play that grows them more and scores as much over the hands left as its own pick (weighed on up to 16 simulated futures, turned down after 4 or 8 where it isn't ahead: a budget), not in its digs or discards, and what they do to your cards (Vampire's enhancements, Glass breaking) isn't counted. The blind odds shown still play your jokers as they are now.",
         ))
@@ -4441,6 +4468,8 @@ const ETERNAL_NOTE: &str = "An eternal joker on offer holds its slot to the end 
 /// Said where the next ante is read (`next_boss_pool`)
 const NEXT_ANTE_NOTE: &str = "The next ante's boss is one of the bosses the game can draw there (the least drawn so far of those allowed at that ante; when the next ante is the last, its five final bosses), each as likely: each simulated round meets one, with its own target and its rule where it's simulated; its reach is shown against a plain boss's target (2× the base). An option with no simulated chance there has it read off its scores as your board's against each boss (simulated on its own rounds, heuristic: a lognormal for each), moved together to your board's chance there. At the last ante nothing past its boss is counted.";
 
+/// Named in a blind while a consumable that goes on cards is held
+const KEEP_NOTE: &str = "A held tarot or spectral that goes on cards is used now or kept for a later hand by the deck it leaves by Ante 8: used on its best targets in your hand, against its best on each of 4 hands you could be dealt later (heuristic: the better of several hands you'd see isn't counted, nor what a deck changed sooner does in this ante's blinds ahead), told apart by the simulation's own noise; as good either way, it's used if its deck is worth over 1% more than yours, at least that average, and the round simulated after it reads no worse than without it: a close call another seed can turn. At the last ante's boss only this blind counts. Not modelled: Aura and those on your whole hand (Sigil, Ouija, Immolate, Familiar, Grim, Incantation) as moves, and Glass Joker or Caino growing from the cards The Hanged Man destroys.";
 /// Said where a money card is held to a shop ahead (`hold_plan`)
 const HOLD_NOTE: &str = "A money card (The Hermit, Temperance) is held to a shop ahead where the shop ranking's money walk (above) expects it to pay more: what it pays there is worth that pay as money now, less the interest the money it pays now would have earned by then through the same cash-outs and buys (heuristic, which reads holding high: a later pay counts as money now, its wait uncharged, so what money now would buy in the shops before it isn't taken off), and it's held to the first shop worth within $0.50 of the most, if that's $1 more than using it now. The slot it takes until then costs the planets your Blue Seal cards would make in it. The other options' walks use one you hold at its shop. Where it pays most is read on a walk that stays in this shop, buys on your board's next-ante reach and may sell a joker of yours for a find (heuristic: the options' walks, which use it there, may leave the shop). Not modelled: a second money card held, a held Temperance's pay on the board an option leaves (it's read on yours), using one before a round's cash-out for its interest, The Fool copying one used now (the last tarot used).";
 
@@ -7069,6 +7098,8 @@ fn tarot_values(
     let per_card = if total_rate > 0.0 { run.shop_rates.tarot / total_rate / tarots.len().max(1) as f64 } else { 0.0 };
     let per_shop = 1.0 - (1.0 - per_card).powi(run.shop_rates.slots.max(1) as i32);
 
+    // The blind being played, when one is (`spec`: the round the odds are on, the ante's hardest)
+    let live = ctx.specs.iter().find(|x| x.in_progress());
     // A fresh version of the round to re-simulate with the changed deck
     let fresh = fresh_round(spec, run, &ctx.fresh_deck);
     let deck = &ctx.fresh_deck;
@@ -7222,7 +7253,7 @@ fn tarot_values(
     // Spectral cards (card.lua Card:use_consumeable), each simulated by what it changes.
     let spectral_value = |t: &crate::data::Center, sims: usize| -> TarotValue {
         let tv = |p: f64, reach: f64, note: String, simulated: bool, deck: Option<Vec<Card>>, gain: f64| TarotValue {
-            use_effect: None, target: None, targets: None, targets_later: false, round: (0, 0, 0), long_mult: None, decks: vec![], spectral: true, deck, key: t.key.clone(), name: t.name.clone(), p_win: p, note, simulated,
+            use_effect: None, target: None, targets: None, targets_later: false, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral: true, deck, key: t.key.clone(), name: t.name.clone(), p_win: p, note, simulated,
             per_shop: spectral_per_shop, reach, reach_now, money_gain: gain,
         };
         let mut rng = crate::engine::Rng::new(ctx.opts.seed ^ 0x5bec ^ t.order as u64);
@@ -7279,7 +7310,7 @@ fn tarot_values(
                     *l = l.with_level(l.level + 1);
                 }
                 let (p, r) = sim_board(&b, sims);
-                let use_effect = spec.in_progress().then(|| sim::Use { levels: [1; 12], ..Default::default() });
+                let use_effect = live.map(|_| sim::Use { levels: [1; 12], ..Default::default() });
                 TarotValue { use_effect, ..tv(p, r, "+1 level to every poker hand".into(), true, None, 0.0) }
             }
             "c_familiar" | "c_grim" | "c_incantation" => {
@@ -7480,14 +7511,14 @@ fn tarot_values(
                         let p = expected_best(ctx, pool, round, now, 1, 1.0, f64::INFINITY, per_rarity, &mut rng).max(now);
                         (p, reach, true)
                     };
-                    return TarotValue { use_effect: None, target: None, targets: None, targets_later: false, round: (0, 0, 0), long_mult: None, decks: vec![], spectral: false, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: p, note, simulated, per_shop, reach, reach_now, money_gain: 0.0 };
+                    return TarotValue { use_effect: None, target: None, targets: None, targets_later: false, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral: false, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: p, note, simulated, per_shop, reach, reach_now, money_gain: 0.0 };
                 }
                 "c_wheel_of_fortune" => {
                     // card.lua: 1 in 4 hits a random joker without an edition; the edition is
                     // poll_edition(guaranteed, no negative): Polychrome 15%, Holo 35%, Foil 50%.
                     let plain: Vec<usize> = ctx.base.jokers.iter().enumerate().filter(|(_, j)| j.edition.is_none()).map(|(i, _)| i).collect();
                     if plain.is_empty() {
-                        return TarotValue { use_effect: None, target: None, targets: None, targets_later: false, round: (0, 0, 0), long_mult: None, decks: vec![], spectral: false, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: now, note: "no joker without an edition to hit".into(), simulated: true, per_shop, reach: reach_now, reach_now, money_gain: 0.0 };
+                        return TarotValue { use_effect: None, target: None, targets: None, targets_later: false, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral: false, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: now, note: "no joker without an edition to hit".into(), simulated: true, per_shop, reach: reach_now, reach_now, money_gain: 0.0 };
                     }
                     let hit = (run.probability_normal / 4.0).min(1.0);
                     let (mut p, mut r) = (0.0, 0.0);
@@ -7505,12 +7536,12 @@ fn tarot_values(
                     let p = (1.0 - hit) * now + hit * p / k;
                     let reach = (1.0 - hit) * reach_now + hit * r / k;
                     let note = format!("{:.0}% chance: one of your {} jokers without an edition gets Polychrome 15% / Holo 35% / Foil 50%", hit * 100.0, plain.len());
-                    return TarotValue { use_effect: None, target: None, targets: None, targets_later: false, round: (0, 0, 0), long_mult: None, decks: vec![], spectral: false, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: p, note, simulated: true, per_shop, reach, reach_now, money_gain: 0.0 };
+                    return TarotValue { use_effect: None, target: None, targets: None, targets_later: false, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral: false, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: p, note, simulated: true, per_shop, reach, reach_now, money_gain: 0.0 };
                 }
                 "c_high_priestess" if !planet_p.is_empty() => best_of_subsets(planet_p, 2).0.max(now),
                 _ => now,
             };
-            TarotValue { use_effect: None, target: None, targets: None, targets_later: false, round: (0, 0, 0), long_mult: None, decks: vec![], spectral: false, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: p, note, simulated: p != now, per_shop, reach: reach_now, reach_now, money_gain: 0.0 }
+            TarotValue { use_effect: None, target: None, targets: None, targets_later: false, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral: false, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: p, note, simulated: p != now, per_shop, reach: reach_now, reach_now, money_gain: 0.0 }
         }
     };
     // With no hand on screen, a card-targeting tarot is valued on hands you'd hold (random
@@ -7537,7 +7568,7 @@ fn tarot_values(
         let (outcomes, min, max) = consumable::card_outcomes(&t.key, &t.config)?;
         let spectral = t.set == "Spectral";
         let base = TarotValue {
-            use_effect: None, target: None, targets: None, targets_later: !real, round: (0, 0, 0), long_mult: None, decks: vec![], spectral, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: now,
+            use_effect: None, target: None, targets: None, targets_later: !real, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: now,
             note: format!("needs {min} card{} in hand", if min > 1 { "s" } else { "" }), simulated: false,
             per_shop: if spectral { spectral_per_shop } else { per_shop }, reach: reach_now, reach_now, money_gain: 0.0,
         };
@@ -7622,6 +7653,17 @@ fn tarot_values(
         });
         Some(TarotValue { p_win: p, reach: r, simulated: true, deck: d, decks, note, target, targets, ..base })
     };
+    // The deck a consumable kept for later would leave used on each of `KEPT_HANDS` hands you'd
+    // hold, on the best targets there (raced as the pool's are, on the screen's rounds; the best
+    // taken even on a tie, `UsePrice::keeps`: nothing is kept past them)
+    let kept_decks = |t: &crate::data::Center, effect: CardEffect, (min, max): (usize, usize)| -> Vec<Vec<Card>> {
+        let price = UsePrice { keeps: false, ..UsePrice::default() };
+        par_map(&hands_of(KEPT_HANDS, t.order as u64), |h| {
+            let at: Vec<usize> = (0..deck.len()).filter(|&i| h[i]).collect();
+            let best = target_race_budget(lr, &[(1.0, effect)], min, max, deck, &at, None, price, (screen.first, screen.cap), &[]).and_then(|r| r.sets.into_iter().next()).unwrap_or_default();
+            crate::engine::consumable::apply(effect, deck, &best)
+        })
+    };
     // A consumable you hold or can pick from the open pack goes on the hand on screen; the
     // rest of the pool on hands you'd hold
     let usable_now = |key: &str| run.consumables.iter().chain(&run.open_pack).any(|c| c.key == key);
@@ -7633,7 +7675,17 @@ fn tarot_values(
             return if t.set == "Spectral" { spectral_value(t, budget.sims) } else { tarot_value(t, budget.sims) };
         }
         if from_hand && usable_now(&t.key) {
-            return search(t, &in_hand, true, budget).expect("a card effect");
+            let mut v = search(t, &in_hand, true, budget).expect("a card effect");
+            // held in a blind, it can also wait for a later hand (`TarotValue::kept`): one that can
+            // be a move (a certain effect; a destroying one not beside a face-down card, below), or
+            // goes on one card, which can still come from the draw pile (`RoundGoals::seen`)
+            if let Some((live, (effect, min, max))) = live.filter(|_| !run_ends_here(run)).zip(crate::engine::consumable::card_effect(&t.key, &t.config)) {
+                let moves = effect != CardEffect::Destroy || live.start.hidden.is_none();
+                if run.consumables.iter().any(|c| c.key == t.key) && moves && (v.targets.is_some() || max == 1) {
+                    v.kept = kept_decks(t, effect, (min, max));
+                }
+            }
+            return v;
         }
         let vals: Vec<TarotValue> = hands_of(if shown { 4 } else { 1 }, t.order as u64).iter().filter_map(|h| search(t, h, false, budget)).collect();
         let k = vals.len() as f64;
@@ -7681,10 +7733,11 @@ fn tarot_values(
         t.note = if how.is_empty() { t.note.clone() } else { format!("{} · {how}", t.note) };
     }
     // In a blind: what each one does to your hand, read off the deck it leaves (cards in hand
-    // changed, or copies of one added to it). Random or destroying effects aren't turned into
-    // moves (not modelled in the Best play look-ahead).
-
-    if spec.in_progress() && from_hand {
+    // changed, copies of one added to it, or the cards you pick destroyed). Random effects and
+    // those on your whole hand aren't turned into moves (not modelled in the Best play look-ahead).
+    // The round in play, not the one the odds above are on (`spec`: the ante's hardest, the boss
+    // while a Small or Big Blind is played), so a held one is a move in every blind.
+    if let Some(live) = live.filter(|_| from_hand) {
         for t in out.iter_mut().filter(|t| usable_now(&t.key)) {
             t.use_effect = t.use_effect.take().or_else(|| {
                 // on a face-down card: the effect on its places in the round's hand, done to
@@ -7692,6 +7745,12 @@ fn tarot_values(
                 // (its deck is one for each of what the card could be)
                 if let Some((e, places)) = t.target.as_ref().filter(|(e, _)| *e != CardEffect::Destroy).and_then(|(e, v)| down_places(v).map(|p| (*e, p))) {
                     return Some(sim::Use { at: vec![(e, places)], ..Default::default() });
+                }
+                // one that destroys them (The Hanged Man): your hand without them, until its next
+                // draw (`Use::remove`); not with a face-down card in hand, whose place it would
+                // move (`sim::Hidden`: not modelled in the look-ahead)
+                if let Some((CardEffect::Destroy, v)) = &t.target {
+                    return live.start.hidden.is_none().then(|| sim::Use { remove: v.iter().map(|&i| deck[i]).collect(), ..Default::default() });
                 }
                 let d = t.deck.as_ref()?;
                 let n = deck.len();
@@ -7708,6 +7767,11 @@ fn tarot_values(
                     if !swap.iter().any(|(f, _)| f == c) {
                         swap.push((*c, *c));
                     }
+                }
+                // and Death the card it copies (the last of its two), which it leaves as it is: the
+                // game uses it on two cards selected in hand (card.lua `Card:can_use_consumeable`)
+                if let Some((CardEffect::CopyLeftToRight, v)) = &t.target {
+                    swap.extend(v.last().filter(|_| !swap.is_empty()).map(|&i| (deck[i], deck[i])));
                 }
                 (!swap.is_empty()).then(|| sim::Use { swap, add, ..Default::default() })
             });
@@ -7779,7 +7843,7 @@ fn blind_from_start(key: &str, target: f64, run: &RunState, deck: &[Card]) -> Ro
         hidden: None,
         changes: vec![],
         short: 0,
-        keep_jokers: false,
+        keep_jokers: false, keep_uses: false,
         pool: None,
         ordered: false,
     }
@@ -8856,7 +8920,7 @@ fn archetype_outlook(
             hidden: None,
             changes: vec![],
             short: 0,
-            keep_jokers: false,
+            keep_jokers: false, keep_uses: false,
             pool: None,
             ordered: false,
         },
@@ -14078,6 +14142,134 @@ mod tests {
             assert!(before[v[k]].same_kind(&r.hand[x.places[k]]), "{x:?}: deck card {} valued for place {}", before[v[k]].label(), x.places[k]);
         }
         assert!(d[v[0]].same_kind(&r.hand[x.places[1]]), "{x:?}: {} at the first's place", d[v[0]].label());
+    }
+
+    #[test]
+    fn a_held_tarot_is_used_in_a_small_blind_when_its_deck_pays_later() {
+        // A Small Blind won without Death, held with Baron (held Kings ×1.5). With the deck's
+        // only Steel King in hand to copy, Best play uses it; with none in hand but a dozen in
+        // the draw pile, a later hand's cards are worth clearly more and it's held for them.
+        // Fails where a use counts only this blind, where keeping it counts nothing, or where only
+        // the boss's round has uses.
+        let best = |hand: &str, pile: &str| {
+            let mut r = shop_run(&[("j_baron", None, None)], &[]);
+            r.screen = crate::save::Screen::SelectingHand;
+            r.shop = None;
+            r.hand = Card::parse_list(hand).unwrap();
+            let steel = Card::parse_list(pile).unwrap();
+            r.draw_pile = crate::bench::standard_deck().into_iter().filter(|c| !r.hand.iter().chain(&steel).any(|h| h.rank == c.rank && h.suit == c.suit)).chain(steel.clone()).collect();
+            r.consumables = vec![crate::save::ItemCard { key: "c_death".into(), name: "Death".into(), set: "Tarot".into(), cost: 3, edition: None, card: None, rental: false, eternal: false, perishable: None, ability: serde_json::Value::Null }];
+            r.blinds[0].state = "Current".into();
+            r.current_blind = Some(crate::save::CurrentBlind {
+                key: "bl_small".into(), name: "Small Blind".into(), target: 100.0, scored: 0.0, disabled: false, hands_seen: vec![], only_hand: None,
+            });
+            let a = analyze(&r, GameData::bundled(), None, &quick());
+            (a.best_play.unwrap(), a.tarots.into_iter().find(|t| t.key == "c_death").unwrap())
+        };
+        let (bp, t) = best("KS:steel QH QC 9C 7S 5H 4D 2C", "");
+        assert!(bp.use_first.as_deref() == Some("Death"), "{bp:?} {}", t.note);
+        assert_eq!(bp.use_targets.as_ref().map(|x| &x.places), t.targets.as_ref().map(|x| &x.places));
+        // the use needs the card it copies in hand, as the one it changes
+        let (u, b) = (t.use_effect.as_ref().unwrap(), Board::empty());
+        let hand = Card::parse_list("KS:steel QH QC 9C 7S 5H 4D 2C").unwrap();
+        assert!(u.apply(&b, &hand).is_some() && u.apply(&b, &hand[1..]).is_none(), "{u:?}");
+        let (bp, t) = best("QS QH QC 9C 7S 5H 4D 2C", &["KS:steel KH:steel KC:steel KD:steel"; 3].join(" "));
+        assert!(bp.use_first.is_none(), "{bp:?} {}", t.note);
+        assert!(bp.tip.as_ref().is_some_and(|x| x.contains("Keep for a later hand: Death")), "{bp:?} {}", t.note);
+    }
+
+    #[test]
+    fn at_the_win_antes_boss_a_deck_left_for_later_counts_nothing() {
+        // The Chariot (one card made Steel) with Baron, the four Kings in the draw pile: at Ante
+        // 7's boss they are worth drawing for it; at Ante 8's, winning ends the run, so nothing
+        // is worth drawing for the deck nor kept for later.
+        let best = |ante: i64| {
+            let mut r = shop_run(&[("j_baron", None, None)], &[]);
+            r.screen = crate::save::Screen::SelectingHand;
+            r.shop = None;
+            r.ante = ante;
+            r.hand = Card::parse_list("QS QH QC 9C 7S 5H 4D 2C").unwrap();
+            r.draw_pile = crate::bench::standard_deck().into_iter().filter(|c| !r.hand.iter().any(|h| h.rank == c.rank && h.suit == c.suit)).collect();
+            r.consumables = vec![crate::save::ItemCard { key: "c_chariot".into(), name: "The Chariot".into(), set: "Tarot".into(), cost: 3, edition: None, card: None, rental: false, eternal: false, perishable: None, ability: serde_json::Value::Null }];
+            for b in r.blinds.iter_mut() {
+                b.state = if b.slot == "Boss" { "Current" } else { "Defeated" }.into();
+            }
+            r.current_blind = Some(crate::save::CurrentBlind {
+                key: "bl_hook".into(), name: "The Hook".into(), target: 100.0, scored: 0.0, disabled: false, hands_seen: vec![], only_hand: None,
+            });
+            analyze(&r, GameData::bundled(), None, &quick()).best_play.unwrap()
+        };
+        let bp = best(7);
+        assert!(!bp.worth_drawing.is_empty(), "{bp:?}");
+        let bp = best(8);
+        assert!(bp.worth_drawing.is_empty() && bp.deck_left == 0.0 && bp.tip.as_ref().is_none_or(|t| !t.contains("Keep") && !t.contains("Not used")), "{bp:?}");
+    }
+
+    #[test]
+    fn black_hole_held_is_a_move_in_a_small_blind() {
+        // It lifts every hand a level: a move in any blind, not only the boss's, never one to keep
+        let mut r = shop_run(&[("j_joker", None, None)], &[]);
+        r.screen = crate::save::Screen::SelectingHand;
+        r.shop = None;
+        r.hand = Card::parse_list("QS QH QC 9C 7S 5H 4D 2C").unwrap();
+        r.draw_pile = crate::bench::standard_deck().into_iter().filter(|c| !r.hand.iter().any(|h| h.rank == c.rank && h.suit == c.suit)).collect();
+        r.consumables = vec![crate::save::ItemCard { key: "c_black_hole".into(), name: "Black Hole".into(), set: "Spectral".into(), cost: 4, edition: None, card: None, rental: false, eternal: false, perishable: None, ability: serde_json::Value::Null }];
+        r.blinds[0].state = "Current".into();
+        r.hands_left = 1;
+        r.discards_left = 0;
+        // Three Queens score (30+30)×(3+4) = 420 without it and (50+30)×(5+4) = 720 with it
+        r.current_blind = Some(crate::save::CurrentBlind {
+            key: "bl_small".into(), name: "Small Blind".into(), target: 600.0, scored: 0.0, disabled: false, hands_seen: vec![], only_hand: None,
+        });
+        let bp = analyze(&r, GameData::bundled(), None, &quick()).best_play.unwrap();
+        assert!(bp.use_first.as_deref() == Some("Black Hole") && bp.p_win == Some(1.0) && bp.deck_left == 0.0 && bp.tip.is_none(), "{bp:?}");
+    }
+
+    #[test]
+    fn using_a_consumable_now_is_told_from_keeping_it_by_the_rounds() {
+        // With Baron: a deck of four more Steel Kings against yours as it is on each later hand is
+        // clearly worth more used now, the other way round clearly less, the same decks as good
+        // (0); and keeping one that would only hurt is worth your deck as it is.
+        let r = shop_run(&[("j_baron", None, None)], &[]);
+        with_long_run(&r, |lr| {
+            let yours = lr.ctx.fresh_deck.clone();
+            let kings: Vec<Card> = yours.iter().cloned().enumerate().map(|(i, c)| if i < 4 { Card::parse("KS:steel").unwrap() } else { c }).collect();
+            let stones: Vec<Card> = yours.iter().map(|_| Card::parse("2C:stone").unwrap()).collect();
+            let (now, kept) = (|d: &Vec<Card>| vec![d.clone()], |d: &Vec<Card>| vec![d.clone(); 4]);
+            let u = lr.use_or_keep(&now(&kings), &kept(&yours));
+            assert!(u.shown > 0.01 && u.shown == u.ratio && (u.kept - 1.0).abs() < 1e-9, "{u:?}");
+            let u = lr.use_or_keep(&now(&yours), &kept(&kings));
+            assert!(u.shown < -0.01 && u.kept > 1.0, "{u:?}");
+            assert_eq!(lr.use_or_keep(&now(&kings), &kept(&kings)).shown, 0.0);
+            assert!((lr.use_or_keep(&now(&yours), &kept(&stones)).kept - 1.0).abs() < 1e-9);
+        });
+    }
+
+    #[test]
+    fn the_hanged_man_is_a_move_and_the_play_after_it_names_your_hands_places() {
+        // A deck of Steel Kings with Baron (held Kings ×1.5) but for 2♣ and 3♦, both in hand: a
+        // later hand rarely holds both, so The Hanged Man goes on them now, and the move after it
+        // is named by its places in the hand you see, none of them a destroyed card's.
+        let mut r = shop_run(&[("j_baron", None, None)], &[]);
+        r.screen = crate::save::Screen::SelectingHand;
+        r.shop = None;
+        r.hand = Card::parse_list("KS:steel 2C KH:steel 3D KS:steel KH:steel KC:steel KC:steel").unwrap();
+        r.draw_pile = Card::parse_list("KS:steel KH:steel KC:steel KD:steel").unwrap().repeat(4);
+        r.consumables = vec![crate::save::ItemCard { key: "c_hanged_man".into(), name: "The Hanged Man".into(), set: "Tarot".into(), cost: 3, edition: None, card: None, rental: false, eternal: false, perishable: None, ability: serde_json::Value::Null }];
+        r.blinds[0].state = "Current".into();
+        r.current_blind = Some(crate::save::CurrentBlind {
+            key: "bl_small".into(), name: "Small Blind".into(), target: 300.0, scored: 0.0, disabled: false, hands_seen: vec![], only_hand: None,
+        });
+        let a = analyze(&r, GameData::bundled(), None, &quick());
+        let t = a.tarots.iter().find(|t| t.key == "c_hanged_man").unwrap();
+        let mut places = t.targets.as_ref().unwrap_or_else(|| panic!("no cards named: {}", t.note)).places.clone();
+        places.sort();
+        assert_eq!(places, vec![1, 3]);
+        let bp = a.best_play.unwrap();
+        assert!(bp.use_first.as_deref() == Some("The Hanged Man"), "{bp:?} {}", t.note);
+        let names = crate::model::hand_labels(&r.hand);
+        assert!(!bp.indices.is_empty() && bp.indices.iter().all(|i| ![1, 3].contains(i)), "{bp:?}");
+        assert_eq!(bp.cards, bp.indices.iter().map(|&i| names[i].clone()).collect::<Vec<_>>());
     }
 
     #[test]

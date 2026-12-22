@@ -162,6 +162,17 @@ later (a consumable stays held). This is the use-now decision on the hand on scr
 sampled hands, where nothing is kept for, the best set is taken. A chance that's gone if unused
 (DNA's copy each round) takes the leader, as before. `compare::race_keeping`, `target_race_priced` (`UsePrice::keeps`).
 
+_Amended 2026-12-22 (gap 4):_ not acting is the default only while what it keeps isn't valued.
+Best play in a blind values it: a held tarot's deck used now against what a later hand's targets
+would leave on average (`LongRun::use_or_keep`). There a use shown as good as not using it is
+made when its deck is worth over 1% more than yours, by the estimate at least that average, and
+the round simulated after it doesn't read below the one without it, however little (`play.rs` `pays_now`,
+`compare::dips_below`): a tarot always held for a better hand is never used. The average isn't
+all waiting could bring (the best of several hands isn't counted), so a use below it is kept.
+Moves the rounds couldn't tell apart at the cap go by their estimates. The target search itself
+still keeps "no target" on a tie, as its race doesn't value waiting.
+Revisit if tarots used on ties turn out to miss better targets.
+
 **Why.** Every target search took its leader, so a set that led on noise was used: DNA copied
 a plain card now and then, a pack card could be credited with a consumable on it, and the
 budget could drop "no target" before any finding, which the noise stage says a budget cut must

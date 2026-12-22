@@ -2662,6 +2662,22 @@ impl<'a> LongRun<'a> {
         (r.iter().map(|x| x.total.max(1.0) / base.mean.max(1.0)).collect(), used)
     }
 
+    /// A consumable used now against kept for a later hand, on the same projected rounds (round i
+    /// the same draws for every deck): `now`, the decks its use here leaves (one for each of what
+    /// a face-down card could be), `kept`, the one it would leave on each of several hands you'd
+    /// hold later, each on its share of the rounds, never worth less than your deck as it is (it
+    /// needn't be used)
+    pub fn use_or_keep(&self, now: &[Vec<Card>], kept: &[Vec<Card>]) -> UseOrKeep {
+        let on = |decks: &[Vec<Card>]| self.deck_rounds(decks, 0.0, 0..TAROT_ROUNDS, None, 1.0).0;
+        let (n, k, b) = (on(now), on(kept), on(std::slice::from_ref(&self.ctx.fresh_deck)));
+        let (k, hands) = if mean(&k) > mean(&b) { (k, kept.len()) } else { (b, 1) };
+        let ratio = (mean(&n) / mean(&k).max(1e-9)).max(1e-9).ln();
+        let logs: Vec<f64> = n.iter().zip(&k).map(|(n, k)| (n.max(1e-9) / k.max(1e-9)).ln() * ratio.signum()).collect();
+        let by_hand: Vec<f64> = (0..hands).map(|h| mean(&logs.iter().skip(h).step_by(hands).copied().collect::<Vec<_>>())).collect();
+        let shown = |d: &[f64]| super::compare::clearly_better(d, &vec![0.0; d.len()]);
+        UseOrKeep { shown: if shown(&logs) && (hands == 1 || shown(&by_hand)) { ratio } else { 0.0 }, ratio, kept: mean(&k) }
+    }
+
     /// Your deck as it is, projected the same way: the baseline deck changes are compared to
     pub fn deck_base(&self) -> &crate::sim::Stats {
         self.deck_base.get_or_init(|| {
@@ -3643,6 +3659,19 @@ impl<'a> Ahead<'a> {
     pub fn deck(&self, deck: &[Card], against: &[f64]) -> f64 {
         self.share(self.shift_of(&self.deck_runs(deck), against)).max(0.0)
     }
+}
+
+/// A consumable used now against kept for a later hand (`LongRun::use_or_keep`)
+#[derive(Debug, Clone, Copy)]
+pub struct UseOrKeep {
+    /// The log of the two's ratio by Ante 8 (above 0: better used now)
+    pub ratio: f64,
+    /// The same where the rounds show it, else 0 (as `compare` tells any two options apart, two
+    /// standard errors: round by round, and hand by hand, as a few hands stand for all you could
+    /// be dealt)
+    pub shown: f64,
+    /// What keeping it is worth beside your deck as it is
+    pub kept: f64,
 }
 
 fn mean(v: &[f64]) -> f64 {

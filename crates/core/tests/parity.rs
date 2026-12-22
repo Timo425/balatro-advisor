@@ -788,7 +788,7 @@ fn judge(job: &Job, ran: Ran, data: &GameData) -> Judged {
                 hidden: None,
                 changes: vec![],
                 short: 0,
-                keep_jokers: false,
+                keep_jokers: false, keep_uses: false,
                 pool: None,
                 ordered: false,
             };

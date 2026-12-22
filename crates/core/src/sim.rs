@@ -966,24 +966,27 @@ pub struct Outcome {
 /// (`RoundGoals::value`): `long`, the log of the factor they leave the run's value by Ante 8 at
 /// (each joker's own factor, multiplied: `JokerWorth::of`), and `ahead`, the shift they give the
 /// log-odds of getting through this ante's blinds still ahead (each joker's, added: odds
-/// multiply, so the chance stays between none and a sure pass)
+/// multiply, so the chance stays between none and a sure pass); and `used`, apart from the
+/// jokers', what the consumables used leave the run by their deck changes (`RoundGoals::used`), a
+/// log like `long`
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Grown {
     pub long: f64,
     pub ahead: f64,
+    pub used: f64,
 }
 
 impl std::ops::Add for Grown {
     type Output = Grown;
     fn add(self, o: Grown) -> Grown {
-        Grown { long: self.long + o.long, ahead: self.ahead + o.ahead }
+        Grown { long: self.long + o.long, ahead: self.ahead + o.ahead, used: self.used + o.used }
     }
 }
 
 impl std::ops::Sub for Grown {
     type Output = Grown;
     fn sub(self, o: Grown) -> Grown {
-        Grown { long: self.long - o.long, ahead: self.ahead - o.ahead }
+        Grown { long: self.long - o.long, ahead: self.ahead - o.ahead, used: self.used - o.used }
     }
 }
 
@@ -1073,7 +1076,8 @@ fn round_after(b: &Board, start: &RoundStart, first: Option<&Move>, i: usize, se
     // step of its own that Best play races (`advise/play.rs`, the board handed in already sold),
     // and a round's later hands weigh one again (`play_round`'s `leaf_sale`)
     let next = match first {
-        None => RoundStart { hand, deck, hands, discards, fresh: false, hidden: None, changes: vec![], short: 0, ..start.clone() },
+        // (a hand short since its last draw still is: `RoundStart::short`)
+        None => RoundStart { hand, deck, hands, discards, fresh: false, hidden: None, changes: vec![], ..start.clone() },
         Some(Move::Play(idx)) => {
             let played: Vec<Card> = idx.iter().filter_map(|&k| hand.get(k).copied()).collect();
             let mut held: Vec<Card> = (0..hand.len()).filter(|k| !idx.contains(k)).map(|k| hand[k]).collect();
@@ -1108,14 +1112,14 @@ fn round_after(b: &Board, start: &RoundStart, first: Option<&Move>, i: usize, se
                 o.total = total;
                 return (o, end);
             }
-            RoundStart { hand: held, deck, hands: hands - 1, discards, scored: total, fresh: false, hidden: None, changes: vec![], short: 0, keep_jokers: false, ..start.clone() }
+            RoundStart { hand: held, deck, hands: hands - 1, discards, scored: total, fresh: false, hidden: None, changes: vec![], short: 0, keep_jokers: false, keep_uses: false, ..start.clone() }
         }
         Some(Move::Discard(idx)) => {
             let was = jokers_now(&bb);
             o.cash += bb.discard(&picked(&hand, idx));
             o.grown += grown_since(&bb, &was);
             let kept: Vec<Card> = (0..hand.len()).filter(|k| !idx.contains(k)).map(|k| hand[k]).collect();
-            RoundStart { hand: kept, deck, hands, discards: (discards - 1).max(0), fresh: false, hidden: None, changes: vec![], short: 0, keep_jokers: false, ..start.clone() }
+            RoundStart { hand: kept, deck, hands, discards: (discards - 1).max(0), fresh: false, hidden: None, changes: vec![], short: 0, keep_jokers: false, keep_uses: false, ..start.clone() }
         }
     };
     // the rest of the round plays on the board the first move left
@@ -1416,6 +1420,10 @@ pub struct RoundStart {
     /// play's step of keeping them all, screened against its sales: `outcomes_played`); a sale is
     /// weighed again before the hands after it (`leaf_sale`)
     pub keep_jokers: bool,
+    /// The first hand decided with the consumables held as they are, none used before it (Best
+    /// play's first steps, screened against each other: `outcomes_played`); the player weighs
+    /// using them again before the hands after it
+    pub keep_uses: bool,
     /// A fresh round whose boss isn't drawn yet (the next ante's): the bosses the game can draw
     /// there, each as likely (common_events.lua `get_new_boss`: `pseudorandom_element` over the
     /// least drawn), each with its target; each simulated round plays one, picked from its
@@ -1437,7 +1445,7 @@ pub struct RoundStart {
 /// clears the mark of one drawn flipped: seen, as the save reads it; not a seal, an edition or
 /// Cryptid's original), the cards it adds face up (`CardArea:emplace`), the rest as they were:
 /// what it does to the cards each simulated round dealt there (gap 25). Not one that
-/// destroys cards (none of those is a move: `advise::tarot_values`), nor one a card there can't
+/// destroys cards (its move takes them from the hand, `Use::remove`), nor one a card there can't
 /// take (Aura on a card with an edition: the game doesn't let it be used, card.lua
 /// `Card:can_use_consumeable`): the hand as it is.
 pub fn effect_on(b: &Board, hand: &[Card], effect: CardEffect, places: &[usize]) -> Vec<Card> {
@@ -4033,6 +4041,14 @@ pub struct Use {
     /// dealt, `placed`)
     pub at: Vec<(CardEffect, Vec<usize>)>,
     pub add: Vec<Card>,
+    /// The cards it destroys (The Hanged Man), each of which must still be in hand: the hand is
+    /// short of them until its next draw, after a play or a discard (`RoundStart::short`)
+    pub remove: Vec<Card>,
+    /// What the deck it leaves is worth to the run by Ante 8 beside keeping it for a later hand
+    /// (the log of the ratio of the two, `LongRun::decks_value`; below nothing where a later
+    /// hand's targets are worth more), added to the round's value when it's used
+    /// (`RoundGoals::used`)
+    pub long: f64,
     pub levels: [i64; 12],
     /// A Planet card: Constellation grows ×0.1 when it's used
     pub planet: bool,
@@ -4095,6 +4111,11 @@ fn find_cards(hand: &[Card], cards: &[Card]) -> Option<Vec<usize>> {
 }
 
 impl Use {
+    /// The places in `hand` of the cards it destroys (`remove`); none where one isn't there
+    pub fn removed_from(&self, hand: &[Card]) -> Vec<usize> {
+        find_cards(hand, &self.remove).unwrap_or_default()
+    }
+
     pub fn apply(&self, b: &Board, hand: &[Card]) -> Option<(Board, Vec<Card>)> {
         // every card a place effect reads still in hand, the one it leaves as it is too (Death's
         // right card, Cryptid's original): the game uses it only on cards selected in hand
@@ -4120,13 +4141,19 @@ impl Use {
             }
             h = effect_on(b, &h, *effect, places);
         }
+        if !self.remove.is_empty() {
+            let gone = find_cards(&h, &self.remove)?;
+            h = (0..h.len()).filter(|i| !gone.contains(i)).map(|i| h[i]).collect();
+        }
         h.extend(self.add.iter().chain(self.placed.iter().flat_map(|p| &p.add)).copied());
         let mut b = b.clone();
         if let Some(g) = b.goals.as_mut() {
             g.seen.retain(|(k, _, _)| k != &self.key);
+            g.used += self.long;
         }
-        // the cards it adds to your deck: `add`, and Cryptid's copies of a card at a place
-        b.playing_cards += (h.len() - hand.len()) as i64;
+        // the cards it adds to your deck (`add`, and Cryptid's copies of a card at a place) or
+        // destroys
+        b.playing_cards += h.len() as i64 - hand.len() as i64;
         for (l, d) in b.levels.iter_mut().zip(self.levels) {
             if d != 0 {
                 *l = l.with_level(l.level + d);
@@ -4188,6 +4215,10 @@ pub struct RoundGoals {
     /// how much more it's worth used on that card than on the best card in your hand). Gone
     /// once the consumable is used.
     pub seen: Vec<(String, Card, f64)>,
+    /// What the consumables the round has used so far leave the run by their deck changes
+    /// (`Use::long`, their logs added), read off the board (`at`): kept in the round's
+    /// `Grown::used`, so a lost round's counts nothing
+    pub used: f64,
     /// A future already being looked ahead into: it plays to the same goals, but doesn't
     /// look ahead again (`play_on_instead`)
     pub no_lookahead: bool,
@@ -4373,7 +4404,7 @@ impl JokerWorth {
         // numbers and counter together never below losing it, where that loss was measured
         let ahead = self.ahead.of(&self.start, now) + counter;
         let ahead = if self.ahead.lost { ahead.max(self.ahead.gone) } else { ahead };
-        Grown { long: (1.0 + long).max(LEAST_FACTOR).ln(), ahead }
+        Grown { long: (1.0 + long).max(LEAST_FACTOR).ln(), ahead, used: 0.0 }
     }
 }
 
@@ -4401,10 +4432,15 @@ fn grown_since(b: &Board, was: &Option<JokersNow>) -> Grown {
     }
 }
 
+/// What the consumables used so far leave the run (`RoundGoals::used`), on the board's goals
+fn used_long(b: &Board) -> f64 {
+    b.goals.as_ref().map_or(0.0, |g| g.used)
+}
+
 /// `RoundGoals::played_shift` on the board's goals: what a hand's `played` cards do in the
 /// blinds still ahead, as `Grown::ahead`
 fn played_grown(b: &Board, played: &[Card]) -> Grown {
-    Grown { long: 0.0, ahead: b.goals.as_ref().map_or(0.0, |g| g.played_shift(played)) }
+    Grown { ahead: b.goals.as_ref().map_or(0.0, |g| g.played_shift(played)), ..Default::default() }
 }
 
 impl RoundGoals {
@@ -4421,7 +4457,7 @@ impl RoundGoals {
     pub fn value(&self, o: &Outcome) -> f64 {
         let (planet, planet_ahead) = o.last.map_or((0.0, 0.0), |h| (self.planet[h as usize], self.planet_ahead[h as usize]));
         let money = o.spare * self.per_hand + o.spare_discards * self.per_discard + o.cash;
-        let long = (1.0 + planet * o.planets + self.dollar * money + o.seen).max(0.0) * o.grown.long.exp();
+        let long = (1.0 + planet * o.planets + self.dollar * money + o.seen).max(0.0) * (o.grown.long + o.grown.used).exp();
         o.won * long * chance_ratio(self.ahead, o.grown.ahead + planet_ahead * o.planets + self.dollar_ahead * money, 0.0)
     }
 
@@ -4445,10 +4481,10 @@ impl RoundGoals {
     }
 
     /// What the counted jokers' numbers on `b` are worth against the analysis start
-    /// (`JokerWorth::of`, both parts): where a round's outcome starts from, so every outcome is
+    /// (`JokerWorth::of`, both parts), with what the consumables used by then leave (`used`): where a round's outcome starts from, so every outcome is
     /// valued against the same start
     pub fn at(&self, b: &Board) -> Grown {
-        self.jokers_now(b).map_or(Grown::default(), |now| self.at_now(&now))
+        self.jokers_now(b).map_or(Grown::default(), |now| self.at_now(&now)) + Grown { used: used_long(b), ..Default::default() }
     }
 
     fn at_now(&self, now: &[Option<JokerNow>]) -> Grown {
@@ -4493,7 +4529,7 @@ impl RoundGoals {
             let later = match (played, then) {
                 (Some(p), Some(t)) => {
                     let spared = w.of(Some(JokerNow { numbers: p.numbers, counter: t.counter }));
-                    Grown { long: later.long.max(spared.long), ahead: later.ahead.max(spared.ahead) }
+                    Grown { long: later.long.max(spared.long), ahead: later.ahead.max(spared.ahead), used: later.used.max(spared.used) }
                 }
                 _ => later,
             };
@@ -4553,7 +4589,9 @@ fn play_on_instead(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards
     // the most a different finish could add by the cards that pay at round end: every one in
     // hand kept, a Blue Seal's planet the best one, against what this finish keeps
     let paying: Vec<Card> = pays_at_end(b, hand).into_iter().map(|i| hand[i]).collect();
-    let at = g.at(b);
+    // (both on what the finish's consumables leave the run, or what they add would count as more
+    // kept by it)
+    let at = Grown { used: used_long(fb), ..g.at(b) };
     let best = HandType::ALL.iter().map(|&h| g.planet_worth(h, at)).fold(0.0, f64::max);
     let dollar = g.dollar_worth(at);
     let most = best * seal_planets(b, &paying) + dollar * held_dollars(&paying);
@@ -4593,7 +4631,8 @@ fn play_on_instead(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards
     }
     // winning now (with its uses) and each way of playing on, on the same futures
     let start = RoundStart::at_decision(hand, deck, size, hands, discards, scored, target);
-    let fstart = RoundStart { hand: fh.to_vec(), ..start.clone() };
+    // (a use that destroys cards leaves the hand short until its next draw: `RoundStart::dealt`)
+    let fstart = RoundStart { hand: fh.to_vec(), ..start.clone() }.dealt();
     let mut moves: Vec<(&Board, &RoundStart, Move, &[Use])> = vec![(fb, &fstart, Move::Play(fw.to_vec()), fu)];
     moves.extend(alts.iter().map(|m| (b, &start, m.clone(), uses)));
     let vals = lookahead_values(&moves, seen_by, lookahead_seed(rng, hands, discards));
@@ -4737,8 +4776,12 @@ fn playing_on_adds(b: &Board, g: &RoundGoals, hand: &[Card], idx: &[usize], win:
     let played = step(b, &cards(idx), &rest(idx));
     // the finish's consumables used again on the board the play leaves, in order, on the whole
     // hand (the cards the play spent included, as the estimate plays them): the hand the finish
-    // was played from, its places as they were, so its play `fw` is the same cards
+    // was played from, its places as they were, so its play `fw` is the same cards (one that
+    // destroys cards moves the places: not replayed)
     let replayed = || -> Option<(Board, Vec<Card>)> {
+        if fused.iter().any(|u| !u.remove.is_empty()) {
+            return None;
+        }
         let (mut pb, mut h) = (played.clone(), hand.to_vec());
         for u in fused {
             (pb, h) = u.apply(&pb, &h)?;
@@ -4906,11 +4949,11 @@ fn finish_value(b: &Board, g: &RoundGoals, hand: &[Card], win: &[usize], hands: 
         // the jokers as the hand leaves them, against the analysis start, and what its cards do
         // in the blinds still ahead once played (The Pillar)
         let grown = if g.jokers.is_empty() {
-            Grown { long: 0.0, ahead: played_shift }
+            Grown { long: 0.0, ahead: played_shift, used: used_long(b) }
         } else {
             let mut after = b.clone();
             let _ = after.after_hand(s);
-            g.at(&after) + Grown { long: 0.0, ahead: played_shift }
+            g.at(&after) + Grown { ahead: played_shift, ..Default::default() }
         };
         let o = Outcome { won: 1.0, spare: (hands - 1) as f64, spare_discards: b.discards_left as f64, cash: s.dollars + money, planets, last: Some(s.hand), seen, grown, ..Default::default() };
         g.value(&o)
@@ -5032,21 +5075,24 @@ fn note_seen(b: &Board, hand: &[Card], acc: &mut Vec<(String, f64)>) {
 /// the biggest lift first (ties by key, not slot order). One that would put a card that pays
 /// at round end into your hand (`pays_at_end`: a Blue Seal, a Gold card) is held while the
 /// best hand keeps you on pace for the `need` left in `hands`: used at the finish
-/// (`finish_with_uses`) it's worth more. Others gain nothing by waiting. The ones used, in order.
+/// (`finish_with_uses`) it's worth more; so is one worth more to the run kept for a later hand
+/// than on its targets here (`Use::long` below nothing). Others gain nothing by waiting. The ones used, in order.
 fn use_if_better(b: &mut Board, hand: &mut Vec<Card>, uses: &[Use], used: &mut [bool], need: f64, hands: i64) -> Vec<usize> {
     let mut order = vec![];
     while used.iter().any(|u| !u) {
+        // the ones whose cards are in hand; with none, nothing to weigh
+        let left: Vec<(usize, Board, Vec<Card>)> = (0..uses.len()).filter(|&k| !used[k]).filter_map(|k| uses[k].apply(b, hand).map(|(b2, h2)| (k, b2, h2))).collect();
+        if left.is_empty() {
+            return order;
+        }
         let now = best_play(b, hand).map_or(0.0, |p| p.mean);
         let on_pace = keeps_pace(b, hand, hands.max(1), need);
         let pays = |b: &Board, h: &[Card]| pays_at_end(b, h).len();
         let mut best: Option<(f64, usize, Board, Vec<Card>)> = None;
-        for (k, u) in uses.iter().enumerate() {
-            if used[k] {
-                continue;
-            }
-            let Some((b2, h2)) = u.apply(b, hand) else { continue };
+        for (k, b2, h2) in left {
+            let u = &uses[k];
             // on the same board (the slot it frees is freed whenever it's used)
-            if on_pace && pays(&b2, &h2) > pays(&b2, hand) {
+            if on_pace && (u.long < 0.0 || pays(&b2, &h2) > pays(&b2, hand)) {
                 continue;
             }
             let lift = best_play(&b2, &h2).map_or(0.0, |p| p.mean);
@@ -5575,12 +5621,16 @@ pub(crate) fn play_round(board: &Board, start: &RoundStart, rng: &mut Rng, uses:
     let mut plays = Vec::new();
     let mut money = 0.0;
     let mut grown = Grown::default();
+    // (the consumables used before it are in what it starts from: `RoundGoals::at`)
+    let used_before = used_long(&b);
     // Cards worth drawing (`RoundGoals::seen`), per consumable: the best gain drawn so far. A
     // consumable used during the round (on its own fixed targets) takes its gain with it.
     let mut seen_by: Vec<(String, f64)> = b.goals.as_ref().map_or(vec![], |g| g.carried.clone());
     note_seen(&b, &hand, &mut seen_by);
     // (the first hand with every joker kept, when the start says so: `RoundStart::keep_jokers`)
     let mut keep_jokers = start.keep_jokers;
+    // (and with no consumable used before it: `RoundStart::keep_uses`)
+    let mut keep_uses = start.keep_uses;
     while hands > 0 && !hand.is_empty() {
         b.hands_left = hands;
         b.discards_left = discards;
@@ -5591,10 +5641,11 @@ pub(crate) fn play_round(board: &Board, start: &RoundStart, rng: &mut Rng, uses:
             grown += grown_since(&b, &was);
         }
         // the player's decision, on the cards it sees (`decide_unseen` while one in hand is face down)
+        let (uses, used) = if std::mem::take(&mut keep_uses) { (&[][..], &mut [][..]) } else { (&uses[..], &mut used[..]) };
         let act = if hand.iter().any(|c| c.face_down) {
-            decide_unseen(&mut b, &mut hand, &deck, &mut used, &mut seen_by, uses, hands, discards, total, start.target, size, rng)
+            decide_unseen(&mut b, &mut hand, &deck, used, &mut seen_by, uses, hands, discards, total, start.target, size, rng)
         } else {
-            decide_step(&mut b, &mut hand, &deck, &mut used, &mut seen_by, uses, hands, discards, total, start.target, size, rng).1
+            decide_step(&mut b, &mut hand, &deck, used, &mut seen_by, uses, hands, discards, total, start.target, size, rng).1
         };
         match act {
             Action::Play(mut idx, dig) => {
@@ -5620,6 +5671,7 @@ pub(crate) fn play_round(board: &Board, start: &RoundStart, rng: &mut Rng, uses:
                     money += won_money(&b, &hand);
                     let seen = seen_by.iter().map(|e| e.1).fold(0.0, f64::max);
                     let planets = seal_planets(&b, &hand);
+                    grown.used += used_long(&b) - used_before;
                     b.played_ante = played_ante;
                     // the round ends here: no draw owed (`BlindRules::prepped`)
                     b.blind.prepped = false;
@@ -5642,6 +5694,7 @@ pub(crate) fn play_round(board: &Board, start: &RoundStart, rng: &mut Rng, uses:
     }
     let won = total >= start.target;
     let seen = seen_by.iter().map(|e| e.1).fold(0.0, f64::max);
+    grown.used += used_long(&b) - used_before;
     b.played_ante = played_ante;
     // a lost round a joker saves (`Board::saves_lost_round`: Mr. Bones) ends for the board as a
     // won one does (`won_round`), and the joker that saved it is gone (state_events.lua
@@ -8455,11 +8508,11 @@ mod tests {
         // round (−1.5 by Ante 8 alone), floored at a lost round's nothing; as the parts combine,
         // the won round keeps ×0.125 of its value by Ante 8 and the chance σ(ln 1.5 − 3) / 0.6
         let g = RoundGoals { ahead: log_odds(0.6, 300), ..Default::default() };
-        let o = Outcome { won: 1.0, grown: Grown { long: 3.0 * 0.5f64.ln(), ahead: -3.0 }, ..Default::default() };
+        let o = Outcome { won: 1.0, grown: Grown { long: 3.0 * 0.5f64.ln(), ahead: -3.0, used: 0.0 }, ..Default::default() };
         let v = g.value(&o);
         assert!(v > 0.0 && (v - 0.125 * chance_at(1.5f64.ln() - 3.0) / 0.6).abs() < 1e-9, "{v}");
         // however much the jokers grow, getting through counts at most as a sure pass: 1 / 0.6
-        let big = Outcome { won: 1.0, grown: Grown { long: 0.0, ahead: 50.0 }, ..Default::default() };
+        let big = Outcome { won: 1.0, grown: Grown { ahead: 50.0, ..Default::default() }, ..Default::default() };
         assert!(g.value(&big) <= 1.0 / 0.6 + 1e-12 && g.value(&big) > 1.0 / 0.6 - 1e-9);
         // and a lost round is nothing
         assert_eq!(g.value(&Outcome { won: 0.0, ..big }), 0.0);
@@ -8868,6 +8921,77 @@ mod tests {
     }
 
     #[test]
+    fn a_consumable_that_destroys_cards_leaves_the_hand_short() {
+        // The Hanged Man on 2♣ and 4♦: the hand is short of them and your deck two cards
+        // smaller; with one of them no longer in hand it can't be used.
+        let mut b = sample_board(&["j_joker"]);
+        b.playing_cards = 52;
+        let hand = Card::parse_list("AS 2C KD 4D 9H").unwrap();
+        let hang = Use { key: "c_hanged_man".into(), remove: vec![hand[1], hand[3]], ..Default::default() };
+        assert_eq!(hang.removed_from(&hand), vec![1, 3]);
+        let (after, h) = hang.apply(&b, &hand).unwrap();
+        assert_eq!((h, after.playing_cards), (vec![hand[0], hand[2], hand[4]], 50));
+        assert!(hang.apply(&b, &hand[2..]).is_none());
+    }
+
+    #[test]
+    fn a_round_counts_the_deck_a_consumable_leaves_once_and_only_when_won() {
+        // A consumable whose deck is worth 0.2 more (log) by Ante 8 used now than kept: a round
+        // won with it is worth that much more, once however it's used (before the winning hand,
+        // or first and the round played on from there), and a lost one nothing.
+        let hand = Card::parse_list("AS AH AD AC KS 3S 2C 4D").unwrap();
+        let deck: Vec<Card> = standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.same_kind(c))).collect();
+        let mut b = sample_board(&["j_joker"]);
+        b.goals = Some(RoundGoals::default());
+        let start = |target: f64| RoundStart { hand: hand.clone(), deck: deck.clone(), hand_size: 8, hands: 4, discards: 3, scored: 0.0, target, fresh: false, ..Default::default() };
+        let used = |long: f64| Use { key: "c_test".into(), swap: vec![(hand[6], hand[6])], long, ..Default::default() };
+        let g = b.goals.clone().unwrap();
+        let long = |target: f64, long: f64| sim_round_uses(&b, &start(target), &mut Rng::new(3), &[used(long)]).grown.used;
+        assert!((long(100.0, 0.2) - 0.2).abs() < 1e-12);
+        // used first, then the winning play: counted from the board's goals
+        let (b2, h2) = used(0.2).apply(&b, &hand).unwrap();
+        let s2 = RoundStart { hand: h2, ..start(100.0) };
+        let win = Move::Play(vec![0, 1, 2, 3]);
+        let value = |b: &Board, s: &RoundStart, m: &Move| g.value(&outcomes_after(b, s, m, 0..1, 7, &[])[0]);
+        let (with, without) = (value(&b2, &s2, &win), value(&b, &start(100.0), &win));
+        assert!((with / without - 0.2f64.exp()).abs() < 1e-9, "{with} {without}");
+        assert_eq!(value(&b2, &RoundStart { target: 1e12, ..s2.clone() }, &win), 0.0);
+        // used first, then a move that doesn't win yet: the player's later hands start from it
+        let dig = Move::Discard(vec![5, 7]);
+        let (with, without) = (value(&b2, &s2, &dig), value(&b, &start(100.0), &dig));
+        assert!((with / without - 0.2f64.exp()).abs() < 1e-9, "counted once in a round played on: {with} {without}");
+    }
+
+    #[test]
+    fn a_consumable_better_kept_is_used_for_score_only_when_the_round_needs_it() {
+        // Every hand a level up lifts the best play. On pace without it, one whose deck is worth
+        // less used now than kept stays held; one worth as much is used, and so is the first
+        // where the round isn't on pace. Fails without `Use::long` in `use_if_better`.
+        let hand = Card::parse_list("AS AH AD AC KS 3S 2C 4D").unwrap();
+        let b = sample_board(&["j_joker"]);
+        let used = |long: f64, need: f64| {
+            let up = Use { key: "c_test".into(), levels: [1; 12], long, ..Default::default() };
+            use_if_better(&mut b.clone(), &mut hand.clone(), &[up], &mut [false], need, 4).len()
+        };
+        assert_eq!((used(0.0, 100.0), used(-0.2, 100.0), used(-0.2, 1e9)), (1, 0, 1));
+    }
+
+    #[test]
+    fn a_hand_short_since_its_last_draw_plays_as_it_is_when_the_player_moves_first() {
+        // Two cards destroyed since the last draw, one hand and no discard left: the round is
+        // played with the six cards held (a Pair of 2s), not on two more off a pile of Aces, for a
+        // first move given or the player's own (`outcomes_played`, Best play's screens).
+        let hand = Card::parse_list("2S 2H 4D 6C 8S TD").unwrap();
+        let deck = Card::parse_list("AS AH AD AC").unwrap().repeat(5);
+        let b = sample_board(&["j_joker"]);
+        let start = RoundStart { hand, deck, hand_size: 8, hands: 1, discards: 0, scored: 0.0, target: 1e9, fresh: false, ..Default::default() }.dealt();
+        assert_eq!(start.short, 2);
+        let given = outcomes_after(&b, &start, &Move::Play(vec![0, 1]), 0..8, 7, &[]);
+        let own = outcomes_played(&b, &start, 0..8, 7, &[]);
+        assert!(given.iter().zip(&own).all(|(g, o)| g.total == o.total && o.total > 0.0), "{:?}", own.iter().map(|o| o.total).collect::<Vec<_>>());
+    }
+
+    #[test]
     fn a_consumable_used_mid_round_stops_counting_its_cards() {
         // The simulated player uses the consumable at its first decision (it lifts every hand a
         // level): drawing its "worth drawing" card later in the round then counts for nothing.
@@ -9136,7 +9260,7 @@ mod tests {
         assert_eq!(g.played_shift(&[bonus, cards[3]]), 0.0);
         // in a round's value as a shift of the blinds ahead: a won round playing the Queens is
         // worth less than one that doesn't
-        let won = |grown: f64| g.value(&Outcome { won: 1.0, grown: Grown { long: 0.0, ahead: grown }, ..Default::default() });
+        let won = |grown: f64| g.value(&Outcome { won: 1.0, grown: Grown { ahead: grown, ..Default::default() }, ..Default::default() });
         assert!(won(g.played_shift(&cards[..2])) < won(g.played_shift(&cards[3..])));
         assert_eq!(won(g.played_shift(&cards[3..])), 1.0);
     }
