@@ -2773,7 +2773,7 @@ impl Spending {
     pub fn new(lr: &LongRun, pool: &[Candidate], tarots: &[TarotValue], tarot_long: &[f64]) -> Spending {
         let gain = |vals: Vec<f64>, k: usize| if vals.is_empty() { 0.0 } else { (best_of_subsets(&vals, k).0 - 1.0).max(0.0) };
         let arcana = gain(tarot_long.iter().zip(tarots).filter(|(_, t)| !t.spectral).map(|(v, _)| v.max(1.0)).collect(), 3);
-        let spectral = gain(tarot_long.iter().zip(tarots).filter(|(_, t)| t.spectral).map(|(v, _)| v.max(1.0)).collect(), 2);
+        let spectral = gain(tarot_long.iter().zip(tarots).filter(|(_, t)| t.in_pack_pool(lr.ctx.data, true)).map(|(v, _)| v.max(1.0)).collect(), 2);
         let celestial = gain(HandType::ALL.iter().map(|&h| lr.planet(h).max(1.0)).collect(), 3);
         let buffoon = gain(pool.iter().map(|c| c.long_mult.unwrap_or(1.0).max(1.0)).collect(), 2);
         let pack_gain = (4.0 * arcana + 4.0 * celestial + 1.2 * buffoon + 0.6 * spectral) / (4.0 + 4.0 + 4.0 + 1.2 + 0.6);

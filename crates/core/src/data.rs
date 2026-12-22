@@ -39,6 +39,10 @@ pub struct Center {
     /// Not offered once this pool flag is set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub no_pool_flag: Option<String>,
+    /// Never drawn from its set's pool (common_events.lua `get_current_pool`: The Soul, Black
+    /// Hole): a pack's card turns into one on a roll of its own, 0.3% a card (`create_card`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -169,6 +173,7 @@ pub fn extract_from_game_lua(src: &str, game_version: &str) -> Result<GameData, 
                 enhancement_gate: v.get("enhancement_gate").str().map(str::to_string),
                 yes_pool_flag: v.get("yes_pool_flag").str().map(str::to_string),
                 no_pool_flag: v.get("no_pool_flag").str().map(str::to_string),
+                hidden: v.get("hidden").bool().unwrap_or(false),
             }),
             "tags" => tags.push(Tag {
                 key: key.to_string(),
@@ -204,6 +209,9 @@ mod tests {
         assert_eq!(jolly.config["t_mult"], 8);
         assert_eq!(d.center("j_duo").unwrap().config["Xmult"], 2);
         assert_eq!(d.blind("bl_big").unwrap().mult, 1.5);
+        // the two Spectrals no pool holds (game.lua `hidden = true`)
+        let hidden: Vec<&str> = d.centers.iter().filter(|c| c.hidden).map(|c| c.key.as_str()).collect();
+        assert_eq!(hidden, ["c_soul", "c_black_hole"]);
     }
 
     #[test]

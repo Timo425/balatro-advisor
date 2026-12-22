@@ -83,6 +83,13 @@ pub fn row_effect(key: &str) -> Option<RowEffect> {
     }
 }
 
+/// Whether `key` (as used: `as_used`) puts a new joker on your row, so it needs a free slot
+/// first (card.lua `Card:can_use_consumeable`) and, on a full row, a joker of yours sold. Not
+/// Ankh or Hex, which destroy jokers and pay nothing for them (`Card:use_consumeable`)
+pub fn creates_joker(key: &str, last: Option<&str>) -> bool {
+    matches!(row_effect(as_used(key, last)), Some(RowEffect::Creates(_)))
+}
+
 /// The edition `poll_edition(key, nil, no_negative, guaranteed)` gives (common_events.lua: the
 /// poll's thresholds 1 − 0.006·25 for Polychrome and 1 − 0.02·25 for Holo, Foil below): Aura's
 /// edition, and The Wheel of Fortune's on a joker. Chances sum to 1.

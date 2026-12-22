@@ -3150,7 +3150,8 @@
       "set": "Spectral",
       "order": 17,
       "cost": 4,
-      "config": {}
+      "config": {},
+      "hidden": true
     },
     {
       "key": "c_black_hole",
@@ -3158,7 +3159,8 @@
       "set": "Spectral",
       "order": 18,
       "cost": 4,
-      "config": {}
+      "config": {},
+      "hidden": true
     },
     {
       "key": "c_fool",

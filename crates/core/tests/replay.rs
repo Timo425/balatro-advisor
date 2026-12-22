@@ -134,6 +134,18 @@ fn replayed_states_give_the_expected_advice() {
                 }
             }
         }
+        // Hex and Ankh destroy jokers and pay nothing; Wraith leaves $0 (card.lua
+        // `Card:use_consumeable`): the money each option leaves says so
+        for o in a["options"].as_array().into_iter().flatten().filter(|o| o["kind"] == "tarot") {
+            let want = match o["key"].as_str() {
+                Some("c_hex" | "c_ankh") => a["dollars"].as_f64().unwrap_or(0.0) - o["cost"].as_f64().unwrap_or(0.0),
+                Some("c_wraith") => 0.0,
+                _ => continue,
+            };
+            if o["money_after"].as_f64() != Some(want) {
+                failures.push(format!("{name}: {} leaves ${}, expected ${want}", o["label"], o["money_after"]));
+            }
+        }
         let bp = &a["best_play"];
         // whether the best move uses card `c`: a label ("9♠"), or "#n", the nth card from the left
         // of your hand as it sits (a face-down card, or one of two alike: by its place, through

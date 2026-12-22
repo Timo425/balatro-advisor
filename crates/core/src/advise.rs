@@ -911,7 +911,32 @@ pub struct Targets {
     pub ordered: bool,
 }
 
+impl ShopOption {
+    /// The joker of yours (its place in the row) sold first so this option's Judgement, Wraith or
+    /// The Soul has a free slot to make its joker in (`RowCreateSale`; The Fool copying one: sold
+    /// when the copy is used). Told by the card's effect, not by the jokers its board loses: Hex
+    /// and Ankh destroy theirs and pay nothing
+    fn committed_sale(&self, run: &RunState) -> Option<usize> {
+        let creates = self.kind == "tarot" && self.key.as_deref().is_some_and(|k| crate::engine::consumable::creates_joker(k, run.last_tarot_planet.as_deref()));
+        self.board.removed.first().copied().filter(|&i| creates && i < run.jokers.len())
+    }
+
+    /// Whether using it sets your money to $0 (Wraith), its price, a sale and a debt included.
+    /// (The Fool copies only a tarot or a planet)
+    fn wipes_money(&self) -> bool {
+        self.kind == "tarot" && self.key.as_deref() == Some("c_wraith")
+    }
+}
+
 impl TarotValue {
+    /// Whether an Arcana (`spectral`: Spectral) pack's cards are drawn from a pool that holds it
+    /// (common_events.lua `get_current_pool`): not The Soul or Black Hole, which a pack's card is
+    /// only on a roll of its own (0.3% a card, `create_card`), counted as never (the register's
+    /// "Tags" row says what that leaves out)
+    fn in_pack_pool(&self, data: &GameData, spectral: bool) -> bool {
+        self.spectral == spectral && !data.center(&self.key).is_some_and(|c| c.hidden)
+    }
+
     /// The deck change it makes, by Ante 8 (`LongRun::decks_value`): its deck, or its outcomes'
     /// decks (a random effect, or one on a face-down card: one for each of what it could be),
     /// with the round change that comes with it (`round`); `None` when it changes no deck.
@@ -1315,6 +1340,38 @@ fn pack_value_by(best: impl Fn(f64) -> f64, second: Option<f64>, skip: f64) -> f
     match second {
         None => best(skip),
         Some(s) => best(1.0) * s.max(skip),
+    }
+}
+
+/// The Legendary jokers The Soul can make, each as likely (common_events.lua `get_current_pool`:
+/// not one you hold, unless Showman's out), your joker `sold` sold first
+fn legendary_pool<'a>(run: &RunState, data: &'a GameData, sold: Option<usize>) -> Vec<&'a crate::data::Center> {
+    let left: Vec<&crate::save::JokerCard> = run.jokers.iter().enumerate().filter(|(i, _)| Some(*i) != sold).map(|(_, j)| j).collect();
+    let owned: Vec<&str> = left.iter().map(|j| j.key.as_str()).collect();
+    let showman = left.iter().any(|j| j.key == "j_ring_master" && !j.debuff);
+    data.jokers()
+        .filter(|c| c.rarity == Some(4) && crate::engine::in_joker_pool(c, &owned, showman, &run.pool_flags, &[]) && !run.banned_keys.contains(&c.key))
+        .collect()
+}
+
+/// The Emperor's note with room for both its tarots (an option's says what it has room for)
+const EMPEROR_NOTE: &str = "creates 2 random tarots";
+
+/// How many tarots The Emperor makes (card.lua `Card:use_consumeable`: `min(2, card_limit -
+/// #cards)`): one you hold leaves its own slot first (button_callbacks.lua `G.FUNCS.use_card`),
+/// one from the shop or a pack takes none of yours. The Fool copying it the same: its copy sits
+/// where The Fool did, or in a free slot it then leaves
+fn emperor_makes(run: &RunState, held: bool) -> usize {
+    let free = (run.consumable_slots - run.consumables.len() as i64).max(0);
+    (free + held as i64).min(2) as usize
+}
+
+/// What `money` (your money when Wraith is used, a sale's with it: `sale`) turned to $0 is, as said
+fn wiped_note(money: f64, sale: bool) -> String {
+    match money.round() as i64 {
+        0 => "sets your money to $0".into(),
+        m if m < 0 => format!("clears your debt (${}{})", -m, if sale { " after the sale" } else { "" }),
+        m => format!("takes all your money (${m}{})", if sale { ", the sale's included" } else { "" }),
     }
 }
 
@@ -2621,24 +2678,24 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             } else if t.key == "c_black_hole" {
                 lr.value(&Gain { all_levels: 1, ..Default::default() })
             } else if t.key == "c_wraith" && t.simulated {
-                // a random Rare (bad ones are sold), paid for with all your money (including any
-                // sale proceeds from freeing a slot first: Wraith zeroes G.GAME.dollars after)
+                // a random Rare (bad ones are sold), paid for with all your money, a debt cleared
+                // with it (card.lua: `ease_dollars(-G.GAME.dollars)` after the joker's made), and
+                // the sale's that freed its slot. Its own price is part of what it takes: none
+                // again where it's an option's (below)
                 let (src, floor, wiped_sale) = match row_sale {
                     Some(rs) => (rs.pool.as_slice(), lr.sold_now(rs.index).unwrap_or(1.0), run.jokers[rs.index].sell_value as f64),
                     None => (pool_entries, 1.0, 0.0),
                 };
                 let rares: Vec<f64> = src.iter().filter(|c| c.rarity_n == 3).map(|c| c.long_mult.unwrap_or(floor).max(floor)).collect();
                 let avg = if rares.is_empty() { floor } else { rares.iter().sum::<f64>() / rares.len() as f64 };
-                avg * lr.value(&Gain::money(t.money_gain - wiped_sale))
+                avg * lr.value(&Gain::money(-(run.dollars + wiped_sale)))
             } else if t.key == "c_soul" && t.simulated {
                 let (sell, base, floor) = match row_sale {
                     Some(rs) => (Some(rs.index), lr.replace_base(rs.index), lr.sold_now(rs.index).unwrap_or(1.0)),
                     None => (None, lr.l0, 1.0),
                 };
-                let legends: Vec<f64> = data
-                    .centers
-                    .iter()
-                    .filter(|c| c.set == "Joker" && c.rarity == Some(4))
+                let legends: Vec<f64> = legendary_pool(run, data, sell)
+                    .into_iter()
                     .filter_map(|c| Joker::from_key(&c.key, data))
                     .map(|j| (lr.long_of(&j, sell, 0, false) / base).max(floor))
                     .collect();
@@ -2664,6 +2721,10 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             // (none valued, as in a blind's quick pass with only spectrals held: ×1.00)
             let avg = (others.iter().sum::<f64>() / others.len().max(1) as f64).max(1.0);
             tarot_long[ei] = avg * avg;
+            // (The Fool copying it: known only now)
+            if run.last_tarot_planet.as_deref() == Some("c_emperor") && let Some(fi) = tarots.iter().position(|t| t.key == "c_fool") {
+                tarot_long[fi] = tarot_long[ei];
+            }
         }
         for (t, l) in tarots.iter_mut().zip(&tarot_long) {
             t.long_mult = Some(*l);
@@ -2692,16 +2753,11 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             let size = o.key.as_deref().and_then(|k| pack_size(data, k));
             if o.kind == "tarot" && o.money_gain <= 0.0 && !money_card(o) {
                 if let Some(i) = o.key.as_ref().and_then(|k| tarots.iter().position(|t| &t.key == k)) {
-                    let mult = if o.key.as_deref() == Some("c_emperor") {
-                        // card.lua `Card:use_consumeable`: Emperor creates min(2, card_limit - #cards)
-                        // tarots; a held Emperor vacates its own slot first.
-                        let free = (run.consumable_slots - run.consumables.len() as i64).max(0);
-                        let slots = if o.label.ends_with("(you have it)") { (free + 1).min(2) } else { free.min(2) };
-                        tarot_long[i].sqrt().powi(slots as i32)
-                    } else {
-                        tarot_long[i]
-                    };
-                    o.long_mult = Some(mult * price(o.cost));
+                    // (`tarot_long` counts The Emperor's two tarots)
+                    let used = crate::engine::consumable::as_used(&tarots[i].key, run.last_tarot_planet.as_deref());
+                    let mult = if used == "c_emperor" { tarot_long[i].sqrt().powi(emperor_makes(run, o.label.ends_with("(you have it)")) as i32) } else { tarot_long[i] };
+                    // (Wraith takes all your money, so its price with it: in `tarot_long`)
+                    o.long_mult = Some(if o.wipes_money() { mult } else { mult * price(o.cost) });
                 }
             } else if o.kind == "pack" && o.label.contains("Celestial") && let Some((k, choose)) = size {
                 // planets: a level for their hand, and ×0.1 for Constellation each; a Mega pack's
@@ -2712,7 +2768,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                     o.note.push_str(&skip_note);
                 }
             } else if o.kind == "pack" && o.label.contains("Spectral") && let Some((k, choose)) = size {
-                let vals: Vec<f64> = tarot_long.iter().zip(&tarots).filter(|(_, t)| t.spectral).map(|(v, _)| *v).collect();
+                let vals: Vec<f64> = tarot_long.iter().zip(&tarots).filter(|(_, t)| t.in_pack_pool(data, true)).map(|(v, _)| *v).collect();
                 // a Mega pack's second pick isn't counted (only skipping instead of it)
                 o.long_mult = Some(pack_value(&vals, k, (choose > 1).then_some(1.0), skip) * price(o.cost));
                 o.note.push_str(&skip_note);
@@ -2899,11 +2955,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         // count it again (as a standalone `sell` option); Wraith wipes all cash after the sale
         if let Some(rs) = row_sale.filter(|rs| lr.gone_anyway(rs.index)) {
             let money = run.jokers[rs.index].sell_value as f64;
-            for o in options.iter().filter(|o| {
-                o.kind == "tarot"
-                    && o.board.removed == [rs.index]
-                    && o.key.as_deref().is_some_and(|k| crate::engine::consumable::as_used(k, run.last_tarot_planet.as_deref()) != "c_wraith")
-            }) {
+            for o in options.iter().filter(|o| o.committed_sale(run) == Some(rs.index) && !o.wipes_money()) {
                 extra_money.insert(o.label.clone(), -money);
             }
         }
@@ -3797,7 +3849,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             t.what = match tag {
                 "tag_charm" | "tag_ethereal" => {
                     let spectral = tag == "tag_ethereal";
-                    let picks: Vec<(f64, f64)> = tarots.iter().zip(&tarot_long).filter(|(t, _)| t.spectral == spectral).map(|(t, l)| (t.p_win.max(p_boss), *l)).collect();
+                    let picks: Vec<(f64, f64)> = tarots.iter().zip(&tarot_long).filter(|(t, _)| t.in_pack_pool(data, spectral)).map(|(t, l)| (t.p_win.max(p_boss), *l)).collect();
                     let k_cards = if spectral { 2 } else { 5 };
                     if chance {
                         t.boss_p = best_of_packs(&picks.iter().map(|x| x.0).collect::<Vec<_>>(), k_cards, n);
@@ -4348,6 +4400,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         let grows = best_play.as_ref().is_some_and(|b| !b.grows.is_empty());
         let skips = blind_views.iter().any(|b| b.skip.is_some());
         let counts_ahead = best_play.as_ref().is_some_and(|b| b.counts_ahead);
+        let sells_first = row_sale.is_some();
         Analysis {
             schema_version: 1,
             deck: run.deck.clone(),
@@ -4376,7 +4429,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             best_play,
             gold: gold.map(|g| GoldSummary { have: g.have_gold, total: g.total, this_run_counts: run.stake >= 8 }),
             caveats: run.snapshot.caveats.clone(),
-            heuristics: analysis_notes(&ctx, run, skips, holds, grows, counts_ahead).into_iter().chain((!pairs.sims.is_empty()).then_some(PAIR_NOTE)).chain(beside_pack.iter().copied()).collect(),
+            heuristics: analysis_notes(&ctx, run, skips, holds, grows, counts_ahead).into_iter().chain((!pairs.sims.is_empty()).then_some(PAIR_NOTE)).chain(beside_pack.iter().copied()).chain(sells_first.then_some(ROW_SALE_NOTE)).collect(),
             save_age_secs: run.snapshot.age_secs,
             live: run.snapshot.live,
             order_tips: order_tips(run, data, &tarots),
@@ -4523,6 +4576,10 @@ const TAG_SKIPS: &[(&str, f64, f64)] = &[
 
 /// Said with a skip-or-play comparison (`SkipCompare`)
 const SKIP_NOTE: &str = "Skip or play compares the chance to get through this ante (playing, the blind you choose and the boss; the shops before the boss counted, one fewer if you skip; with the Small Blind on offer, each side's boss chance is taken times what the Big Blind does to it (the runs it loses, and what your jokers grow in it): the Big and the boss played one after the other on the same simulated runs, each carrying what that side's shops before it find (playing, the shop after the Small Blind before the Big; skipping, none) as a multiplier on every score, sized so the boss alone gets through as often as that shop estimate says, as Best play's blinds ahead (heuristic); a tag's pack or planets taken at once lift the Big Blind as they lift the boss, a Juggle Tag's hand size counts there) × the next ante's boss × √(By Ante 8 × the strength at the next ante's boss), as the shop ranking measures its options: that strength is what each side's money finds in the shops before that boss, and skipping, what Meteor's planets or a joker the skip grows add there (heuristic, as the shop ranking's; a tag's pack or joker isn't counted there, nor in the next ante's boss chance: only in this ante's chance and in By Ante 8). Each side's shops may sell a joker of yours for a better find, from the board that side leaves: this ante's with a Rare, Uncommon or Buffoon Tag's joker on it in a free slot (a Rare or Uncommon Tag's only with a shop before the boss), priced as the shop's jokers of its rarity on average (heuristic); the next ante's from your board, the tag's joker not on it, as its strength there isn't counted (heuristic). Each round's chance (the blind you choose and the boss, and the next ante's boss) counts at least a chance told from none (3 wins in its rounds, as in the shop ranking), so a round hopeless both ways leaves the rest to decide. Close: as two shop options are tied, unless one is ahead by more than two standard errors, of what the simulated rounds and the shops ahead may move the two by (their luck, the same rounds and shops for both, so what both owe to it cancels) and 1.5% of the larger added in squares, so by 3% of the larger at least (heuristic). A tag whose effect isn't valued gives no verdict (not modelled). Each Double Tag you hold copies the tag skipping takes: each copy counted as the tag again (its money, Economy's each doubling the money it then finds; its packs or jokers each the same again, their By Ante 8 values multiplied, the best card for this ante's boss among packs drawn apart; a Buffoon pack past your free joker slots counted as its two picks sold, a Rare or Uncommon joker past them as nothing, and a copy's joker not one more on the board the shops' walks start from: heuristic). Playing keeps them for the next tag you skip for: what its copies add to the one copy that skip takes anyway, counted the same way (its money on top of the round's), in playing's By Ante 8 only (not this ante's chance or the strength at the next ante's boss, where the skip side's money counts too: heuristic): with the Small Blind on offer, the Big Blind's tag, skipped as often as you skipped for that tag in your saved runs; then each blind left before the win ante's boss, skipped as often as you skip a blind there, for a tag as the tags you skipped for (heuristic: valued on your board as it is, as if taken now, a money tag from your money after this round with nothing spent in the shops between; a copy of a tag whose effect isn't valued, or of one that acts only on a round's chance, the Juggle Tag, as the mean of those that are).";
+
+/// Said where a joker-creating card is valued on a full row, on offer or in a pack or The
+/// Emperor's draw (`RowCreateSale`)
+const ROW_SALE_NOTE: &str = "With your joker slots full, Judgement, Wraith and The Soul (and The Fool copying Judgement) need one of your jokers sold before you see the joker they make: they're valued with a perished one sold, else the one whose loss leaves your board the most, alone (heuristic: the sales aren't tried against each other as a joker on offer's swaps are, so another of yours may be the better one to give up). What they make is averaged over the jokers the game can make, one worth less than what the sale leaves sold in turn. Judgement's and Wraith's joker is read at the price a shop would ask for it, though it's free (heuristic: reads them low, most often by under 4% of their By Ante 8, more where money is short), and the joker sold isn't counted among those they can make.";
 
 /// Said where two jokers on screen are an option bought together (`pair_options`)
 const PAIR_NOTE: &str = "Two jokers on the shop's screen that the money pays for are also one option, bought together (its note gives the steps: which is bought first and what's sold for each), valued on the board both leave as one joker on offer is, with your jokers to sell for their room raced as a joker's swaps are. Neither of the two is counted as one a later find may take the place of (heuristic: reads a pair low where a later find would beat one of them); the money left shown leaves out the sales' money, as a single swap's does. Neither is valued at least at what selling it later for a typical find would give, as a single joker is, and two jokers that change a card each round (DNA) each count their factor measured alone, multiplied (heuristic). Not modelled: a perishable joker in a pair, three jokers bought together, a pack's two picks together, a pair on a row with more jokers than slots, one bought on Credit Card's debt, or a sale made before the first buy where a free slot would take it.";
@@ -6152,7 +6209,7 @@ fn shop_options(
             let creates = matches!(crate::engine::consumable::row_effect(last), Some(crate::engine::consumable::RowEffect::Creates(_)));
             let sale_note = if creates && (run.jokers.len() as i64) >= run.joker_slots {
                 match row_sale {
-                    Some(rs) if rs.perished => format!("; to use it, sell {} first (perished)", rs.name),
+                    Some(rs) if rs.perished => format!("; to use it, sell {} first (perished: debuffed for good)", rs.name),
                     Some(rs) => format!("; to use it, sell {} first", rs.name),
                     None => "; needs a free joker slot, and no sale frees one".into(),
                 }
@@ -6193,6 +6250,15 @@ fn shop_options(
                 _ => (t.money_gain, t.note.clone()),
             };
             let (sell_index, sell_key, board) = tarot_sale(&c.key);
+            // (Wraith takes what its price and the sale leave)
+            let note = if c.key == "c_wraith" {
+                let held = run.dollars + sell_index.map_or(0.0, |i| run.jokers[i].sell_value as f64);
+                let left = held - c.cost as f64;
+                // (one you can't pay for would leave no debt: no money left to take)
+                note.replace(&wiped_note(held, sell_index.is_some()), &wiped_note(if held >= 0.0 { left.max(0.0) } else { left }, sell_index.is_some()))
+            } else {
+                note
+            };
             let o = ShopOption { then: None, board, hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index, sell_key, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: c.name.clone(), kind: "tarot".into(), cost: c.cost, p_win: t.p_win, note, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain, long_mult: None, key: Some(c.key.clone()), desc: None };
             // bought to hold in a slot, where it pays more at a shop ahead (`shop_hold_plans`)
             if let Some(h) = shop_holds.iter().find(|(name, _)| *name == c.name).map(|(_, h)| *h) {
@@ -6216,7 +6282,7 @@ fn shop_options(
     }
     for pk in run.shop.as_ref().map(|s| s.boosters.clone()).unwrap_or_default().iter().filter(|p| p.key.starts_with("p_spectral")) {
         let Some((extra, _)) = pack_size(data, &pk.key) else { continue };
-        let spectrals: Vec<&TarotValue> = tarots.iter().filter(|t| t.spectral).collect();
+        let spectrals: Vec<&TarotValue> = tarots.iter().filter(|t| t.in_pack_pool(data, true)).collect();
         let vals: Vec<f64> = spectrals.iter().map(|t| t.p_win.max(now)).collect();
         let (avg, top) = best_of_subsets(&vals, extra);
         out.push(ShopOption { then: None, board: Default::default(), hold: None, offer: None,
@@ -6374,7 +6440,7 @@ fn shop_options(
     let reachable = sim::hand_reachability(&ctx.base, &ctx.fresh_deck, run.hand_size.max(1) as usize, 400, ctx.opts.seed);
     // Packs: the best of what they hold, at the next ante too
     let tarot_next = |spectral: bool| -> Vec<f64> {
-        tarots.iter().filter(|t| t.spectral == spectral && t.reach_now > 0.0).map(|t| (t.reach / t.reach_now).max(1.0)).collect()
+        tarots.iter().filter(|t| t.in_pack_pool(data, spectral) && t.reach_now > 0.0).map(|t| (t.reach / t.reach_now).max(1.0)).collect()
     };
     for o in out.iter_mut().filter(|o| o.kind == "pack") {
         let Some((k, choose)) = o.key.as_deref().and_then(|k| pack_size(data, k)) else { continue };
@@ -6403,6 +6469,14 @@ fn shop_options(
         {
             o.next_strength = Some(t.reach / t.reach_now);
         }
+        if o.kind == "tarot" && o.key.as_deref() == Some("c_emperor") {
+            let made = match emperor_makes(run, o.label.ends_with("(you have it)")) {
+                0 => "creates no tarot: no free consumable slot",
+                1 => "creates 1 random tarot",
+                _ => EMPEROR_NOTE,
+            };
+            o.note = o.note.replace(EMPEROR_NOTE, made);
+        }
         if o.kind == "planet" {
             o.rounds = o.key.as_deref().and_then(rounds_of).unwrap_or_default();
             o.reach = o.key.as_deref().and_then(reach_of);
@@ -6411,18 +6485,12 @@ fn shop_options(
             o.flex = hand.map(|h| reachable[h as usize]);
         }
         // (a pair's money is checked step by step where it's made, its sales counted: `pair_options`)
-        // Full-row joker-creating tarot (or The Fool copying one): count the sold joker's sell
-        // value, except Wraith which sets money to $0 after the sale (card.lua).
-        let sale_back = if o.kind == "tarot"
-            && o.board.removed.len() == 1
-            && o.key.as_deref().is_some_and(|k| crate::engine::consumable::as_used(k, run.last_tarot_planet.as_deref()) != "c_wraith")
-        {
-            run.jokers.get(o.board.removed[0]).map_or(0.0, |j| j.sell_value as f64)
-        } else {
-            0.0
-        };
+        // The joker sold first for a joker-creating tarot on a full row pays its sell value;
+        // Wraith leaves $0 whatever you held, its price, the sale and a debt included (card.lua
+        // `Card:use_consumeable`: `ease_dollars(-G.GAME.dollars)`)
+        let sale_back = o.committed_sale(run).map_or(0.0, |i| run.jokers[i].sell_value as f64);
         o.unaffordable = o.then.is_none() && o.cost as f64 > run.dollars;
-        o.money_after = run.dollars - o.cost as f64 + o.money_gain + sale_back;
+        o.money_after = if o.wipes_money() { 0.0 } else { run.dollars - o.cost as f64 + o.money_gain + sale_back };
         o.interest_now = run.interest(run.dollars, run.interest_amount, run.interest_cap);
         // (a voucher's on the cap it leaves: Seed Money's, Money Tree's, `plan::apply_voucher`)
         let after = o.key.as_deref().filter(|_| o.kind == "voucher").map(|k| {
@@ -7118,9 +7186,11 @@ fn tarot_values(
     use crate::model::{Enhancement, Rank, Suit};
     let quick = ctx.opts.quick && run.screen.in_blind();
     let tarots: Vec<&crate::data::Center> =
-        data.centers.iter().filter(|c| c.set == "Tarot" || c.set == "Spectral").filter(|c| !quick || run.consumables.iter().any(|h| h.key == c.key)).collect();
+        data.centers.iter().filter(|c| c.set == "Tarot" || c.set == "Spectral").filter(|c| !quick || run.consumables.iter().any(|h| h.key == c.key))
+            // (The Soul, Black Hole: in no pool to dig for them in, so valued where they're on offer or held)
+            .filter(|c| !c.hidden || valued_singly(run, &c.key)).collect();
     let total_rate = run.shop_rates.joker + run.shop_rates.tarot + run.shop_rates.planet + run.shop_rates.spectral + run.shop_rates.playing_card;
-    let per_card = if total_rate > 0.0 { run.shop_rates.tarot / total_rate / tarots.len().max(1) as f64 } else { 0.0 };
+    let per_card = if total_rate > 0.0 { run.shop_rates.tarot / total_rate / tarots.iter().filter(|c| c.set == "Tarot").count().max(1) as f64 } else { 0.0 };
     let per_shop = 1.0 - (1.0 - per_card).powi(run.shop_rates.slots.max(1) as i32);
 
     // The blind being played, when one is (`spec`: the round the odds are on, the ante's hardest)
@@ -7261,7 +7331,7 @@ fn tarot_values(
 
     let hz_idx = ctx.specs.iter().position(|x| x.horizon);
     let money_gain = |key: &str| -> Option<f64> { Pays::of(data, run, key).map(|p| p.paid(run.dollars, 0.0)) };
-    let n_spectral = tarots.iter().filter(|c| c.set == "Spectral").count().max(1);
+    let n_spectral = tarots.iter().filter(|c| c.set == "Spectral" && !c.hidden).count().max(1);
     let spectral_per_shop = if total_rate > 0.0 {
         1.0 - (1.0 - run.shop_rates.spectral / total_rate / n_spectral as f64).powi(run.shop_rates.slots.max(1) as i32)
     } else {
@@ -7279,7 +7349,7 @@ fn tarot_values(
     let spectral_value = |t: &crate::data::Center, sims: usize| -> TarotValue {
         let tv = |p: f64, reach: f64, note: String, simulated: bool, deck: Option<Vec<Card>>, gain: f64| TarotValue {
             use_effect: None, target: None, targets: None, targets_later: false, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral: true, deck, key: t.key.clone(), name: t.name.clone(), p_win: p, note, simulated,
-            per_shop: spectral_per_shop, reach, reach_now, money_gain: gain,
+            per_shop: if t.hidden { 0.0 } else { spectral_per_shop }, reach, reach_now, money_gain: gain,
         };
         let mut rng = crate::engine::Rng::new(ctx.opts.seed ^ 0x5bec ^ t.order as u64);
         // The cards in hand; with none on screen, a random hand's worth (not the whole deck)
@@ -7387,6 +7457,7 @@ fn tarot_values(
                     };
                     return tv(now, reach_now, msg.into(), false, None, 0.0);
                 }
+                // (a joker that does nothing for you is sold: never below the board it's made on)
                 let (p_floor, r_floor) = match row_sale {
                     Some(rs) => (rs.without_p, rs.without_hz),
                     None => (now, reach_now),
@@ -7399,16 +7470,14 @@ fn tarot_values(
                 let (p, r) = if t.key == "c_wraith" && src.iter().any(|c| c.rarity_n == 3) {
                     let (mut p, mut r, mut k) = (0.0, 0.0, 0.0);
                     for c in src.iter().filter(|c| c.rarity_n == 3) {
-                        let pp = measured_p(ctx, c, round, 0.0);
-                        let rr = hz_idx.and_then(|h| c.reach.get(h).copied()).unwrap_or(r_floor);
-                        p += if row_sale.is_some() { pp.max(p_floor) } else { pp };
-                        r += if row_sale.is_some() { rr.max(r_floor) } else { rr };
+                        p += measured_p(ctx, c, round, p_floor).max(p_floor);
+                        r += hz_idx.and_then(|h| c.reach.get(h).copied()).unwrap_or(r_floor).max(r_floor);
                         k += 1.0;
                     }
                     (p / k, r / k)
                 } else {
                     let keys: Vec<String> = if t.key == "c_soul" {
-                        data.centers.iter().filter(|c| c.set == "Joker" && c.rarity == Some(4)).map(|c| c.key.clone()).collect()
+                        legendary_pool(run, data, row_sale.map(|rs| rs.index)).into_iter().map(|c| c.key.clone()).collect()
                     } else {
                         pool.iter().filter(|c| c.rarity_n == 3).map(|c| c.key.clone()).collect()
                     };
@@ -7422,8 +7491,8 @@ fn tarot_values(
                             let mut b = base_board.clone();
                             b.jokers.push(j);
                             let (pp, rr) = sim_board(&b, sims);
-                            p += if row_sale.is_some() { pp.max(p_floor) } else { pp };
-                            r += if row_sale.is_some() { rr.max(r_floor) } else { rr };
+                            p += pp.max(p_floor);
+                            r += rr.max(r_floor);
                             k += 1.0;
                         }
                     }
@@ -7431,7 +7500,7 @@ fn tarot_values(
                 };
                 let sale_suffix = row_sale.map_or(String::new(), |rs| {
                     let mut s = if rs.perished {
-                        format!("; needs a free joker slot: sell {} first (perished)", rs.name)
+                        format!("; needs a free joker slot: sell {} first (perished: debuffed for good)", rs.name)
                     } else {
                         format!("; needs a free joker slot: sell {} first", rs.name)
                     };
@@ -7444,8 +7513,8 @@ fn tarot_values(
                 if t.key == "c_soul" {
                     tv(p, r, format!("creates a random Legendary joker{sale_suffix}"), true, None, 0.0)
                 } else {
-                    let wiped = run.dollars.max(0.0) + row_sale.map_or(0.0, |rs| run.jokers[rs.index].sell_value as f64);
-                    tv(p, r, format!("creates a random Rare joker, sets your money to $0 (−${wiped:.0}){sale_suffix}"), true, None, -run.dollars.max(0.0))
+                    let wiped = run.dollars + row_sale.map_or(0.0, |rs| run.jokers[rs.index].sell_value as f64);
+                    tv(p, r, format!("creates a random Rare joker, {}{sale_suffix}", wiped_note(wiped, row_sale.is_some())), true, None, -run.dollars.max(0.0))
                 }
             }
             "c_ankh" | "c_hex" => {
@@ -7500,7 +7569,7 @@ fn tarot_values(
                 "c_judgement" if run.jokers.len() as i64 >= run.joker_slots => match row_sale {
                     Some(rs) => {
                         let mut s = if rs.perished {
-                            format!("creates a random joker; needs a free joker slot: sell {} first (perished)", rs.name)
+                            format!("creates a random joker; needs a free joker slot: sell {} first (perished: debuffed for good)", rs.name)
                         } else {
                             format!("creates a random joker; needs a free joker slot: sell {} first", rs.name)
                         };
@@ -7517,7 +7586,7 @@ fn tarot_values(
                 },
                 "c_judgement" => "creates a random joker".into(),
                 "c_high_priestess" => "creates 2 random planets".into(),
-                "c_emperor" => "creates 2 random tarots".into(),
+                "c_emperor" => EMPEROR_NOTE.into(),
                 "c_fool" => "copies the last tarot or planet used".into(),
                 "c_wheel_of_fortune" => "1 in 4: a random joker gets Foil/Holo/Polychrome".into(),
                 _ => "not valued".into(),
@@ -14931,14 +15000,14 @@ mod tests {
             let o = a.options.iter().find(|o| o.label == label).unwrap_or_else(|| panic!("missing {label}"));
             assert_eq!(o.sell_index, Some(1), "{label}: {o:?}");
             assert_eq!(o.sell_key.as_deref(), Some("j_joker"), "{label}: {o:?}");
-            assert!(o.note.contains("sell Joker (place 2) first (perished)"), "{label}: {}", o.note);
+            assert!(o.note.contains("sell Joker (place 2) first (perished: debuffed for good)"), "{label}: {}", o.note);
             let expected_after = if label == "Judgement" { 9.0 } else { 12.0 };
             assert!((o.money_after - expected_after).abs() < 1e-6, "{label}: money_after={} expected {expected_after}", o.money_after);
         }
         // Free slot: no sale named, and `c_soul` still gets Legendary long_mult (> 1.0).
         let mut free = r.clone();
         free.joker_slots = 4;
-        free.consumables.clear();
+        free.consumables = vec![test_spectral(data, "c_soul", 0)];
         let a_free = analyze(&free, data, None, &quick());
         let o_free = a_free.options.iter().find(|o| o.label == "Judgement").expect("Judgement option");
         assert_eq!((o_free.sell_index, o_free.sell_key.as_deref()), (None, None));
@@ -14993,17 +15062,17 @@ mod tests {
             let o = a_pack.options.iter().find(|o| o.label == label).unwrap_or_else(|| panic!("missing {label}"));
             assert_eq!(o.sell_index, Some(1), "{label}: {o:?}");
             assert_eq!(o.sell_key.as_deref(), Some("j_joker"), "{label}: {o:?}");
-            assert!(o.note.contains("sell Joker (place 2) first (perished)"), "{label}: {}", o.note);
+            assert!(o.note.contains("sell Joker (place 2) first (perished: debuffed for good)"), "{label}: {}", o.note);
             if label == "pick Wraith" {
                 assert!((o.money_after - 0.0).abs() < 1e-6, "Wraith wipes cash after sale: {}", o.money_after);
-                assert!(o.note.contains("−$12"), "Wraith note should include wiped sale ($10 + $2): {}", o.note);
+                assert!(o.note.contains("($12, the sale's included)"), "Wraith note should include wiped sale ($10 + $2): {}", o.note);
             } else {
                 assert!((o.money_after - 12.0).abs() < 1e-6, "{label}: money_after={}", o.money_after);
             }
         }
         let o_fool = a_pack.options.iter().find(|o| o.label == "pick The Fool").expect("pick The Fool");
         assert_eq!((o_fool.sell_index, o_fool.sell_key.as_deref()), (None, None), "Fool creates Judgement first, does not sell immediately");
-        assert!(o_fool.note.contains("to use it, sell Joker (place 2) first (perished)"), "{}", o_fool.note);
+        assert!(o_fool.note.contains("to use it, sell Joker (place 2) first (perished: debuffed for good)"), "{}", o_fool.note);
 
         // Full-row Wraith with a high-sell-value perished joker wipes that $30 sale too, so relative
         // to keeping/selling it normally (`l0`), Wraith must be strictly worse than on a $2 joker.
@@ -15024,6 +15093,159 @@ mod tests {
         let o_mix = a_mix.options.iter().find(|o| o.label == "Judgement").expect("Judgement");
         assert_eq!((o_mix.sell_index, o_mix.sell_key.as_deref()), (Some(2), Some("j_joker")));
         assert!(o_mix.note.contains("sell Joker first"), "{}", o_mix.note);
+    }
+
+    fn test_spectral(data: &GameData, k: &str, cost: i64) -> crate::save::ItemCard {
+        crate::save::ItemCard { set: "Spectral".into(), ..test_item(data, k, cost) }
+    }
+
+    fn option<'a>(a: &'a Analysis, label: &str) -> &'a ShopOption {
+        a.options.iter().find(|o| o.label == label).unwrap_or_else(|| panic!("no {label}: {:?}", a.options.iter().map(|o| &o.label).collect::<Vec<_>>()))
+    }
+
+    #[test]
+    fn a_spectral_pack_is_drawn_from_the_pool_the_game_draws_it_from() {
+        // common_events.lua `get_current_pool` leaves The Soul and Black Hole out. The Soul's own
+        // value (a Legendary) stays, where it's on offer
+        let data = GameData::bundled();
+        let mut r = shop_run(&[("j_blueprint", None, None), ("j_joker", None, None)], &[]);
+        r.joker_slots = 5;
+        r.shop.as_mut().unwrap().boosters = vec![crate::save::ItemCard { set: "Booster".into(), ..test_item(data, "p_spectral_normal_1", 0) }];
+        // nothing to dig for where they're not on offer
+        assert!(!analyze(&r, data, None, &quick()).tarots.iter().any(|t| ["c_soul", "c_black_hole"].contains(&t.key.as_str())));
+        r.consumables = vec![test_spectral(data, "c_soul", 0), test_spectral(data, "c_black_hole", 0)];
+        let a = analyze(&r, data, None, &quick());
+        let long = |k: &str| a.tarots.iter().find(|t| t.key == k).unwrap().long_mult.unwrap();
+        let drawn: Vec<f64> = a.tarots.iter().filter(|t| t.spectral && !["c_soul", "c_black_hole"].contains(&t.key.as_str())).map(|t| t.long_mult.unwrap()).collect();
+        assert_eq!(drawn.len(), 16);
+        let pack = a.options.iter().find(|o| o.kind == "pack").expect("the Spectral pack");
+        let want = pack_value(&drawn, 2, None, 1.0);
+        assert!((pack.long_mult.unwrap() - want).abs() < 1e-9, "{:?} against {want}", pack.long_mult);
+        let with_soul: Vec<f64> = drawn.iter().copied().chain([long("c_soul"), long("c_black_hole")]).collect();
+        assert!(pack_value(&with_soul, 2, None, 1.0) > want + 0.01, "The Soul ×{:.2} would show", long("c_soul"));
+        // its chance this ante and its strength at the next, of the same cards
+        let of = |f: &dyn Fn(&TarotValue) -> f64| best_of_subsets(&a.tarots.iter().filter(|t| t.in_pack_pool(data, true)).map(f).collect::<Vec<_>>(), 2).0;
+        let now = a.rounds[a.options_round].p_win;
+        assert!((pack.p_win - of(&|t| t.p_win.max(now))).abs() < 1e-9, "{} against {}", pack.p_win, of(&|t| t.p_win.max(now)));
+        assert!((pack.next_strength.unwrap() - of(&|t| (t.reach / t.reach_now).max(1.0))).abs() < 1e-9, "{:?}", pack.next_strength);
+        // an Ethereal Tag's pack, and the copies a Double Tag makes of it (`take`)
+        r.screen = crate::save::Screen::BlindSelect;
+        r.shop = None;
+        r.blinds[0].state = "Select".into();
+        r.blinds[0].skip_tag = Some("tag_ethereal".into());
+        r.tags = vec!["tag_double".into()];
+        let a = analyze(&r, data, None, &quick());
+        let drawn: Vec<f64> = a.tarots.iter().filter(|t| t.in_pack_pool(data, true)).map(|t| t.long_mult.unwrap()).collect();
+        let s = a.blinds[0].skip.as_ref().expect("skip or play");
+        assert!((s.skip_long - pack_value(&drawn, 2, None, 1.0).powi(2)).abs() < 1e-6, "{} against {}", s.skip_long, pack_value(&drawn, 2, None, 1.0).powi(2));
+    }
+
+    #[test]
+    fn hex_and_ankh_pay_nothing_for_the_jokers_they_destroy() {
+        // card.lua `Card:use_consumeable` dissolves them; only a joker sold pays
+        let data = GameData::bundled();
+        let mut r = shop_run(&[("j_arrowhead", None, None)], &[]);
+        r.dollars = 14.0;
+        r.screen = crate::save::Screen::SpectralPack;
+        r.open_pack = vec![test_spectral(data, "c_hex", 0), test_spectral(data, "c_ankh", 0), test_spectral(data, "c_soul", 0)];
+        // one joker they'd destroy, a slot free and the row full
+        for slots in [5, 1] {
+            r.joker_slots = slots;
+            let a = analyze(&r, data, None, &quick());
+            for label in ["pick Hex", "pick Ankh"] {
+                assert_eq!(option(&a, label).money_after, 14.0, "{label}, {slots} slots");
+                assert_eq!(option(&a, label).sell_index, None);
+            }
+            assert_eq!(option(&a, "pick The Soul").money_after, if slots == 1 { 16.0 } else { 14.0 });
+            assert_eq!(a.heuristics.contains(&ROW_SALE_NOTE), slots == 1, "the sale is named as a heuristic only on a full row");
+        }
+    }
+
+    #[test]
+    fn wraith_leaves_no_money_and_no_debt() {
+        let data = GameData::bundled();
+        let mut r = shop_run(&[("j_duo", None, None), ("j_joker", None, None)], &[]);
+        r.shop.as_mut().unwrap().other_cards = vec![test_spectral(data, "c_wraith", 4)];
+        r.consumables = vec![test_spectral(data, "c_wraith", 0)];
+        // (money, slots, the note bought, held: the price paid first, the $2 sale on a full row)
+        for (dollars, slots, bought, held) in [(10.0, 5, "all your money ($6)", "all your money ($10)"), (10.0, 2, "all your money ($8, the sale's included)", "all your money ($12, the sale's included)"), (-10.0, 5, "clears your debt ($14)", "clears your debt ($10)"), (-10.0, 2, "clears your debt ($12 after the sale)", "clears your debt ($8 after the sale)")] {
+            r.dollars = dollars;
+            r.joker_slots = slots;
+            let a = analyze(&r, data, None, &quick());
+            let own = a.tarots.iter().find(|t| t.key == "c_wraith").unwrap().long_mult.unwrap();
+            for (label, note) in [("Wraith", bought), ("Wraith (you have it)", held)] {
+                let o = option(&a, label);
+                assert_eq!(o.money_after, 0.0, "{label} at ${dollars}");
+                assert!(o.note.contains(note), "{label} at ${dollars}: {}", o.note);
+                // its price is money it would have taken anyway: not charged again
+                assert!((o.long_mult.unwrap() - own).abs() < 1e-9, "{label} at ${dollars}: {:?} against {own}", o.long_mult);
+            }
+        }
+        // a debt cleared is worth something: more than the same card with no money to take
+        let long = |dollars: f64| {
+            let mut x = r.clone();
+            (x.dollars, x.joker_slots) = (dollars, 5);
+            analyze(&x, data, None, &quick()).tarots.iter().find(|t| t.key == "c_wraith").unwrap().long_mult.unwrap()
+        };
+        assert!(long(-10.0) > long(0.0), "{} against {}", long(-10.0), long(0.0));
+    }
+
+    #[test]
+    fn a_creator_in_a_free_slot_is_never_below_the_board_it_joins() {
+        // a joker it makes that does nothing for you can be sold, and one with too few wins to
+        // tell from none (`measured_p`) leaves your chance as it was
+        let data = GameData::bundled();
+        let mut r = shop_run(&[("j_joker", None, None)], &[]);
+        r.joker_slots = 5;
+        r.consumables = vec![test_spectral(data, "c_wraith", 0), test_spectral(data, "c_soul", 0)];
+        // (Wraith left one Rare to make, Invisible Joker, which scores nothing)
+        r.banned_keys = data.jokers().filter(|c| c.rarity == Some(3) && c.key != "j_invisible").map(|c| c.key.clone()).collect();
+        // a boss your board always beats, where a Legendary can cost a round, and one it beats
+        // less often than the pool's rounds can show
+        for (target, chance) in [(1100.0, 1.0..=1.0), (2200.0, 0.01..=0.14)] {
+            for b in &mut r.blinds {
+                b.target = target;
+            }
+            let a = analyze(&r, data, None, &quick());
+            let now = a.rounds[a.options_round].p_win;
+            assert!(chance.contains(&now), "{target}: {now}");
+            for k in ["c_wraith", "c_soul"] {
+                let t = a.tarots.iter().find(|t| t.key == k).unwrap();
+                assert!(t.p_win >= now - 1e-9 && t.reach >= t.reach_now - 1e-9, "{k} at {target}: {} against {now}, reach {} against {}", t.p_win, t.reach, t.reach_now);
+            }
+        }
+    }
+
+    #[test]
+    fn the_soul_makes_no_legendary_you_hold() {
+        let data = GameData::bundled();
+        let keys = |r: &RunState, sold: Option<usize>| legendary_pool(r, data, sold).into_iter().map(|c| c.key.clone()).collect::<Vec<_>>();
+        let r = shop_run(&[("j_joker", None, None), ("j_perkeo", None, None)], &[]);
+        assert_eq!(keys(&r, None), ["j_caino", "j_triboulet", "j_yorick", "j_chicot"]);
+        // sold first, it can come back (card.lua `Card:remove`)
+        assert_eq!(keys(&r, Some(1)).len(), 5);
+        let showman = shop_run(&[("j_ring_master", None, None), ("j_perkeo", None, None)], &[]);
+        assert_eq!((keys(&showman, None).len(), keys(&showman, Some(0)).len()), (5, 4), "Showman lets it, sold it doesn't");
+    }
+
+    #[test]
+    fn the_emperors_note_and_the_fool_copying_it_count_the_slots() {
+        let data = GameData::bundled();
+        let mut r = shop_run(&[("j_joker", None, None)], &[]);
+        r.joker_slots = 5;
+        r.screen = crate::save::Screen::TarotPack;
+        r.last_tarot_planet = Some("c_emperor".into());
+        r.open_pack = vec![test_item(data, "c_emperor", 0), test_item(data, "c_fool", 0)];
+        for (held, note) in [(0, "creates 2 random tarots"), (1, "creates 1 random tarot"), (2, "creates no tarot: no free consumable slot")] {
+            r.consumables = (0..held).map(|_| test_item(data, "c_hermit", 0)).collect();
+            let a = analyze(&r, data, None, &quick());
+            let (emperor, fool) = (option(&a, "pick The Emperor"), option(&a, "pick The Fool"));
+            assert!(emperor.note.starts_with(note) && (held != 1 || !emperor.note.contains("tarots")), "{held} held: {}", emperor.note);
+            assert_eq!(fool.long_mult, emperor.long_mult, "{held} held");
+        }
+        // one you hold leaves its own slot
+        r.consumables = vec![test_item(data, "c_emperor", 0), test_item(data, "c_hermit", 0)];
+        assert!(option(&analyze(&r, data, None, &quick()), "The Emperor (you have it)").note.starts_with("creates 1 random tarot ·"));
     }
 
     #[test]
