@@ -80,7 +80,7 @@
 //! tarot drawn apart from the first's; a sequence is cached as its own option), `leave` (the
 //! money you hold played on through the shops ahead, from your
 //! board's chances), `money` (the same with this shop's rerolls first, not its cards on
-//! screen; `leave` and `money` only alone); both also with
+//! screen); `leave` also last in a sequence (walking out after its steps), else both only alone, with
 //! "spend8", rerolling up to 8 times a shop as the advice's money walk may;
 //! `BAV_PLAYON_TRIALS` (24), `BAV_PLAYON_SIMS` (150); `BAV_PLAYON_LEGS`: each branch's jokers at
 //! each round ahead; `BAV_PLAYON_SHOW`: each deck change a
@@ -692,6 +692,41 @@ enum Visit {
     Rest,
 }
 
+/// An option's steps, each with the place its draws are seeded by (`sequence`)
+type Steps<'a> = Vec<(usize, &'a str)>;
+
+/// An option's steps in order (`a+b+c`), each with the place its draws are seeded by
+/// (`step_seed`), and whether it walks out after them (`leave` last: the rest of the shop not
+/// shopped). A step marked as an open pack's pick (`shop_picks::PICK` before it, `with_pick`)
+/// draws as the first wherever it stands, so it turns up the same cards with a held card used
+/// before it as with the shop's after it. `money` only alone, `leave` alone or last.
+fn sequence(option: &str) -> Result<(Steps<'_>, bool), String> {
+    let mut steps: Vec<&str> = option.split('+').map(str::trim).collect();
+    let walks_out = steps.len() > 1 && steps.last() == Some(&"leave");
+    if walks_out {
+        steps.pop();
+    }
+    if (steps.len() > 1 || walks_out) && steps.iter().any(|s| matches!(*s, "leave" | "money")) {
+        return Err("money only alone, leave alone or last".into());
+    }
+    let pick = steps.iter().position(|s| s.starts_with(shop_picks::PICK)).unwrap_or(0);
+    let place = |i: usize| if i == pick { 0 } else { i + usize::from(i < pick) };
+    Ok((steps.iter().enumerate().map(|(i, s)| (place(i), s.trim_start_matches(shop_picks::PICK))).collect(), walks_out))
+}
+
+#[test]
+fn a_sequences_steps_draw_by_their_role_and_it_can_walk_out_last() {
+    assert_eq!(sequence("sell:j_a+joker:j_b+reroll"), Ok((vec![(0, "sell:j_a"), (1, "joker:j_b"), (2, "reroll")], false)));
+    let filled = |o: &str| shop_picks::with_pick(o, "tarot:c_judgement:0");
+    // the pack's pick draws the same with a held card before it, the shop's card after it, or leaving
+    let (held, shop, out) = (filled("planet:Pair:0+@"), filled("@+voucher:v_grabber:10"), filled("@+leave"));
+    assert_eq!(sequence(&held), Ok((vec![(1, "planet:Pair:0"), (0, "tarot:c_judgement:0")], false)));
+    assert_eq!(sequence(&shop), Ok((vec![(0, "tarot:c_judgement:0"), (1, "voucher:v_grabber:10")], false)));
+    assert_eq!(sequence(&out), Ok((vec![(0, "tarot:c_judgement:0")], true)));
+    assert_eq!(sequence("leave"), Ok((vec![(0, "leave")], false)));
+    assert!(sequence("leave+reroll").is_err() && sequence("reroll+money").is_err() && sequence("money+leave").is_err());
+}
+
 /// The seed a sequence's `i`th step draws on (`0x7a0` a tarot's, `0xce1` a Celestial pack's,
 /// `0xabc` a Buffoon pack's): the first step's as a single option's, the later ones apart
 fn step_seed(base: u64, t: usize, i: usize) -> u64 {
@@ -1113,11 +1148,10 @@ impl Judge {
         }
         Ok(())
     };
-    // the option's steps, in order (`a+b+c`: `leave` and `money` only alone)
-    let steps: Vec<&str> = option.split('+').map(str::trim).collect();
-    if steps.len() > 1 && steps.iter().any(|s| matches!(*s, "leave" | "money")) {
-        return (format!("{path} {option}: can't judge: leave and money only alone\n"), Err("leave and money only alone".into()));
-    }
+    let (steps, walks_out) = match sequence(option) {
+        Ok(x) => x,
+        Err(why) => return (format!("{path} {option}: can't judge: {why}\n"), Err(why)),
+    };
     let show_legs = std::env::var_os("BAV_PLAYON_LEGS").is_some();
     let show_tarot = std::env::var_os("BAV_PLAYON_SHOW").is_some();
     let cache_leave = option != "money" && !show_legs;
@@ -1130,11 +1164,13 @@ impl Judge {
         }
         let mut b = Branch { js: held0.clone(), rest: Rest::default(), money: run.dollars, cap: run.interest_cap, boss: 0.0, next: 0.0, here: Here { cards: screen.clone(), ..Here::default() } };
         if take {
-            for (i, s) in steps.iter().enumerate() {
+            for &(i, s) in &steps {
                 step(&mut b, s, t, i)?;
             }
             // the rest of the shop you're in, as the policy shops it
-            shop(&mut b, pol, false, here_seed(t), Visit::Rest);
+            if !walks_out {
+                shop(&mut b, pol, false, here_seed(t), Visit::Rest);
+            }
         }
         let mut k = 0u64;
         let mut next_shop = |b: &mut Branch, reward: i64, boss_done: bool| {
@@ -1418,7 +1454,10 @@ fn per_trial(a: &[Trials], b: Option<&[Trials]>) -> Vec<f64> {
 /// trial on the same shops and rounds), and the new less the old, trial by trial, averaged
 /// over the two policies: better or worse where that's over two standard errors from zero,
 /// else within. A pick moves when its judge option changes (its label where either can't be
-/// played). What the judge can't play is counted apart with its reason. Slow: an option played
+/// played). With a pack open, the shop's choice beside its pick is a top pick of its own, both
+/// sides played with the pack's pick the new code leads with (`shop_picks.rs` `lists`), the
+/// rest of the shop shopped after it but where the choice is to leave.
+/// What the judge can't play is counted apart with its reason. Slow: an option played
 /// is 1-10 minutes at the default 24 trials (`BAV_PLAYON_TRIALS`, `BAV_PLAYON_SIMS` as for
 /// `shop_playon`), kept in the cache (`cache_path`) so nothing is played twice on the same
 /// code; `BAV_ONLY` as for the picks.
@@ -1439,9 +1478,15 @@ fn shop_judge() {
     let paths: HashMap<String, Option<std::path::PathBuf>> = shop_picks::states().into_iter().collect();
     let id = |r: &shop_picks::Row| if r.2 == "-" { format!("label {}", r.3) } else { r.2.clone() };
     let moved: Vec<(&String, &shop_picks::Row, &shop_picks::Row)> =
-        after.iter().filter(|(k, _)| paths.contains_key(*k)).filter_map(|(k, new)| before.get(k).filter(|old| id(old) != id(new)).map(|old| (k, old, new))).collect();
-    let both = after.keys().filter(|k| before.contains_key(*k) && paths.contains_key(*k)).count();
-    println!("{both} states in both, {} top picks moved ({trials} trials a policy, {sims} rounds)", moved.len());
+        after.iter().filter(|(k, _)| paths.contains_key(shop_picks::state_of(k))).filter_map(|(k, new)| before.get(k).filter(|old| id(old) != id(new)).map(|old| (k, old, new))).collect();
+    let both = after.keys().filter(|k| before.contains_key(*k) && paths.contains_key(*k)).count(); // (a list beside a pack: not a state)
+    let beside = moved.iter().filter(|m| shop_picks::state_of(m.0) != m.0).count();
+    // (an open pack's second list written on one side only: that side's picks are from before it)
+    let one_side = before.keys().filter(|k| !after.contains_key(*k)).chain(after.keys().filter(|k| !before.contains_key(*k))).filter(|k| shop_picks::state_of(k) != **k).count();
+    if one_side > 0 {
+        println!("{one_side} open packs' choices beside the pick are on one side only: not compared (a pack with nothing beside it there, or picks written before 2026-12-22)");
+    }
+    println!("{both} states in both, {} top picks moved, {beside} of them beside an open pack's pick ({trials} trials a policy, {sims} rounds)", moved.len());
     let code = judge_code();
     let mut cache = read_cache(&code);
     // (the state is keyed by its name and its file's hash: the same name from another history
@@ -1471,7 +1516,10 @@ fn shop_judge() {
     let (mut better, mut worse, mut within, mut up, mut down, mut even, mut sum) = (0, 0, 0, 0, 0, 0, 0.0);
     for (name, old, new) in &moved {
         let line = format!("{name}: {} -> {}", if old.3.is_empty() { &old.2 } else { &old.3 }, if new.3.is_empty() { &new.2 } else { &new.3 });
-        let Some(Some(path)) = paths.get(*name) else {
+        // (a list beside an open pack's: its state's name)
+        let beside = shop_picks::state_of(name) != *name;
+        let name = shop_picks::state_of(name);
+        let Some(Some(path)) = paths.get(name) else {
             unjudged.push(format!("{line}: the state isn't on this machine"));
             continue;
         };
@@ -1479,6 +1527,15 @@ fn shop_judge() {
             unjudged.push(format!("{line}: {} ({})", r.3, if r.4.is_empty() { "not played" } else { &r.4 }));
             continue;
         }
+        // what stands beside the pack's pick: both sides played with the pick the new code leads
+        // with, so the difference is the choice beside it alone
+        let pick = after.get(name).filter(|_| beside);
+        if let Some(p) = pick.filter(|p| p.2 == "-") {
+            unjudged.push(format!("{line}: beside {} ({})", p.3, p.4));
+            continue;
+        }
+        let option = |r: &shop_picks::Row| pick.map_or_else(|| r.2.clone(), |p| shop_picks::with_pick(&r.2, &p.2));
+        let (old_option, new_option) = (option(old), option(new));
         let bytes = match std::fs::read(path) {
             Ok(b) => b,
             Err(e) => {
@@ -1487,7 +1544,7 @@ fn shop_judge() {
             }
         };
         let mut state = None;
-        let (a, b) = (play(name, path, &bytes, &old.2, &mut state), play(name, path, &bytes, &new.2, &mut state));
+        let (a, b) = (play(name, path, &bytes, &old_option, &mut state), play(name, path, &bytes, &new_option, &mut state));
         let (a, b) = match (a, b) {
             (Ok(a), Ok(b)) => (a, b),
             (Err(e), _) | (_, Err(e)) => {
@@ -1514,7 +1571,7 @@ fn shop_judge() {
             std::cmp::Ordering::Less => down += 1,
             std::cmp::Ordering::Equal => even += 1,
         }
-        rows.push((d, format!("{verdict:6} {line} ({} -> {}): {d:+.3} ± {se:.3} (against leaving {vo:+.3} ± {so:.3} -> {vn:+.3} ± {sn:.3})", old.2, new.2)));
+        rows.push((d, format!("{verdict:6} {line} ({} -> {}): {d:+.3} ± {se:.3} (against leaving {vo:+.3} ± {so:.3} -> {vn:+.3} ± {sn:.3})", old_option, new_option)));
     }
     rows.sort_by(|a, b| a.0.total_cmp(&b.0));
     for (_, r) in &rows {

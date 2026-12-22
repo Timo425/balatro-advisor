@@ -4841,15 +4841,21 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    item or a held card led 27 before (6 of those 20) and none now; the pick that leads, the picks'
    order and the shop's order moved on none; the picks' ≈ changed on 11, and 6 of the shop's options
    on 3 now clear leaving the shop where they didn't clear the skip.
-   The shop judge plays them so too: a shop item after the pick the advice leads with, a held card
-   before it, and it can now play a skip (not with Red Card) and a joker picked from the pack
-   (`shop_picks.rs` `judge_option`; a playing card from a pack still can't be played). Left: the
-   shop behind the pack is valued on your board without the pick (heuristic, said in the output;
-   ranked again once the pack closes), so a pick that takes your last free slot isn't seen by the
-   joker listed after it; a card you hold that goes on cards in hand is listed on the page under
-   "Then in the shop", though the hand an Arcana or Spectral pack deals is there only while it's
-   open. With no shop behind the pack (a tag's), a held card is still measured against the skip, Red
-   Card's growth in it (19 saved screens with a held card and no shop, none with Red Card).
+   The shop judge plays them so too: `shop_picks` writes two lists for an open pack, the pack's and
+   what stands beside it, each with a top of its own, and `shop_judge` counts a move in either; one
+   beside the pick is played on both sides with the pick the new code leads with, a shop item (or
+   leaving) after it, a held card before it (until the task's review of 9f586b8 found it, a moved
+   shop choice behind a pack was in neither count). It can now play a skip (not with Red Card) and a
+   joker picked from the pack; a playing card from a pack still can't be played.
+   Left: (a) the shop behind the pack is valued on your board and money without the pick (heuristic,
+   said in the output; ranked again once the pack closes): a pick that takes your last free slot
+   isn't seen by the joker listed after it, nor The Hermit's money by what it would pay for
+   (I6XKKH65 a4-r9: Magic Trick at $10 "can't afford" with $7, $14 after the pick); (b) a card you
+   hold that goes on cards in hand is listed on the page under "Then in the shop", though the hand
+   an Arcana or Spectral pack deals is there only while it's open; (c) with no shop behind the pack
+   (a tag's), a held card is still measured against the skip, Red Card's growth in it (19 saved
+   screens with a held card and no shop, none with Red Card); (d) selling a joker is an option only
+   once the pack closes.
 33. **Selling a Negative joker is counted as making room.**
    *In play:* a Negative joker brought its own slot, so selling it frees nothing; the advice knows
    that since 2026-10-24. Still wrong: sell a charged Invisible Joker and the game puts a copy of

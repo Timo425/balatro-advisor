@@ -26,11 +26,13 @@
 //! play is written `-` with the reason (a Standard pack, a playing card picked from an open pack,
 //! any other voucher).
 //!
-//! With a pack open, its picks and skipping it are listed first, then the rest (the shop behind it,
-//! a card you hold), each in the ranking's order: one is done beside the other, not instead of it,
-//! so the top pick a change moved is the pack's. An option of the rest is played with the pick the
-//! advice leads with, as you'd play it: a card you hold before it, the shop's after it
-//! (`judge_option`). A Mega pack's second pick isn't played.
+//! With a pack open, its picks and skipping it are one list, and the rest (the shop behind it, a
+//! card you hold) another, under the state's name with `BESIDE` after it, each in the ranking's
+//! order with a top of its own: one is done beside the other, not instead of it (`lists`). An
+//! option of the rest is written with `PICK` where the pack's pick is played, a card you hold
+//! before it, the shop's after it (`voucher:v_grabber:10` as `@+voucher:v_grabber:10`; leaving,
+//! `@+leave`), and the judge fills in one pick for both sides (`with_pick`), so that a moved shop
+//! choice is judged as that alone. A Mega pack's second pick isn't played.
 
 #![allow(dead_code)]
 
@@ -125,23 +127,41 @@ fn uses_held(o: &advise::ShopOption) -> bool {
     o.label.ends_with("(you have it)")
 }
 
-/// The analysis's options as you meet them: with a pack open, its picks and the skip first
-pub fn in_order(options: &[advise::ShopOption]) -> Vec<&advise::ShopOption> {
+/// After a state's name: its rows are what stands beside an open pack's pick
+pub const BESIDE: &str = " beside the pack";
+
+/// In a judge's option: the pack's pick, filled in by `with_pick`
+pub const PICK: &str = "@";
+
+/// The analysis's options in the lists you choose from, each in the ranking's order: with a pack
+/// open, its picks and the skip, then the rest; else one list
+pub fn lists(options: &[advise::ShopOption]) -> (Vec<&advise::ShopOption>, Vec<&advise::ShopOption>) {
     let open = options.iter().any(|o| o.kind == "skip");
-    let (first, then): (Vec<_>, Vec<_>) = options.iter().partition(|o| !open || takes_the_pack(o));
-    [first, then].concat()
+    options.iter().partition(|o| !open || takes_the_pack(o))
 }
 
-/// What the shop judge plays for `o`, one of `options`, or why it can't: with a pack open, an
-/// option beside its pick is played with the pick the advice leads with
-pub fn judge_option(o: &advise::ShopOption, options: &[advise::ShopOption], run: &save::RunState, data: &GameData) -> Result<String, String> {
+/// A row's state, its list's `BESIDE` left off
+pub fn state_of(name: &str) -> &str {
+    name.strip_suffix(BESIDE).unwrap_or(name)
+}
+
+/// The judge's option with the pack's pick filled in, marked as that (`@tarot:c_judgement:0`: the
+/// judge draws its cards the same on both sides)
+pub fn with_pick(option: &str, pick: &str) -> String {
+    option.replace(PICK, &format!("{PICK}{pick}"))
+}
+
+/// What the shop judge plays for `o`, or why it can't: with a pack open, an option beside its pick
+/// is played with one (`PICK`)
+pub fn judge_option(o: &advise::ShopOption, run: &save::RunState, data: &GameData) -> Result<String, String> {
     let own = own_step(o, run, data)?;
-    if o.kind == "leave" && !run.open_pack.is_empty() {
-        return Err("leaving the shop once the pack closes".into());
-    }
-    let Some(lead) = options.iter().find(|x| takes_the_pack(x)).filter(|_| !takes_the_pack(o)) else { return Ok(own) };
-    let pick = own_step(lead, run, data).map_err(|e| format!("beside {}: {e}", lead.label))?;
-    Ok(if uses_held(o) { format!("{own}+{pick}") } else { format!("{pick}+{own}") })
+    Ok(if run.open_pack.is_empty() || takes_the_pack(o) {
+        own
+    } else if uses_held(o) {
+        format!("{own}+{PICK}")
+    } else {
+        format!("{PICK}+{own}")
+    })
 }
 
 /// The judge's step for `o` alone
@@ -210,7 +230,7 @@ pub fn read(dir: &Path) -> Vec<Row> {
         .collect()
 }
 
-/// Writes each listed shop's top options (`in_order`) to `$BAV_SHOP_PICKS/picks.tsv` (state, place from 1,
+/// Writes each listed shop's top options (of each of its `lists`) to `$BAV_SHOP_PICKS/picks.tsv` (state, place from 1,
 /// the judge's option or `-`, label, why not judged; a state that won't load or isn't found
 /// gets a place-0 row saying so) and each state's time to `times.tsv`. An earlier run's file is
 /// moved aside first (`picks.previous.tsv`).
@@ -255,12 +275,15 @@ fn shop_picks() {
         if a.options.is_empty() {
             rows += &format!("{name}\t0\t-\t\tno shop options\n");
         }
-        for (i, o) in in_order(&a.options).into_iter().take(top).enumerate() {
-            let (judged, why) = match judge_option(o, &a.options, &run, data) {
-                Ok(s) => (s, String::new()),
-                Err(e) => ("-".into(), e),
-            };
-            rows += &format!("{name}\t{}\t{judged}\t{}\t{why}\n", i + 1, o.label.replace('\t', " "));
+        let (first, beside) = lists(&a.options);
+        for (list, of) in [(first, ""), (beside, BESIDE)] {
+            for (i, o) in list.into_iter().take(top).enumerate() {
+                let (judged, why) = match judge_option(o, &run, data) {
+                    Ok(s) => (s, String::new()),
+                    Err(e) => ("-".into(), e),
+                };
+                rows += &format!("{name}{of}\t{}\t{judged}\t{}\t{why}\n", i + 1, o.label.replace('\t', " "));
+            }
         }
         part.put(&name, &[&rows, &time]);
         (lines, times) = (lines + &rows, times + &time);
@@ -302,9 +325,9 @@ fn the_judge_plays_a_voucher_as_the_advice_lists_it() {
     }
 }
 
-/// With a pack open, the judge plays the pack's pick, then the shop's option after it, and a
-/// card you hold before it; the pack's picks and the skip are listed first, however the ranking
-/// orders them against the rest
+/// With a pack open, the judge plays the pack's pick, then the shop's option (or leaving) after
+/// it, and a card you hold before it; the pack's picks and the skip are one list and the rest
+/// another, however the ranking orders them against each other
 #[test]
 fn the_judge_plays_the_shop_behind_an_open_pack_after_its_pick() {
     // (`shop_playon.rs` holds this file as a module: once is enough)
@@ -328,13 +351,12 @@ fn the_judge_plays_the_shop_behind_an_open_pack_after_its_pick() {
     // (the shop's voucher listed first, as before 2026-12-22, and the skip last)
     let mut mixed = a.options.clone();
     mixed.sort_by_key(|o| (o.kind != "voucher", o.kind == "skip"));
-    let step = |label: &str| mixed.iter().find(|o| o.label == label).map(|o| judge_option(o, &mixed, &run, data).unwrap()).unwrap_or_else(|| panic!("{label}: {:?}", mixed.iter().map(|o| &o.label).collect::<Vec<_>>()));
-    let lead = mixed.iter().find(|o| takes_the_pack(o)).unwrap();
-    let lead = step(&lead.label.clone());
+    let step = |label: &str| mixed.iter().find(|o| o.label == label).map(|o| judge_option(o, &run, data).unwrap()).unwrap_or_else(|| panic!("{label}: {:?}", mixed.iter().map(|o| &o.label).collect::<Vec<_>>()));
     assert_eq!((step("skip the pack").as_str(), step("pick Joker").as_str(), step("pick Joker (Foil)").as_str()), ("skip", "pick:j_joker", "pick:j_joker:foil"));
-    assert_eq!(step("Pluto (you have it)"), format!("planet:High Card:0+{lead}"));
-    assert_eq!(step("Grabber"), format!("{lead}+voucher:v_grabber:10"));
-    let order = in_order(&mixed);
-    let picks = order.iter().take_while(|o| takes_the_pack(o)).count();
-    assert!(picks == 3 && !order[picks..].iter().any(|o| takes_the_pack(o)) && order.len() == mixed.len());
+    assert_eq!((step("Pluto (you have it)").as_str(), step("next round").as_str()), ("planet:High Card:0+@", "@+leave"));
+    assert_eq!(with_pick(&step("Grabber"), "pick:j_joker"), "@pick:j_joker+voucher:v_grabber:10");
+    let (picks, beside) = lists(&mixed);
+    assert!(picks.len() == 3 && picks.iter().all(|o| takes_the_pack(o)) && !beside.iter().any(|o| takes_the_pack(o)));
+    assert!(beside[0].label == "Grabber" && picks.len() + beside.len() == mixed.len());
+    assert_eq!((state_of("S/a.jkr"), state_of(&format!("S/a.jkr{BESIDE}"))), ("S/a.jkr", "S/a.jkr"));
 }
