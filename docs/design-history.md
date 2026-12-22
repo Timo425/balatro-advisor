@@ -1738,6 +1738,14 @@ verdicts blamed the floor on the walk's 3-win gate (advise.rs `measured_p`) and 
 their outcome; an outside review found both wrong (2026-12-09, 94fcae4~1..d452b0e): under 3 wins a
 find counts by its mean score (`Scores::ratio_for`), and the counts above are outcome-blind.
 
+**The bot buys a shop's tarots that go on cards (2026-12-22, d816bc2, gap 31).** Until then each was
+refused, 9 times in 8 of 56b00e3's 25 runs. On the 4,813 kept moments with their advice, the old bot
+against the new differs at 41: 36 buy such a card, 5 only stop counting a held one ranked first in the
+shop as advice not followed. In the real game from saved shops (`tools/livecheck.py`): BAVANG05 a7-r17,
+Death bought, held, then used on J♥ 2♥ [mult] in the next blind, J♥ becoming the second 2♥ [mult];
+BAVANG18 a2-r2, The Hierophant bought and held through the next blind (Best play didn't name it). What
+buying them does to a run isn't measured.
+
 ## Closed gaps
 
 The full text of known gaps that are closed; each keeps its number, its conclusion and what would

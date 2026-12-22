@@ -71,6 +71,14 @@ queue's LLM card). It plays with `--game native` (the owner's choice after the g
 in the first agent run, 2026-12-18): no window; the agent's decisions show in its console output. A run
 the game crashes out of keeps its record ("game crashed") and goes on with `--resume bot/shops/<run>`.
 
+**The live check:** `tools/livecheck.py <state.jkr>` loads a saved shop or blind select into the real
+game (native, no window) and lets the bot act on it, each call it made to the game printed with what it
+changed; `--blinds N` plays on, `--add c_death` puts a card in first. Use it for a bot change that needs
+the game's answer (a buy, a sale, cards selected), after `tools/botcheck.py`, which shows what the
+bot would choose without the game: a natural run may never reach the spot. It says the action works, not
+what it does to the win rate. Its output has a folder of its own, outside `runs.jsonl`, and the bot's
+Profile 3 is put back afterwards; the game takes one bot at a time, so it stops when another plays.
+
 ## Finding saved games
 
 `tools/find_saves.py` finds the saves that hold a situation: `tools/find_saves.py bl_hook
