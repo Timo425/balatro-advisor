@@ -288,7 +288,7 @@ fn by_positions(bp: &advise::PlayAdvice) -> String {
     format!("{} {} [{}]", bp.action, ix.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(","), bp.first_steps())
 }
 
-fn shop_grade(a: &Analysis, choice: &Choice) -> (String, Option<String>, Grade) {
+pub(crate) fn shop_grade(a: &Analysis, choice: &Choice) -> (String, Option<String>, Grade) {
     let Some(top) = a.options.first() else { return ("no options".into(), None, Grade::NotAnOption) };
     let Some(i) = a.options.iter().position(|o| is_choice(o, choice)) else { return (top.label.clone(), None, Grade::NotAnOption) };
     // the top's tie band: the options after it shown tied with the one above
@@ -298,7 +298,9 @@ fn shop_grade(a: &Analysis, choice: &Choice) -> (String, Option<String>, Grade) 
     } else if i < band {
         Grade::TiedTop { place: i + 1 }
     } else {
-        Grade::Below { place: i + 1, of: a.options.len() }
+        // (with a pack open, among its picks and the skip: the shop behind it is another choice)
+        let of = if a.options.iter().any(|o| o.kind == "skip") { a.options.iter().filter(|o| advise::takes_the_pack(o)).count() } else { a.options.len() };
+        Grade::Below { place: i + 1, of }
     };
     (top.label.clone(), Some(a.options[i].label.clone()), grade)
 }

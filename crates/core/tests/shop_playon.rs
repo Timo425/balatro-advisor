@@ -63,7 +63,10 @@
 //!
 //! Slow (a board with full slots tries every swap):
 //! `BAV_PLAYON=list.txt cargo test --release --test shop_playon -- --ignored --nocapture`, a
-//! list of lines `<state.jkr> <option>`: `joker:<key>[:<edition>]`, `reroll`, `pack:<jokers>:<price>[:<picks>]`
+//! list of lines `<state.jkr> <option>`: `joker:<key>[:<edition>]`, `reroll`, `skip` and
+//! `pick:<key>[:<edition>]` (with a pack open: nothing taken from it, or a joker, free; a planet or
+//! tarot picked is `planet:` or `tarot:` at $0; a shop item behind the pack follows the pick,
+//! `pick:j_joker+voucher:v_grabber:10`), `pack:<jokers>:<price>[:<picks>]`
 //! (a Buffoon pack), `celestial:<planets>:<price>[:<picks>]` (a Celestial pack, the best one picked, a Mega
 //! pack's two: the hands they level counted for the rest of the branch), `planet:<hand>:<price>`, `tarot:<key>[:<price>]`
 //! (a tarot or spectral from the shop, used at once), `arcana:<tarots>:<price>[:<picks>]`,
@@ -813,6 +816,9 @@ impl Judge {
             .iter()
             .map(|x| (Held { key: x.key.clone(), ed: x.edition.map(ed_name), sell: (x.cost / 2).max(1), eternal: x.eternal, rental: x.rental }, x.cost as f64))
             .collect();
+        // what a pack's joker sells for: half its own cost, a rental's $1 (card.lua `Card:set_cost`;
+        // `value::sell_value`, private to the crate)
+        let sells = |cost: i64, rental: bool| if rental { 1 } else { (cost / 2).max(1) };
         let planets = &self.planets;
         let share = run.shop_rates.joker_share();
         let slots = run.shop_rates.slots.max(1) as usize;
@@ -966,6 +972,26 @@ impl Judge {
             }
             let (held, cost) = b.here.cards.remove(at);
             pay(b, opt, cost)?;
+            let (v, sold, _) = j.with(&b.js, &b.rest, &held, false);
+            b.js = v;
+            b.money += sold as f64;
+        } else if opt == "skip" {
+            // the open pack skipped: nothing taken, the shop behind it played on. What a joker
+            // grows from it (card.lua `calculate_joker` `skipping_booster`: Red Card) isn't
+            // played: the board is read as saved
+            if b.js.iter().any(|h| h.key == "j_red_card") {
+                return Err("skip: Red Card's growth isn't played".into());
+            }
+        } else if let Some(spec) = opt.strip_prefix("pick:") {
+            // a joker picked from the open pack, free: in a free slot, else for the joker whose
+            // sale leaves the most, as one bought; it sells for half its own cost (`sells`)
+            let (k, ed) = spec.split_once(':').map_or((spec, None), |(k, e)| (k, Some(e)));
+            let at = run.open_pack.iter().find(|c| c.key == k && c.edition.map(ed_name) == ed);
+            let Some(c) = at else { return Err(format!("{opt}: not in the open pack")) };
+            let held = Held { key: c.key.clone(), ed: c.edition.map(ed_name), sell: sells(c.cost, c.rental), eternal: c.eternal, rental: c.rental };
+            if (b.js.len() as i64) >= j.slots(&b.js) && held.ed != Some("negative") && b.js.iter().all(|h| h.eternal) {
+                return Err(format!("{opt}: no room (a full row of eternals)"));
+            }
             let (v, sold, _) = j.with(&b.js, &b.rest, &held, false);
             b.js = v;
             b.money += sold as f64;

@@ -203,12 +203,26 @@ def option(o, keep_label):
     return " · ".join(bits)
 
 
+def takes_the_pack(o):
+    """Whether an option takes a card of the open pack or skips it (advise.rs `takes_the_pack`)."""
+    return o["kind"] == "skip" or o["label"].startswith("pick ")
+
+
 def options(a):
     opts = a.get("options", [])
     keep = next((o["label"] for o in opts if o["kind"] in ("leave", "skip")), "keeping the money")
     tie = (a.get("shop_tie") or {}).get("tie")
     head = "The advisor's options, in its order" + (f" (tie band {tie:.0%} of the top's value)" if tie else "") + ":"
-    return "\n".join([head] + [f"- {option(o, keep)}" for o in opts])  # unnumbered: only the moves carry numbers
+    # with a pack open, what you do beside its pick is ranked apart, against leaving the shop
+    # (advise.rs `rank_on_screen`); unnumbered: only the moves carry numbers
+    pack = [o for o in opts if takes_the_pack(o)]
+    rest = [o for o in opts if not takes_the_pack(o)]
+    lines = [f"- {option(o, keep)}" for o in pack or rest]
+    if pack and rest:
+        lines.append("Beside the pack's pick (the shop once it closes, cards you hold), on your board without the pick:")
+        leave = next((o["label"] for o in rest if o["kind"] == "leave"), "not using it")
+        lines += [f"- {option(o, leave)}" for o in rest]
+    return "\n".join([head] + lines)
 
 
 def blind(a, b):

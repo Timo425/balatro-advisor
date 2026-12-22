@@ -17,13 +17,20 @@
 //! price, the joker it sells; a joker's edition from the shop's card of that key; a pack's
 //! size and picks from the game's data), never from its label: `joker:<key>[:<edition>]`,
 //! `sell:<key>[:<place>]` (its place in your row where you hold it twice), `reroll`, `leave`,
+//! `skip` and `pick:<key>[:<edition>]` (an open pack skipped, a joker picked from it),
 //! `pack:<jokers>:<price>[:<picks>]` (Buffoon), `celestial:<planets>:<price>[:<picks>]`,
 //! `arcana:` / `spectral:<cards>:<price>[:<picks>]`,
 //! `planet:<hand>:<price>`, `tarot:<key>:<price>`, `voucher:<key>:<price>` (one that changes only
 //! the interest cap or a round's hand size, hands or discards, `judged_voucher`: Seed Money, Money
 //! Tree, Grabber, Nacho Tong, Wasteful, Recyclomancy, Paint Brush, Palette). What the judge can't
-//! play is written `-` with the reason (a Standard pack, a card or joker picked from an open pack,
+//! play is written `-` with the reason (a Standard pack, a playing card picked from an open pack,
 //! any other voucher).
+//!
+//! With a pack open, its picks and skipping it are listed first, then the rest (the shop behind it,
+//! a card you hold), each in the ranking's order: one is done beside the other, not instead of it,
+//! so the top pick a change moved is the pack's. An option of the rest is played with the pick the
+//! advice leads with, as you'd play it: a card you hold before it, the shop's after it
+//! (`judge_option`). A Mega pack's second pick isn't played.
 
 #![allow(dead_code)]
 
@@ -81,13 +88,17 @@ fn sell_step(key: Option<&str>, index: Option<usize>, run: &save::RunState) -> O
 fn joker_step(k: &str, cost: Option<i64>, run: &save::RunState) -> String {
     let shop = run.shop.as_ref().map(|s| s.jokers.as_slice()).unwrap_or_default();
     let card = shop.iter().filter(|c| c.key == k).min_by_key(|c| (Some(c.cost) != cost) as u8);
-    let ed = card.and_then(|c| c.edition).map(|e| match e {
+    format!("joker:{k}{}", card.and_then(|c| c.edition).map_or("", ed_step))
+}
+
+/// A joker's edition as the judge's steps name it
+fn ed_step(e: Edition) -> &'static str {
+    match e {
         Edition::Foil => ":foil",
         Edition::Holo => ":holo",
         Edition::Polychrome => ":poly",
         Edition::Negative => ":negative",
-    });
-    format!("joker:{k}{}", ed.unwrap_or(""))
+    }
 }
 
 /// What voucher `key` changes that the shop judge plays, by the advice's own list of voucher
@@ -104,15 +115,49 @@ pub fn judged_voucher(run: &save::RunState, key: &str, data: &GameData) -> Optio
     (serde_json::to_value(&a).ok()? == serde_json::to_value(run).ok()?).then_some(got)
 }
 
-/// The option the shop judge plays for `o`, or why it can't
-pub fn judge_option(o: &advise::ShopOption, run: &save::RunState, data: &GameData) -> Result<String, String> {
+/// Whether the option takes a card of the open pack, or skips it (only one of them is made)
+fn takes_the_pack(o: &advise::ShopOption) -> bool {
+    o.kind == "skip" || o.label.starts_with("pick ")
+}
+
+/// Whether the option uses a card you hold (`advise.rs` names it so)
+fn uses_held(o: &advise::ShopOption) -> bool {
+    o.label.ends_with("(you have it)")
+}
+
+/// The analysis's options as you meet them: with a pack open, its picks and the skip first
+pub fn in_order(options: &[advise::ShopOption]) -> Vec<&advise::ShopOption> {
+    let open = options.iter().any(|o| o.kind == "skip");
+    let (first, then): (Vec<_>, Vec<_>) = options.iter().partition(|o| !open || takes_the_pack(o));
+    [first, then].concat()
+}
+
+/// What the shop judge plays for `o`, one of `options`, or why it can't: with a pack open, an
+/// option beside its pick is played with the pick the advice leads with
+pub fn judge_option(o: &advise::ShopOption, options: &[advise::ShopOption], run: &save::RunState, data: &GameData) -> Result<String, String> {
+    let own = own_step(o, run, data)?;
+    if o.kind == "leave" && !run.open_pack.is_empty() {
+        return Err("leaving the shop once the pack closes".into());
+    }
+    let Some(lead) = options.iter().find(|x| takes_the_pack(x)).filter(|_| !takes_the_pack(o)) else { return Ok(own) };
+    let pick = own_step(lead, run, data).map_err(|e| format!("beside {}: {e}", lead.label))?;
+    Ok(if uses_held(o) { format!("{own}+{pick}") } else { format!("{pick}+{own}") })
+}
+
+/// The judge's step for `o` alone
+fn own_step(o: &advise::ShopOption, run: &save::RunState, data: &GameData) -> Result<String, String> {
     let key = o.key.as_deref();
-    let in_pack = |k: &str| run.open_pack.iter().any(|c| c.key == k);
     match (o.kind.as_str(), key) {
         ("leave", _) => Ok("leave".into()),
         ("reroll", _) => Ok("reroll".into()),
         ("sell", _) => sell_step(o.sell_key.as_deref(), o.sell_index, run).ok_or_else(|| "a sale without its joker's key".to_string()),
-        ("joker", Some(k)) if in_pack(k) => Err("a joker picked from an open pack".into()),
+        ("skip", _) => Ok("skip".into()),
+        ("joker", Some(k)) if o.label.starts_with("pick ") => {
+            // (the one of its edition where the pack holds two: "pick Joker (Foil)")
+            let named = |c: &save::ItemCard| o.label == format!("pick {}{}", c.name, c.edition.map_or(String::new(), |e| format!(" ({e:?})")));
+            let card = run.open_pack.iter().filter(|c| c.key == k).min_by_key(|c| !named(c));
+            Ok(format!("pick:{k}{}", card.and_then(|c| c.edition).map_or("", ed_step)))
+        }
         // a pair bought together (`ShopOption::then`): each joker's sale first, then its buy
         ("joker", Some(k)) if o.then.is_some() => {
             let t = o.then.as_ref().expect("a pair's second buy");
@@ -165,7 +210,7 @@ pub fn read(dir: &Path) -> Vec<Row> {
         .collect()
 }
 
-/// Writes each listed shop's top options to `$BAV_SHOP_PICKS/picks.tsv` (state, place from 1,
+/// Writes each listed shop's top options (`in_order`) to `$BAV_SHOP_PICKS/picks.tsv` (state, place from 1,
 /// the judge's option or `-`, label, why not judged; a state that won't load or isn't found
 /// gets a place-0 row saying so) and each state's time to `times.tsv`. An earlier run's file is
 /// moved aside first (`picks.previous.tsv`).
@@ -210,8 +255,8 @@ fn shop_picks() {
         if a.options.is_empty() {
             rows += &format!("{name}\t0\t-\t\tno shop options\n");
         }
-        for (i, o) in a.options.iter().take(top).enumerate() {
-            let (judged, why) = match judge_option(o, &run, data) {
+        for (i, o) in in_order(&a.options).into_iter().take(top).enumerate() {
+            let (judged, why) = match judge_option(o, &a.options, &run, data) {
                 Ok(s) => (s, String::new()),
                 Err(e) => ("-".into(), e),
             };
@@ -226,26 +271,28 @@ fn shop_picks() {
     println!("{n} states ({:.0?})", t0.elapsed());
 }
 
+/// A run at a shop's round end, for the tests
+const TEST_RUN: &str = r#"{
+    "seed": "T", "won": false, "game_version": "", "screen": "shop", "stake": 1, "deck": "Red Deck",
+    "ante": 2, "win_ante": 8, "blind_scaling": 1, "ante_scaling": 1.0, "round": 4, "dollars": 30.0,
+    "interest_amount": 1, "interest_cap": 25, "money_per_hand": 1.0, "base_reroll_cost": 5, "skips": 0, "hands_played": 0,
+    "tarots_used": 0, "starting_deck_size": 52, "most_played_hand": "", "hands_left": 4, "discards_left": 3,
+    "round_hands": 4, "round_discards": 3, "hand_size": 8, "joker_slots": 5, "consumable_slots": 2, "probability_normal": 1.0,
+    "jokers": [], "consumables": [], "hand": [], "draw_pile": [], "discard_pile": [], "hand_levels": {}, "blinds": [],
+    "current_blind": null, "shop": null, "open_pack": [], "vouchers": [], "tags": [],
+    "round_targets": {"ancient_suit": null, "castle_suit": null, "idol": null, "mail_rank": null},
+    "used_jokers": [], "pool_flags": [], "banned_keys": [],
+    "shop_rates": {"joker": 20.0, "tarot": 4.0, "planet": 4.0, "spectral": 0.0, "playing_card": 0.0, "slots": 2},
+    "snapshot": {"path": "x", "live": false, "age_secs": null, "caveats": []}
+}"#;
+
 /// The judge plays a voucher as the advice lists its effect (`plan::apply_voucher`): the cap
 /// Seed Money leaves, the hand, discard or hand size a round voucher adds, and none of the
 /// vouchers that change anything else
 #[test]
 fn the_judge_plays_a_voucher_as_the_advice_lists_it() {
     let data = GameData::bundled();
-    let run: save::RunState = serde_json::from_str(r#"{
-        "seed": "T", "won": false, "game_version": "", "screen": "shop", "stake": 1, "deck": "Red Deck",
-        "ante": 2, "win_ante": 8, "blind_scaling": 1, "ante_scaling": 1.0, "round": 4, "dollars": 30.0,
-        "interest_amount": 1, "interest_cap": 25, "money_per_hand": 1.0, "base_reroll_cost": 5, "skips": 0, "hands_played": 0,
-        "tarots_used": 0, "starting_deck_size": 52, "most_played_hand": "", "hands_left": 4, "discards_left": 3,
-        "round_hands": 4, "round_discards": 3, "hand_size": 8, "joker_slots": 5, "consumable_slots": 2, "probability_normal": 1.0,
-        "jokers": [], "consumables": [], "hand": [], "draw_pile": [], "discard_pile": [], "hand_levels": {}, "blinds": [],
-        "current_blind": null, "shop": null, "open_pack": [], "vouchers": [], "tags": [],
-        "round_targets": {"ancient_suit": null, "castle_suit": null, "idol": null, "mail_rank": null},
-        "used_jokers": [], "pool_flags": [], "banned_keys": [],
-        "shop_rates": {"joker": 20.0, "tarot": 4.0, "planet": 4.0, "spectral": 0.0, "playing_card": 0.0, "slots": 2},
-        "snapshot": {"path": "x", "live": false, "age_secs": null, "caveats": []}
-    }"#)
-    .unwrap();
+    let run: save::RunState = serde_json::from_str(TEST_RUN).unwrap();
     // (the interest cap left, hand size, hands, discards added)
     for (key, want) in [("v_seed_money", (50, 0, 0, 0)), ("v_money_tree", (100, 0, 0, 0)), ("v_grabber", (25, 0, 1, 0)), ("v_nacho_tong", (25, 0, 1, 0)), ("v_wasteful", (25, 0, 0, 1)), ("v_recyclomancy", (25, 0, 0, 1)), ("v_paint_brush", (25, 1, 0, 0)), ("v_palette", (25, 1, 0, 0))] {
         assert_eq!(judged_voucher(&run, key, data), Some(want), "{key}");
@@ -253,4 +300,41 @@ fn the_judge_plays_a_voucher_as_the_advice_lists_it() {
     for key in ["v_overstock_norm", "v_crystal_ball", "v_antimatter", "v_reroll_surplus", "v_tarot_merchant", "v_hieroglyph", "v_directors_cut"] {
         assert_eq!(judged_voucher(&run, key, data), None, "{key}");
     }
+}
+
+/// With a pack open, the judge plays the pack's pick, then the shop's option after it, and a
+/// card you hold before it; the pack's picks and the skip are listed first, however the ranking
+/// orders them against the rest
+#[test]
+fn the_judge_plays_the_shop_behind_an_open_pack_after_its_pick() {
+    // (`shop_playon.rs` holds this file as a module: once is enough)
+    if module_path!().contains("::") {
+        return;
+    }
+    let data = GameData::bundled();
+    let item = |key: &str, set: &str, cost: i64| serde_json::json!({"key": key, "name": data.center(key).unwrap().name, "set": set, "cost": cost});
+    let mut foil = item("j_joker", "Joker", 5);
+    foil["edition"] = "foil".into();
+    let mut v: serde_json::Value = serde_json::from_str(TEST_RUN).unwrap();
+    v["screen"] = "buffoon_pack".into();
+    v["consumables"] = vec![item("c_pluto", "Planet", 3)].into();
+    v["open_pack"] = vec![item("j_joker", "Joker", 2), foil].into();
+    v["shop"] = serde_json::json!({"jokers": [], "vouchers": [item("v_grabber", "Voucher", 10)], "boosters": [], "other_cards": [], "reroll_cost": 5});
+    v["blinds"] = vec![serde_json::json!({"slot": "Small", "key": "bl_small", "name": "Small Blind", "state": "Upcoming", "reward": 3, "target": 800.0})].into();
+    let deck = ["Clubs", "Diamonds", "Hearts", "Spades"].iter().flat_map(|s| (2..15).map(move |r| serde_json::json!({"rank": r, "suit": s})));
+    v["draw_pile"] = deck.collect::<Vec<_>>().into();
+    let run: save::RunState = serde_json::from_value(v).unwrap();
+    let a = advise::analyze(&run, data, None, &advise::Options { sims: 4, ..Default::default() });
+    // (the shop's voucher listed first, as before 2026-12-22, and the skip last)
+    let mut mixed = a.options.clone();
+    mixed.sort_by_key(|o| (o.kind != "voucher", o.kind == "skip"));
+    let step = |label: &str| mixed.iter().find(|o| o.label == label).map(|o| judge_option(o, &mixed, &run, data).unwrap()).unwrap_or_else(|| panic!("{label}: {:?}", mixed.iter().map(|o| &o.label).collect::<Vec<_>>()));
+    let lead = mixed.iter().find(|o| takes_the_pack(o)).unwrap();
+    let lead = step(&lead.label.clone());
+    assert_eq!((step("skip the pack").as_str(), step("pick Joker").as_str(), step("pick Joker (Foil)").as_str()), ("skip", "pick:j_joker", "pick:j_joker:foil"));
+    assert_eq!(step("Pluto (you have it)"), format!("planet:High Card:0+{lead}"));
+    assert_eq!(step("Grabber"), format!("{lead}+voucher:v_grabber:10"));
+    let order = in_order(&mixed);
+    let picks = order.iter().take_while(|o| takes_the_pack(o)).count();
+    assert!(picks == 3 && !order[picks..].iter().any(|o| takes_the_pack(o)) && order.len() == mixed.len());
 }
