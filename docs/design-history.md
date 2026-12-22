@@ -1256,6 +1256,45 @@ at the end of this section with the next number.
   `patches/gap8-madness-2026-12-22.patch` and `.txt`.
   Bot runs that held one lost 4-5 jokers to it, $19-27 of them (A7LD1T91-2, its Gros Michel maybe by
   itself; BAVANG11-4 and -5, until only Eternals were left).
+- **Corrected 2026-12-22, nothing changed** (the fix-forward of a three-provider review of 8323e45),
+  on 0c41ef9, cloud. *The Dagger at the Mult it really reached:* each save analysed again with only
+  the Dagger's Mult changed (a scratch probe: the fixtures repo's
+  `patches/gap8-gap18-probes-2026-12-22.patch` and `.txt`). Owned, on the owner's 19 shop visits (5
+  seeds; the bot never owned one), set to the most it reached: its Mult at the next ante's first save
+  where one holds it (5 visits), else the most it had before the saves end or its sale (9; +2 to +10
+  over the visit's; 5 visits where it didn't grow left out): the first pick moves in 2 of 14, both
+  MXW8ATQD's, a board with 5% at most to pass the next boss (about 0% at a5-r11). At a4-r10 (just bought, at the row's right end) "sell
+  Ceremonial Dagger" falls from 2nd, over leaving, to 5th, under it, and the first pick goes from a
+  reroll to a Standard Pack; at a5-r11 from Mystic Summit (the owner's buy) to Uranus. On offer, set
+  to +6 (the owner's bought Daggers had 0 to +8 within about an ante) and +12 (two antes at +6,
+  N2ELPHBR's pace at Ante 3): as valued now it is 4th to 10th in all 10 shop visits, though the owner bought it
+  in 4 of their 7; at +6 first in 1 (N2ELPHBR a1-r3, the owner's buy), higher in 9; at +12 first in 5
+  (N2ELPHBR a1-r3, 8I93CDBG a4-r7 and MXW8ATQD a4-r10, the owner's buys; A7LD1T91 a3-r6, where they
+  didn't buy; BAVANG10-5 a5-r13). In the 4 open Buffoon Packs: 2nd to 5th as valued, first in 1 at +6
+  (BAVANG14 a1-r1, over skipping) and in 3 at +12 (G1SF8AK5 a3-r6, the owner's pick, BAVANG14 and
+  BAVANG17 a2-r3); 3rd in all three at LK1JWUX3 a5-r10, where the owner took another joker. So the
+  first pick turns on the Dagger's growth, between what it makes by the next ante and two antes of
+  it: its worth isn't settled, and it can move many picks. Neither setting charges what it eats (the owner fed
+  theirs jokers bought for $1-6, selling for $1-3; MXW8ATQD's ate a Turtle Bean) or counts its growth past it By Ante 8,
+  and the shop judge can't play a Dagger (no engine step), so whether these moves are better isn't
+  known. Two of the review's examples read otherwise here: at P4NKP4S7 a5-r11 selling the Dagger is
+  6th (Card Sharp first), and the owner sold it there, its right neighbour an Eternal The Order it
+  can't eat (card.lua `Card:calculate_joker`, `setting_blind`: an Eternal is skipped); in G1SF8AK5's
+  pack the Dagger is 3rd, under skipping (By Ante 8 0.567).
+  *Madness:* the +0.023 above is no bound on pricing its loss. Its one worse pick (A7LD1T91 a1-r1,
+  -0.182 ± 0.056) came from the patch counting a Madness on offer's growth to Ante 8 (`grown_by_end`,
+  one ante before); the moves from the jokers it destroys were +0.095 ± 0.035, +0.079 ± 0.024 and +0.029
+  ± 0.022, what to buy beside one owned, and +0.001 ± 0.003, not buying one onto a full row (A7LD1T91
+  a6-r16, the judge stopping at the next boss), and BAVANG11-4 a5-r11's +0.000 is a lost board. A loss-only probe (the horizon kept at one
+  ante) wasn't run: it would carry the first review's findings on the loss itself, so this stays a
+  lead, 4 moves on 2 seeds, none worse.
+  *Fortune Teller owned by the bot:* 25 states on 1 seed in 7 visits (B43IFPN9-6, a3-r4 to a5-r10),
+  not 13; 47 more in `bot/` whose player isn't known (B43IFPN9, B43IFPN9-4) and 8 in test folders.
+  *What these counts searched* (`tools/find_saves.py`, 2026-12-22's copy of the main PC's data): the
+  owner's 6,533 states (2 unreadable), `bot/`'s 7,946 (1 unreadable; 75 recorded runs whose saves are
+  gone and 81 recorded without a folder, not searched) and every `bot-*/` folder (`bot-colab-bavprobe`
+  holds no saves); not the 40 `timing-states/` saves, the fixtures repo's `bot-cloud/` saves or what
+  other machines hadn't synced. "Never owned" above (Hiker, Glass Joker, Caino) is about those.
 
 ### H86
 
@@ -1278,6 +1317,44 @@ at the end of this section with the next number.
   rounds a side): the next ante's boss falls by 5.6 points at most, 1.3 on average, and this ante's
   blinds still to come by 8.7 at most. A break comes 1 time in 4, so scoring it costs about 1.4 points
   at most on the next boss and 2.2 on a blind before it. Past the next boss: not measured.
+- **Corrected 2026-12-22, nothing changed** (the fix-forward of a three-provider review of 8323e45),
+  on 0c41ef9, cloud; the scratch probes: the fixtures repo's `patches/gap8-gap18-probes-2026-12-22.patch`
+  and `.txt`. The 1.4 and 2.2 points above are the largest of those 13 rounds' next-boss estimates, not
+  a bound: the next boss's chance sits near 0% or 100% on most boards and doesn't see the run past it,
+  and of the 7 plays sure without the Glass 5 are of cards in sight, 2 hold a face-down card.
+  *A decided pass:* Best play's quick pass with no budget, on the 119 hands, decided 110 (9 still
+  running at 4 minutes on this VM: 5 of 2BTAA2XK's, 3 of 7JR7ZTZ6's, GA74B7U3 a8-r23). Its pick
+  scores a Glass card in 27 (13 seeds, 20 rounds; the scored cards told from the hand's type, a
+  heuristic), 23 of them at 99% or more to win the round, 3 of those at the run's last boss. Of the
+  20 before it (10 seeds, 15 rounds), 10 hands in 7 rounds list a move at the same chance that scores
+  none, and Best play calls it tied with its pick in 5 of those rounds: 4 a play of cards in sight
+  (2BTAA2XK a6-r15, A7LD1T91 a6-r15, F67C37FV a7-r17, LVZ4W3KB a4-r10), 1 holding a face-down card
+  (7JR7ZTZ6 a7-r22, The Mark, 4 hands); at 41EW553P a5-r11 it is a discard, at N2ELPHBR a4-r11 a play
+  its search puts lower. The other 10 list none, so whether one exists isn't known.
+  *By Ante 8* (`LongRun::deck_value` of the deck without that Glass card, the analysis's hand mix, the
+  rest as Best play's projection; a quarter of it for the break's 1 in 4): a Glass card gone costs a
+  median 2.0% of the run's worth over the 125 readings (a Glass card a hand, 110 hands; −6% to +30%),
+  more than a plain card of its rank gone in 123 of them (that reading spreads ±2.6% around 1.0). A scored hand's break then
+  costs a median 0.9% on the 20 sure hands before the last boss (at most 3.4%, BLZMQ7NJ's J♦ and
+  LVZ4W3KB's 9♥) if the Glass would otherwise last all run, 0.4% (at most 2.4%) counted for the
+  share of the antes a Glass lasts (`glass_presence`, as a new Glass is priced: the form that agrees
+  with the advice). Each is one reading (a plain card's spreads ±2.6%, so ±0.65 points on a quarter of
+  it). In the 4 rounds tied in sight: −0.2%, 0.35%, 1.7% and 3.4% (−0.1%, 0.2%, 1.3% and 1.5% counted
+  for how long a Glass lasts), 2 of them past the tie margin (`compare::EQUAL`, 1%) either way. So
+  counting the break would move picks among moves tied for the round, in a few of these 15 rounds, by
+  up to a couple of percent of the run's worth each; not built: gap 18 (f) is where it waits. Since
+  5423f8f Best play values the deck a held tarot's use leaves ("Best play counts what a held tarot's
+  use leaves for the run"), the step a break would go through.
+  *Glass Joker on offer* (its ×1 as valued: it grows ×0.75 a Glass card destroyed, and no engine step
+  breaks one), on the 3 saved offers, each beside one Glass card in a 55-card deck (bot runs
+  BAVANG19-9 a4-r9 shop, Erosion owned; BAVANG15-7 a4-r7, two saves of one Buffoon Pack, no destroyed
+  card's reader owned): 10th, 4th and 3rd as valued; at ×1.15 (that one card's break by the next boss,
+  a rough guess of mine, not measured) 9th, 3rd and 3rd; at ×1.75 (its one break already in) first in
+  all three. Between them not probed: by `glass_presence`'s own rate a lone Glass at Ante 4 breaks by
+  Ante 8 about 86% of the time, a run-average of about ×1.4, so the flat ×1 can move these picks; by
+  how much isn't measured. A Glass Joker board (one owned, built in code) wasn't built either, and none
+  is saved (`tools/find_saves.py owned:j_glass`, as searched in H85's
+  correction), so no saved pick turns on the break inside a round.
 
 ### H87
 
