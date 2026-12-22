@@ -1295,7 +1295,9 @@ impl Board {
     /// would reach ×1), Castle gains `extra.chip_mod` Chips a card of the round's suit (not
     /// debuffed), Hit the Road ×`extra` a Jack (not debuffed), Yorick ×`extra.xmult` every
     /// `extra.discards` cards. Then a discard is used. Not modelled: Purple Seal's Tarot, and
-    /// what destroying Trading Card's card changes beyond the deck's size (Caino, Glass Joker).
+    /// what destroying Trading Card's card changes beyond the deck's size (Caino, Glass Joker, and
+    /// the counts `Board::count_deck` sets beside it that Steel Joker, Stone Joker, Driver's
+    /// License and Cloud 9 read: card.lua `Card:update` counts them again every frame).
     pub fn discard(&mut self, discarded: &[Card]) -> f64 {
         self.discard_by(discarded, false)
     }

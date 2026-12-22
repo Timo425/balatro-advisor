@@ -1229,7 +1229,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    *What it isn't:* too few rounds; the range picking unlucky draws (of all 431 blinds replayed,
    the 103 that the replay puts in it: 64.6% against 75.7%); Mr. Bones (none held). *Old code,* as far as it
    was replayed: the bot's 81 read 65.5% shown and 64.4% on today's code, the owner's 25 64.3% and
-   68.9%, 2.7 of those 4.6 points one blind (Q84UC3NR's Ante 4 boss, 32% → 99.6%). The owner's
+   68.9%, 2.7 of those 4.5 points one blind (Q84UC3NR's Ante 4 boss, 32% → 99.6%). The owner's
    other 19 blinds have no save matched and weren't replayed (66.9% shown, 78.9% won). *Which save:* a
    blind's chance is logged at the first look before a hand is played, which can come after a
    discard or a consumable, and the match took the round's first save: three of the 25
@@ -1690,7 +1690,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    it raises the odds: the fix values the discard over the Tarots it can give, each at its
    chance, as the random effects already are (`RANDOM_OUTCOMES`), so a Purple Seal is thrown
    first when a round is short and a consumable slot is free), and what Trading Card's destroyed card
-   changes beyond the deck's size (Caino, Glass Joker); in a projected round (`Board::new_round`),
+   changes beyond the deck's size (Caino, Glass Joker, and the deck's counts Steel Joker, Stone
+   Joker, Driver's License and Cloud 9 read, which stay as they were for the rest of the simulated
+   round: card.lua `Card:update` counts them again every frame); in a projected round (`Board::new_round`),
    the targets the game draws anew each round (Castle's suit, Mail-In's rank: this round's are
    kept) and Campfire's reset after a boss.
 9. **The long-run projection spends money on your main hand's planets.** A board that wants
