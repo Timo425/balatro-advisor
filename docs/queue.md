@@ -27,57 +27,17 @@ Older checks and finished steps: [queue-history.md](queue-history.md). Words lik
 
 **Direction check (2026-11-11; D21 as amended, last 2026-12-05).** The owner doesn't order cards ("im also not too interested in micromanaging the tasks order myself"; "just order and dont randomly throw cards at the top") or rate them (`docs/owner-view.md`, 2026-12-05: "i'd like to be less involved in rating cards not more"): the check places them. A chat finishing a card adds its title as a line of its own to the list under `Finished since the last direction check` below. At five or more finished titles, only a chat on the main PC (the machine with both budgets in `tools/timing-states.txt` and the benchmark note in the vault) reserves and runs the check. Cloud sessions and other PCs keep taking eligible cards in the current order, even before anyone reserves the check. On the main PC, reserve it with `python3 tools/claim.py take --name direction-check -` (normal claim text on stdin). Only the winner runs the check. Other chats keep taking eligible cards. First refresh origin/main and count again in case a previous check just finished. If fewer than five remain, release and skip the check. Otherwise record the revision and finished titles you are checking. The check, under an hour, no code and no new cards but one for an open gap with none (below): (a) Where things stand: `tools/status.py`, `docs/owner-view.md`, the owner's played benchmark seeds not yet triaged against the bot's (the fixtures repo's `owner-play/`: their notes triaged and the two runs compared, as BAVANG15's), and the bot's runs on recent code (where they end, what advice the bot couldn't carry out); a measurement made on older code is named as that and not read as today's. With them, the bot benchmark (vault `Arvutimängud/Balatro/advisor-bot-benchmark.md`, its last row in `tools/status.py`): first the advice commits since its last batch (`git log --grep=Shop-check --grep=History-check <its commit>..`, their check lines and what the messages say moved): none that moved a pick, no rerun; otherwise `tools/botcheck.py --reanalyse bench-gold-<its commit>` on the main PC (alone; the shortest seeds first, stopped at 50 minutes, so about 7 of the 25, the runs that ended early). A new batch (`tools/botrun.py --bench`, about 11 hours, overnight, the vault note's command) when a fifth or more of the seeds read changed (5 of 25, a heuristic), or, by judgement, when the commits moved picks the read seeds can't reach (later antes' shops, plays in a blind) on spots the bot meets; otherwise the note gets a row "no rerun" with the seeds read, how many changed, and why. A bot change since the batch that changes what every run holds (`tools/botrun.py`, the bot's mods: 1c91aa0, the cash-out paid each round's money a round late) is one `--reanalyse` can't see (it replays the old saved moments): it calls a new batch by judgement, read as a new baseline, its change from the last mixing the bot's fix with the advice's. With them, the timing ceiling (`tools/timing-states.txt`): each group's newest total on the main PC (the timing lines of the advice commits since the last check, `git log -i --grep=timing`, those naming its hostname), or with none there, one `tools/timing.py --new <main's release build>` on the main PC (about 5 minutes). A total inside the ceiling counts at any load (load only slows a run); one over it read at a load over 2 is timed again when the PC is quiet. A group over its ceiling goes into the five lines as the owner's call: raise the ceiling again, or move a speedup card up ("What each part of the depth buys" names what to turn down). (b) The cards above "Found along the way" put in order: first what the goal needs most (where runs are lost: what the owner's seeds show the bot missing, and how often the benchmark's runs meet it; what makes every later card cheaper to do; last, the owner's gap ratings, an old rough input), a prerequisite before what needs it. The cards parked since the last check (`git log -p` of this file since the revision the last check read, or its commit if no revision was recorded) are each read against the cards above: one whose `Worth:` beats a card above moves up, with that reason; a `Worth:` not measured is weighed by what (a) shows of its gap, then by the gap's rating. A gap `tools/status.py`'s gap list shows with `NO CARD`, or named only in passing in another card, read and still open, gets a card (what's wrong, what it changes, which test level), placed by this step like the rest. A parked card comes up only with its reason from (a) written in a line under its title, to the place that reason gives it, never to the top because it's new or was just found; a card whose reason is gone goes down to the parked ones. Each move is one exact-match cut and insert. (c) Refresh the queue before pushing. Remove only the finished titles you checked, leaving later completions for next time. Date the heading and record the revision you read, how many newly parked cards you read and which moved up. The next check starts from that revision so it sees follow-ups parked while you worked. Run `python3 tools/claim.py release direction-check` after pushing or if you stop early. Tell the owner in at most five lines, in game terms, what comes next and why, and what moved.
 
-**The last direction check** (2026-12-20, main PC, commit 820336c; [in full](queue-history.md#the-direction-check-of-2026-12-20)): 5 newly parked cards read, none moved up; every open gap has a card. What it leaves for now:
+**The last direction check** (2026-12-22, main PC, read at ba0b371; [in full](queue-history.md#the-direction-check-of-2026-12-22)): 11 newly parked cards read, one moved up; every open gap has a card. What it leaves for now:
 
-- *A new benchmark batch is due.* 5 of the 10 seeds read from the last one (56b00e3) now play differently, and the bot plays its jokers in Best play's order since. It runs on the revision the Colab card names, after that card's `After:`.
-- *The order:* the bot's fixes before the batch, so it reads them together; the docs and search cards change no advice; the money card is no edge case (12 of the batch's 23 lost runs had a shop at $25 or more).
-- *Old batches can read wrong:* botrun reuses a run's folder, so 67 of 277 rows in `bot/runs.jsonl` point at folders gone or reused. 56b00e3's are intact; 0e95d7f's and 8faf446's BAVANG23 aren't.
-- *Not benchmark evidence:* the LLM runs on BAVANG02, and 01b59e6's runs on BAVANG23 with a Blueprint and a Brainstorm added.
+- *The benchmark batch is still due*, not started: none since 56b00e3 (2026-12-09). It waits for two things, in order: the fix to the order Best play suggests ("Fix-forward after 5423f8f"), then the bot buying the shop tarots that go on cards.
+- *The cards from reviews that came in at the top* now sit by what they are worth: the Glass Joker one parked, the price one after the money card. The cards claimed that day weren't moved.
+- *Old batches can read wrong:* botrun reuses a run's folder, so 67 of 277 rows in `bot/runs.jsonl` (counted 2026-12-20) point at folders gone or reused. 56b00e3's are intact; 0e95d7f's and 8faf446's BAVANG23 aren't.
+- *Not benchmark evidence:* the LLM runs on BAVANG02, 01b59e6's runs on BAVANG23 with a Blueprint and a Brainstorm added, and the runs set up from saved states for a8cc104 and 57dea21.
 - *A lead for the batch to read:* BAVANG23, won at 56b00e3, lost at Ante 4 in 01b59e6's natural run (no jokers added); the cause isn't known. The first split in the logs is the shop at a3-r7, entered with $6 against $7, where Hanging Chad was bought in Matador's place.
 
 Finished since the last direction check:
-The bot sells at Verdant Leaf when Best play says to
-The bot makes room for Judgement and uses The Emperor
-Explain the advice in plain English and separate closed history from active guidance
-Find relevant saves across player history, local bots and Colab before ruling a case out
-Bot runs in Claude cloud sessions: the native game from the private game repo
-A Claude model as the agent beside Mistral Vibe (`--strategy agent`)
-Fix-forward after e64096b: show gaps in save searches and uncertainty about who played
-What's left of gap 12: Paint Brush's hand size reads as nearly nothing at the next ante and by Ante 8
-Tarots and spectrals that shape the deck toward one hand: the owner's picks against the advice's
-Gap 8: Ceremonial Dagger and unprojected growers
-Blind odds at risk read low: shown 10-90%, 63% shown and 74% won
-Glass cards break in the simulated round (card.lua `Card:shatter`)
-An open pack's screen: a shop item ranked among the pack's picks, and judged as if instead of them
-The live page's older texts in the player's words
-Fix-forward after 8e4ccc6: deck-shaping count docs, Gap 7's 600-round lead, and Gap 27's Straight framing (gaps 2, 7, 27)
-Best play counts what a held tarot's use leaves for the run: the simulated round values the deck it ends with (gap 4, gap 2's general fix)
-A held Death for face-up cards needs its right card in hand (gap 25 (a)'s rule on the face-up path)
-Fix-forward after d4e1031: blind-odds attribution, best_play_round harness, gap 6 step 2, and calibration-loss guard (gap 6)
-Fix-forward after 0c41ef9: Trading Card board parity, centered calibration SEs, oracle-residual wording, own_matches.py paths, and Path A scope (gap 6)
-Fix-forward after 8323e45: Gap 8 Dagger/Madness bounds, Gap 18 Glass run-cost and Glass Joker checks, and save-count wording (gap 8, gap 18)
-Fix-forward after 295eb3a: open-pack held-card baseline, empty-row/tag-pack detection, and shop_judge pack fidelity (gap 32)
-Fix-forward after c8b77fd: Glass probe growth/arrangement & reranking, owned Dagger RoundEval bug, 7JR7ZTZ6/queue.md counts, and Glass Joker checks (gap 8, gap 18)
-Fix-forward after a8cc104: hidden c_soul pool blowup, Hex/Ankh sale_back, botrun guards, full 144 shop_picks and quiet timing
 
 ## Queue
-
-## Fix-forward after 1ae0ad1: test Glass Joker after the break and clarify the Glass comparisons (gaps 18 and 8)
-
-Where: any (scratch probe and docs, no production advice change)
-
-_In play: If a Glass card breaks, Glass Joker grows for the next hand. How much does that help win the round?_
-
-The review of 1ae0ad1 and fixtures 27d66ec~1..24b7f94 found that the owned test in H86 still misses item 6 of the card at 68fcaa5. Use the private patches/gap8-gap18-probes-2026-12-22b files. Amend H86, docs/design.md and the existing gap 18 and 8 cards in place.
-
-1. In gj2 on 41EW553P a5-r12 the ×1 pick plays the Glass A♦ (3.25% round win chance), the preset ×1.75 pick the Glass 10♦ (29.88%). Both presets apply before the selected play. Withdraw the seven-point estimate for breaking the A♦. Keep these as sensitivity readings. Build a legal synthetic owned row with a second hand to play. Score the same first hand at ×1 in both branches. Keep the Glass on survival, remove it and grow the joker to ×1.75 on destruction. Check the subsequent hand on both states with matched draws, record scores and any change to the round result. Keep the inputs and raw checks in private fixtures.
-2. Report the two settled pairwise crossings among 15 sampled rounds. Both moves end the round in those two examples, not throughout the sample (F67C37FV plays on). The probe compares the original pick with one alternative, without rerunning the race. For 7JR7ZTZ6 with The World, distinguish the visible 8♣ alone (candidate 119, −2.21%) from the higher-estimate alternative including a face-down card (135, −2.49%). Keep that moment unsettled.
-3. Qualify gap 8's “Not measured” for Glass Joker. Preset multipliers were tested on offers and synthetic rows. Distinguish those tests from growth after a break.
-4. Initialize the added joker from its own data. The scratch probe clones the first joker without resetting its sale value. On F67C37FV that copies Cloud 9’s $6 into a row with Swashbuckler, which sums other jokers’ sale values. Recheck any retained claims on this board. BLZMQ7NJ has one hand left and cannot test a subsequent hand this round.
-5. Check the five small differences with the production comparison and ordering rules before claiming ties or first picks. On 41EW553P a4-r10 (1791559629946), comparing the discard against the adjusted Two Pair on 512 paired samples gives positive better_by despite a difference below 1% (compare.rs checks this before equality). Discarding the K♠ leaves both Glass aces in hand. Call this unsettled and distinguish pairwise evidence from a full race.
-6. Retire the obsolete “2 past” and face-down counts in the earlier gap 18 paragraph. In H85 make “had none yet” explicit. N2ELPHBR a1-r3 and a2-r5 had zero Dagger Mult.
-
-Done when the two-branch check and bounded claims check pass and the docs agree. Analysis only. Leave the production step on the parked gap 18 card.
 
 ## Fix-forward after 68fcaa5: shop_judge consumable legality & stand-ins, ui.html holdLeave & handless-pack held-card label, and gap 32 queue stop guard (gap 32)
 
@@ -135,32 +95,39 @@ What to fix (all verified in the 2026-12-22 fan-out review; line numbers on `287
 
 Done = items 1–3 and 6 fixed with unit tests and proven per CLAUDE.md step 4 (including `search_against_reference` with pre-screen candidates on the moved fixtures and the 8 timed held-tarot states), items 4–5 amended in `docs/queue.md` and `docs/design-history.md`, committed and pushed.
 
-## Fix-forward after 682b2bc: LongRun::walk price distortion, boss-contaminated hand_mix, oracle/probe claims, and Paint Brush disposition (gap 12, gap 17)
+## What's left of gap 31: the bot buys shop tarots that go on cards
 
-Where: any (`docs/design.md`, `docs/design-history.md`, `docs/queue.md`, plus step-2 diagnosis/probes on `crates/core/src/advise/value.rs` and `crates/core/src/advise.rs`; no production advice change until step-2 checks warrant one)
+After: Fix-forward after 5423f8f: undecided uses_first/wins_now bug, post-screen reference blind spot, Keep/missing tip gaps, H88 evidence, and gap 4/31 card wording (gap 4, gap 2, gap 31)
 
-_Placed at the top 2026-12-22 after the three-provider task-end fan-out review (`~/.local/share/balatro-advisor/reviews/2026-12-22-1510-gap12-paint-brush-gpt-6.3-astra-medium.md`, `2026-12-22-1510-gap12-paint-brush-gemini-4-neon-high.md`, and cloud fixtures `reviews/2026-12-21-2305-what-s-left-of-gap-12-paint-brush-s-hand-size-reads-as-nearly-nothing-at-the-nex.md`) of `96a0fe7~1..682b2bc` and fixtures `7472f3a~1..816f638` confirmed H84's arithmetic and keeping Paint Brush advice unchanged for now, while identifying two verified High valuation/projection issues misrouted or misattributed by the closure and three verified Medium probe/documentation issues._
+Where: any (bot runs)
 
-What to fix (all verified in the 2026-12-22 fan-out review; amend existing docs and parked cards in place rather than duplicating them; line numbers on `c399406` unless `f0aa47b` is noted):
-1. **High — Diagnose `LongRun::walk` below-line price distortion and add an explicit criterion to the price card (`crates/core/src/advise/value.rs:606-612, 1076-1079, 1427-1461, 1715-1717, 1807-1855`, `docs/queue.md:1805-1811`, `docs/design-history.md:1211-1213`, `docs/design.md:1812-1814`):**
-   - Two coupled mechanisms drive below-line price swings: (a) `walk()` (`value.rs:1441-1445`) buys all `want` joker finds at the end of Ante 1, draining the `-$10` branch and compounding lost interest against `self.line` (`$50` Seed Money cap on `W3VJ9L1D/1792253777735-a3-r6-Shop.jkr` `$22 -> $12`, erasing `~$45` of `walk.spare` / `-2.25` Full House levels -> `×0.679`; and `-1.65` Flush levels on `1RVL49LQ/1791731156584-a2-r5-Shop.jkr` `$14`); (b) `top_level` (`value.rs:1715`) bases baseline planet levels on today's cash (`$22 < $50` -> `2.75` levels on `W3VJ9L1D`; `$15` with `-$9/ante` rental -> `0.0` levels on `BLZMQ7NJ/1791744318332-a3-r7-Shop.jkr`), ignoring `walk.spare`, while `fill_split_with` (`value.rs:1824, 1853`) subtracts the full `one_off.spare - without.spare` delta from that low baseline (`3.75 -> 1.50` on `W3VJ9L1D`, and clamping at the Level-1 floor `value.rs:609-610` on `BLZMQ7NJ` `$15` where Flush is Level 1 so `$10` out of `$15` reads `price alone ×1.000`, then `×0.958` on `1791744343371` `$13` once Flush hits Level 2).
-   - `docs/queue.md:1809` appended the two states to `"A price's interest read along the money's path (LongRun::once)"` whose completion check (`docs/queue.md:1811`) only compares pre-`9bf6ea6` `LongRun::once` against `walk` via `overrides --only shop` and can close without checking the current walk.
-   - Trace the current walks on `W3VJ9L1D`, `1RVL49LQ`, `BLZMQ7NJ`, and nearby balances (cash, interest, finds, planet shortfalls, `walk.spare`, `walk.left`, baseline `top_level`), measure how often these distortions move shop picks on saved shops (step 2), and either fix them under workflow steps 1–6 or amend `"A price's interest read along the money's path"` with an explicit completion criterion covering the current walk.
-2. **High — Fix or scope boss-contaminated `hand_mix`/`top_hand` and correct H84's `FIPKWV7K` attribution (`crates/core/src/advise.rs:2165-2176, 8002-8010`, `crates/core/src/advise/value.rs:689`, `docs/design.md:378`, `docs/design-history.md:1201-1202`):**
-   - `advise.rs:2165-2176` computes `hand_mix` on `ctx.specs.iter().rfind(|s| !s.horizon)` = this ante's boss (`fresh_round` keeps `blind_key`), so a single one-off boss redirects all remaining antes' projected planets (`LongRun::top_hand`): on `FIPKWV7K/1791563116749-a2-r5-Shop.jkr` (`bl_window`, Diamonds debuffed), `hand_mix` flips from plain-round `Two Pair 25%` (`×1.162`) to `Pair 22.6%` (`×1.022`; `×1.029` without stand-ins); on `W3VJ9L1D/1792253749273-a3-r6-Shop.jkr` (`bl_hook`), `hand_mix` flips from plain-round `Full House 26%` (`×1.157`) to `Two Pair 31.8%` (`×1.114`).
-   - Correct H84 (`docs/design-history.md:1201-1202`), which misattributes `FIPKWV7K`'s `×1.162` vs `×1.022` to `"where no joker pool is read"`, and evaluate (step 2 on saved shops with suit/hand-distorting bosses) computing `LongRun`'s `hand_mix` on a plain round without this ante's boss rule (updating `docs/design.md:378` if changed, or carding/fixing under workflow steps 1–6).
-3. **Med — Retract or re-measure the mixed-target oracle comparison (`docs/design.md:1808-1810`, `docs/design-history.md:1194-1197`, fixtures `patches/gap12-paint-brush-probe-2026-12-21.patch:107-112`):**
-   - `scratch_oracle_more` evaluates the policy's `+25 pp` gain (`0.49 -> 0.74`) at the fixed 8-card even target (`target`), while comparing the oracle's lead (`+1.1 ± 0.7 pp`) across shifted targets (`target` for 8-card vs `target9` for 9-card, e.g. `6254 -> 7090` on `FIPKWV7K`). Re-run both policies at identical targets and deals, or remove the `"makes nearly all of the extra card (... of 25)"` claim in `docs/design.md` and `docs/design-history.md` and report the two quantities separately.
-4. **Med — Reconcile `SCRATCH_LONG` first-pass values against final ranked `long_mult` and qualify `W3VJ9L1D`'s `×1.373` (`docs/design-history.md:1190-1193`, `crates/core/src/advise.rs:2847-2848, 3554-3632, 4795-4803`, `crates/core/src/advise/value.rs:1975-2001`, fixtures `patches/gap12-paint-brush-probe-2026-12-21.patch:9-17`):**
-   - `SCRATCH_LONG` printed at `advise.rs:2832` (`f0aa47b`, line `2848` on `c399406`) before `past_lr` (`advise.rs:3554`), `spending.option_factor` (`advise.rs:3629`), and without `seal_planets_in_round` (`value.rs:1978`), causing `A7LD1T91/1792429514509-a5-r11-Shop.jkr` (`$91`) to print `value() 1.008` (`price alone ×0.998`) in probe §2 while final ranked `long_mult` is `0.984`, and `LK1JWUX3/1792350239798-a5-r10-Shop.jkr` to print `48 rounds paid ×1.078` vs `value() 1.088` (`0.2` Blue Seal planets). Also note in H84 that `W3VJ9L1D`'s `×1.373` (`free`) includes `+0.504` projected Full House levels from hands-left round money (`LongRun::income`, probe §8 `108.75/9.5 -> 121.35/10.51`).
-5. **Med — Remove circular Level-3 dismissal on Paint Brush in `"What's left of gap 12"` (`docs/queue.md:466`, `docs/design.md:1810-1814`, `docs/design-history.md:1206-1213`):**
-   - `docs/queue.md:466` pre-dismisses whole-run testing (`"not worth them alone: it needs a shop offering it by Ante 3, for ×1.075 of score by Ante 8 less its price"`) using the advisor's own disputed `×1.075` unbounded mean score (which ignores `+25 pp` win-rate / variance lift at even targets, future pack hand size, future held-in-hand cards/jokers, and Palette, and is itself pulled down by items 1 and 2) alongside a 1-ante `shop_judge` that saturates on `1RVL49LQ` (`+0.000 ± 0.000`). Amend `"What's left of gap 12"` in place so Paint Brush's post-next-ante value remains open for re-assessment after items 1 and 2 rather than pre-dismissed on `×1.075`.
+_Moved up by the direction check of 2026-12-22, before the batch, for its (a) alone: after Judgement and The Emperor (done, a8cc104) it is the advice the bot most often couldn't carry out: a shop tarot that goes on cards refused in 8 of 56b00e3's 25 runs (9 times) and in 9 of 8faf446's (10 times). What the refusals cost isn't known. The reason for the refusal went with 5423f8f: Best play now weighs a held one in every blind, and names it when using it is worth more than keeping it. "The card above" in the text below is that finished card. (b), (c) and (d) go back to the parked cards if (a) is done without them._
 
-Done = `LongRun::walk` / `top_level` price behavior traced and either fixed (steps 1–6) or explicitly scoped in `"A price's interest read along the money's path"`; boss-contaminated `hand_mix` diagnosed/fixed (steps 1–6) or scoped and H84's `FIPKWV7K` attribution corrected; oracle wording, `SCRATCH_LONG` (`A7LD1T91`/`LK1JWUX3`/`W3VJ9L1D`), and `"What's left of gap 12"` Level-3 wording fixed in `docs/design.md`, `docs/design-history.md`, and `docs/queue.md`; bounded claim checker passed; committed and pushed.
+_Amended 2026-12-22: the card it waited on ("Best play counts what a held tarot's use leaves for the run") is done, docs/design.md gap 4. Best play names a held tarot, The Hanged Man too, in every blind when its cards in hand are worth over 1% more by Ante 8 and at least what a later hand's would leave on average; else its tip says "Keep for a later hand: X" (before: "no modelled effect on this hand"). So (a) can go: `tools/botrun.py` `why_not_tarot`'s refusal, and the docstrings there that still say Best play names a use only when it helps the blind played. Still never named: Aura and those on your whole hand (gap 3)._
+
+_Seen again 2026-12-05 by the benchmark's 0e95d7f batch (`not_followed`): 5 shop tarots that go on cards refused in 3 of 25 runs ("would hold it until Best play uses it": Strength, Death, The Hanged Man, The Lovers), this card. 5 more items in 2 runs were tarots already held (Justice, The Hanged Man, The Tower) whose use the shop ranked first and Best play never named: the card above, "Best play counts what a held tarot's use leaves for the run". The rest are Judgement and The Emperor (the card "The bot makes room for Judgement and uses The Emperor")._
+
+_Found 2026-11-15 by "Tarots and spectrals with targets: the advisor names the cards (gap 31), the bot uses them" (10a7f09, d9e91cf): the advisor names a consumable's cards (`targets`, Best play's `use_targets`), and the bot picks pack tarots and spectrals on them and uses a held one when Best play says "use X first". Left: (a) the bot buys no shop tarot that goes on cards (`why_not_tarot`: "would hold it until Best play uses it (gap 2)"): a held one's own value says using it beats never using it, not that now beats later, so Best play names one only when the use helps the blind played, and the card above changes that. By tarot it differs: in 130 blind states of the owner's holding one, Best play named The Empress first in 11 of the 16 holding it, The Magician in 3 of 10, Justice in 1 of 16, The Hanged Man, The Devil and The Moon in none of 50, so a rule by tarot could lift the refusal for some before the card above is done. (b) When a use Best play names is refused, the bot plays the best listed move without a use, but Best play lists 4 next moves, and in 8 of the 26 states of the owner's where it names one, all 4 use it too ("blind: no move without X listed"). (c) A held Aura can't be given its card through BalatroBot's `use` (use.lua selects cards only for a consumable with `max_highlighted`). (d) A card in hand is matched to the deck ignoring a perma bonus (docs/design.md gap 31, "Not fixed, as small")._
+
+Worth: (a) a shop tarot that goes on cards was the advisor's top pick the bot refused in 10 of its 161 Gold Stake runs (older code; Justice 4, The Hierophant 2, The Moon, The Sun, The Magician, Strength 1 each), its effect on a run not measured; (b) only after a refused use: none in 2 bot runs and the checks by hand of 2026-11-15; (c) none of 130 blind states of the owner's holding a tarot that goes on cards (of 264, the first 13 runs by name) holds an Aura; (d) none of those 130 holds two cards alike but for a perma bonus.
+
+Background:
+```
+balatro-advisor (Rust, this folder). tools/botrun.py `why_not_tarot`, `tarot_to_use`, `play_hand` (the uses before a move, the move without a use after a refusal), `USE_CANT_SELECT`; BalatroBot's use.lua and pack.lua in the bot's BotMods; docs/design.md gaps 2 and 31 and the bot bench paragraph; Best play's 4 next moves (advise/play.rs, `alternatives`).
+```
+
+Prompt:
+```
+1. Where we are now: is the card above done (docs/design.md gap 2)? On the bot's kept shops and the owner's blind states, count how often a shop tarot that goes on cards is the top pick, and how often Best play names a held one in the blinds after.
+2. Lift `why_not_tarot`'s gap 2 refusal for what Best play now names; where a refused use leaves no move without it, have the bot get one (Best play's list, or a second analysis); a held Aura only if BalatroBot's `use` can select its card without a fork of its own.
+3. Check per CLAUDE.md "Test a card by what it changes" (tools/botcheck.py, one bot run where a shop tarot that goes on cards comes up), record in the bot bench paragraph and gap 31, commit and push.
+
+Done = the bot buys and uses the shop tarots that go on cards that the advice values, or gap 31 says why not. Claim it by the queue header's rule; finishing, delete your claim file.
+```
 
 ## Bot runs on rented Colab machines: the pilot, then a batch split between them and the main PC
 
-After: Fix-forward after 5423f8f: undecided uses_first/wins_now bug, post-screen reference blind spot, Keep/missing tip gaps, H88 evidence, and gap 4/31 card wording (gap 4, gap 2, gap 31)
+After: What's left of gap 31: the bot buys shop tarots that go on cards
 
 Where: local (the owner's Colab sign-in is on the main PC)
 
@@ -169,6 +136,8 @@ _Moved to the top 2026-12-18 on the owner's word ("top sounds good"; "this seems
 _2026-12-20, the direction check: the benchmark batch now due (5 of the 10 seeds `--reanalyse` read play differently, and 01b59e6's per-play joker order, which it can't see) is this card's step 2, run on one pinned revision including both bot fixes (Verdant Leaf and Judgement/Emperor) and the correction required by this card’s `After:` line._
 
 _2026-12-22: the fix-forward after a8cc104 is done (99e2c86, 57dea21 and the commit after its review). `After:` now names the open High bug in Best play's order (`uses_first` / `wins_now`), which can reach a blind where you hold a card. Pin the revision after it. Read in the batch what no judge has scored: the full-row Judgement, Wraith and Soul picks and sales ("The shop judge commits full-row…", parked), the skip verdicts with an Ethereal Tag, and `not_followed`'s "held, BalatroBot can't use it with a pack open", which no natural run has made yet on the lists since 295eb3a._
+
+_2026-12-22, the direction check: `After:` now names the bot's shop tarots ((a) of that card), which itself waits for the Best play fix. Pin the revision once the advice changes claimed on 2026-12-22 are on main too (Gap 24, Money past the cap, the hands' times played, the sampled hands), or the batch is out of date within a day of starting; one that stalls isn't waited for._
 
 The plan includes Colab; the official Colab CLI (`colab`, 0.8.1, `uv tool install google-colab-cli`) is installed and signed in on the main PC (vault note `AI/Agentic/colab.md`). Measured 2026-12-18 with one pure-Python CPU loop over every core (not the advisor), against the main PC's Ryzen 5 5600 (12 threads, 21.4 jobs/s at load ~2): the high-RAM CPU machine (`colab new --high-mem`) 8 cores (AMD EPYC), 50 GB, 15.5 jobs/s, 0.26 units/h; the TPU v5e machine (`--tpu v5e1`, its TPU unused) 24 cores, 47 GB, 43.6 jobs/s, 3.43 units/h (2.8x faster, 4.7x less work per unit); the standard CPU, T4 and L4 machines are worse on both; G4 and v6e had none free. **At most 2 machines at once**: a third (high-RAM or standard CPU) was refused ("Allocation refused (precondition failed)") on two tries. Units: 200 a month, each grant lost 90 days on (third-party sources; the balance sits at 600). A batch is about 5 units on high-RAM machines, about 22 on v5e.
 
@@ -247,6 +216,43 @@ Prompt:
 
 Done = H1, M1-M5 and N2 fixed and proven across all reachable states (including free-slot Eternal/pair fills, below-cap cap-crossing options and the win ante); caller-level H1 test and fresh step 5 review completed; stale docs and Throwback diagnosis corrected.
 ```
+
+## Fix-forward after 682b2bc: LongRun::walk price distortion, boss-contaminated hand_mix, oracle/probe claims, and Paint Brush disposition (gap 12, gap 17)
+
+Where: any (`docs/design.md`, `docs/design-history.md`, `docs/queue.md`, plus step-2 diagnosis/probes on `crates/core/src/advise/value.rs` and `crates/core/src/advise.rs`; no production advice change until step-2 checks warrant one)
+
+_Placed here by the direction check of 2026-12-22 (it came in at the top from a review): it reads the money walk that "Money past the cap after 25e5dac" is rewriting, so it starts from that card's result._
+
+_Placed at the top 2026-12-22 after the three-provider task-end fan-out review (`~/.local/share/balatro-advisor/reviews/2026-12-22-1510-gap12-paint-brush-gpt-6.3-astra-medium.md`, `2026-12-22-1510-gap12-paint-brush-gemini-4-neon-high.md`, and cloud fixtures `reviews/2026-12-21-2305-what-s-left-of-gap-12-paint-brush-s-hand-size-reads-as-nearly-nothing-at-the-nex.md`) of `96a0fe7~1..682b2bc` and fixtures `7472f3a~1..816f638` confirmed H84's arithmetic and keeping Paint Brush advice unchanged for now, while identifying two verified High valuation/projection issues misrouted or misattributed by the closure and three verified Medium probe/documentation issues._
+
+What to fix (all verified in the 2026-12-22 fan-out review; amend existing docs and parked cards in place rather than duplicating them; line numbers on `c399406` unless `f0aa47b` is noted):
+1. **High — Diagnose `LongRun::walk` below-line price distortion and add an explicit criterion to the price card (`crates/core/src/advise/value.rs:606-612, 1076-1079, 1427-1461, 1715-1717, 1807-1855`, `docs/queue.md:1805-1811`, `docs/design-history.md:1211-1213`, `docs/design.md:1812-1814`):**
+   - Two coupled mechanisms drive below-line price swings: (a) `walk()` (`value.rs:1441-1445`) buys all `want` joker finds at the end of Ante 1, draining the `-$10` branch and compounding lost interest against `self.line` (`$50` Seed Money cap on `W3VJ9L1D/1792253777735-a3-r6-Shop.jkr` `$22 -> $12`, erasing `~$45` of `walk.spare` / `-2.25` Full House levels -> `×0.679`; and `-1.65` Flush levels on `1RVL49LQ/1791731156584-a2-r5-Shop.jkr` `$14`); (b) `top_level` (`value.rs:1715`) bases baseline planet levels on today's cash (`$22 < $50` -> `2.75` levels on `W3VJ9L1D`; `$15` with `-$9/ante` rental -> `0.0` levels on `BLZMQ7NJ/1791744318332-a3-r7-Shop.jkr`), ignoring `walk.spare`, while `fill_split_with` (`value.rs:1824, 1853`) subtracts the full `one_off.spare - without.spare` delta from that low baseline (`3.75 -> 1.50` on `W3VJ9L1D`, and clamping at the Level-1 floor `value.rs:609-610` on `BLZMQ7NJ` `$15` where Flush is Level 1 so `$10` out of `$15` reads `price alone ×1.000`, then `×0.958` on `1791744343371` `$13` once Flush hits Level 2).
+   - `docs/queue.md:1809` appended the two states to `"A price's interest read along the money's path (LongRun::once)"` whose completion check (`docs/queue.md:1811`) only compares pre-`9bf6ea6` `LongRun::once` against `walk` via `overrides --only shop` and can close without checking the current walk.
+   - Trace the current walks on `W3VJ9L1D`, `1RVL49LQ`, `BLZMQ7NJ`, and nearby balances (cash, interest, finds, planet shortfalls, `walk.spare`, `walk.left`, baseline `top_level`), measure how often these distortions move shop picks on saved shops (step 2), and either fix them under workflow steps 1–6 or amend `"A price's interest read along the money's path"` with an explicit completion criterion covering the current walk.
+2. **High — Fix or scope boss-contaminated `hand_mix`/`top_hand` and correct H84's `FIPKWV7K` attribution (`crates/core/src/advise.rs:2165-2176, 8002-8010`, `crates/core/src/advise/value.rs:689`, `docs/design.md:378`, `docs/design-history.md:1201-1202`):**
+   - `advise.rs:2165-2176` computes `hand_mix` on `ctx.specs.iter().rfind(|s| !s.horizon)` = this ante's boss (`fresh_round` keeps `blind_key`), so a single one-off boss redirects all remaining antes' projected planets (`LongRun::top_hand`): on `FIPKWV7K/1791563116749-a2-r5-Shop.jkr` (`bl_window`, Diamonds debuffed), `hand_mix` flips from plain-round `Two Pair 25%` (`×1.162`) to `Pair 22.6%` (`×1.022`; `×1.029` without stand-ins); on `W3VJ9L1D/1792253749273-a3-r6-Shop.jkr` (`bl_hook`), `hand_mix` flips from plain-round `Full House 26%` (`×1.157`) to `Two Pair 31.8%` (`×1.114`).
+   - Correct H84 (`docs/design-history.md:1201-1202`), which misattributes `FIPKWV7K`'s `×1.162` vs `×1.022` to `"where no joker pool is read"`, and evaluate (step 2 on saved shops with suit/hand-distorting bosses) computing `LongRun`'s `hand_mix` on a plain round without this ante's boss rule (updating `docs/design.md:378` if changed, or carding/fixing under workflow steps 1–6).
+3. **Med — Retract or re-measure the mixed-target oracle comparison (`docs/design.md:1808-1810`, `docs/design-history.md:1194-1197`, fixtures `patches/gap12-paint-brush-probe-2026-12-21.patch:107-112`):**
+   - `scratch_oracle_more` evaluates the policy's `+25 pp` gain (`0.49 -> 0.74`) at the fixed 8-card even target (`target`), while comparing the oracle's lead (`+1.1 ± 0.7 pp`) across shifted targets (`target` for 8-card vs `target9` for 9-card, e.g. `6254 -> 7090` on `FIPKWV7K`). Re-run both policies at identical targets and deals, or remove the `"makes nearly all of the extra card (... of 25)"` claim in `docs/design.md` and `docs/design-history.md` and report the two quantities separately.
+4. **Med — Reconcile `SCRATCH_LONG` first-pass values against final ranked `long_mult` and qualify `W3VJ9L1D`'s `×1.373` (`docs/design-history.md:1190-1193`, `crates/core/src/advise.rs:2847-2848, 3554-3632, 4795-4803`, `crates/core/src/advise/value.rs:1975-2001`, fixtures `patches/gap12-paint-brush-probe-2026-12-21.patch:9-17`):**
+   - `SCRATCH_LONG` printed at `advise.rs:2832` (`f0aa47b`, line `2848` on `c399406`) before `past_lr` (`advise.rs:3554`), `spending.option_factor` (`advise.rs:3629`), and without `seal_planets_in_round` (`value.rs:1978`), causing `A7LD1T91/1792429514509-a5-r11-Shop.jkr` (`$91`) to print `value() 1.008` (`price alone ×0.998`) in probe §2 while final ranked `long_mult` is `0.984`, and `LK1JWUX3/1792350239798-a5-r10-Shop.jkr` to print `48 rounds paid ×1.078` vs `value() 1.088` (`0.2` Blue Seal planets). Also note in H84 that `W3VJ9L1D`'s `×1.373` (`free`) includes `+0.504` projected Full House levels from hands-left round money (`LongRun::income`, probe §8 `108.75/9.5 -> 121.35/10.51`).
+5. **Med — Remove circular Level-3 dismissal on Paint Brush in `"What's left of gap 12"` (`docs/queue.md:466`, `docs/design.md:1810-1814`, `docs/design-history.md:1206-1213`):**
+   - `docs/queue.md:466` pre-dismisses whole-run testing (`"not worth them alone: it needs a shop offering it by Ante 3, for ×1.075 of score by Ante 8 less its price"`) using the advisor's own disputed `×1.075` unbounded mean score (which ignores `+25 pp` win-rate / variance lift at even targets, future pack hand size, future held-in-hand cards/jokers, and Palette, and is itself pulled down by items 1 and 2) alongside a 1-ante `shop_judge` that saturates on `1RVL49LQ` (`+0.000 ± 0.000`). Amend `"What's left of gap 12"` in place so Paint Brush's post-next-ante value remains open for re-assessment after items 1 and 2 rather than pre-dismissed on `×1.075`.
+
+Done = `LongRun::walk` / `top_level` price behavior traced and either fixed (steps 1–6) or explicitly scoped in `"A price's interest read along the money's path"`; boss-contaminated `hand_mix` diagnosed/fixed (steps 1–6) or scoped and H84's `FIPKWV7K` attribution corrected; oracle wording, `SCRATCH_LONG` (`A7LD1T91`/`LK1JWUX3`/`W3VJ9L1D`), and `"What's left of gap 12"` Level-3 wording fixed in `docs/design.md`, `docs/design-history.md`, and `docs/queue.md`; bounded claim checker passed; committed and pushed.
+
+## In debt, a card that costs nothing is marked as one you can't afford
+
+Where: any (the snapshot, `shop_picks` on the saves in debt)
+
+_Moved up by the direction check of 2026-12-22: measured (13 of the bot's 2,999 saved shop and pack moments), small, and it overlapped no claim that day; the Invisible Joker card below it is rare and unmeasured._
+
+_Found 2026-12-22 by the review of 99e2c86 (Astra's finding 3). `advise.rs` marks an option unaffordable when its cost is over your money, so with less than $0 every free one is: a card you hold, a pack's picks. The game lets a free card through whatever you have, and a priced one down to `bankrupt_at` (button_callbacks.lua `G.FUNCS.can_buy`, `can_buy_and_use`; Credit Card's $20), which the advice doesn't read. Wraith's note has the same limit: one bought into debt (cash, then a price over it) is said to take $0._
+
+Worth: 51 of the bot's 2,999 saved shop and pack moments are in debt, on 15 runs; 13 of them mark a free option so. The page greys it, and the bot leaves a held one out (its pack picks it takes anyway): BAVANG07-9 a4-r11 at -$13, a held Uranus ranked second and better than leaving. The owner's saves, and how often Credit Card would pay for a priced one: not measured.
+
+What it changes: the advice (`o.unaffordable`, one line for the free ones; the limit a run's `bankrupt_at` gives for the rest, read from the save) and so what the bot tries. Check who reads the flag first: the ranking, the pairs, the page's plan, `botrun.py` `shop`, `agent_play.py`. Test level 1, with the shop check on the 51 saves in debt.
 
 ## A joker's sale as a board step: Invisible Joker's copy in the row, its charge grown (gap 33's "Left", gap 36 (e))
 
@@ -404,16 +410,6 @@ Done = the table exists, and what follows from it is carded. Claim it by the que
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
 
-## In debt, a card that costs nothing is marked as one you can't afford
-
-Where: any (the snapshot, `shop_picks` on the saves in debt)
-
-_Found 2026-12-22 by the review of 99e2c86 (Astra's finding 3). `advise.rs` marks an option unaffordable when its cost is over your money, so with less than $0 every free one is: a card you hold, a pack's picks. The game lets a free card through whatever you have, and a priced one down to `bankrupt_at` (button_callbacks.lua `G.FUNCS.can_buy`, `can_buy_and_use`; Credit Card's $20), which the advice doesn't read. Wraith's note has the same limit: one bought into debt (cash, then a price over it) is said to take $0._
-
-Worth: 51 of the bot's 2,999 saved shop and pack moments are in debt, on 15 runs; 13 of them mark a free option so. The page greys it, and the bot leaves a held one out (its pack picks it takes anyway): BAVANG07-9 a4-r11 at -$13, a held Uranus ranked second and better than leaving. The owner's saves, and how often Credit Card would pay for a priced one: not measured.
-
-What it changes: the advice (`o.unaffordable`, one line for the free ones; the limit a run's `bankrupt_at` gives for the rest, read from the save) and so what the bot tries. Check who reads the flag first: the ranking, the pairs, the page's plan, `botrun.py` `shop`, `agent_play.py`. Test level 1, with the shop check on the 51 saves in debt.
-
 ## A joker made or picked for free read at the price a shop asks for it (Judgement, Wraith, Buffoon packs, the joker tags)
 
 Where: any (the snapshot, `shop_picks` and the shop judge on saved states)
@@ -427,6 +423,8 @@ What it changes: the advice (valuation). One pool of By Ante 8 values at $0 besi
 ## What's left of gap 8: Ceremonial Dagger's and Madness's destroyed jokers, Fortune Teller, Hiker, Glass Joker, Caino
 
 Where: any (the parity tier: `Board::setting_blind`)
+
+_Before using this card's Dagger, Glass or Glass Joker numbers: "Fix-forward after 1ae0ad1", parked, corrects some of them._
 
 _In play: Ceremonial Dagger and Madness destroy your other jokers and grow by it. The advice doesn't count the jokers you lose to them, and the Dagger, Fortune Teller and a few others are valued as if they never grew again._
 
@@ -1053,7 +1051,28 @@ Prompt:
 Done = ticking or buying either copy of a joker acts on that copy. Claim it by the queue header's rule; finishing, delete your claim file.
 ```
 
+## Fix-forward after 1ae0ad1: test Glass Joker after the break and clarify the Glass comparisons (gaps 18 and 8)
+
+Where: any (scratch probe and docs, no production advice change)
+
+_Moved down by the direction check of 2026-12-22 (it came in at the top from a review): it would be the fourth round on the Dagger and Glass probes, and the first three changed no advice. Worth: a Glass card's break costs a median 0.4% of the run's worth a hand, on 20 of the owner's saved sure hands (gap 18's card below); Glass Joker's growth after one: not measured. It corrects what the docs claim: do it before building on those numbers._
+
+_In play: If a Glass card breaks, Glass Joker grows for the next hand. How much does that help win the round?_
+
+The review of 1ae0ad1 and fixtures 27d66ec~1..24b7f94 found that the owned test in H86 still misses item 6 of the card at 68fcaa5. Use the private patches/gap8-gap18-probes-2026-12-22b files. Amend H86, docs/design.md and the existing gap 18 and 8 cards in place.
+
+1. In gj2 on 41EW553P a5-r12 the ×1 pick plays the Glass A♦ (3.25% round win chance), the preset ×1.75 pick the Glass 10♦ (29.88%). Both presets apply before the selected play. Withdraw the seven-point estimate for breaking the A♦. Keep these as sensitivity readings. Build a legal synthetic owned row with a second hand to play. Score the same first hand at ×1 in both branches. Keep the Glass on survival, remove it and grow the joker to ×1.75 on destruction. Check the subsequent hand on both states with matched draws, record scores and any change to the round result. Keep the inputs and raw checks in private fixtures.
+2. Report the two settled pairwise crossings among 15 sampled rounds. Both moves end the round in those two examples, not throughout the sample (F67C37FV plays on). The probe compares the original pick with one alternative, without rerunning the race. For 7JR7ZTZ6 with The World, distinguish the visible 8♣ alone (candidate 119, −2.21%) from the higher-estimate alternative including a face-down card (135, −2.49%). Keep that moment unsettled.
+3. Qualify gap 8's “Not measured” for Glass Joker. Preset multipliers were tested on offers and synthetic rows. Distinguish those tests from growth after a break.
+4. Initialize the added joker from its own data. The scratch probe clones the first joker without resetting its sale value. On F67C37FV that copies Cloud 9’s $6 into a row with Swashbuckler, which sums other jokers’ sale values. Recheck any retained claims on this board. BLZMQ7NJ has one hand left and cannot test a subsequent hand this round.
+5. Check the five small differences with the production comparison and ordering rules before claiming ties or first picks. On 41EW553P a4-r10 (1791559629946), comparing the discard against the adjusted Two Pair on 512 paired samples gives positive better_by despite a difference below 1% (compare.rs checks this before equality). Discarding the K♠ leaves both Glass aces in hand. Call this unsettled and distinguish pairwise evidence from a full race.
+6. Retire the obsolete “2 past” and face-down counts in the earlier gap 18 paragraph. In H85 make “had none yet” explicit. N2ELPHBR a1-r3 and a2-r5 had zero Dagger Mult.
+
+Done when the two-branch check and bounded claims check pass and the docs agree. Analysis only. Leave the production step on the parked gap 18 card.
+
 ## What's left of gap 18: the look-ahead's gate
+
+_Before using this card's Dagger, Glass or Glass Joker numbers: "Fix-forward after 1ae0ad1", parked, corrects some of them._
 
 _Found 2026-12-01 by "Simulated player: look-ahead gated on what playing on adds (gap 18)" (cloud, balatro-advisor 2642a81) and its review._
 
@@ -1804,32 +1823,6 @@ Prompt:
 3. Prove it per CLAUDE.md step 4 (the case above: Best play uses The Star on K♣ and wins; the snapshot; the history check), reviewer, record (gap 2), commit and push.
 
 Done = in a blind, a held tarot whose target wins it is offered as a move and valued by the blind it wins. Claim it by the queue header's rule; finishing, delete your claim file.
-```
-
-## What's left of gap 31: the bot buys shop tarots that go on cards
-
-Where: any (bot runs)
-
-_Amended 2026-12-22: the card it waited on ("Best play counts what a held tarot's use leaves for the run") is done, docs/design.md gap 4. Best play names a held tarot, The Hanged Man too, in every blind when its cards in hand are worth over 1% more by Ante 8 and at least what a later hand's would leave on average; else its tip says "Keep for a later hand: X" (before: "no modelled effect on this hand"). So (a) can go: `tools/botrun.py` `why_not_tarot`'s refusal, and the docstrings there that still say Best play names a use only when it helps the blind played. Still never named: Aura and those on your whole hand (gap 3)._
-
-_Seen again 2026-12-05 by the benchmark's 0e95d7f batch (`not_followed`): 5 shop tarots that go on cards refused in 3 of 25 runs ("would hold it until Best play uses it": Strength, Death, The Hanged Man, The Lovers), this card. 5 more items in 2 runs were tarots already held (Justice, The Hanged Man, The Tower) whose use the shop ranked first and Best play never named: the card above, "Best play counts what a held tarot's use leaves for the run". The rest are Judgement and The Emperor (the card "The bot makes room for Judgement and uses The Emperor")._
-
-_Found 2026-11-15 by "Tarots and spectrals with targets: the advisor names the cards (gap 31), the bot uses them" (10a7f09, d9e91cf): the advisor names a consumable's cards (`targets`, Best play's `use_targets`), and the bot picks pack tarots and spectrals on them and uses a held one when Best play says "use X first". Left: (a) the bot buys no shop tarot that goes on cards (`why_not_tarot`: "would hold it until Best play uses it (gap 2)"): a held one's own value says using it beats never using it, not that now beats later, so Best play names one only when the use helps the blind played, and the card above changes that. By tarot it differs: in 130 blind states of the owner's holding one, Best play named The Empress first in 11 of the 16 holding it, The Magician in 3 of 10, Justice in 1 of 16, The Hanged Man, The Devil and The Moon in none of 50, so a rule by tarot could lift the refusal for some before the card above is done. (b) When a use Best play names is refused, the bot plays the best listed move without a use, but Best play lists 4 next moves, and in 8 of the 26 states of the owner's where it names one, all 4 use it too ("blind: no move without X listed"). (c) A held Aura can't be given its card through BalatroBot's `use` (use.lua selects cards only for a consumable with `max_highlighted`). (d) A card in hand is matched to the deck ignoring a perma bonus (docs/design.md gap 31, "Not fixed, as small")._
-
-Worth: (a) a shop tarot that goes on cards was the advisor's top pick the bot refused in 10 of its 161 Gold Stake runs (older code; Justice 4, The Hierophant 2, The Moon, The Sun, The Magician, Strength 1 each), its effect on a run not measured; (b) only after a refused use: none in 2 bot runs and the checks by hand of 2026-11-15; (c) none of 130 blind states of the owner's holding a tarot that goes on cards (of 264, the first 13 runs by name) holds an Aura; (d) none of those 130 holds two cards alike but for a perma bonus.
-
-Background:
-```
-balatro-advisor (Rust, this folder). tools/botrun.py `why_not_tarot`, `tarot_to_use`, `play_hand` (the uses before a move, the move without a use after a refusal), `USE_CANT_SELECT`; BalatroBot's use.lua and pack.lua in the bot's BotMods; docs/design.md gaps 2 and 31 and the bot bench paragraph; Best play's 4 next moves (advise/play.rs, `alternatives`).
-```
-
-Prompt:
-```
-1. Where we are now: is the card above done (docs/design.md gap 2)? On the bot's kept shops and the owner's blind states, count how often a shop tarot that goes on cards is the top pick, and how often Best play names a held one in the blinds after.
-2. Lift `why_not_tarot`'s gap 2 refusal for what Best play now names; where a refused use leaves no move without it, have the bot get one (Best play's list, or a second analysis); a held Aura only if BalatroBot's `use` can select its card without a fork of its own.
-3. Check per CLAUDE.md "Test a card by what it changes" (tools/botcheck.py, one bot run where a shop tarot that goes on cards comes up), record in the bot bench paragraph and gap 31, commit and push.
-
-Done = the bot buys and uses the shop tarots that go on cards that the advice values, or gap 31 says why not. Claim it by the queue header's rule; finishing, delete your claim file.
 ```
 
 ## Gap 27's deck half: tarots that build toward a hand, valued by where the deck is heading

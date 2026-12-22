@@ -8,6 +8,54 @@ next chat needs. Nothing here is a card or a rule; a finished card itself is in 
 
 **Where it lived before (for digging).** Until 2026-12-04 the queue was the owner's Obsidian note `Arvutimängud/Balatro/advisor-queue.md` (started 2026-10-22; every edit is in the vault's git backup, vault note `Linux/Linux Mint/obsidian-git-setup.md`), with local chats' claims as files in the vault's `Arvutimängud/Balatro/advisor-active/` and cloud sessions' claims and finished-card results in the private fixtures repo's `cloud-outbox/` (its git log). A card cut before then, and the claims and results of that time, are found there, not in this repo's history. The Obsidian note is now a read-only copy of this file (`tools/queue-copy.sh`). Why it moved: docs/decisions.md D23.
 
+## The direction check of 2026-12-22
+
+Main PC, read at ba0b371, by the Claude chat that took the orchestration over from the Astra chat that day. 23 titles finished since 2026-12-20, 8 of them fix-forwards from reviews:
+
+- The bot sells at Verdant Leaf when Best play says to
+- The bot makes room for Judgement and uses The Emperor
+- Explain the advice in plain English and separate closed history from active guidance
+- Find relevant saves across player history, local bots and Colab before ruling a case out
+- Bot runs in Claude cloud sessions: the native game from the private game repo
+- A Claude model as the agent beside Mistral Vibe (`--strategy agent`)
+- Fix-forward after e64096b: show gaps in save searches and uncertainty about who played
+- What's left of gap 12: Paint Brush's hand size reads as nearly nothing at the next ante and by Ante 8
+- Tarots and spectrals that shape the deck toward one hand: the owner's picks against the advice's
+- Gap 8: Ceremonial Dagger and unprojected growers
+- Blind odds at risk read low: shown 10-90%, 63% shown and 74% won
+- Glass cards break in the simulated round (card.lua `Card:shatter`)
+- An open pack's screen: a shop item ranked among the pack's picks, and judged as if instead of them
+- The live page's older texts in the player's words
+- Fix-forward after 8e4ccc6: deck-shaping count docs, Gap 7's 600-round lead, and Gap 27's Straight framing (gaps 2, 7, 27)
+- Best play counts what a held tarot's use leaves for the run: the simulated round values the deck it ends with (gap 4, gap 2's general fix)
+- A held Death for face-up cards needs its right card in hand (gap 25 (a)'s rule on the face-up path)
+- Fix-forward after d4e1031: blind-odds attribution, best_play_round harness, gap 6 step 2, and calibration-loss guard (gap 6)
+- Fix-forward after 0c41ef9: Trading Card board parity, centered calibration SEs, oracle-residual wording, own_matches.py paths, and Path A scope (gap 6)
+- Fix-forward after 8323e45: Gap 8 Dagger/Madness bounds, Gap 18 Glass run-cost and Glass Joker checks, and save-count wording (gap 8, gap 18)
+- Fix-forward after 295eb3a: open-pack held-card baseline, empty-row/tag-pack detection, and shop_judge pack fidelity (gap 32)
+- Fix-forward after c8b77fd: Glass probe growth/arrangement & reranking, owned Dagger RoundEval bug, 7JR7ZTZ6/queue.md counts, and Glass Joker checks (gap 8, gap 18)
+- Fix-forward after a8cc104: hidden c_soul pool blowup, Hex/Ankh sale_back, botrun guards, full 144 shop_picks and quiet timing
+
+**Benchmark.** Due since 2026-12-20 (5 of 10 seeds read changed), so no `--reanalyse` was run. Since then a8cc104, 5423f8f and 99e2c86 moved picks too, and 7297f2b, a8cc104, 57dea21 and 99849e8 changed what the bot carries out.
+
+**What the bot couldn't carry out** (`not_followed` in `bot/runs.jsonl`, "would hold it until Best play uses it"): a shop tarot that goes on cards in 3 of 0e95d7f's 25 runs (5 times), 9 of 8faf446's (10 times) and 8 of 56b00e3's (9 times: The Hierophant, The Moon and The Chariot twice each, Strength, Death and Justice once; BAVANG05, 09, 10, 18, 19, 22, 23, 24). A count of refusals, not of what they cost.
+
+**Timing.** The main PC's newest, 99e2c86: hands 17.9 of 40 s, shops 65.3 of 165 s. Copy-joker boards aren't in the timing set.
+
+**The owner's play.** None since BAVANG15 (triaged).
+
+**Moved.** Up: the bot's shop tarots (gap 31 (a)), before the batch; "In debt, a card that costs nothing…". Down: "Fix-forward after 1ae0ad1" to the parked cards, "Fix-forward after 682b2bc" to after the money card. Of the 11 newly parked cards only the debt card moved (the parked rules card was only cut and retitled). "A joker made or picked for free…" stays parked though it reaches most shops: what it moves on Buffoon Packs isn't measured, and that measurement is what would bring it up.
+
+**What was left in the header by the check before:**
+
+**The last direction check** (2026-12-20, main PC, commit 820336c; [in full](queue-history.md#the-direction-check-of-2026-12-20)): 5 newly parked cards read, none moved up; every open gap has a card. What it leaves for now:
+
+- *A new benchmark batch is due.* 5 of the 10 seeds read from the last one (56b00e3) now play differently, and the bot plays its jokers in Best play's order since. It runs on the revision the Colab card names, after that card's `After:`.
+- *The order:* the bot's fixes before the batch, so it reads them together; the docs and search cards change no advice; the money card is no edge case (12 of the batch's 23 lost runs had a shop at $25 or more).
+- *Old batches can read wrong:* botrun reuses a run's folder, so 67 of 277 rows in `bot/runs.jsonl` point at folders gone or reused. 56b00e3's are intact; 0e95d7f's and 8faf446's BAVANG23 aren't.
+- *Not benchmark evidence:* the LLM runs on BAVANG02, and 01b59e6's runs on BAVANG23 with a Blueprint and a Brainstorm added.
+- *A lead for the batch to read:* BAVANG23, won at 56b00e3, lost at Ante 4 in 01b59e6's natural run (no jokers added); the cause isn't known. The first split in the logs is the shop at a3-r7, entered with $6 against $7, where Hanging Chad was bought in Matador's place.
+
 ## The direction check of 2026-12-20
 
 Finished since the last direction check (2026-12-20, main PC: 5 newly parked cards read, none moved up; two bot cards moved to the top, above the Colab card, so the benchmark batch now due reads the bot's fixes together: "The bot sells at Verdant Leaf when Best play says to" (the owner put it before the LLM card's batch; small, at most 2 seeds' Ante 8 boss) and "The bot makes room for Judgement and uses The Emperor" (the advice the bot most often couldn't carry out in each of the last three batches: Judgement or The Emperor not followed in 7 of 56b00e3's 25 runs, BAVANG04, 08, 09, 13, 19, 23, 24, 5 of them lost; a bot change `--reanalyse` can't see, like 01b59e6). The benchmark: a new batch is due, not started here. Advice commits since 56b00e3 moved shop picks and skip verdicts (6b33058, 4fa069a, 4a5da82, 25a9fb7, 9aab97f; 9aab97f also Best play picks on Blueprint boards), and `tools/botcheck.py --reanalyse bench-gold-56b00e3` on the installed advisor (a clean `cargo install` of bdce32d gives the same binary) read 10 seeds in about 25 minutes and stopped at 5 changed: BAVANG02 (Ante 1 Small Blind skip → play), 17 (a1-r2 a buy → leave), 08 (Ante 3 skip → play), 25 (Ante 3 play → skip), 11 (a1 pack pick → skip); 01, 06, 14, 15, 20 the same. Past that, 01b59e6 changes the bot's plays in a blind wherever Best play names an order, which the replay can't see; and BAVANG23, a 56b00e3 win, lost at Ante 4 in 01b59e6's natural test run (665d931 with 01b59e6, no budget, no jokers added, no copy joker held; cause not separated): its first logged split a shop at a3-r7, $6 against $7, Hanging Chad bought in Matador's place where the old run left; the old run came to Ante 4's first shop with $38 against $5 and took Blueprint from its Buffoon Pack. One seed, a lead the batch reads. Updated 2026-12-21. Both the Colab split and the overnight main PC run use the corrected revision specified on the Colab card. Not benchmark evidence: the LLM runs on BAVANG02 (12 with the advice's view, 1 in the game view) and 01b59e6's runs on BAVANG23 with a Blueprint and a Brainstorm added (`bot-joker-order-test/`). Timing: the main PC's newest, 665d931 (cd57f13's build, load 1.7), 17.5 of 40 s and 68.8 of 165 s; copy boards, which the timing set doesn't hold, not re-measured since 8ddab98's speedup. No owner play since BAVANG15 (triaged). Every open gap has a card. The order above "Found along the way" otherwise stands: the cloud-session, saved-state search and plain-English docs cards (the docs the owner's priority; less for every chat to read) change no advice, so the bot batch stays the baseline the LLM batch runs beside; the money card's fix-forward changes the advice (its predecessor took 36.7 h and 24.9 h of checks), though it is no edge case: 12 of 56b00e3's 23 lost runs had a shop at $25 or more, and its H1 regression is in the advice the batch plays. The parked ones stay: none has a measured `Worth:` past a card above; the `l0` card is the money card's step 2 to decide. To fix before the batch is read: `tools/status.py` and `tools/botcheck.py` stop on `bot-colab-bavprobe/runs.jsonl` (`colab_run.py`'s probe writes lines that aren't JSON; read around here, not fixed); and botrun reuses a run's state folder, so 67 of 277 `bot/runs.jsonl` rows point at folders gone or reused (0e95d7f's and 8faf446's BAVANG23 folders now hold the 01b59e6 tests; 56b00e3's intact): a `--reanalyse` of an older batch reads wrong moments. The LLM card's claim is stale (45 h): the owner to be asked whether its chat still runs. Before it, the 2026-12-12 check (gap 12's Paint Brush, an open pack's screen and the at-risk blind odds up) and its five titles, from "Money past the cap and skip-or-play as the reviews found them" to "The bot moves its jokers for each play"):
