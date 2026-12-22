@@ -58,6 +58,7 @@ Fix-forward after 0c41ef9: Trading Card board parity, centered calibration SEs, 
 Fix-forward after 8323e45: Gap 8 Dagger/Madness bounds, Gap 18 Glass run-cost and Glass Joker checks, and save-count wording (gap 8, gap 18)
 Fix-forward after 295eb3a: open-pack held-card baseline, empty-row/tag-pack detection, and shop_judge pack fidelity (gap 32)
 Fix-forward after c8b77fd: Glass probe growth/arrangement & reranking, owned Dagger RoundEval bug, 7JR7ZTZ6/queue.md counts, and Glass Joker checks (gap 8, gap 18)
+Fix-forward after a8cc104: hidden c_soul pool blowup, Hex/Ankh sale_back, botrun guards, full 144 shop_picks and quiet timing
 
 ## Queue
 
@@ -156,33 +157,6 @@ What to fix (all verified in the 2026-12-22 fan-out review; amend existing docs 
    - `docs/queue.md:466` pre-dismisses whole-run testing (`"not worth them alone: it needs a shop offering it by Ante 3, for ×1.075 of score by Ante 8 less its price"`) using the advisor's own disputed `×1.075` unbounded mean score (which ignores `+25 pp` win-rate / variance lift at even targets, future pack hand size, future held-in-hand cards/jokers, and Palette, and is itself pulled down by items 1 and 2) alongside a 1-ante `shop_judge` that saturates on `1RVL49LQ` (`+0.000 ± 0.000`). Amend `"What's left of gap 12"` in place so Paint Brush's post-next-ante value remains open for re-assessment after items 1 and 2 rather than pre-dismissed on `×1.075`.
 
 Done = `LongRun::walk` / `top_level` price behavior traced and either fixed (steps 1–6) or explicitly scoped in `"A price's interest read along the money's path"`; boss-contaminated `hand_mix` diagnosed/fixed (steps 1–6) or scoped and H84's `FIPKWV7K` attribution corrected; oracle wording, `SCRATCH_LONG` (`A7LD1T91`/`LK1JWUX3`/`W3VJ9L1D`), and `"What's left of gap 12"` Level-3 wording fixed in `docs/design.md`, `docs/design-history.md`, and `docs/queue.md`; bounded claim checker passed; committed and pushed.
-
-## Fix-forward after a8cc104: hidden c_soul pool blowup, Hex/Ankh sale_back, botrun guards, full 144 shop_picks and quiet timing
-
-Where: the game (advice + botrun + quiet-PC timing + targeted live checks)
-
-_Placed at the top 2026-12-21 ahead of the Colab benchmark batch after the five-provider task-end fan-out review (`~/.local/share/balatro-advisor/reviews/2026-12-21-a0b8aec-*.md`) of `a8cc104` / `a0b8aec` found two High valuation bugs (including a 5.9× `play_long` blowup on Ethereal/Double-Tag boards that would distort the upcoming 25-seed benchmark batch), six Medium code/proof bugs, and deferred quiet-PC timing while WoW was active._
-
-What to fix (all verified in the 2026-12-21 fan-out review):
-1. **High — Exclude hidden Spectrals (`c_soul`, `c_black_hole`, `game.lua:587-588`) from the uniform 18-card Spectral pack / Ethereal Tag / kept Double Tag / `Spending` pools** (`advise.rs:2699,3772,6167,6325`; `value.rs:2760`): `c_soul` spawns at 0.3%/card (`common_events.lua:2088-2101`), not 1/18 = 5.56%; keep `c_soul`'s Legendary projection when offered in an open pack or held (optionally weighting 0.3%/card in packs). Verify `shop_keep_unfaded_ramen.json` `play_long` drops back from `11.3377` to `~1.93`.
-2. **High — Gate `sale_back` (`advise.rs:6364-6374`) and `extra_money` (`advise.rs:2884-2893`) on `row_effect(as_used(..)) == Some(RowEffect::Creates(_))`**, never on `board.removed.len() == 1` (`Hex`/`Ankh` `KeepsOne` destroys with $0 proceeds, `card.lua:1481-1493`; add regression test on `P4NKP4S7/1792438500830-a3-r8-SpectralPack.jkr`).
-3. **Med — Valuation fixes in `advise.rs`:**
-   - Floor free-slot `c_wraith` pool-read (`advise.rs:7285-7294`) and free-slot `c_soul` (`advise.rs:7310-7312`) at `(p_floor, r_floor)` so `measured_p(..., 0.0)`'s 3-win cutoff never drags `p_win` below `now`.
-   - Model `c_wraith` unconditional balance wipe to `$0` (`card.lua:1461-1463`) cleanly for debt (`run.dollars < 0`) and paid shop Wraith (`cost > 0` on Ghost Deck).
-   - Derive `c_emperor`'s visible note count from available consumable slots (`advise.rs:7406`) and compute `c_fool`'s copied `tarot_long` *after* `c_emperor`'s `tarot_long` (`advise.rs:2636-2650`).
-   - Label the `weakest_swappable` single-pick heuristic in output `heuristics` (`advise.rs`), check `c_soul` / `build_row_pool` `c.cost = 0` & `used_jokers` (F12/F13, prior approximations), and inspect O1 (`sold_now` vs `replace_base(s)` dud-floor ratio on `lr.full && Fate::Kept`).
-   - Check new page note text with `tools/page_shot.py` + fresh reader agent, and fix `shop_judgement_full_row_strong.json` note wording (`#2` behind Strength, not `#1`).
-4. **Med — Bot fixes in `tools/botrun.py` (+ unit tests in `tests/test_botrun_judgement_emperor.py`):**
-   - Re-read fresh `gamestate` *after* `analyze()` in `open_pack` (`botrun.py:1201-1205`) and after `AGENT.choose` before any irreversible sale, and in `take()` recompute `needs_room` and verify purchased consumable present after `buy`.
-   - Stop rejecting valued full-row Judgement/Wraith/Soul options when `sale_unmodelled` appends a `"not modelled: ..."` secondary caveat (separate unvalued consumables from caveat notes in `why_not_tarot` / `why_not_pick`, `botrun.py:487-490,512-517`).
-   - In `open_pack` (`botrun.py:1236`), handle or record accurate `not_followed` when a held tarot (e.g. Emperor-generated `The Empress (you have it)`) clears its "hold" row on a pack that deals a hand (since 2026-12-22 it's listed after the skip, told from holding it, never above the picks in the list) instead of silently skipping it.
-   - In `take()` (`botrun.py:1095-1100`), re-raise / record `not_followed` on a refused `use` after buying an immediate-use card (`c_emperor`, free-slot `c_judgement`) instead of returning `"tarot"` silently.
-   - Clear `failed` on state changes in the `AGENT` shop branch (`botrun.py:868-897`) and add unit tests covering `AGENT` mode.
-5. **Med — Full Step 4 proof on final code + quiet timing + `status.py`-parsable check trailers:**
-   - Run full `cargo test` + 71-fixture snapshot diff (explaining every non-tarot diff too), `cargo clippy --release --all-targets`, **full 144 default judge shops `shop_picks` + `shop_judge`** (plus free-slot Wraith/Soul states and 103 targeted states), and quiet-PC `tools/timing.py --old b31703f --new HEAD` (measuring `c_soul` + `build_row_pool` vs `c_wraith` pool-read).
-   - Put `History-check:` and `Shop-check:` at line start (no leading `- `) so `tools/status.py:146,173` parses them.
-
-Done = all items above fixed, full 144-shop + targeted + quiet-PC timing verified, fresh Step 5 review passed, installed, committed and pushed before the Colab 25-seed benchmark batch runs.
 
 ## Bot runs on rented Colab machines: the pilot, then a batch split between them and the main PC
 
@@ -428,6 +402,16 @@ Done = the table exists, and what follows from it is carded. Claim it by the que
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
 
+## A joker made or picked for free read at the price a shop asks for it (Judgement, Wraith, Buffoon packs, the joker tags)
+
+Where: any (the snapshot, `shop_picks` and the shop judge on saved states)
+
+_Found 2026-12-21 by a8cc104's outside review (Astra's finding 2) and measured while fixing it forward: the joker pool's By Ante 8 (`long_mult`) is each joker bought at its shop price, and every reader of a joker you don't pay for uses it: Judgement and Wraith in a free slot and on a full row (`build_row_pool`), a Buffoon pack's draws (`long_draw`, the pack's own price charged on top), the Rare, Uncommon and Buffoon Tags (`take`). The Soul's Legendaries are read at $0. Said in the output for full-row creators (`ROW_SALE_NOTE`)._
+
+Worth: on 7 of the 103 full-row creator states (the fastest to analyse, not a random sample), free against priced moved Judgement's By Ante 8 by +0.1%, +0.2%, +0.7%, +0.8%, +2.7%, +3.3% and +15% (BAVANG08-11 a4-r6, $16); under the ranking's square root about half that. Buffoon packs, on most shops, not measured. Reads these options low, never high.
+
+What it changes: the advice (valuation). One pool of By Ante 8 values at $0 beside the priced one, read by every option whose joker is free, never one of them alone (Judgement would gain on a Buffoon pack on the same screen). It costs a projection of each pool joker (0.7-2.3 s a shop measured on the full-row ones): made only where a reader is on screen, timed. Test level 1, with the shop check on the 144 shops (most hold a Buffoon pack).
+
 ## What's left of gap 8: Ceremonial Dagger's and Madness's destroyed jokers, Fortune Teller, Hiker, Glass Joker, Caino
 
 Where: any (the parity tier: `Board::setting_blind`)
@@ -498,6 +482,8 @@ _Found 2026-12-20 while landing "The bot makes room for Judgement and uses The E
 Worth: 52 full-row Judgement states across 2,802 owner-history shop/pack states and 73–75 across saved bot shops; blocks `shop_judge` from scoring full-row Judgement/Wraith/Soul valuation changes (15 of 16 targeted moves in `a8cc104`). How far it moves a judge verdict on strong boards: not measured.
 
 What it changes: `tests/shop_playon.rs` and `tests/shop_picks.rs` only (no advice or bot change): carry committed-sale identity into the judge input, commit the slot-freeing sale before rolling the created joker in `place()` (matching `card.lua:1557-1562`), drop any `c_wraith` sale proceeds when cash zeroes (`card.lua:1462`), keep a dud sellable for its sell value if it loses to the post-sale board, and filter open-pack judge picks to actionable pack choices. Test level: unit test in `shop_playon.rs` plus `shop_judge` on `a8cc104`'s moved full-row Judgement/Wraith/Soul states.
+
+Also there (found 2026-12-22 fixing a8cc104 forward): the judge's packs (`deal`) turn a card into The Soul or Black Hole 0.3% of the time, as the game does, but take each card's value from the one analysis at the start (`Judge::tarot`), which now values those two only where they're on offer or held (`advise.rs` `tarot_values`), so a Spectral pack's rare best card is never picked. The analysis the judge reads has to value every card `deal` can give.
 
 ## What's left of gap 12: slots, vouchers to come, a tarot's targets in a bigger hand, Wasteful
 
