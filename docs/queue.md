@@ -97,9 +97,9 @@ Done = items 1–3 and 6 fixed with unit tests and proven per CLAUDE.md step 4 (
 
 ## What's left of gap 31: the bot buys shop tarots that go on cards
 
-After: Fix-forward after 5423f8f: undecided uses_first/wins_now bug, post-screen reference blind spot, Keep/missing tip gaps, H88 evidence, and gap 4/31 card wording (gap 4, gap 2, gap 31)
+Where: local (the live-check scripts it starts from are on the main PC)
 
-Where: any (bot runs)
+_2026-12-22, later: no `After:` any more. (a) is built and tested on its own now; its last live check runs once "Fix-forward after 5423f8f" is on main, since the bot uses a held tarot in the order Best play names. The live check starts from saved states loaded into the native game, as a8cc104 and 57dea21 did: make that a small tool in `tools/` from the scripts on the main PC (`~/.local/share/balatro-advisor/experiments/fixforward-a8cc104/live*.py`), so the next bot change doesn't write it a third time._
 
 _Moved up by the direction check of 2026-12-22, before the batch, for its (a) alone: after Judgement and The Emperor (done, a8cc104) it is the advice the bot most often couldn't carry out: a shop tarot that goes on cards refused in 8 of 56b00e3's 25 runs (9 times) and in 9 of 8faf446's (10 times). What the refusals cost isn't known. The reason for the refusal went with 5423f8f: Best play now weighs a held one in every blind, and names it when using it is worth more than keeping it. "The card above" in the text below is that finished card. (b), (c) and (d) go back to the parked cards if (a) is done without them._
 
@@ -130,6 +130,8 @@ Done = the bot buys and uses the shop tarots that go on cards that the advice va
 After: What's left of gap 31: the bot buys shop tarots that go on cards
 
 Where: local (the owner's Colab sign-in is on the main PC)
+
+_2026-12-22: the owner wants step 2 split three ways (the main PC and two Colab machines), under one agent. Prepared now; only the batch itself waits for the `After:` card, and by the direction check's choice for that one no longer than 2026-12-23 12:00: then it starts without it, if the Best play fix is on main. The seeds aren't split by an estimate: BAVANG14 took 99, 2 and 1 minutes in the last three batches, BAVANG10 4, 102 and 74. One list, the longest first by the last batches, each machine taking the next seed when it is free, and each seed's run home as it ends._
 
 _Moved to the top 2026-12-18 on the owner's word ("top sounds good"; "this seems like something i want to get done soon"). What it's for: a benchmark batch (11-15 hours on the main PC) played partly on rented machines beside it, so it ends in hours. Split the same day, on an outside review of this card, from what became the two cards below it (bot runs in cloud sessions; a Claude model as the agent); Mistral Vibe on Colab waits until the owner asks._
 
@@ -253,6 +255,47 @@ _Found 2026-12-22 by the review of 99e2c86 (Astra's finding 3). `advise.rs` mark
 Worth: 51 of the bot's 2,999 saved shop and pack moments are in debt, on 15 runs; 13 of them mark a free option so. The page greys it, and the bot leaves a held one out (its pack picks it takes anyway): BAVANG07-9 a4-r11 at -$13, a held Uranus ranked second and better than leaving. The owner's saves, and how often Credit Card would pay for a priced one: not measured.
 
 What it changes: the advice (`o.unaffordable`, one line for the free ones; the limit a run's `bankrupt_at` gives for the rest, read from the save) and so what the bot tries. Check who reads the flag first: the ranking, the pairs, the page's plan, `botrun.py` `shop`, `agent_play.py`. Test level 1, with the shop check on the 51 saves in debt.
+
+## Skip-or-play values the edition tags: Foil, Holographic, Polychrome, Negative (gap 21)
+
+Where: any (the owner's saved blind selects)
+
+_Moved up 2026-12-22 by the direction check (the owner wants work that can start now, and this overlaps no running claim's named parts): on 75 of the owner's 451 saved blind selects with a choice the page has no verdict at all, and they skipped 24 of them._
+
+_Seen again 2026-12-05 by the owner's BAVANG15 run (Ante 4): a Foil Tag with a Double Tag held got no verdict (not modelled); the owner skipped for it ("i need chips") and the Foil came twice (a Foil eternal Egg in the next shop)._
+
+_Found 2026-11-17 by "Skip-or-play on a poor board: find what the money's walk decides, then count every blind (gap 39)" (a289c0d): a tag skip-or-play doesn't value now gives "not modelled" (the bot plays) instead of a verdict on what skipping costs alone. The edition tags make the next shop's first joker without an edition free and give it that edition (tag.lua `Tag:apply_to_run`, 'store_joker_modify'; card.lua `Card:set_edition`, `Card:set_cost` for the couponed price), as the Rare and Uncommon Tags give a free joker in the next shop ('store_joker_create'), which skip-or-play already values with `rarity_avg` (advise.rs, the tag `match`). Changes valuation (advise.rs skip-or-play); level 1 with the snapshot and the owner's blind selects (`skip_verdict` fixtures)._
+
+Worth: the edition tags were offered at 75 of the owner's 451 saved blind selects with a choice (Polychrome 24, Foil 20, Holo 18, Negative 13) and the owner skipped 24 of them, the most of any tags skip-or-play doesn't value (33 of their 55 skips are on tags it doesn't value); all get "not modelled" now and the bot plays them. How far a verdict moves: not measured (a free joker of the shop's rarity odds, plus the edition: Negative's extra slot the most).
+
+Background:
+```
+balatro-advisor (Rust, this folder): docs/design.md gap 21 and gap 39, the register's tag rows; advise.rs the skip-or-play block (the tag `match`: "tag_rare" | "tag_uncommon" with `rarity_avg`), how the shop ranking values a joker with an edition. Game: tag.lua `Tag:apply_to_run` ('store_joker_modify'), card.lua `Card:set_edition` (each edition's effect), `Card:set_cost` (couponed).
+```
+
+Prompt:
+```
+1. Read gap 21 and the skip-or-play tag `match`'s Rare and Uncommon arm. Value the four edition tags in one arm beside it: the next shop's first joker without an edition, at the shop's rarity odds, free and with the tag's edition (its effect valued as the shop ranking values that edition), in the shop the tag's joker comes in (after the boss when no shop comes before it).
+2. Prove it per CLAUDE.md step 4 (`skip_verdict` fixtures from the owner's skips on a Negative and a Holo Tag, and a play); record in gaps 21 and 39.
+
+Done = the owner's blind selects with an edition tag get a verdict.
+```
+
+## Copy-joker boards' analysis time: score a copy's moves only where they can change the hand
+
+Where: any (the timing set and the copy boards' saved states; no game needed)
+
+_Moved up 2026-12-22 by the direction check, as the card for the Opus 5.6 speed trial the owner has planned. Only cuts that leave every output bit for bit the same, so it waits on no running claim (re-prove on the base it lands on); a cut that would move values becomes its own card. The scoring code it touches is `engine/score.rs`, where Gap 24's claim holds only Marble Joker's Stone._
+
+_Found 2026-12-13 by "The jokers' order chosen per moment" (gap 37), which scores every hand on a board with Blueprint or Brainstorm once more for each joker the copy could copy (`engine::score`'s `copy_arrangements`), on your board and on every board an option adds a copy joker to (a shop's, a pack's, the pool's Blueprint and Brainstorm). Recorded for its own optimisation card on the owner's word, not tuned in gap 37's._
+
+Worth: the time on copy boards, timed old against new side by side on timo-PC (2026-12-14, against 34ff652, load 2.5-25): a hand in a blind 192.3 → 360.8 s (+88%), a shop 83.8 → 204.0 s (+143%); on boards without one (the default set) +1% a hand in a blind and +7% a shop (156.6 of the 165 s budget), but I6XKKH65 a4-r8 +14% and BLZMQ7NJ a4-r10 +20% (shops without a copy joker, slower on every run: the pool's Blueprint and Brainstorm boards, scored with the copy moves and, on an order search's exact tie, again as the jokers rest; which part not measured). Copy boards are 271 of the owner's 6,535 saved states (2 of 53 runs) and 521 of the bot's 11,118 (24 of 281 runs). The slowest seen: 2BTAA2XK a7-r19 (Big Blind, Ante 7) 9 min 3 s against 4 min 38 s on the base; the shop judge on a bot's Ante 8 copy shop (BAVANG09-9 a8-r21) about 100 minutes an option at 12 trials a policy. No pick is meant to move: a cut that leaves every value bit for bit (the snapshot unchanged) costs only the timing and the snapshot.
+
+Evidence added 2026-12-20. On 738e4ef, 2BTAA2XK a7-r20 hand 1791720787745 took 148 s unrestricted. A separate instrumented pass attributed about 397 million of 421 million board clones to `press_with`. After resolving the one-held-order issue under The Hook, test sharing discard effects only where card identity cannot matter. Use `tools/timing.py --states tools/timing-hook.txt` with both builds. At cd57f13 a **different** r20 hand (1791720764286) took 302 s and the r19 shop 291 s (665d931). These are separate examples, not evidence of a doubling.
+
+Independent experiment: P6TPNC3T a8-r21 (Blueprint and Verdant Leaf, `--states tools/timing-leaf.txt`) took 57.8 s at 738e4ef. About 58% of sampled active stacks included `leaf_choice`. Test whether the fixed deals can be reused across changing hands while preserving the ordered cards, board effects, random draws, tie rules and floating-point addition order. Keep the sale policy and bot execution unchanged. For each experiment, verify unchanged depth and outputs on the affected cases and ordinary states. Neither the sample share nor the clone count establishes a speedup.
+
+What it changes: the copy moves scored only where one can change the hand: a target the copy can't copy (the game's `blueprint_compat`, `data/game.json`) or one that gave the hand nothing on the row's own pass (no chips, mult, xmult, money or growth: the engine's trace of what each joker did) skipped; a copy's best target per hand type and cards held cached for the round where nothing the targets read has changed; the order search's orders sharing one scoring of each copy target. Measured first (a scratch counter: the share of a copy board's time in the copy moves, and how many targets each cut leaves), then cut only where the values stay bit for bit, or where a cut that moves values is judged by the history and shop checks on the copy boards (`BAV_HOLDS=j_blueprint,j_brainstorm`, the shop list gap 37 used). Test level 1: the snapshot, the timing (`tools/timing.py --states` on gap 37's copy list), and the checks only if values move. Leads from the outside review of 2026-12-14, not measured: the order search's tie-break scores each tied order as the jokers rest one at a time inside `best_of` (not in parallel), and it permutes a copy joker over every slot though `eval` moves it for each hand anyway.
 
 ## A joker's sale as a board step: Invisible Joker's copy in the row, its charge grown (gap 33's "Left", gap 36 (e))
 
@@ -519,20 +562,6 @@ _Found 2026-12-18 by the owner's question in the chat that built the bot's agent
 Worth: not measured; none yet: 53 runs in the history, no seed played twice (BAVANG15, the one benchmark seed there, is one sitting). It comes up once the owner replays a seed, as the benchmark's owner comparisons do.
 
 What it changes: `keep_history` starts `history/<seed>-<n>/` when the state it keeps is a new run of a seed already there (a run's start, Ante 1's first blind select, after a later state in that folder); the readers that take the seed from the folder's name take it from the save. Test level: the history check and `overrides` on a seed's two plays kept apart, with the folders as they are unchanged.
-
-## Copy-joker boards' analysis time: score a copy's moves only where they can change the hand
-
-Where: any (the timing set and the copy boards' saved states; no game needed)
-
-_Found 2026-12-13 by "The jokers' order chosen per moment" (gap 37), which scores every hand on a board with Blueprint or Brainstorm once more for each joker the copy could copy (`engine::score`'s `copy_arrangements`), on your board and on every board an option adds a copy joker to (a shop's, a pack's, the pool's Blueprint and Brainstorm). Recorded for its own optimisation card on the owner's word, not tuned in gap 37's._
-
-Worth: the time on copy boards, timed old against new side by side on timo-PC (2026-12-14, against 34ff652, load 2.5-25): a hand in a blind 192.3 → 360.8 s (+88%), a shop 83.8 → 204.0 s (+143%); on boards without one (the default set) +1% a hand in a blind and +7% a shop (156.6 of the 165 s budget), but I6XKKH65 a4-r8 +14% and BLZMQ7NJ a4-r10 +20% (shops without a copy joker, slower on every run: the pool's Blueprint and Brainstorm boards, scored with the copy moves and, on an order search's exact tie, again as the jokers rest; which part not measured). Copy boards are 271 of the owner's 6,535 saved states (2 of 53 runs) and 521 of the bot's 11,118 (24 of 281 runs). The slowest seen: 2BTAA2XK a7-r19 (Big Blind, Ante 7) 9 min 3 s against 4 min 38 s on the base; the shop judge on a bot's Ante 8 copy shop (BAVANG09-9 a8-r21) about 100 minutes an option at 12 trials a policy. No pick is meant to move: a cut that leaves every value bit for bit (the snapshot unchanged) costs only the timing and the snapshot.
-
-Evidence added 2026-12-20. On 738e4ef, 2BTAA2XK a7-r20 hand 1791720787745 took 148 s unrestricted. A separate instrumented pass attributed about 397 million of 421 million board clones to `press_with`. After resolving the one-held-order issue under The Hook, test sharing discard effects only where card identity cannot matter. Use `tools/timing.py --states tools/timing-hook.txt` with both builds. At cd57f13 a **different** r20 hand (1791720764286) took 302 s and the r19 shop 291 s (665d931). These are separate examples, not evidence of a doubling.
-
-Independent experiment: P6TPNC3T a8-r21 (Blueprint and Verdant Leaf, `--states tools/timing-leaf.txt`) took 57.8 s at 738e4ef. About 58% of sampled active stacks included `leaf_choice`. Test whether the fixed deals can be reused across changing hands while preserving the ordered cards, board effects, random draws, tie rules and floating-point addition order. Keep the sale policy and bot execution unchanged. For each experiment, verify unchanged depth and outputs on the affected cases and ordinary states. Neither the sample share nor the clone count establishes a speedup.
-
-What it changes: the copy moves scored only where one can change the hand: a target the copy can't copy (the game's `blueprint_compat`, `data/game.json`) or one that gave the hand nothing on the row's own pass (no chips, mult, xmult, money or growth: the engine's trace of what each joker did) skipped; a copy's best target per hand type and cards held cached for the round where nothing the targets read has changed; the order search's orders sharing one scoring of each copy target. Measured first (a scratch counter: the share of a copy board's time in the copy moves, and how many targets each cut leaves), then cut only where the values stay bit for bit, or where a cut that moves values is judged by the history and shop checks on the copy boards (`BAV_HOLDS=j_blueprint,j_brainstorm`, the shop list gap 37 used). Test level 1: the snapshot, the timing (`tools/timing.py --states` on gap 37's copy list), and the checks only if values move. Leads from the outside review of 2026-12-14, not measured: the order search's tie-break scores each tied order as the jokers rest one at a time inside `best_of` (not in parallel), and it permutes a copy joker over every slot though `eval` moves it for each hand anyway.
 
 ## What's left of gap 37
 
@@ -1864,29 +1893,6 @@ Prompt:
 4. Prove it per CLAUDE.md step 4 (every option's money goes through it), the reviewer, update docs/design.md (the register row, gap 17, gap 40 if `shop_gluttonous_spent_below_interest` moves), commit with the `valuation:` prefix and push to main.
 
 Done = a price's interest read along the money's path, proven.
-```
-
-## Skip-or-play values the edition tags: Foil, Holographic, Polychrome, Negative (gap 21)
-
-Where: any (the owner's saved blind selects)
-
-_Seen again 2026-12-05 by the owner's BAVANG15 run (Ante 4): a Foil Tag with a Double Tag held got no verdict (not modelled); the owner skipped for it ("i need chips") and the Foil came twice (a Foil eternal Egg in the next shop)._
-
-_Found 2026-11-17 by "Skip-or-play on a poor board: find what the money's walk decides, then count every blind (gap 39)" (a289c0d): a tag skip-or-play doesn't value now gives "not modelled" (the bot plays) instead of a verdict on what skipping costs alone. The edition tags make the next shop's first joker without an edition free and give it that edition (tag.lua `Tag:apply_to_run`, 'store_joker_modify'; card.lua `Card:set_edition`, `Card:set_cost` for the couponed price), as the Rare and Uncommon Tags give a free joker in the next shop ('store_joker_create'), which skip-or-play already values with `rarity_avg` (advise.rs, the tag `match`). Changes valuation (advise.rs skip-or-play); level 1 with the snapshot and the owner's blind selects (`skip_verdict` fixtures)._
-
-Worth: the edition tags were offered at 75 of the owner's 451 saved blind selects with a choice (Polychrome 24, Foil 20, Holo 18, Negative 13) and the owner skipped 24 of them, the most of any tags skip-or-play doesn't value (33 of their 55 skips are on tags it doesn't value); all get "not modelled" now and the bot plays them. How far a verdict moves: not measured (a free joker of the shop's rarity odds, plus the edition: Negative's extra slot the most).
-
-Background:
-```
-balatro-advisor (Rust, this folder): docs/design.md gap 21 and gap 39, the register's tag rows; advise.rs the skip-or-play block (the tag `match`: "tag_rare" | "tag_uncommon" with `rarity_avg`), how the shop ranking values a joker with an edition. Game: tag.lua `Tag:apply_to_run` ('store_joker_modify'), card.lua `Card:set_edition` (each edition's effect), `Card:set_cost` (couponed).
-```
-
-Prompt:
-```
-1. Read gap 21 and the skip-or-play tag `match`'s Rare and Uncommon arm. Value the four edition tags in one arm beside it: the next shop's first joker without an edition, at the shop's rarity odds, free and with the tag's edition (its effect valued as the shop ranking values that edition), in the shop the tag's joker comes in (after the boss when no shop comes before it).
-2. Prove it per CLAUDE.md step 4 (`skip_verdict` fixtures from the owner's skips on a Negative and a Holo Tag, and a play); record in gaps 21 and 39.
-
-Done = the owner's blind selects with an edition tag get a verdict.
 ```
 
 ## Skip-or-play values the Coupon, Orbital and Top-up Tags, and the Meteor Tag's planet odds (gap 21)
