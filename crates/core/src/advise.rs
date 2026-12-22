@@ -5765,8 +5765,9 @@ pub(crate) fn arranged_as_valued(b: Board, run: &RunState, deck: &[Card]) -> Boa
     in_order(b, &order)
 }
 
-/// The order `arranged_as_valued` puts `b`'s jokers in (indices into `b.jokers`)
-pub(crate) fn arranged_order_as_valued(b: &Board, run: &RunState, deck: &[Card]) -> Vec<usize> {
+/// The order `arranged_as_valued` puts `b`'s jokers in (indices into `b.jokers`); public for
+/// `tests/blind_odds.rs`, which plays the rounds an analysis simulates
+pub fn arranged_order_as_valued(b: &Board, run: &RunState, deck: &[Card]) -> Vec<usize> {
     let mut deck: Vec<Card> = deck.iter().map(|c| Card { face_down: false, debuff: false, ..*c }).collect();
     deck.sort_by_key(Card::order_key);
     match order_search(b, &deck, run, Options::default().seed, true, false) {
