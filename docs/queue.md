@@ -48,6 +48,7 @@ Tarots and spectrals that shape the deck toward one hand: the owner's picks agai
 Gap 8: Ceremonial Dagger and unprojected growers
 Blind odds at risk read low: shown 10-90%, 63% shown and 74% won
 Glass cards break in the simulated round (card.lua `Card:shatter`)
+An open pack's screen: a shop item ranked among the pack's picks, and judged as if instead of them
 
 ## Queue
 
@@ -238,20 +239,6 @@ Prompt:
 
 Done = Best play names a held tarot's use where the deck it leaves pays later and using it now loses nothing, or gap 4 says why not. Claim it by the queue header's rule; finishing, delete your claim file.
 ```
-
-## An open pack's screen: a shop item ranked among the pack's picks, and judged as if instead of them
-
-Where: any (the owner's saved open packs)
-
-_In play: with a pack open you pick a card first and can still buy from the shop afterwards. The advice lists the shop's items among the picks, as if you could have only one, and the judge compares them the same way._
-
-_Moved up 2026-12-12 by the direction check: the shop judge plays a shop item behind an open pack as if instead of the pick, so every shop check that includes open packs judges these moves wrongly (4a5da82 left 4 open-pack moves unjudged); fixing the judge makes those checks readable for every later card._
-
-_Found 2026-12-11 by the outside review of "Next-ante survival sees a voucher's hand, discard or hand size (gap 12)" (6b33058): on an open pack's screen, the shop behind it (bought once the pack closes) is ranked in one list with the pack's picks and "skip the pack" (`rank_options`). On BAVANG15 1796484074749-a3-r5-TarotPack, Grabber ($10) leads above "pick The Magician" ($0). The owner took both: the Magician first, then Grabber. Two faults follow. (a) The judge: shop_picks' `judge_option` guards a joker and a playing card picked from the pack, but not a tarot or a planet picked from it, and plays any shop item behind the pack (a joker, a pack, a voucher) as if instead of the pick: it plays `voucher:v_grabber:10` (no pick taken) against `tarot:c_magician:0` (Grabber never bought: `shop_playon`'s `Rest` buys no vouchers), an either-or the screen doesn't offer. That was 1 of 6b33058's 7 judged moves (+0.070 ± 0.052, within). A manual play of pick-then-Grabber read -0.016 ± 0.092 and +0.058 ± 0.085. (b) The ranking: a shop item next to the picks can split the page's tie mark between tied picks (ui.html's `tiedAbove` reads neighbours in `options`). With Red Card, "skip the pack" carries the skip's growth and a shop item doesn't. On d97c19b, 5 open-pack screens already had a shop item first (Z1I5TR1A a1-r2 and a2-r3, BLZMQ7NJ a3-r7, G7I6T9AB a2-r3, 2BTAA2XK a5-r12)._
-
-Worth: 6 of the 19 open packs in the 2026-12-10 list of 66 states have a shop item first after 6b33058; every shop check that includes open packs judges these moves. How far a pick moves: not measured.
-
-What's wrong: on an open pack, the shop items behind it are ranked and judged as if they replaced the pack's pick, where the screen gives the pick (or the skip) first and the shop after it. Changes the shop's ranking on an open pack (the picks against the skip, the shop items as what comes after) and the judge (a shop item there played after the pick the advice leads with). Level 1: the snapshot on the open-pack fixtures, and the shop check on the 19 open packs with the judge.
 
 ## The live page's older texts in the player's words
 
@@ -1458,6 +1445,8 @@ Done = a joker that reads money is played with the money you'd hold at each blin
 ## What's left of gap 32
 
 _Found 2026-11-14 by "An open pack's "skip" loses its ties when skipping keeps nothing (gap 32)" (d2f5ef7): an open pack's skip no longer wins its ties: the pack's picks worth more by value go above it, the best estimate leading where skipping keeps nothing. Left, in docs/design.md gap 32's "Not done": the owner's addition, a joker picked from a Buffoon pack only to sell it at once (a free slot, not eternal), isn't an option of its own, so a pick whose kept value is below the skip (a rental's $3 a round, a joker that hurts the board) is ranked by keeping it, never by its sale. Also left: an eternal pick takes a free slot for good, which skipping keeps, yet goes above the skip on a tie when worth more by value (`rank_options` doesn't see an option's stickers; none of the 28 picks the tie rule lifted above the skip in 39 sampled packs is eternal, while 58 of the owner's 102 Buffoon packs hold an eternal); a pick that sells a joker whose value isn't simulated (Cartomancer) to make room goes above the skip on a tie when worth more, though skipping keeps that joker, unmeasured, which D8 would keep (fixture burglar_banner_no_discards: Jolly Joker for Cartomancer, its first option unmoved; none of the 28 lifted picks in the 39 states); a pick valued below the skip by noise alone where a pick can't lower a score (a planet's level) still lists the skip first, a valuation question (0 of 9 sampled Planet packs); and, both unseen in the owner's states, a pack's copy of a tarot you hold shares the held one's target search, which keeps "no target" on a tie (0 of 347 Tarot and Spectral pack states), and a shop joker of the same kind as a pack's is labelled a pick (`from_pack` by key, 0 of 102 Buffoon pack states). Changes the open pack's options (`analyze_as_given`, the "pick" options of a Buffoon pack) and the noise stage's place for them; level 1._
+
+_Amended 2026-12-22 by "An open pack's screen: a shop item ranked among the pack's picks" (done, 9f586b8: the picks and the skip ranked by themselves, the shop behind them and the cards you hold after them). Left: (a) what stands beside the pack is valued on your board without the pick, so a joker picked into your last free slot isn't weighed against the shop's joker that wants it (the shop is ranked again once the pack closes, but the pick is made by then); (b) the page lists a held card that goes on cards in hand under "Then in the shop", though an Arcana or Spectral pack's hand is there only while it's open; (c) a tag's pack with no shop behind: a held card is measured against the skip with Red Card's growth in it. Worth of (a): 4 of the owner's 459 saved open packs (3 of 49 seeds) are a Buffoon pack with one free slot and a joker in the shop you can pay for, how far the pick moves there not measured; (b): not measured; (c): none saved._
 
 Worth: in 9 sampled Buffoon pack states of the owner's (of 102; the other 93 not counted), one pick in a free slot is clearly below the skip (Banner, a rental: sells for $1), and there the first option, Blue Joker, is found better anyway: 0 first options moved. A sale's money is $1-4 for most pack jokers, inside the floor's own noise; how often a pick is clearly below the skip on the bot's boards (full rows, rentals) is not measured.
 
