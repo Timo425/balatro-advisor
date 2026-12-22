@@ -607,14 +607,18 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
       tarot's use leaves against keeping it for a later hand, in every blind; The Hanged Man is a
       move.
     - [H86](design-history.md#h86) 2026-12-22 (gap 18): a Glass card breaking in the simulated round
-      measured: inside the round it reaches 2 saved hands; a break a sure hand risks costs a median
-      0.4% of the run's worth By Ante 8 (at most 2.4%; 0.9% and 3.4% if a Glass otherwise lasted all
-      run), and Best play calls a move that scores none tied with it in 5 of 15 rounds; Glass Joker's
-      flat ×1 moves its 3 offers at ×1.75, not at ×1.15, between not probed; not built.
+      measured: inside the round it reaches 2 saved hands; read through Best play's own projection, a
+      break a sure hand risks costs a median 0.4% of the run's worth By Ante 8 (at most 2.1%; 0.8% and
+      3.2% if a Glass otherwise lasted all run), and counted in Best play's own values it puts a move
+      scoring none first in 2 of 15 rounds where both moves end the round (a third not settled), all
+      tied before; Glass Joker's flat ×1 moves its 3 offers at ×1.75, not at ×1.4; one owned, a break
+      lifts the blinds after it, which Best play reads as nothing; not built.
     - [H85](design-history.md#h85) 2026-12-22 (gap 8): Ceremonial Dagger's, Madness's and Fortune
       Teller's growth measured: Fortune Teller's and Madness's move few picks; the Dagger's, at the
-      Mult two antes at the owner's pace would give it, puts it first on 8 of its 14 offers, not settled; nothing
-      changed; Madness built, not kept.
+      Mult two antes at the owner's pace would give it, puts it first on 8 of its 14 offers (that Mult
+      counted from today, in this ante's blinds too, for nothing eaten), and owned, at the Mult it
+      reached by the next ante's end (counted from the visit, hindsight), moves 3 of 17 first picks; not settled; nothing changed;
+      Madness built, not kept.
     - [H70](design-history.md#h70) 2026-12-03 (gap 34): banking a junk hand before the winning one:
       measured on its fixture, closed; other boards not measured.
     - [H69](design-history.md#h69) 2026-12-03 (gap 18): the simulated player weighs a growing play
@@ -1685,9 +1689,11 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    ([H85](design-history.md#h85)): Dagger's growth counted free by Ante 8 moves the first pick in 1
    of the 10 saved shop visits that offered one (the owner's own buy; its Mult at the next bosses not
    counted); corrected the same day, its Mult set to what the owner's had by the next ante (+6) puts it
-   first in 1 of those 10 and in 1 of 4 open Buffoon Packs, at two antes of it (+12) in 5 and 3, and on
-   the owner's 14 visits with one owned that grew, at its real Mult, moves the first pick in 2 (none of
-   it charging what the Dagger eats; the shop judge can't play one): its worth isn't settled. Madness's
+   first in 1 of those 10 and in 1 of 4 open Buffoon Packs, at two antes of it (+12) in 5 and 3 (that
+   Mult counted from today, in this ante's blinds still ahead too, so part of each move is Mult not
+   yet earned), and on the owner's 17 visits with one owned that grew, at the most it had by the next
+   ante's end, counted from the visit too, moves the first pick in 3 (none of it charging what the
+   Dagger eats; the shop judge can't play one): its worth isn't settled. Madness's
    growth and loss, built as a formula and not kept, moved it in 8 of 46, 2
    better, 1 worse and 3 even by the shop judge (2 on lost boards not judged); the worse one came from
    counting a Madness on offer's growth to Ante 8, the moves from its loss were none worse, so the sum
@@ -3531,10 +3537,15 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      Hanging Chad, ×64 Mult as the first card scored, in a Small Blind every move won; the
      discard picked it, by $2 of money; measured 2026-12-22, H86: on a decided pass 20 sure hands
      before the run's last boss score one (15 rounds), in 5 rounds beside a move Best play calls
-     tied that scores none (4 of cards in sight, 1 with a face-down card); a break costs a median
-     0.4% of the run's worth By Ante 8 a hand, at most 2.4% (0.9% and 3.4% if the Glass otherwise
-     lasted all run), and about 1.4 points of the next boss at most in the
-     13 rounds measured there, which bounds nothing). Hand levels a round changes aren't counted either
+     tied that scores none (4 of cards in sight; 7JR7ZTZ6's 3 moments, 1 beside a play of a card in
+     sight, 2 of face-down cards); through Best play's own projection a break costs a median
+     0.4% of the run's worth By Ante 8 a hand, at most 2.1% (0.8% and 3.2% if the Glass otherwise
+     lasted all run), and counted in Best play's own values (each move scoring Glass times 1 − ¼ of
+     its loss) a move scoring none leads past the tie margin in 2 of the 15 rounds where both moves
+     end the round, by 1.4-2% of the round's worth: LVZ4W3KB a4-r10, 7JR7ZTZ6 a7-r22; F67C37FV a7-r17,
+     where neither ends it, not settled; a Glass Joker owned isn't credited the break's ×0.75 either,
+     which on a saved hand lifts the blinds after it from 1% to 46%, read with the broken card kept
+     and a joker past the row's slots, so high). Hand levels a round changes aren't counted either
      (The Arm's −1, Burnt Joker, Space Joker: `LongRun::planet` prices a level), nor the game's
      own counts a round moves (each hand's times played: Supernova's Mult, Obelisk's most played
      hand). The fix: the engine reports a step's lasting card and level changes, valued

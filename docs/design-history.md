@@ -1260,12 +1260,22 @@ at the end of this section with the next number.
   on 0c41ef9, cloud. *The Dagger at the Mult it really reached:* each save analysed again with only
   the Dagger's Mult changed (a scratch probe: the fixtures repo's
   `patches/gap8-gap18-probes-2026-12-22.patch` and `.txt`). Owned, on the owner's 19 shop visits (5
-  seeds; the bot never owned one), set to the most it reached: its Mult at the next ante's first save
-  where one holds it (5 visits), else the most it had before the saves end or its sale (9; +2 to +10
-  over the visit's; 5 visits where it didn't grow left out): the first pick moves in 2 of 14, both
-  MXW8ATQD's, a board with 5% at most to pass the next boss (about 0% at a5-r11). At a4-r10 (just bought, at the row's right end) "sell
-  Ceremonial Dagger" falls from 2nd, over leaving, to 5th, under it, and the first pick goes from a
-  reroll to a Standard Pack; at a5-r11 from Mystic Summit (the owner's buy) to Uranus. On offer, set
+  seeds; the bot never owned one), set to the most it had by the end of the next ante (its Mult only
+  grows): the first pick moves in 3 of the 17 where it grew (P4NKP4S7's 2 visits, beside an Eternal
+  The Order it can't eat, never grew). *Corrected again* by the fix-forward after c8b77fd (on
+  68fcaa5, the same probe): the first pass took the next ante's first save, which is this ante's
+  boss's cash-out (`RoundEval` already carries the next ante's number), so it read 5 visits low and
+  dropped 3 that grew as "didn't grow"; it read 2 moves of 14, both MXW8ATQD's. Now: N2ELPHBR a1-r3
+  (+8 by the end of Ante 2: a Jumbo Arcana Pack to The Fool) and a2-r5 (+14: Clever Joker to a Jumbo
+  Arcana Pack, Clever Joker tied 2nd), MXW8ATQD a5-r11 (+10: Mystic Summit, the owner's buy, to
+  Uranus, on a board about 0% to pass the next boss, every option's rank rounding to 0). At MXW8ATQD
+  a4-r10 (just bought, at the row's right end; +10, what it had when the run ended in Ante 5's first blind; the first pass's +6 was its Mult at Ante 4's boss's cash-out) a
+  reroll stays first, a Standard Pack tied 2nd, and "sell Ceremonial Dagger" falls from 2nd, tied
+  with the reroll, to 5th, under leaving (3rd). At the most it reached all run (+24 by Ante 4),
+  N2ELPHBR's 4 visits before Ante 3 move at a1-r3, a1-r4 (Mystic Summit to a Jumbo Celestial Pack)
+  and a2-r5 (to leaving). As with the offers below, the Mult set counts from the visit, in this ante's
+  blinds still ahead too (N2ELPHBR a1-r3 and a2-r5 had none yet), and it is hindsight: what the
+  owner later chose to feed it. On offer, set
   to +6 (the owner's bought Daggers had 0 to +8 within about an ante) and +12 (two antes at +6,
   N2ELPHBR's pace at Ante 3): as valued now it is 4th to 10th in all 10 shop visits, though the owner bought it
   in 4 of their 7; at +6 first in 1 (N2ELPHBR a1-r3, the owner's buy), higher in 9; at +12 first in 5
@@ -1274,11 +1284,15 @@ at the end of this section with the next number.
   (BAVANG14 a1-r1, over skipping) and in 3 at +12 (G1SF8AK5 a3-r6, the owner's pick, BAVANG14 and
   BAVANG17 a2-r3); 3rd in all three at LK1JWUX3 a5-r10, where the owner took another joker. So the
   first pick turns on the Dagger's growth, between what it makes by the next ante and two antes of
-  it: its worth isn't settled, and it can move many picks. Neither setting charges what it eats (the owner fed
+  it: its worth isn't settled, and it can move picks. Part of each move is Mult it hasn't earned
+  yet: the Mult set counts from today, in this ante's blinds still ahead too, for nothing eaten
+  (BAVANG10-5 a5-r13: the Dagger bought passes this ante 1% of the time as valued, 57% at +6 and 64%
+  at +12, over leaving's 33%; BAVANG17-4's pack: the next boss 39%, 72% and 95%, the last over The
+  Order's 74%), so these settings read high on the antes near and low past them. Neither setting charges what it eats (the owner fed
   theirs jokers bought for $1-6, selling for $1-3; MXW8ATQD's ate a Turtle Bean) or counts its growth past it By Ante 8,
   and the shop judge can't play a Dagger (no engine step), so whether these moves are better isn't
   known. Two of the review's examples read otherwise here: at P4NKP4S7 a5-r11 selling the Dagger is
-  6th (Card Sharp first), and the owner sold it there, its right neighbour an Eternal The Order it
+  6th (Card Sharp first), still above leaving, 7th (By Ante 8 1.026 against 1.0), and the owner sold it there, its right neighbour an Eternal The Order it
   can't eat (card.lua `Card:calculate_joker`, `setting_blind`: an Eternal is skipped); in G1SF8AK5's
   pack the Dagger is 3rd, under skipping (By Ante 8 0.567).
   *Madness:* the +0.023 above is no bound on pricing its loss. Its one worse pick (A7LD1T91 a1-r1,
@@ -1328,23 +1342,24 @@ at the end of this section with the next number.
   heuristic), 23 of them at 99% or more to win the round, 3 of those at the run's last boss. Of the
   20 before it (10 seeds, 15 rounds), 10 hands in 7 rounds list a move at the same chance that scores
   none, and Best play calls it tied with its pick in 5 of those rounds: 4 a play of cards in sight
-  (2BTAA2XK a6-r15, A7LD1T91 a6-r15, F67C37FV a7-r17, LVZ4W3KB a4-r10), 1 holding a face-down card
-  (7JR7ZTZ6 a7-r22, The Mark, 4 hands); at 41EW553P a5-r11 it is a discard, at N2ELPHBR a4-r11 a play
+  (2BTAA2XK a6-r15, A7LD1T91 a6-r15, F67C37FV a7-r17, LVZ4W3KB a4-r10), and 7JR7ZTZ6 a7-r22 (The Mark, 4
+  hands), where 2 hands list a tied play of 8♣ alone, in sight (it and the pick both use The World
+  first, on a face-down card among others; the 2 are one moment saved twice), and 2 only plays
+  holding a face-down card (read as "1 holding a face-down card" until the fix-forward after
+  c8b77fd); at 41EW553P a5-r11 it is a discard, at N2ELPHBR a4-r11 a play
   its search puts lower. The other 10 list none, so whether one exists isn't known.
-  *By Ante 8* (`LongRun::deck_value` of the deck without that Glass card, the analysis's hand mix, the
-  rest as Best play's projection; a quarter of it for the break's 1 in 4): a Glass card gone costs a
-  median 2.0% of the run's worth over the 125 readings (a Glass card a hand, 110 hands; −6% to +30%),
-  more than a plain card of its rank gone in 123 of them (that reading spreads ±2.6% around 1.0). A scored hand's break then
-  costs a median 0.9% on the 20 sure hands before the last boss (at most 3.4%, BLZMQ7NJ's J♦ and
-  LVZ4W3KB's 9♥) if the Glass would otherwise last all run, 0.4% (at most 2.4%) counted for the
-  share of the antes a Glass lasts (`glass_presence`, as a new Glass is priced: the form that agrees
-  with the advice). Each is one reading (a plain card's spreads ±2.6%, so ±0.65 points on a quarter of
-  it). In the 4 rounds tied in sight: −0.2%, 0.35%, 1.7% and 3.4% (−0.1%, 0.2%, 1.3% and 1.5% counted
-  for how long a Glass lasts), 2 of them past the tie margin (`compare::EQUAL`, 1%) either way. So
-  counting the break would move picks among moves tied for the round, in a few of these 15 rounds, by
-  up to a couple of percent of the run's worth each; not built: gap 18 (f) is where it waits. Since
-  5423f8f Best play values the deck a held tarot's use leaves ("Best play counts what a held tarot's
-  use leaves for the run"), the step a break would go through.
+  *By Ante 8*, first read (`LongRun::deck_value` of the deck without that Glass card, a quarter of it
+  for the break's 1 in 4): a median 0.9% a sure hand if the Glass would otherwise last all run, 0.4%
+  counted for how long a Glass lasts (`glass_presence`), 2 of the 4 tied rounds in sight past the 1%
+  tie margin (3 of the 5 with 7JR7ZTZ6's), "so counting the break would move picks". Withdrawn by the
+  fix-forward after c8b77fd: the probe's projection had no blinds (`specs` empty), so `growths_for`
+  gave no joker growth (`growth_rounds` needs a blind) and the jokers weren't arranged, unlike Best
+  play's on boards with Spare Trousers, Green Joker or Constellation; each reading was one block of
+  300 rounds whose two decks differ by a card (the shuffle pairs them only so far: a plain card's
+  control spread ±2.6%); and a tie in the round's chance isn't Best play's (it ranks moves by
+  `RoundGoals::value`, planets and money too). Read again in the next entry. Since 5423f8f Best play
+  values the deck a held tarot's use leaves ("Best play counts what a held tarot's use leaves for the
+  run"), the step a break would go through.
   *Glass Joker on offer* (its ×1 as valued: it grows ×0.75 a Glass card destroyed, and no engine step
   breaks one), on the 3 saved offers, each beside one Glass card in a 55-card deck (bot runs
   BAVANG19-9 a4-r9 shop, Erosion owned; BAVANG15-7 a4-r7, two saves of one Buffoon Pack, no destroyed
@@ -1355,6 +1370,57 @@ at the end of this section with the next number.
   how much isn't measured. A Glass Joker board (one owned, built in code) wasn't built either, and none
   is saved (`tools/find_saves.py owned:j_glass`, as searched in H85's
   correction), so no saved pick turns on the break inside a round.
+- **Corrected again 2026-12-22, nothing changed** (the fix-forward of the three-provider review of
+  c8b77fd), on 68fcaa5, cloud; the scratch probe and its outputs: the fixtures repo's
+  `patches/gap8-gap18-probes-2026-12-22b.patch`, `.txt` and `-raw.tar.gz`.
+  *Through Best play's own projection* (the `LongRun` Best play is handed: its blinds, growth played
+  for, jokers arranged; a hook in `best_play`): the 27 hands whose pick scored a Glass card on the
+  decided pass still do (13 seeds, 20 rounds; the scored cards now from the engine's `hand::detect`,
+  Splash and Stone counted, a play holding a face-down card taken as scoring it), 20 of them sure
+  before the run's last boss (10 seeds, 15 rounds). Each reading is 6 blocks of 300 rounds, the deck
+  with and without the card on the same rounds in each, a mean and its standard error over the
+  blocks (a block's two decks still differ by a card). A Glass card gone costs a median 2.5% of the
+  run's worth By Ante 8 over the 32 readings (−0.3% to 12.9%; standard error a median 0.5%, at most
+  2.4%), more than a plain card of its rank gone in all 32, by over 2 standard errors (the two readings'
+  combined) in 25 (that
+  control: a median −0.3%, spread ±1.2%: a card fewer helps a little). The Glass alone (the card kept,
+  plain): a median 2.2% (0.3% to 13.8%); where the rest of the card carries more, it is most of the
+  loss (F67C37FV's 7♣ Blue Seal: 8.8% gone, 0.9% the Glass). A sure hand's break costs a median 0.8%
+  (at most 3.2%, LVZ4W3KB's 9♥) if the Glass would otherwise last all run, 0.4% (at most 2.1%,
+  7JR7ZTZ6's 5♠) counted for how long a Glass lasts (`glass_presence` on the whole card, as
+  `without_new_glass` counts a Glass a choice adds).
+  *Paired with Best play's own values:* each move's values round by round from Best play's race, a
+  move that scores a Glass card times 1 − ¼ of each one's loss (what `RoundGoals::used` would add),
+  against the best move scoring none among those shown as good and the 8 after them, on the rounds
+  both were sampled on (a ± below is over those paired rounds, the Glass reading's own error not in
+  it). The factor charges this hand's break only, so it stands in for the step
+  where both moves end the round now; where one plays on, its later hands can score the Glass too
+  (and the break's cost in this ante's blinds ahead isn't charged either way). Counted for how long a
+  Glass lasts, a move scoring none then leads by more than the tie margin (`compare::EQUAL`, 1%, and 2
+  standard errors), so the race would put it first, in 2 of the 15 rounds where both moves win the
+  round now: LVZ4W3KB a4-r10 (−1.42%, the Full House with the foil 9♣ for the Glass 9♥; −3.21%
+  counted all run) and 7JR7ZTZ6 a7-r22 at its round's first hand and at a later one (−2.0% and
+  −1.6%, each a Flush with a face-down card in the Glass 5♠'s place). Not settled: F67C37FV
+  a7-r17 (−1.35 ± 0.31%, a High Card of the hand's other cards, but neither move ends the round,
+  110,000 to score from 0, and the 7♣ stays in the High Card's hand), and 7JR7ZTZ6's moment with The
+  World used first (saved twice, read as 2 hands above; the play of 8♣ alone −2.21 ± 0.08%, but it
+  plays on with the 5♠ in hand). All of these were tied before. In 5 more hands one leans ahead by
+  less (0.01% to 0.71%): tied before and still tied in 3 (41EW553P a3-r5 and a4-r10's Two Pair,
+  A7LD1T91 a6-r15), ranked below before in 2 (41EW553P a4-r10 with Death, a5-r11's High Card). In the
+  other 9 none scoring none was listed (3) or the pick stays ahead (6). So counting the break moves
+  picks in a few rounds, by 1.4-2% of the round's worth each where it is settled; not built: gap 18
+  (f).
+  *Glass Joker on offer at ×1.4* (a run-average midpoint, set from today, so its Mult counts in this
+  ante's blinds too: a setting, not growth): 8th, 2nd and 2nd (as valued 10th, 4th and 3rd; at ×1.75
+  first in all three, on 68fcaa5 too): no first pick moves; they turn between ×1.4 and ×1.75.
+  *One owned* (added by the probe to 4 saved Glass hands, at ×1 as the engine plays it and at ×1.75,
+  one break in, though the broken card stays in the deck; 3 of the rows then hold a joker past their
+  slots, where a player would sell one first): at ×1 Best play's pick is the same Glass play as
+  without it in all 4. At ×1.75 the blinds after this one rise (LVZ4W3KB's The Mark 1% → 46%,
+  F67C37FV's The Eye 63% → 93%; with the 9♥, worth 12.9% By Ante 8, and the 7♣ still there, so high), and at 41EW553P a5-r12's Big Blind, not yet won, the
+  round's chance from this hand 3.3% → 30%: a break of the scored A♦ is worth there up to about a
+  quarter of that, 7 points of the round (less: ×1.75 lifts this hand too), which Best play reads as
+  nothing. BLZMQ7NJ's round, won either way, doesn't move.
 
 ### H87
 
