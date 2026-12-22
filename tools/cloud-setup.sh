@@ -78,11 +78,13 @@ else
   say "run data: $(git -C "$dt" log -1 --format='%s (pushed %cr)'), $(find "$data/history" -name '*.jkr' | wc -l) saved states"
   # Codex and Antigravity read the mirrored copy. Preserve any pre-existing personal skill.
   for root in "${CODEX_HOME:-$HOME/.codex}/skills" "$HOME/.gemini/config/skills"; do
-    target="$root/fan-out-review"
-    [ -f "$data/skills/fan-out-review/SKILL.md" ] || continue
-    [ ! -e "$target" ] && [ ! -L "$target" ] || continue
-    mkdir -p "$root" && ln -s "$data/skills/fan-out-review" "$target" \
-      && say "linked $target" || say "read $data/skills/fan-out-review/SKILL.md directly"
+    for s in "$data"/skills/*/; do
+      s="${s%/}"; target="$root/$(basename "$s")"
+      [ -f "$s/SKILL.md" ] || continue
+      [ ! -e "$target" ] && [ ! -L "$target" ] || continue
+      mkdir -p "$root" && ln -s "$s" "$target" \
+        && say "linked $target" || say "read $s/SKILL.md directly"
+    done
   done
   # The skills CLAUDE.md names (/fan-out-review), from the owner's vault by push-data.sh: a cloud
   # session doesn't read the owner's ~/.claude/skills. A link there (a local machine's, into the
