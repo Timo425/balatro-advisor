@@ -47,6 +47,7 @@ What's left of gap 12: Paint Brush's hand size reads as nearly nothing at the ne
 Tarots and spectrals that shape the deck toward one hand: the owner's picks against the advice's
 Gap 8: Ceremonial Dagger and unprojected growers
 Blind odds at risk read low: shown 10-90%, 63% shown and 74% won
+Glass cards break in the simulated round (card.lua `Card:shatter`)
 
 ## Queue
 
@@ -302,32 +303,6 @@ Prompt:
 4. Prove it per CLAUDE.md step 4, gap 18 updated, commit with `valuation:` and push.
 
 Done = a play's hands' times played counts by Ante 8 through the projection, or the numbers recorded in gap 18 showing it isn't worth it.
-```
-
-## Glass cards break in the simulated round (card.lua `Card:shatter`)
-
-Where: any (the parity tier: the engine's hand step)
-
-_In play: a Glass card breaks 1 time in 4 when it scores. In the simulated rounds it never does (as found 2026-10-23)._
-
-_Found by the parity harness (2026-10-23). Small; changes the engine's hand step._
-
-Background:
-```
-balatro-advisor (Rust, this folder). A scored Glass card breaks 1 in 4 (times `probabilities.normal`) in the game (state_events.lua `evaluate_play`'s destroying pass; card.lua `Card:shatter`), and jokers read the destruction (card.lua `remove_playing_cards` context: Glass Joker gains x0.75 per Glass card, Caino x1 per face card; Trading Card's and The Hanged Man's cards reach the same context). The engine has no such step: `score`'s rolls never break a Glass card, `Board::after_hand` keeps it (`playing_cards` unchanged) and Glass Joker never grows in a simulated round, while docs/design.md's "The deck isn't counted" paragraph says "the engine takes it out for the rest of the round, `engine/score.rs`", which the code doesn't do. The parity harness (numbers in docs/design.md next to the golden tests; scratch code in ~/.local/share/balatro-advisor/parity-scratch/) found it on 19 of 4,310 hands (the deck one card larger than the game's after a Glass card broke); Glass Joker and Caino were never owned in the history, so the joker side wasn't seen. The deck's long-run loss is valued apart (`glass_presence`, the register). Card written 2026-10-23.
-```
-
-Prompt:
-```
-0. First, detach this session: call `detach_session` with "self" (load `mcp__ccd_session_mgmt__detach_session` via ToolSearch). If the app refuses, say so in one line and carry on.
-
-1. Where we are now (written 2026-10-23, may be stale): run `git log --oneline 70a678f..origin/main`, read the "The deck isn't counted" paragraph and gap 8 in docs/design.md, and `Board::after_hand`. If another chat is on a branch or running a heavy job (`git branch --show-current`, `pgrep -af 'cargo|balatro-advisor'`), stop and tell the owner. If this has been done meanwhile, say so.
-
-2. Follow CLAUDE.md's "Refining the advice" workflow in full. First measure whether it moves anything (the history check on states with Glass cards and, built in code, a Glass Joker board); if it doesn't, correct the design sentence, record it in the gap and stop. Otherwise make breaking a roll in the hand's pass (`Rolls::chance`), carried in `Outcome` as the cards destroyed to `Board::after_hand` (the deck's size, and the jokers the game's `remove_playing_cards` context grows), one path for every card a step destroys, not a Glass-only rule.
-
-3. Prove it: cargo test exit 0, clippy, the snapshot diff, the history check, and the player benchmark before/after if the simulated round changes. The parity tier before and after (CLAUDE.md step 4, D17: crates/core/tests/parity.rs): the after_hand differences in its Glass group (18 on 2026-10-23) should go; then take the `GLASS` known group out of the test, so a regression shows as NEW. Then the advisor-reviewer. Update docs/design.md, commit with the `engine:` prefix and push to main.
-
-Done = Glass breaking simulated and read by the jokers that read it, or the design sentence corrected with the measure showing it doesn't matter.
 ```
 
 ## Sampled hands that aren't the round's: Card Sharp's later hands, the hand size
@@ -1034,6 +1009,8 @@ Done = ticking or buying either copy of a joker acts on that copy. Claim it by t
 _Found 2026-12-01 by "Simulated player: look-ahead gated on what playing on adds (gap 18)" (cloud, balatro-advisor 2642a81) and its review._
 
 _Amended 2026-12-03 by "Counts a round moves that jokers read, valued (gap 18)" (cloud, 62f19d3): also (e) Yorick's count by Ante 8 is linear over its turn, credited in the last turn before the run's end though no step lands there (gap 13); no saved state reaches it (Yorick owned on 12 of the owner's 6,298 saved states, 1 run)._
+
+_Amended 2026-12-22 by "Glass cards break in the simulated round" (measured, nothing changed; docs/design-history.md H86): also (f) what a play destroys or changes in the deck isn't counted: a scored Glass card breaks 1 time in 4, and Vampire strips enhancements. Glass: 5 to 7 of the owner's saved hands score one with a play as sure beside it, for about 2 points of a later blind at most, through the next boss; past it, and Vampire's: not measured. It waits on the simulated round valuing the deck it ends with ("Best play counts what a held tarot's use leaves for the run"), and has to agree with `glass_presence`, which already discounts the Glass a choice adds. The step itself: a roll in the hand's pass (`Rolls::chance`), the cards destroyed carried in `Outcome` to `Board::after_hand` (Glass Joker and Caino read them), one path for every such card; the parity tier's `GLASS` group then goes._
 
 Worth: the owner's saved games hold 102 hand states with Loyalty Card or Seltzer (of 6,298 saved states; the gate change moved none of their picks, 2026-12-02), and 21 of the 134 sampled hand states hold a consumable; Ice Cream's states not counted. In `player_values` the gate is reached about 600 times in 9,000 rounds (387 open, 236 shut, every decision the same under the gate before and after). How far a pick moves by what's below: not measured; a wrong opening adds one paired 8-future test behind `paired_pick` (mostly time, an alternative can still be taken on noise), a wrong shut (a) loses the look-ahead's line.
 
