@@ -540,6 +540,9 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
     - [H16](design-history.md#h16) 2026-10-24 (gap 17): over-buying on the owner's runs: not shown,
       and reopened when the bot's rent turned up (H26).
   - *Shop ranking, skip-or-play and packs:*
+    - [H87](design-history.md#h87) 2026-12-21 (gaps 27, 7, 2): the owner's deck-shaping tarot and
+      spectral picks counted against the advice's: it agrees less often there, part of it luck in
+      the odds; through the next boss its leaders mostly do better; nothing built, Ante 8 not measured.
     - [H84](design-history.md#h84) 2026-12-21 (gap 12): Paint Brush's extra card is counted, and
       its price takes most of it back; the picks there judged mixed (2 better, 2 worse, 6 within).
     - [H80](design-history.md#h80) 2026-12-11 (gap 27): from the second one on, an eternal on offer
@@ -811,8 +814,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    advice's own targets, 2 where it had none, and on the other 50 their targets against its,
    same card, `whatif` on 3,000 rounds: +0.3 points (standard error 0.3) at this ante's boss
    and +0.7% (0.5%) of the score at the last blind played; theirs better by over 2 points at
-   the boss in 3, the advice's in 3. The one clear miss: 35K1TYBU a2-r2, Death making 3♥ a
-   Mult Q♣ (The House 43% → 58%) where the race took 10♠ (→ 45%).
+   the boss in 3, the advice's in 3. Two clear misses: 35K1TYBU a2-r2, Death making 3♥ a
+   Mult Q♣ (The House 43% → 58%) where the race took 10♠ (→ 45%), and GA74B7U3 a4-r8 (Ride the
+   Bus, Blackboard), The Hanged Man on Q♠ J♥ (The House 48% → 58%, the last blind's score +9.5%)
+   where the race took 2♣ (→ 53%, +1.0%).
 3. **Random effects and DNA reach only part of the search.** Aura's random edition isn't a
    Best play move (random outcomes aren't turned into `sim::Use`) nor counted in "cards worth
    drawing" (`play.rs` reads `consumable::card_effect`, certain effects only); DNA's race
@@ -1440,16 +1445,27 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    - *A pack's, a reroll's, a tarot's and a voucher's own estimate has no error of its own*: the
      margin stands in (a pack's rank moves about 2% by seed at the median).
      A tarot's or spectral's on offer, measured 2026-12-21: its odds are simulated on 150 rounds
-     (`TarotBudget`; your board's chance this ante on 300). Against `whatif` on 3,000 they are
+     (`TarotBudget`; your board's chance this ante on 300), read as they come: `odds_at` puts only
+     a screened tarot's on top of your board's luck on the same rounds. Against `whatif` on 3,000 they are
      off by 3.9 points (one standard deviation; mean −1.2) at this ante's boss (29 packs, where
      the change itself adds 3.8 on average) and by 3.0% of the score at the next (37 packs; 3.9%
      on 12 where The Hanged Man removes cards), more than the error the option shows (BAVANG15
-     a6-r12: 0.1-0.3 points of its rank). On 36 of the owner's packs where skipping ranks over 0.02, by the ranks
-     2,400 rounds give (skipping's stays on its own 300): 150 rounds led with another card in 5 and lost 0.5% of
-     the best rank a pack on average, 300 in 6 and 0.4% (the same rounds as your board's, so
-     pairing them isn't what's missing), 600 in 1 and 0.1%. The luck fell on the owner's
-     deck-shaping picks (gap 27). Cost, one pack run once each on the cloud VM: 29 s on 150, 31 s on 300,
-     33 s on 600, 45 s on 2,400. 600 is the likely fix, not built (the queue's "What's left of gap 7").
+     a6-r12: 0.1-0.3 points of its rank). On 36 of the owner's packs where skipping ranks over 0.02,
+     by the ranks 2,400 rounds give: 150 rounds led with another card in 5 and lost 0.5% of the
+     best rank a pack on average, 300 in 6 and 0.4%, 600 in 1 and 0.1%. Corrected 2026-12-22: that
+     compares counts of rounds between tarots, and doesn't show which fix is right. Skipping stayed
+     on its own 300 rounds in every run, so its luck is in the 2,400's ranks too, while at 300 a
+     tarot is read on the same rounds as skipping and that luck cancels: whether pairing alone
+     would do isn't settled. The 600 rounds are also the first 600 of the 2,400
+     (`sim::round_odds` seeds each round by its number), so those two agree partly by sharing them.
+     The runs' outputs weren't kept. The luck fell on the owner's deck-shaping picks (gap 27).
+     Cost, one pack (not named) run once each on the cloud VM: 29 s on 150, 31 s on 300, 33 s on
+     600 (+14%), 45 s on 2,400. The same budget is read well past packs (`valued_singly`): a tarot
+     or spectral is on offer or held in 643 of the owner's 2,104 readable saved shops (2 of the
+     timing set's 5) and held in 288 of 2,423 hands in a blind; a shop's tarot that goes on cards
+     is searched on 4 hands; The Wheel of Fortune takes 6 reads for each joker without an edition
+     and Ouija 26, while Immolate, Familiar, Grim and Incantation read their odds on one of their
+     six drawn outcomes (`decks[0]`). What to test first: the queue's "What's left of gap 7".
    - *The error read is short of the spread by seed*, about 1.5× for jokers and sales at the
      median ("Measured after"): some luck the ranks rest on isn't in it (above). Until it is,
      the 2 standard errors are fewer than they say.
@@ -4479,21 +4495,36 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    of the 80 and read it within 3% of its best in 46 (47 with the Mega pack where they took the
    leader second); in a third of the other 152 (51), 27 and 34 (38). So 59% against 75%: it
    agrees with them less often on these cards (p about 0.09). They usually had the live page's advice of
-   the day in front of them, so both shares likely read high. Of the 34 outside (before that correction, as below), 8 are on a board as good as lost
-   (skipping ranks under 0.05); on the other 26 their pick reads 9% short at the median. It
-   reads below skipping in 16 of 80, 6 by more than 3%, against 2 of 51.
+   the day in front of them, so both shares likely read high. Of the 34 outside (before that correction, as below), 8 are where skipping
+   ranks under 0.05 (a low rank, not a lost board: 6 of the 8 reached a later ante, 4 of them in
+   3 runs the owner won); on the other 26 their pick reads 9% short at the median. Their pick
+   reads below skipping in 16 of the 80 against 2 of the 51, and by more than 3% in 6 against none.
    Part of that is luck in the odds (gap 7: on 18 of the 80 at 2,400 rounds, within 3% goes
    from 10 to 13 and below skipping from 5 to 1): on 12 of the 16 their exact change, played on
    3,000 rounds (`whatif`), beats the untouched deck by 3.8% of the last blind's score on average (standard error 2.1%; higher in 9).
    Through the next ante's boss the cards the advice led with mostly do better than theirs: on 18 of the 34 led by an
    enhancement or suit tarot, by 3.5% of the last blind's score (standard error 1.4%; better by
-   over 1% in 11, worse in 4); on all 6 led by The Wheel of Fortune (each joker and
-   edition played, at its odds). BAVANG15's Death at a5-r10 is one of those: The Wheel adds 6.5
-   points at the next boss, their Death 3.0. Not compared: the 10 led by another spectral, a
-   money tarot or skipping. What a deck shape is worth by Ante 8 is not measured: the judges
-   stop at the next ante's boss, and runs would need the bot building toward one first. A lead, picked after the fact: on
-   boards whose score comes most from Straights 4 of 13 were within 3% (7 seeds; every other board 42 of 67).
-   The queue's "Gap 27's deck half" holds it.
+   over 1% in 11, worse in 4), though not at this ante's boss (0.8 points lower, standard error
+   0.9). `whatif` breaks no Glass, so the 2 led by Justice read high: without them 2.3% (1.3%) on
+   16, and 3.5% (1.3%; better by over 1% in 9, worse in 1) on the 13 of those where skipping ranks
+   0.05 or more. The 6 led by The Wheel of Fortune (each joker and edition
+   played, at its odds; played again 2026-12-22): it adds 12% to the last blind's score on average
+   against their 4%, more on all 6, and more at this ante's boss on 5 (GA74B7U3 a4-r8's Hanged
+   Man adds 9.2 points there, The Wheel 5.1). BAVANG15's Death at a5-r10 is one of those: The
+   Wheel adds 6.5 points at the next boss, their Death 3.0. Their Strength there at a6-r12 goes the other way: the
+   advice ranked Strength (0.694) under skipping (0.718) and its leader The Hierophant (0.757), and
+   played out Strength adds 2.5% to the last blind's score on the owner's cards and 2.7% on the
+   advice's, The Hierophant 1.4% (this ante's boss +0.3, −0.5 and −0.1 points). Not compared: the
+   10 led by another spectral, a money tarot or skipping. What a deck shape is worth by Ante 8 is
+   not measured: the judges stop at the next ante's boss, and runs would need the bot building
+   toward one first. The Straight split given here on 2026-12-21 (4 of 13 within 3%, every other
+   board 42 of 67) is no lead for Straight decks: p is 0.06 before counting that six hand types
+   were looked at (0.38 after), 3 of its 9 picks outside are one seed's (BLZMQ7NJ), and the hand
+   type is the one with the largest share of the simulated points, which on an early board names a
+   hand hardly played (Straights played by the pick: 0 on 35K1TYBU and MXW8ATQD, 1 on Q815VJET, 2
+   on PSU5PB8E, all at level 1). Within Death and Strength alone the split is wider (8 of 9 outside
+   against 7 of 25), on those same 7 seeds and found by looking. The queue's "Gap 27's deck half"
+   holds what's left.
    An eternal's slot is held for good, yet was compared only with the stand-ins (until the Done
    2026-12-11 lines below): fixture
    `shop_mail_in_eternal_full_board` (BAVANG09 a3-r8 at 0b4af1a: Mail-In Rebate, eternal, first

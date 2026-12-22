@@ -1279,6 +1279,26 @@ at the end of this section with the next number.
   blinds still to come by 8.7 at most. A break comes 1 time in 4, so scoring it costs about 1.4 points
   at most on the next boss and 2.2 on a blind before it. Past the next boss: not measured.
 
+### H87
+
+- **Measured 2026-12-21, corrected 2026-12-22, nothing changed:** the owner's deck-shaping tarot and
+  spectral picks counted against the advice's (gaps 27, 7 and 2), at f6b8c4b's advice, cloud. Of 286
+  picks from Tarot and Spectral packs (41 seeds) 232 had such a card on offer and the owner took one in
+  80; the advice read 47 of those within 3% of its best, against 38 of 51 sampled others (59% against
+  75%, p about 0.09). Their targets against the advice's own on the same card: +0.3 points at this ante's
+  boss (standard error 0.3), two clear misses (35K1TYBU a2-r2, GA74B7U3 a4-r8). The leaders the advice
+  put above theirs mostly do better through the next ante's boss: enhancement and suit tarots by 3.5% of
+  the last blind's score (1.4%; 18 packs), The Wheel of Fortune in all 6 of its packs (played again
+  2026-12-22: BAVANG15 a5-r10 6.5 points at the next boss against 3.0 for the owner's Death).
+  A tarot's odds on 150 rounds move the pick in some packs (gap 7).
+  Corrected after a three-provider review of 8e4ccc6: 600 rounds were called ready to build, on a
+  reference that left skipping on 300 rounds and shared its first 600 rounds with the 600-round run, so
+  it is a lead to test, pairing first; Straight boards were called a lead, on a split of 13 picks from 7
+  seeds with a hand type that names Straight where hardly one was played; boards where skipping ranks
+  under 0.05 were called as good as lost, and 4 of those 8 picks are in runs the owner won.
+  Not measured: what a deck shape is worth by Ante 8 (the queue's "Gap 27's deck half"). Rows, scripts
+  and what wasn't kept: the fixtures repo's `patches/deck-shaping-count-2026-12-21.*`.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6

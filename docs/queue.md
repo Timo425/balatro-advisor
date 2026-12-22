@@ -50,6 +50,7 @@ Blind odds at risk read low: shown 10-90%, 63% shown and 74% won
 Glass cards break in the simulated round (card.lua `Card:shatter`)
 An open pack's screen: a shop item ranked among the pack's picks, and judged as if instead of them
 The live page's older texts in the player's words
+Fix-forward after 8e4ccc6: deck-shaping count docs, Gap 7's 600-round lead, and Gap 27's Straight framing (gaps 2, 7, 27)
 
 ## Queue
 
@@ -83,35 +84,6 @@ What to fix (all verified in the 2026-12-22 fan-out review; amend the existing p
    - Note in `patches/gap6-blinds-at-risk-2026-12-22/README.md` that `split.py` deduplicates only the at-risk subset and never writes `distinct.json`, and record the snapshot boundary/cohort-generation rule (local data has 296 distinct keys vs archived 287).
 
 Done = `blind_odds.rs` repaired with unit tests and full `cargo test` / `clippy` passing, docs and both existing parked queue cards amended in place, fixtures `README.md` updated, and a bounded claim checker passed on the updated docs/queue text; committed and pushed.
-
-## Fix-forward after 8e4ccc6: deck-shaping count docs, Gap 7's 600-round lead, and Gap 27's Straight framing (gaps 2, 7, 27)
-
-Where: any (docs, parked queue cards, and fixtures bundle verification; no advice code change required to land the doc fixes)
-
-_Placed at the top 2026-12-22 after the three-provider task-end fan-out review (`~/.local/share/balatro-advisor/reviews/2026-12-22-0955-tarots-that-shape-the-deck-{astra,neon}.md` and fixtures `reviews/2026-12-21-2340-tarots-that-shape-the-deck.md`) of `8e4ccc6` / `ba46398` confirmed the "no Gap 27 fix built now" ruling holds, while finding two High framing/measurement defects in the parked leads and five Medium/Low doc and evidence gaps._
-
-What to fix (all verified in the 2026-12-22 fan-out review; amend the existing parked cards rather than duplicating them):
-1. **High — Retract `"ready to build"` on Gap 7's 600-round lead and replace it with a clean baseline test (`docs/design.md` gap 7, `docs/queue.md` `"What's left of gap 7"`):**
-   - `ba-ts` changed `TarotBudget::sims` (`full.sims`) via `BAV_TS`, where `advise.rs` `odds_at` returns raw unpaired odds whenever `sims >= full.sims` (`8e4ccc6:crates/core/src/advise.rs:7035-7057`), not the paired-offset estimator described in `docs/queue.md` (`"above 300 its chance read as its change on those rounds on top of your board's own, as odds_at does for a screened one"`).
-   - The `2,400`-round reference left `skip` on 300 rounds (`8e4ccc6:docs/design.md:1405-1407`) and shared its `0..600` RNG prefix with the `600`-round run (`8e4ccc6:crates/core/src/sim.rs:5913-5918`). Leaving `skip` on 300 confounds `"pairing them isn't what's missing"` (at 300, tarot-vs-skip cancels `skip`'s 300-round noise, while 600 and 2,400 share the same unpaired skip error).
-   - The single timing (`29 s -> 33 s`, `+13.8%` on one unnamed pack, above `8e4ccc6:tools/timing.py:19,119`'s default 10% limit) omits that `valued_singly` (`8e4ccc6:crates/core/src/advise.rs:7668-7688`) also hits `643/2,104` (30.6%) of readable saved history shops (including 2 of the 5 `8e4ccc6:tools/timing-states.txt` shops: `P4NKP4S7` `c_justice` and `545MMUWQ` `c_world`/`c_hanged_man`/`c_devil`, where shop card-targeting tarots search 4 sampled hands at `advise.rs:7580`), `288/2,423` (11.9%) of saved `SelectingHand` blinds, plus multi-outcome `c_wheel_of_fortune` (`5 × 3 × 2 = 30` `odds_at` calls for 5 editionless jokers, more with Negative jokers) and `c_ouija` (`13 × 2 = 26` calls), while `c_immolate`/`c_familiar`/`c_grim`/`c_incantation` still simulate only `decks[0]` (`advise.rs:7215, 7245`).
-   - Rewrite the 2026-12-21 amendment on `"What's left of gap 7"` and `docs/design.md` gap 7: drop `"ready to build"` and `"pairing them isn't what's missing"`; specify testing the near-zero-cost `odds_at` pairing of `full.sims` (`150` or `300`) onto `base_odds`'s `300` first, evaluated against a paired or independent-seed reference (with `skip` on the same reference rounds), and measuring representative packs, shops, and held blind tarots before considering 600 rounds or racing close options.
-2. **High — Strip the spurious Straight-deck framing from `"Gap 27's deck half"` and name bot prerequisites (`docs/design.md` gap 27, `docs/queue.md` `"Gap 27's deck half"`):**
-   - `table.py` set `main_hand = max(hand_mix, key=share)`, which misclassifies early unspecialized Ante 2–3 boards. Of the 9 outside-tie `Straight` rows (7 seeds), 3 seeds (`35K1TYBU` 0->0 Straights played, `PSU5PB8E` 2->2, `Q815VJET` 1->1; all Straight lvl 1) made non-Straight picks (Mult Q♣ for Seeing Double, Steel 6♣, J♦ for Scary Face), `MXW8ATQD` played 0->1 Straights (lvl 1), `M9T2ND47` a6-r14 was a suit tarot (`The World` vs `The Moon`), `P4NKP4S7` a5-r11 had the advice's own Death target beating the owner's (`+6.8` vs `+2.3` pts at the boss), and all 3 remaining rows are in one seed (`BLZMQ7NJ`). Raw two-sided Fisher exact on `4/13` vs `42/67` is `p = 0.0628` (Bonferroni across 6 `main_hand` types: `p = 0.3766`), though within Death+Strength alone `8/9` (`6/7` above `skip_rank >= 0.05`) disagreed vs `7/25` (`7/22`).
-   - Reframe `"Gap 27's deck half"` strictly as an unmeasured Ante 8 backlog note (not a Straight-specific lead or `"whole runs, on seeds where the board plays Straights"`), and per `CLAUDE.md` list what the bot must act on before whole runs can test it (e.g., `8e4ccc6:tools/botrun.py:66-78` takes targeted pack cards but still skips targeted shop consumables, so add an `After:` if shop tarots are in scope).
-3. **Med — Correct `"board as good as lost"` (`docs/design.md` gap 27, `docs/queue.md` `"Gap 27's deck half"`):**
-   - Of the 8 outside-tie shape picks with `skip_rank < 0.05`, 6 reached a later ante and 4 came from 3 winning runs (`545MMUWQ` TSV line 20, `BLZMQ7NJ` line 70, `FIPKWV7K` lines 87 and 89 — header = line 1, `GAME.won=true` in history); TSV line 14 (`35K1TYBU`) had `42.67%` simulated boss odds despite `skip_rank = 0.0126`. Keep the `< 0.05` split as a low-rank sensitivity cutoff without calling those boards lost.
-4. **Med — Fix selective `whatif` reporting (`docs/design.md` gap 27):**
-   - Report `BAVANG15 a6-r12` (Strength, named in the original card at `682b2bc:docs/queue.md:246`, TSV line 58), where `whatif` shows Strength beating the leader `The Hierophant` (`+0.33` pts / `+2.52%` owner and `+2.72%` advice Strength vs `-0.07` pts / `+1.35%` Hierophant) while the advice ranked Strength below skipping (`0.6938 < 0.7176`).
-   - On the 18 enhancement/suit-led packs, note this-ante boss odds (`-0.83` pts, SE `0.87`) alongside mean relative next-ante reach (`+3.50%`, SE `1.40%`), and note that `whatif` does not break Glass cards on the 2 `Justice` rows (excluding them: relative reach `+2.26%`, SE `1.26%` across 16; `+3.47%`, SE `1.33%`, 9 vs 1 on the 13 live boards).
-5. **Med — Reconcile missing primary artifacts in the fixtures repo (`ba46398`):**
-   - Mark the unarchived cloud-only outputs (`ts.py`/`reg.py`/`own_n.py`, `wheel.py` including `BAVANG15 a5-r10`'s `6.5` vs `3.0` pts, `noise.py`/`pn.py`) and the missing `ba-ts` diff (`CLAUDE.md` "Private fixtures") as not archived in `ba46398` (or re-run and archive `wheel.json` for the 6 Wheel packs if verifying `BAVANG15 a5-r10`), and note `ba46398`'s message typo (`682b2bc` -> `8e4ccc6`) and `deck-shaping-count-2026-12-21.py` L43 hardcoded path / L414 `if 0` second-pick count.
-6. **Low — Three small doc cleanups (`docs/design.md`, `docs/design-history.md`):**
-   - Gap 2 (`8e4ccc6:docs/design.md:805`): record the second clear target miss `GA74B7U3 a4-r8` (TSV line 92, Hanged Man on Q♠ J♥ `+9.87` pts / `+3.17%` vs advice 2♣ `+4.60` pts / `+0.34%`, Ride the Bus + Blackboard) alongside `35K1TYBU` (`"The one clear miss"` -> two).
-   - Gap 27 (`8e4ccc6:docs/design.md:4433`): clarify `"below skipping in 16 of 80, 6 by more than 3%, against 2 of 51"` as `16/80 vs 2/51` below skipping and `6/80 vs 0/51` by more than 3%.
-   - Add the missing `H` one-liner under `docs/design.md` `"Where things stand" -> "Finished or measured"` and its archive entry in `docs/design-history.md` (`docs/workflow.md` Step 6).
-
-Done = all doc, queue, and fixtures-bundle corrections above applied, bounded claim checker passed on the updated docs/queue text, committed and pushed.
 
 ## Fix-forward after 295eb3a: open-pack held-card baseline, empty-row/tag-pack detection, and shop_judge pack fidelity (gap 32)
 
@@ -480,18 +452,6 @@ _Found 2026-12-22 by "Blind odds at risk read low": `calibration.rs` `Tracker::o
 Worth: 4 of the log's 24 losses, and 3 of its 4 losses at 99% and over, so the log's top band reads worse than it is; none found among its 9 losses at 10-90% (4 of those have no saves left to check). No pick moves (the log is evidence, `balatro-advisor calibration`).
 
 What's wrong: a blind the page lost sight of is written down as lost. Changes the log only, not the advice: leave such a blind open unless its run was seen lost, and close it when that run comes back; the four old lines corrected or left out by the reader. Level 1: a test with a run left and returned to.
-
-## Gap 27's deck half: tarots that build toward a hand, valued by where the deck is heading
-
-Where: any (bot runs for the proof)
-
-_In play: one Death or Strength toward a Straight looks like nothing much, though a few of them together make the deck._
-
-_Found 2026-12-21 by "Tarots and spectrals that shape the deck toward one hand: the owner's picks against the advice's": docs/design.md gap 27, "Counted against the owner 2026-12-21"._
-
-Worth: the owner took such a card in 80 of the 232 pack picks that offered one; 34 read more than 3% under the advice's best, 26 of them on live boards, 9% short at the median (part of it luck: gap 7). On Straight boards 9 of 13 did (7 seeds, 2 of the 9 on lost boards). Whether theirs is the better pick by Ante 8: not measured; through the next ante's boss the advice's leader mostly does better.
-
-What's wrong: each deck change is valued alone, on the deck as it is. The change: gap 27's general fix, the projection drawing the deck changes the run is likely to find (tarots, spectrals, Standard pack cards at their odds). The shop judge stops before the effect shows, so the proof is whole runs, on seeds where the board plays Straights.
 
 ## A crashed LLM run resumes from its newest save, and its folder says who played it
 
@@ -1429,7 +1389,7 @@ Done = a Hermit is bought low and used rich where that pays more, shown on the o
 
 ## What's left of gap 7
 
-_Amended 2026-12-21 by "Tarots and spectrals that shape the deck toward one hand": the smallest piece, ready to build: the odds of a tarot or spectral on offer on 600 rounds, not 150 (advise.rs `tarot_values`, `full` in `TarotBudget`; above 300 its chance read as its change on those rounds on top of your board's own, as `odds_at` does for a screened one). Worth: on 36 of the owner's packs the pick lost to luck falls from 0.5% to 0.1% of the best rank a pack (another card led in 5, then 1); a run has about 7 Tarot and Spectral pack picks; one pack's analysis 29 s → 33 s in the cloud container. Not measured: held tarots in a blind (the same budget), shops selling tarots. Numbers in docs/design.md gap 7, scripts in the fixtures repo's `patches/deck-shaping-count-2026-12-21.py`._
+_Amended 2026-12-21 by "Tarots and spectrals that shape the deck toward one hand", corrected 2026-12-22: a lead to test, not a fix to build: the odds of a tarot or spectral on offer are read on 150 rounds as they come (advise.rs `tarot_values`, `full` in `TarotBudget`), and their luck moves picks: on 36 of the owner's packs another card led in 5 than at 2,400 rounds, 0.5% of the best rank a pack lost on average. Test the cheapest first: pair them as `odds_at` does a screened tarot's, its change on its own 150 (or 300) rounds against your board's on the same ones, on top of your board's 300 (`base_odds`), which costs next to nothing; more rounds (600: +14% on the one pack timed) or racing the close options only if that leaves picks to luck. Read every variant against one reference that can judge it: many rounds for skipping too, and either the same rounds for all options or rounds none of the variants used (another seed): the 2,400 of 2026-12-21 were neither. A change of the deck's length (The Hanged Man, Cryptid) doesn't pair (below). Measure the time and the picks on packs, on shops selling a tarot or spectral and on held ones in a blind: they read the same budget (643 of the owner's 2,104 readable saved shops, 288 of 2,423 hands in a blind). Numbers and what's wrong with them in docs/design.md gap 7, scripts in the fixtures repo's `patches/deck-shaping-count-2026-12-21.py`._
 
 _Amended 2026-11-23 by "A Standard pack in the shop is an option" (a9dc446): gap 7 now also names a deck change of another length (a Standard pack's card, Cryptid, Hanged Man), which isn't paired with your deck (`sim::shuffle` over 53 cards shares no order with 52). The long value has no error term in the ranking's noise (`noise` empty on a Standard pack), and a pack's floor at skipping makes its luck one-sided: under 1% where no card matters (worked out, not measured). Measured on the first, sampled version only: plain cards within 1% of ×1.00 on two boards, 0.98–1.10 on one with rank and suit jokers (part real); the modified kinds, now averaged over 52 fronts, not measured._
 
@@ -1854,6 +1814,22 @@ Prompt:
 
 Done = the bot buys and uses the shop tarots that go on cards that the advice values, or gap 31 says why not. Claim it by the queue header's rule; finishing, delete your claim file.
 ```
+
+## Gap 27's deck half: tarots that build toward a hand, valued by where the deck is heading
+
+Where: any (bot runs for the proof)
+
+After: What's left of gap 31: the bot buys shop tarots that go on cards
+
+_In play: one Death or Strength looks like nothing much, though a few of them together make the deck._
+
+_Found 2026-12-21 by "Tarots and spectrals that shape the deck toward one hand: the owner's picks against the advice's": docs/design.md gap 27, "Counted against the owner 2026-12-21". Amended 2026-12-22: not a lead about Straight decks (there: why that split doesn't hold up), and moved below the card it waits on._
+
+Worth: by Ante 8 not measured, and that is all this card is about. What is known: the owner took such a card in 80 of the 232 pack picks that offered one; 34 read more than 3% under the advice's best, 26 of them where skipping ranks 0.05 or more, 9% short at the median (part of it luck: gap 7). Through the next ante's boss the advice's leader mostly does better.
+
+What's wrong: each deck change is valued alone, on the deck as it is. The change: gap 27's general fix, the projection drawing the deck changes the run is likely to find (tarots, spectrals, Standard pack cards at their odds).
+
+Proof: the shop judge stops before the effect shows, so whole runs, on the seeds where the change moves the bot's picks. What the bot must act on first: it picks a pack's tarot or spectral that goes on cards, on the cards the advice names, but leaves a shop's (`tools/botrun.py` `why_not_tarot`), and the projection's finds come from shops too: the card in the `After:` line.
 
 ## A price's interest read along the money's path (`LongRun::once`)
 
