@@ -490,6 +490,102 @@ class BotrunJudgementEmperorTest(unittest.TestCase):
             _advice(held_first, LEAVE, jokers=["j_joker", "j_joker", "j_duo"])])
         self.assertEqual(calls, [("next_round", {})])
 
+    def test_two_alike_that_change_places_are_told_apart_by_the_games_ids(self):
+        # (keys alone read the same: the one to sell is the plain one, not the one with a sticker)
+        twins = [{**_joker("j_joker"), "id": 1}, {**_joker("j_joker"), "id": 2, "modifier": {"rental": True}}]
+        a = _advice(_opt("Judgement (you have it)", key="c_judgement", sell_index=1, sell_key="j_joker"), LEAVE, jokers=["j_joker", "j_joker"])
+        gs = _shop_gs(twins, joker_limit=2, consumables=[_item("c_judgement")])
+
+        def swap(n, state):
+            if n == 0:
+                state["jokers"]["cards"].reverse()
+
+        self.assertEqual(self._run_shop(gs, [a], on_analyze=swap)[0], [("next_round", {})])
+        self.assertEqual(self._run_shop(gs, [a])[0], [("sell", {"joker": 1}), ("use", {"consumable": 0}), ("next_round", {})])
+
+    def test_a_sticker_or_two_alike_changed_is_a_changed_row_in_a_pack_and_for_an_agent_too(self):
+        def twins():
+            return [{**_joker("j_joker"), "id": 1}, {**_joker("j_joker"), "id": 2}]
+
+        def swap(state):
+            state["jokers"]["cards"].reverse()
+
+        def sticker(state):
+            state["jokers"]["cards"][1]["modifier"] = {"edition": "POLYCHROME"}
+
+        pick = _opt("pick Judgement", key="c_judgement", sell_index=1, sell_key="j_joker")
+        used = _opt("Judgement (you have it)", key="c_judgement", sell_index=1, sell_key="j_joker")
+        pack = _pack_gs(twins(), [_item("c_judgement")], joker_limit=2)
+        shop = _shop_gs(twins(), joker_limit=2, consumables=[_item("c_judgement")])
+        for change in (swap, sticker):
+            with self.subTest(change.__name__):
+                then = lambda n, state: change(state) if n == 0 else None
+                # the analysis made again names nothing to sell
+                self.assertEqual(self._run_pack(pack, [_advice(pick, SKIP), _advice(SKIP)], on_analyze=then)[0], [("pack", {"skip": True})])
+                self.assertEqual(self._run_shop(shop, [_advice(used, LEAVE)], on_analyze=then)[0], [("next_round", {})])
+                with patch.object(botrun, "AGENT", _Agent("Judgement", meanwhile=lambda: change(self.live))):
+                    self.assertEqual(self._run_shop(shop, [_advice(used, LEAVE)] * 2)[0], [("next_round", {})])
+
+    def test_a_row_changed_by_a_refused_pick_stops_the_next_picks_sale(self):
+        first = _opt("pick The Hermit", key="c_hermit")
+        second = _opt("pick Judgement", key="c_judgement", sell_index=0, sell_key="j_joker", rank=0.8)
+        gs = _pack_gs([{**_joker("j_joker"), "id": 1}, {**_joker("j_joker"), "id": 2}], [_item("c_hermit"), _item("c_judgement")], joker_limit=2)
+        real = botrun.pick_from_pack
+
+        def refused(o, gs_, log, targets=None):
+            why = real(o, gs_, log, targets)
+            if o["key"] == "c_hermit":
+                self.live["jokers"]["cards"].reverse()
+            return why
+
+        with patch.object(botrun, "pick_from_pack", side_effect=refused):
+            calls, _, _, _ = self._run_pack(gs, [_advice(first, second, SKIP)], pack_error="refused")
+        self.assertNotIn("sell", [c[0] for c in calls])
+        # with the row as it was, the next pick's sale is made
+        calls, _, _, _ = self._run_pack(gs, [_advice(first, second, SKIP)], pack_error="refused")
+        self.assertIn(("sell", {"joker": 0}), calls)
+
+    def test_a_card_bought_for_the_next_blind_is_kept_for_it_whatever_the_row_does(self):
+        gs = _shop_gs([_joker("j_joker"), _joker("j_duo")], shop=[_item("c_familiar")])
+        self._run_shop(gs, [_advice(_opt("Familiar", key="c_familiar", cost=3), LEAVE)], on_buy=lambda _c, state: state["jokers"]["cards"].reverse())
+        self.assertEqual(botrun.FOR_BLIND, ["c_familiar"])
+
+    def test_a_row_that_changes_during_the_buy_stops_the_sale(self):
+        # the joker to sell is still at its place, the board it was chosen on isn't
+        def other(_c, state):
+            state["jokers"]["cards"][1] = _joker("j_blueprint")
+
+        a = _advice(_opt("Judgement", key="c_judgement", cost=3, sell_index=0, sell_key="j_joker"), LEAVE, jokers=["j_joker", "j_duo"])
+        gs = _shop_gs([_joker("j_joker"), _joker("j_duo")], joker_limit=2, shop=[_item("c_judgement")])
+        calls, _, _, state = self._run_shop(gs, [a], on_buy=other)
+        self.assertEqual(calls, [("buy", {"card": 0}), ("next_round", {})])
+        self.assertEqual(len(state["jokers"]["cards"]), 2)
+        self.assertEqual(botrun.NOT_FOLLOWED, ["shop: tarot Judgement (the jokers changed during the buy)"])
+
+    def test_a_card_held_before_doesnt_stand_in_for_one_the_buy_lost(self):
+        a = _advice(_opt("Judgement", key="c_judgement", cost=3, sell_index=0, sell_key="j_joker"), LEAVE)
+        gs = _shop_gs([_joker("j_joker")], joker_limit=1, shop=[_item("c_judgement")], consumables=[_item("c_judgement")])
+        calls, _, _, _ = self._run_shop(gs, [a], on_buy=lambda _c, state: state["consumables"]["cards"].pop())
+        self.assertEqual(calls, [("buy", {"card": 0}), ("next_round", {})])
+
+    def test_a_shop_left_during_the_analysis_or_the_agents_choice_is_not_acted_in(self):
+        def leave(*_):
+            self.live["state"] = "BLIND_SELECT"
+
+        a = _advice(_opt("Judgement (you have it)", key="c_judgement", sell_index=0, sell_key="j_joker"), LEAVE)
+        gs = _shop_gs([_joker("j_joker")], joker_limit=1, consumables=[_item("c_judgement")])
+        self.assertEqual(self._run_shop(gs, [a], on_analyze=leave)[0], [])
+        with patch.object(botrun, "AGENT", _Agent("Judgement", meanwhile=leave)):
+            self.assertEqual(self._run_shop(gs, [a, a])[0], [])
+
+    def test_a_lower_option_refused_after_its_buy_is_recorded_too(self):
+        death = _opt("Death", key="c_death", cost=3)
+        emperor = _opt("The Emperor", key="c_emperor", cost=3, rank=0.8)
+        gs = _shop_gs([], shop=[_item("c_death"), _item("c_emperor")])
+        calls, _, _, _ = self._run_shop(gs, [_advice(death, emperor, LEAVE)], use_error="refused")
+        self.assertEqual([c for c in calls if c[0] != "next_round"], [("buy", {"card": 1}), ("use", {"consumable": 0})])
+        self.assertIn("shop: tarot The Emperor (refused)", botrun.NOT_FOLLOWED)
+
     def test_a_pack_closed_during_the_analysis_is_left(self):
         def close(n, state):
             state["state"] = "SHOP"
@@ -557,6 +653,7 @@ class BotrunJudgementEmperorTest(unittest.TestCase):
         for name, blinds, options, want in [
             ("a tag's pack", select, [pick, SKIP, held], said),
             ("a tag's pack, holding it listed below", select, [pick, SKIP, held, hold], said),
+            ("a tag's pack, a pick worth less than the skip listed between", select, [pick, SKIP, _opt("pick The Fool", key="c_fool", rank=0.3), held, hold], said),
             ("a tag's pack, holding it is better", select, [pick, SKIP, hold, held], []),
             ("no better than not using it", select, [pick, SKIP, weak], []),
             ("the shop behind it follows it", shop, [pick, SKIP, held, hold, LEAVE], []),

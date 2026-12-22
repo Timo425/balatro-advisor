@@ -160,13 +160,15 @@ Done = `LongRun::walk` / `top_level` price behavior traced and either fixed (ste
 
 ## Bot runs on rented Colab machines: the pilot, then a batch split between them and the main PC
 
-After: Fix-forward after a8cc104: hidden c_soul pool blowup, Hex/Ankh sale_back, botrun guards, full 144 shop_picks and quiet timing
+After: Fix-forward after 5423f8f: undecided uses_first/wins_now bug, post-screen reference blind spot, Keep/missing tip gaps, H88 evidence, and gap 4/31 card wording (gap 4, gap 2, gap 31)
 
 Where: local (the owner's Colab sign-in is on the main PC)
 
 _Moved to the top 2026-12-18 on the owner's word ("top sounds good"; "this seems like something i want to get done soon"). What it's for: a benchmark batch (11-15 hours on the main PC) played partly on rented machines beside it, so it ends in hours. Split the same day, on an outside review of this card, from what became the two cards below it (bot runs in cloud sessions; a Claude model as the agent); Mistral Vibe on Colab waits until the owner asks._
 
 _2026-12-20, the direction check: the benchmark batch now due (5 of the 10 seeds `--reanalyse` read play differently, and 01b59e6's per-play joker order, which it can't see) is this card's step 2, run on one pinned revision including both bot fixes (Verdant Leaf and Judgement/Emperor) and the correction required by this card’s `After:` line._
+
+_2026-12-22: the fix-forward after a8cc104 is done (99e2c86, 57dea21 and the commit after its review). `After:` now names the open High bug in Best play's order (`uses_first` / `wins_now`), which can reach a blind where you hold a card. Pin the revision after it. Read in the batch what no judge has scored: the full-row Judgement, Wraith and Soul picks and sales ("The shop judge commits full-row…", parked), the skip verdicts with an Ethereal Tag, and `not_followed`'s "held, BalatroBot can't use it with a pack open", which no natural run has made yet on the lists since 295eb3a._
 
 The plan includes Colab; the official Colab CLI (`colab`, 0.8.1, `uv tool install google-colab-cli`) is installed and signed in on the main PC (vault note `AI/Agentic/colab.md`). Measured 2026-12-18 with one pure-Python CPU loop over every core (not the advisor), against the main PC's Ryzen 5 5600 (12 threads, 21.4 jobs/s at load ~2): the high-RAM CPU machine (`colab new --high-mem`) 8 cores (AMD EPYC), 50 GB, 15.5 jobs/s, 0.26 units/h; the TPU v5e machine (`--tpu v5e1`, its TPU unused) 24 cores, 47 GB, 43.6 jobs/s, 3.43 units/h (2.8x faster, 4.7x less work per unit); the standard CPU, T4 and L4 machines are worse on both; G4 and v6e had none free. **At most 2 machines at once**: a third (high-RAM or standard CPU) was refused ("Allocation refused (precondition failed)") on two tries. Units: 200 a month, each grant lost 90 days on (third-party sources; the balance sits at 600). A batch is about 5 units on high-RAM machines, about 22 on v5e.
 
@@ -402,6 +404,16 @@ Done = the table exists, and what follows from it is carded. Claim it by the que
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
 
+## In debt, a card that costs nothing is marked as one you can't afford
+
+Where: any (the snapshot, `shop_picks` on the saves in debt)
+
+_Found 2026-12-22 by the review of 99e2c86 (Astra's finding 3). `advise.rs` marks an option unaffordable when its cost is over your money, so with less than $0 every free one is: a card you hold, a pack's picks. The game lets a free card through whatever you have, and a priced one down to `bankrupt_at` (button_callbacks.lua `G.FUNCS.can_buy`, `can_buy_and_use`; Credit Card's $20), which the advice doesn't read. Wraith's note has the same limit: one bought into debt (cash, then a price over it) is said to take $0._
+
+Worth: 51 of the bot's 2,999 saved shop and pack moments are in debt, on 15 runs; 13 of them mark a free option so. The page greys it, and the bot leaves a held one out (its pack picks it takes anyway): BAVANG07-9 a4-r11 at -$13, a held Uranus ranked second and better than leaving. The owner's saves, and how often Credit Card would pay for a priced one: not measured.
+
+What it changes: the advice (`o.unaffordable`, one line for the free ones; the limit a run's `bankrupt_at` gives for the rest, read from the save) and so what the bot tries. Check who reads the flag first: the ranking, the pairs, the page's plan, `botrun.py` `shop`, `agent_play.py`. Test level 1, with the shop check on the 51 saves in debt.
+
 ## A joker made or picked for free read at the price a shop asks for it (Judgement, Wraith, Buffoon packs, the joker tags)
 
 Where: any (the snapshot, `shop_picks` and the shop judge on saved states)
@@ -483,7 +495,10 @@ Worth: 52 full-row Judgement states across 2,802 owner-history shop/pack states 
 
 What it changes: `tests/shop_playon.rs` and `tests/shop_picks.rs` only (no advice or bot change): carry committed-sale identity into the judge input, commit the slot-freeing sale before rolling the created joker in `place()` (matching `card.lua:1557-1562`), drop any `c_wraith` sale proceeds when cash zeroes (`card.lua:1462`), keep a dud sellable for its sell value if it loses to the post-sale board, and filter open-pack judge picks to actionable pack choices. Test level: unit test in `shop_playon.rs` plus `shop_judge` on `a8cc104`'s moved full-row Judgement/Wraith/Soul states.
 
-Also there (found 2026-12-22 fixing a8cc104 forward): the judge's packs (`deal`) turn a card into The Soul or Black Hole 0.3% of the time, as the game does, but take each card's value from the one analysis at the start (`Judge::tarot`), which now values those two only where they're on offer or held (`advise.rs` `tarot_values`), so a Spectral pack's rare best card is never picked. The analysis the judge reads has to value every card `deal` can give.
+Also there (found 2026-12-22 fixing a8cc104 forward):
+
+- The judge's packs (`deal`) turn a card into The Soul (Arcana and Spectral packs) or Black Hole (Spectral) 0.3% of the time, as the game does, but take each card's value from the one analysis at the start (`Judge::tarot`), which now values those two only where they're on offer or held (`advise.rs` `tarot_values`), so neither is ever picked. The analysis the judge reads has to value every card `deal` can give.
+- The states to judge once it can: the 16 of the 103 full-row ones that moved between b31703f and a8cc104, the same with 99e2c86's change on 7900249 (the packs' lists have changed since, 295eb3a and 9aa1710: take today's picks). 12 leave Judgement for another pick, 2 go to The Soul or Wraith, 1 to Judgement (99e2c86's message has the direction wrong: "15 of them to"). The sixteenth, 545MMUWQ a5-r14's Temperance -> The Fool, isn't a creator's: The Fool copies The Wheel of Fortune, whose score against the next ante's boss (about 55%, your board's 50%) it showed as your board's before a8cc104.
 
 ## What's left of gap 12: slots, vouchers to come, a tarot's targets in a bigger hand, Wasteful
 

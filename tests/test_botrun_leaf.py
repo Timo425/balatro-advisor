@@ -39,7 +39,7 @@ class PlayHandVerdantLeafTest(unittest.TestCase):
         botrun.NAMED_LOGGED.clear()
         self.enterContext(patch.object(botrun, "VERBOSE", False))
 
-    def _run(self, gs, analyses, *, sell_error=None, use_error=None):
+    def _run(self, gs, analyses, *, sell_error=None, use_error=None, on_analyze=None):
         state = copy.deepcopy(gs)
         calls = []
         idx = [0]
@@ -65,6 +65,8 @@ class PlayHandVerdantLeafTest(unittest.TestCase):
 
         def fake_analyze(sims, quick=False, keep=None):
             self.assertTrue(quick)
+            if on_analyze is not None:
+                on_analyze(state)
             if idx[0] >= len(analyses):
                 raise AssertionError(f"unexpected extra analyze() call #{idx[0] + 1}")
             out = copy.deepcopy(analyses[idx[0]])
@@ -107,6 +109,17 @@ class PlayHandVerdantLeafTest(unittest.TestCase):
         self.assertEqual([j["key"] for j in state["jokers"]["cards"]], ["j_vampire", "j_blueprint"])
         self.assertEqual(botrun.NOT_FOLLOWED, [])
         self.assertIn("sell Swashbuckler first", log)
+
+    def test_nothing_is_sold_where_the_row_moved_during_the_analysis(self):
+        # two alike, told apart by the game's ids: the place named holds the other one now
+        gs = _gs([("j_joker", "Joker"), ("j_blueprint", "Blueprint"), ("j_joker", "Joker")])
+        for i, j in enumerate(gs["jokers"]["cards"]):
+            j["id"] = i
+        a = {"best_play": _move(sell_first="Joker", sell_index=0, sell_key="j_joker"), "jokers": [{"key": k} for k in ("j_joker", "j_blueprint", "j_joker")]}
+        calls, _, _, _ = self._run(gs, [a], on_analyze=lambda state: state["jokers"]["cards"].reverse())
+        self.assertNotIn("sell", [c[0] for c in calls])
+        self.assertEqual(botrun.NOT_FOLLOWED[0], "blind: sell Joker first")
+        self.assertEqual(self._run(gs, [a, {"best_play": _move()}])[0][0], ("sell", {"joker": 0}))
 
     def test_sell_first_duplicate_joker_sells_exact_index(self):
         gs = _gs([

@@ -74,7 +74,7 @@ def replay(mod, screen, gs, advice):
 
     def rpc(method, **params):
         if method == "gamestate":
-            return gs
+            return copy.deepcopy(gs)  # (as the game's answers: the one before a step stays as it was)
         calls.append([method, params])
         if method == "buy" and "card" in params:
             shop = gs.get("shop") or {"cards": []}

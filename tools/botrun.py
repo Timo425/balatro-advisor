@@ -492,16 +492,22 @@ def row(gs):
     return [j.get("key") for j in cards(gs, "jokers")]
 
 
-def row_moved(a, gs):
+def same_row(gs, live):
+    """Whether two gamestates hold the very same jokers in the same places, with the same stickers and
+    editions: told by the game's own ids, so one of two alike swapped for the other is seen too."""
+    return [(j.get("id"), j.get("key"), joker_modifier(j)) for j in cards(gs, "jokers")] == [(j.get("id"), j.get("key"), joker_modifier(j)) for j in cards(live, "jokers")]
+
+
+def row_moved(a, was, gs):
     """Whether the joker row in `gs` isn't the one this analysis names its places in (its `jokers`,
-    in the save's order): an analysis or an agent's choice takes seconds to minutes, and a sale by
-    a place of the row before is of the wrong joker."""
-    return bool(a.get("jokers")) and [j.get("key") for j in a["jokers"]] != row(gs)
+    in the save's order), or changed since `was`, read before the analysis: one takes seconds to
+    minutes, and a sale by a place of the row before is of the wrong joker."""
+    return not same_row(was, gs) or bool(a.get("jokers")) and [j.get("key") for j in a["jokers"]] != row(gs)
 
 
 def moved(gs, live):
     """Whether a step moved what an analysis's options rest on: money, jokers or consumables."""
-    return live["money"] != gs["money"] or row(live) != row(gs) or [c.get("key") for c in cards(live, "consumables")] != [c.get("key") for c in cards(gs, "consumables")]
+    return live["state"] != gs["state"] or live["money"] != gs["money"] or not same_row(gs, live) or [c.get("key") for c in cards(live, "consumables")] != [c.get("key") for c in cards(gs, "consumables")]
 
 
 def unvalued(o):
@@ -668,6 +674,7 @@ def play_hand(sims, log):
     refused, counted = set(), set()  # keys refused; labels already counted in `not_followed`
     sale_tried, sale_refused, sale_name, uses = False, False, None, 0
     while True:
+        was = rpc("gamestate")
         a = analyze(sims, quick=True)
         gs = rpc("gamestate")
         bp = a.get("best_play") or {}
@@ -681,6 +688,8 @@ def play_hand(sims, log):
                 break
             sale_tried = True
             try:
+                if row_moved(a, was, gs):
+                    raise RpcError("the jokers moved during the analysis")
                 if not sell_for(bp, gs):
                     raise RpcError(f"no sell_key for place {bp.get('sell_index')}")
                 log.append(f"sell {sale_name} first")
@@ -888,9 +897,12 @@ def shop(sims, log):
             # never in a real shop: rerolls cost more each time and money runs out first
             log.append(f"error in SHOP: {SHOP_GUARD} actions in one shop, left (loop guard)")
             break
+        was = rpc("gamestate")
         a = analyze(sims, keep="shop")
         gs = rpc("gamestate")
-        if row_moved(a, gs):
+        if gs["state"] != "SHOP":
+            return  # (left while it was analysed: the run's loop goes on from where it is)
+        if row_moved(a, was, gs):
             log.append("shop: the jokers moved during the analysis, analysed again")
             continue
         money = gs["money"]
@@ -961,6 +973,8 @@ def shop(sims, log):
                 # options' places are stale, so analyse again
                 live = rpc("gamestate")
                 if moved(gs, live):
+                    if o is not top:  # (the top one's refusal is said below)
+                        NOT_FOLLOWED.append(f"shop: {kind} {o['label']} ({e})")
                     failed.clear()
                     acted = "changed"
                     break
@@ -1088,13 +1102,15 @@ def take(o, a, gs, sims, log, force=False):
     if kind == "tarot":
         if why_not_tarot(o, gs):
             return None
+        was = gs
         if not held(o):
             i = index_of_key(gs, "shop", key)
             if i is None:
                 return None
             rpc("buy", card=i)
             gs = rpc("gamestate")
-            if index_of_key(gs, "consumables", key) is None:
+            # (one more than before: you may have held one already, with Showman)
+            if [c.get("key") for c in cards(gs, "consumables")].count(key) <= [c.get("key") for c in cards(was, "consumables")].count(key):
                 raise RpcError(f"{key} not held after buying it")
             if key in NEEDS_HAND:
                 FOR_BLIND.append(key)
@@ -1109,6 +1125,8 @@ def take(o, a, gs, sims, log, force=False):
             return None
         sold = False
         if key in MAKES_JOKER and not free_joker_slot(gs):  # (as it is now, the buy made)
+            if not same_row(was, gs):  # (the place to sell is one of the row before the buy)
+                raise RpcError("the jokers changed during the buy")
             if not sell_for(o, gs, for_slot=True):
                 raise RpcError("needs a free joker slot")
             sold = True
@@ -1243,10 +1261,10 @@ def open_pack(sims, log):
         if gs["state"] != "SMODS_BOOSTER_OPENED":
             return
         a = analyze(sims, keep="pack")
-        gs = rpc("gamestate")  # (as it is now, the analysis done: a sale is by its places)
+        was, gs = gs, rpc("gamestate")  # (as it is now, the analysis done: a sale is by its places)
         if gs["state"] != "SMODS_BOOSTER_OPENED":
             return
-        if row_moved(a, gs):
+        if row_moved(a, was, gs):
             log.append("pack: the jokers moved during the analysis, analysed again")
             continue
         # (the shop's own options follow the pack's picks, flagged as the shop's line flags them)
@@ -1290,7 +1308,8 @@ def open_pack(sims, log):
         # the pack's picks and the skip, with the shop behind the pack, whose own screen comes next
         # and is followed there; a tag's pack, opened at the blind select (a blind waits to be
         # selected, which none does in a shop), has no shop behind it, so none comes: said here
-        beside = opts[next((i for i, o in enumerate(opts) if o["kind"] == "skip"), len(opts)) + 1:]
+        # (picks worth less than the skip come between it and them)
+        beside = [o for o in opts[next((i for i, o in enumerate(opts) if o["kind"] == "skip"), len(opts)) + 1:] if not o["label"].startswith("pick ")]
         if beside and held(beside[0]) and beside[0].get("beats_keep") and at_blind_select(gs):
             first = f"held, BalatroBot can't use it with a pack open: {beside[0]['kind']} {beside[0]['label']}"
         for o in opts:
@@ -1317,8 +1336,11 @@ def open_pack(sims, log):
             if why == "pack pick refused after its sale":
                 break  # the other picks' sales were named for the board before this one: skip
             if why != "pack":
-                gs = rpc("gamestate")
+                was, gs = gs, rpc("gamestate")
                 if gs["state"] != "SMODS_BOOSTER_OPENED":  # a refused pick still closed the pack
+                    break
+                if not same_row(was, gs):  # the other picks' sales were named for the row before
+                    log.append("pack: the jokers changed during a refused pick")
                     break
         NOT_FOLLOWED.extend(w for w in (first, why_not) if w is not None)
         if took is None:
