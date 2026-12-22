@@ -77,11 +77,14 @@ task serves that; judge its effort by it, and its cost in the advice's time by w
   experience there; per-batch logs, commit-by-commit tables and measurement confounders belong in
   `docs/` or the vault note.
 - **No coupling** to `balatro-agent` or other local repos: copy and adapt with attribution.
-- **Know where things stand before judging.** A chat that brainstorms, judges a gap or picks work
-  first runs `tools/status.py`, reads `docs/owner-view.md` (the owner's words only) and says what's
-  unknown or stale. What it can find out (a run, a measurement, the history) it finds out; it asks
-  the owner only for their judgement, with its own recommendation. A measurement is cited with its
-  commit and age.
+- **Know where things stand before judging.** Before brainstorming, judging a gap or picking work,
+  run `tools/status.py`, read `docs/owner-view.md` and flag stale or missing evidence. Use runs,
+  measurements and history to resolve what you can. Ask only for the owner's judgement,
+  with your recommendation. Cite measurements by commit and age.
+  Separate what you measured from what it suggests and what remains unknown. Treat causes the
+  evidence can't distinguish as hypotheses. Say what you tested and how it differs from
+  the proposed fix, if at all.
+  An investigation's `Done` can include a confirmed discrepancy with the cause still open.
 - **Review the crucial steps, not only code.** Once per task, before the final report, start the
   `fan-out-review` skill's independent review (§0) from Claude, Antigravity or Codex. Keep
   unedited reports in `~/.local/share/balatro-advisor/reviews/` locally. Review the report,
@@ -279,10 +282,7 @@ run data a cloud card waits on) runs it itself before the owner starts one.
 
 ## Refining the advice (required workflow)
 
-This section (steps 1-6, "When the rules don't fit the fix", "What needs a decision", the
-Example) is `docs/workflow.md`, imported below: "CLAUDE.md step N" or those headings anywhere mean
-it, and a rule about changing the advice goes there. It's its own file so Antigravity, which reads
-a rule file only up to 24,000 bytes, gets it whole: `AGENTS.md` includes it as `GEMINI.md`
-includes this file.
+“CLAUDE.md step N” and the workflow headings refer to `docs/workflow.md`. Put rules for
+changing the advice there. The split keeps each file within Antigravity's 24,000-byte limit.
 
 @docs/workflow.md
