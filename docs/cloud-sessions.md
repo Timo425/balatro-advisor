@@ -60,7 +60,7 @@ run data a cloud card waits on) runs it itself before the owner starts one.
   `Outside review: soon` or `later`, why and the file's name. The owner needs no prompt to carry.
   In the file: the cloud family, reviews done, missing families, exact revisions of both repos,
   intent, raw evidence paths, the author's model and effort (`echo $CLAUDE_EFFORT`; if empty, say
-  so) and author usage. For Claude Code, sum the newest `*.jsonl` in
+  so), each reviewer's own (ask for the same command in its brief) and the revision it read, and author usage. For Claude Code, sum the newest `*.jsonl` in
   `~/.claude/projects/<the checkout's folder>/` plus its `subagents/`: the author's work as one sum, each
   independent reviewer's own transcript as another. Count each message ID once. For each sum give
   the model, input, cache_read, cache_write_5m, cache_write_1h and output, or say the transcript
