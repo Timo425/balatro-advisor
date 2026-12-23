@@ -117,7 +117,7 @@ _Placed near the top 2026-12-23 on the owner's word, below the card above. It ch
 
 _In play: every answer sooner, on the page and in the bot, none of them different._
 
-Who: Opus 5.6, working from Neon's plan (the owner, 2026-12-24: "see how it does"). If it gains little, Neon may get a bolder try later: say in the commit what each stage gained against the plan's estimate.
+Who: Opus 5.6, working from Neon's plan (the owner, 2026-12-24: "see how it does"). If it gains little, Neon may get a bolder try later: say in the commit what each stage gained against the plan's estimate. At the end leave a file in the fixtures' `reviews/owed/` though no advice changes: an outside review scores this beside Neon's speed work.
 
 Worth: nearly all of an analysis is simulated rounds (98.7-99.8% of the CPU on 6 profiled states), so a cut there shortens every hand, shop and batch about as much. The profile of 2026-12-19 on 738e4ef estimates 2.8-4.5x on the standard timing states and 4-8x on a slow hand with face-down cards with every output the same; those are estimates, no part of it is built. Before it, the Neon card's cuts gave a measured 2.35x on shops and 1.93x on hands (09d9fbf).
 
@@ -263,6 +263,8 @@ Where: any (the timing set and the copy boards' saved states; no game needed)
 _Moved up 2026-12-22 by the direction check, as the card for the Opus 5.6 speed trial the owner has planned. Only cuts that leave every output bit for bit the same, so it waits on no running claim (re-prove on the base it lands on); a cut that would move values becomes its own card. The scoring code it touches is `engine/score.rs`, where Gap 24's claim holds only Marble Joker's Stone._
 
 _Found 2026-12-13 by "The jokers' order chosen per moment" (gap 37), which scores every hand on a board with Blueprint or Brainstorm once more for each joker the copy could copy (`engine::score`'s `copy_arrangements`), on your board and on every board an option adds a copy joker to (a shop's, a pack's, the pool's Blueprint and Brainstorm). Recorded for its own optimisation card on the owner's word, not tuned in gap 37's._
+
+At the end leave a file in the fixtures' `reviews/owed/` though no advice changes: an outside review scores this beside Neon's speed work (the owner, 2026-12-24).
 
 Worth: the time on copy boards, timed old against new side by side on timo-PC (2026-12-14, against 34ff652, load 2.5-25): a hand in a blind 192.3 → 360.8 s (+88%), a shop 83.8 → 204.0 s (+143%); on boards without one (the default set) +1% a hand in a blind and +7% a shop (156.6 of the 165 s budget), but I6XKKH65 a4-r8 +14% and BLZMQ7NJ a4-r10 +20% (shops without a copy joker, slower on every run: the pool's Blueprint and Brainstorm boards, scored with the copy moves and, on an order search's exact tie, again as the jokers rest; which part not measured). Copy boards are 271 of the owner's 6,535 saved states (2 of 53 runs) and 521 of the bot's 11,118 (24 of 281 runs). The slowest seen: 2BTAA2XK a7-r19 (Big Blind, Ante 7) 9 min 3 s against 4 min 38 s on the base; the shop judge on a bot's Ante 8 copy shop (BAVANG09-9 a8-r21) about 100 minutes an option at 12 trials a policy. No pick is meant to move: a cut that leaves every value bit for bit (the snapshot unchanged) costs only the timing and the snapshot.
 
