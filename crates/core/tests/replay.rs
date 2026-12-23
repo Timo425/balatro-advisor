@@ -193,6 +193,11 @@ fn replayed_states_give_the_expected_advice() {
                         let j = bp["jokers"].as_array().cloned().unwrap_or_default();
                         Value::Bool(j.windows(2).any(|w| w[0] == want[0] && w[1] == want[1]))
                     }
+                    // the options the game lets you pay for now, and those it doesn't (each on offer)
+                    "can_pay" | "cannot_pay" => {
+                        let opts = a["options"].as_array().unwrap();
+                        Value::Bool(want.as_array().unwrap().iter().all(|l| opts.iter().any(|o| &o["label"] == l && o["unaffordable"] == Value::Bool(k == "cannot_pay"))))
+                    }
                     // ["A", "B"]: option A ranks above option B
                     "above" => {
                         let pos = |l: &Value| a["options"].as_array().unwrap().iter().position(|o| &o["label"] == l);
@@ -244,7 +249,7 @@ fn replayed_states_give_the_expected_advice() {
                     }
                     other => panic!("{name}: unknown expectation {other}"),
                 };
-                let want = if matches!(k.as_str(), "above" | "rank_above" | "best_not_cards" | "best_not_played" | "best_played" | "best_jokers_beside" | "share_below" | "sells" | "sells_not") { &Value::Bool(true) } else { want };
+                let want = if matches!(k.as_str(), "above" | "rank_above" | "best_not_cards" | "best_not_played" | "best_played" | "best_jokers_beside" | "share_below" | "sells" | "sells_not" | "can_pay" | "cannot_pay") { &Value::Bool(true) } else { want };
                 let holds = match (k.as_str(), want) {
                     ("skip_verdict", Value::Array(any)) => any.contains(&got),
                     _ => &got == want,

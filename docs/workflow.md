@@ -14,7 +14,7 @@ decides or values things follows these steps, in order:
    --json>, "expect": {...}}` (keys: `best_action`, `best_hand`, `best_use_first`, `best_size`,
    `best_not_cards`: [..], `best_not_played`: [..], `best_played`: [..] (label, or `"#n"`: nth from
    left), `best_jokers_beside`: ["A", "B"] (Best play's jokers for its play put A directly left of B), `top_option`, `above`: ["A", "B"], `rank_above`: ["A", "B"] (by value, not tie-band order),
-   `top_hand`, `share_below`: {"Joker": x}, `sells`: {"j_key": "Joker"}, `sells_not`: {"j_key": "Joker"}, `skip_verdict`: the blind on offer's "play", "skip", "close" or
+   `top_hand`, `share_below`: {"Joker": x}, `sells`: {"j_key": "Joker"}, `sells_not`: {"j_key": "Joker"}, `can_pay` / `cannot_pay`: [option labels], `skip_verdict`: the blind on offer's "play", "skip", "close" or
    "not modelled", or a list of them any of which holds), committed in the fixtures
    repo (D18). When a known gap stops a fix meeting an expectation, narrow `expect` to what holds and
    move the rest to `"pending_expect"` with `"pending_gap": "gap N"` (the gap names the fixture; the

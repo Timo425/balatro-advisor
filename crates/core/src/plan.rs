@@ -37,7 +37,7 @@ pub fn apply(run: &RunState, a: &Analysis, data: &GameData, picks: &[String]) ->
                     break;
                 };
                 let card = s.shop.as_mut().map(|sh| sh.jokers.remove(idx)).expect("shop checked above");
-                if card.cost as f64 > s.dollars {
+                if !s.can_pay(card.cost, None) {
                     ok = false;
                     break;
                 }
@@ -53,7 +53,11 @@ pub fn apply(run: &RunState, a: &Analysis, data: &GameData, picks: &[String]) ->
             }
             continue;
         }
-        if (o.cost as f64) > r.dollars {
+        // (the joker a swap sells at its place while it's still there, else the first of that key)
+        let sold = o.sold_to_buy().zip(o.sell_key.as_ref()).and_then(|(i, k)| {
+            Some(i).filter(|&i| r.jokers.get(i).is_some_and(|j| &j.key == k)).or_else(|| r.jokers.iter().position(|j| &j.key == k))
+        });
+        if !r.can_pay(o.cost, sold) {
             notes.push(format!("{label}: can't afford it (${} left)", r.dollars));
             continue;
         }

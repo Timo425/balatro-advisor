@@ -165,6 +165,29 @@ impl RunState {
         }
         crate::advise::interest(money, amount, cap)
     }
+
+    /// Whether the game lets you pay `cost` now (`payable`), or right after selling the joker
+    /// `sold`: with its sale's money, and without the $20 a Credit Card sold lent
+    pub fn can_pay(&self, cost: i64, sold: Option<usize>) -> bool {
+        let sale = sold.and_then(|i| self.jokers.get(i)).map_or(0, |j| j.sell_value);
+        payable(cost as f64, self.dollars + sale as f64, self.debt_floor(sold.as_slice()))
+    }
+
+    /// The money the game lets you pay down to (`GAME.bankrupt_at`): $0, less $20 for each Credit
+    /// Card in your row that isn't debuffed (card.lua `Card:add_to_deck`, `remove_from_deck`,
+    /// `set_debuff`), without the jokers `sold`. Worked out from the row, so it follows a joker
+    /// sold or bought in a plan.
+    pub fn debt_floor(&self, sold: &[usize]) -> f64 {
+        let cards = self.jokers.iter().enumerate().filter(|(i, j)| !sold.contains(i) && j.key == "j_credit_card" && !j.debuff);
+        cards.map(|(_, j)| -j.ability.get("extra").and_then(|v| v.as_f64()).unwrap_or(20.0)).sum()
+    }
+}
+
+/// Whether the game lets you pay `cost` with `money` where it can go down to `floor`: always what
+/// costs nothing, whatever you owe (button_callbacks.lua `G.FUNCS.can_buy`, `can_buy_and_use`,
+/// `can_open`; `can_redeem` makes no exception, but no voucher is free)
+pub fn payable(cost: f64, money: f64, floor: f64) -> bool {
+    cost <= 0.0 || cost <= money - floor
 }
 
 impl ShopRates {
@@ -1035,6 +1058,28 @@ mod tests {
     fn row_costs(s: &RunState) -> Vec<i64> {
         let shop = s.shop.as_ref().unwrap();
         shop.jokers.iter().map(|j| j.cost).chain(shop.other_cards.iter().map(|c| c.cost)).collect()
+    }
+
+    #[test]
+    fn a_free_card_can_be_paid_for_in_debt_and_a_priced_one_down_to_credit_cards_limit() {
+        // button_callbacks.lua `can_buy`: `cost > dollars - bankrupt_at and cost > 0` is refused
+        let run = |cards: usize, dollars: f64| {
+            let mut r = shop_save(&[], &[], &vec!["j_credit_card"; cards], "");
+            r.dollars = dollars;
+            r
+        };
+        assert!(run(0, -13.0).can_pay(0, None) && !run(0, -13.0).can_pay(1, None));
+        assert!(run(0, 5.0).can_pay(5, None) && !run(0, 4.0).can_pay(5, None));
+        assert!(run(1, -15.0).can_pay(5, None) && !run(1, -16.0).can_pay(5, None));
+        // two of them (Showman) lend $40; one sold first, or debuffed, lends nothing
+        let mut two = run(2, -30.0);
+        two.jokers.iter_mut().for_each(|j| j.sell_value = 2);
+        assert!(two.can_pay(10, None) && !two.can_pay(11, None) && !two.can_pay(5, Some(0)));
+        two.jokers[1].debuff = true;
+        assert!(!two.can_pay(5, None));
+        // a sale before the buy pays its money first
+        two.dollars = -17.0;
+        assert!(!two.can_pay(5, None) && !two.can_pay(5, Some(0)) && two.can_pay(5, Some(1)));
     }
 
     #[test]

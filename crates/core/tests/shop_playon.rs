@@ -83,7 +83,8 @@
 //! Nacho Tong, Wasteful, Recyclomancy, Paint Brush, Palette),
 //! `sell:<key>[:<place in your row, from 1>]` (an eternal can't be sold), any of these joined by
 //! `+` (`sell:j_joker+joker:j_hanging_chad+joker:j_photograph`: each step paid from what the
-//! steps before left, none below $0 (Credit Card's −$20), a joker the shop's card of that key
+//! steps before left as the game lets it (`save::payable`: a free one whatever is owed, else
+//! down to $0, −$20 for each Credit Card still held), a joker the shop's card of that key
 //! still on screen (gone once bought, replaced by a reroll; not there, or no room in a full row
 //! of eternals: not played), a sale at the save's sell value, a later step's pack or
 //! tarot drawn apart from the first's; a sequence is cached as its own option), `leave` (the
@@ -477,19 +478,31 @@ impl Judge {
         b.last = self.data.centers.iter().find(|c| c.set == "Planet" && c.config.get("hand_type").and_then(|h| h.as_str()) == Some(hand)).map(|c| c.key.clone());
     }
 
+    /// The money a row lets you pay down to (`RunState::debt_floor`): −$20 for each Credit Card in
+    /// it, less the ones the save holds debuffed
+    fn debt_floor(&self, js: &[Held]) -> f64 {
+        let debuffed = self.run.jokers.iter().filter(|j| j.key == "j_credit_card" && j.debuff).count();
+        -20.0 * js.iter().filter(|h| h.key == "j_credit_card").count().saturating_sub(debuffed) as f64
+    }
+
     /// The board with `c` added (in a free slot, else for the joker whose sale leaves the
     /// most), the money that sale gives, and what it aims at
     fn with(&self, js: &[Held], r: &Rest, c: &Held, boss_done: bool) -> (Vec<Held>, i64, f64) {
-        self.with_if(js, r, c, boss_done, |_| true).unwrap_or_else(|| (js.to_vec(), 0, self.aim(js, r, boss_done)))
+        self.with_if(js, r, c, boss_done, |_, _| true, |_| true).unwrap_or_else(|| (js.to_vec(), 0, self.aim(js, r, boss_done)))
     }
 
     /// Like `with`, pruning any swap whose exact upper bound cannot satisfy `can_win` or beat the
-    /// best swap already found. Returns `None` if no valid swap satisfies `can_win`.
-    fn with_if(&self, js: &[Held], r: &Rest, c: &Held, boss_done: bool, can_win: impl Fn(f64) -> bool) -> Option<(Vec<Held>, i64, f64)> {
+    /// best swap already found. Returns `None` if no valid swap satisfies `can_win`. `can_pay`:
+    /// whether `c` can be paid for, told the sale's money and the row's debt limit after that sale
+    /// (`debt_floor`: a Credit Card sold for its room lends nothing, nor does one being bought).
+    fn with_if(&self, js: &[Held], r: &Rest, c: &Held, boss_done: bool, can_pay: impl Fn(f64, f64) -> bool, can_win: impl Fn(f64) -> bool) -> Option<(Vec<Held>, i64, f64)> {
         if !can_win(self.max_aim(boss_done)) {
             return None;
         }
         if self.has_room(js, c) {
+            if !can_pay(0.0, self.debt_floor(js)) {
+                return None;
+            }
             let mut v = js.to_vec();
             v.push(c.clone());
             let a = self.aim_if(&v, r, boss_done, &can_win)?;
@@ -499,6 +512,9 @@ impl Judge {
         for i in self.makes_room(js) {
             let mut v = js.to_vec();
             let sold = v.remove(i).sell;
+            if !can_pay(sold as f64, self.debt_floor(&v)) {
+                continue;
+            }
             v.push(c.clone());
             let best_a = best.as_ref().map(|b| b.2);
             if let Some(a) = self.aim_if(&v, r, boss_done, |a| can_win(a) && best_a.is_none_or(|ba| a > ba)) {
@@ -549,7 +565,7 @@ impl Judge {
             return;
         }
         let cur = self.aim(&b.js, &b.rest, false);
-        if let Some((v, sold, _)) = self.with_if(&b.js, &b.rest, &c, false, |a| a > cur) {
+        if let Some((v, sold, _)) = self.with_if(&b.js, &b.rest, &c, false, |_, _| true, |a| a > cur) {
             b.js = v;
             b.money += sold as f64;
         }
@@ -803,6 +819,12 @@ struct Branch {
     used: Vec<String>,
     /// the last tarot or planet used (The Fool's copy)
     last: Option<String>,
+}
+
+/// Whether the policy can pay `price` from `money` (`Judge::with_if`'s `can_pay`): the game's rule
+/// (`save::payable`), the sale's money left out (heuristic: it buys only what it holds the money for)
+fn pays(money: f64, price: f64) -> impl Fn(f64, f64) -> bool {
+    move |_sale, floor| save::payable(price, money, floor)
 }
 
 /// The shop you're in, as a branch's steps leave it: its jokers on screen, each with its price
@@ -1307,13 +1329,13 @@ impl Judge {
             let max_a = j.max_aim(boss_done);
             let mut best: Option<(usize, Vec<Held>, i64, f64)> = None;
             if max_a - now > 0.005 {
-                for (i, (c, price)) in h.cards.iter().enumerate().filter(|(_, c)| c.1 <= b.money) {
+                for (i, (c, price)) in h.cards.iter().enumerate() {
                     let best_a = best.as_ref().map(|x| x.3);
                     let ok = |a: f64| {
                         let gain = a - now;
                         gain > 0.005 && (b.money - price >= pol.reserve || gain >= pol.big) && best_a.is_none_or(|ba| a > ba)
                     };
-                    if let Some((v, sold, a)) = j.with_if(&b.js, &b.rest, c, boss_done, ok) {
+                    if let Some((v, sold, a)) = j.with_if(&b.js, &b.rest, c, boss_done, pays(b.money, *price), ok) {
                         best = Some((i, v, sold, a));
                     }
                 }
@@ -1369,11 +1391,9 @@ impl Judge {
         }
         shown
     };
-    // the money a step can spend down to (Credit Card's −$20: card.lua `Card:add_to_deck`,
-    // `G.GAME.bankrupt_at`)
-    let floor = if run.jokers.iter().any(|j| j.key == "j_credit_card") { -20.0 } else { 0.0 };
+    // what a step can pay (`save::payable`), on the row it's paid from
     let pay = |b: &mut Branch, what: &str, cost: f64| -> Result<(), String> {
-        if b.money - cost < floor - 1e-9 {
+        if !save::payable(cost, b.money + 1e-9, j.debt_floor(&b.js)) {
             return Err(format!("{what}: ${cost} with ${} left", b.money));
         }
         b.money -= cost;
@@ -1395,10 +1415,11 @@ impl Judge {
                 return Err(format!("{opt}: {why}"));
             }
             let (held, cost) = b.here.cards.remove(at);
-            pay(b, opt, cost)?;
-            let (v, sold, _) = j.with(&b.js, &b.rest, &held, false);
+            // (the sale that makes its room comes first: its money pays its part)
+            let swap = j.with_if(&b.js, &b.rest, &held, false, |sale, floor| save::payable(cost, b.money + sale + 1e-9, floor), |_| true);
+            let Some((v, sold, _)) = swap else { return Err(format!("{opt}: ${cost} with ${} left", b.money)) };
             b.js = v;
-            b.money += sold as f64;
+            b.money += sold as f64 - cost;
         } else if opt == "skip" {
             // the open pack skipped: nothing taken, the shop behind it played on. What a joker
             // grows from it (card.lua `calculate_joker` `skipping_booster`: Red Card) isn't
@@ -1539,11 +1560,8 @@ impl Judge {
                 let mut best: Option<(usize, Vec<Held>, i64, f64)> = None;
                 if j.max_aim(false) > now + 0.005 {
                     for (i, (c, price)) in cards.iter().enumerate() {
-                        if *price > b.money {
-                            continue;
-                        }
                         let best_a = best.as_ref().map(|x| x.3);
-                        if let Some((v, sold, a)) = j.with_if(&b.js, &b.rest, c, false, |a| a > now + 0.005 && best_a.is_none_or(|ba| a > ba)) {
+                        if let Some((v, sold, a)) = j.with_if(&b.js, &b.rest, c, false, pays(b.money, *price), |a| a > now + 0.005 && best_a.is_none_or(|ba| a > ba)) {
                             best = Some((i, v, sold, a));
                         }
                     }

@@ -687,7 +687,7 @@ pub struct ShopOption {
     pub money_after: f64,
     pub interest_now: i64,
     pub interest_after: i64,
-    /// You don't have the money for it right now.
+    /// The game won't let you pay for it right now (`RunState::can_pay`).
     pub unaffordable: bool,
     /// Money it gives back (money tarots), counted in `money_after`.
     #[serde(default)]
@@ -924,6 +924,11 @@ impl ShopOption {
     fn committed_sale(&self, run: &RunState) -> Option<usize> {
         let creates = self.kind == "tarot" && self.key.as_deref().is_some_and(|k| crate::engine::consumable::creates_joker(k, run.last_tarot_planet.as_deref()));
         self.board.removed.first().copied().filter(|&i| creates && i < run.jokers.len())
+    }
+
+    /// The joker of yours (its place in the row) sold before this joker is bought, for its slot
+    pub fn sold_to_buy(&self) -> Option<usize> {
+        self.sell_index.filter(|_| self.kind == "joker")
     }
 
     /// Whether using it sets your money to $0 (Wraith), its price, a sale and a debt included.
@@ -4432,7 +4437,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             best_play,
             gold: gold.map(|g| GoldSummary { have: g.have_gold, total: g.total, this_run_counts: run.stake >= 8 }),
             caveats: run.snapshot.caveats.clone(),
-            heuristics: analysis_notes(&ctx, run, skips, holds, grows, counts_ahead).into_iter().chain((!pairs.sims.is_empty()).then_some(PAIR_NOTE)).chain(beside_pack.iter().copied()).chain(sells_first.then_some(ROW_SALE_NOTE)).collect(),
+            heuristics: analysis_notes(&ctx, run, skips, holds, grows, counts_ahead).into_iter().chain((!pairs.sims.is_empty()).then_some(PAIR_NOTE)).chain(beside_pack.iter().copied()).chain(sells_first.then_some(ROW_SALE_NOTE)).chain(debt_notes(run)).collect(),
             save_age_secs: run.snapshot.age_secs,
             live: run.snapshot.live,
             order_tips: order_tips(run, data, &tarots),
@@ -4590,7 +4595,25 @@ const SKIP_NOTE: &str = "Skip or play compares the chance to get through this an
 const ROW_SALE_NOTE: &str = "With your joker slots full, Judgement, Wraith and The Soul (and The Fool copying Judgement) need one of your jokers sold before you see the joker they make: they're valued with a perished one sold, else the one whose loss leaves your board the most, alone (heuristic: the sales aren't tried against each other as a joker on offer's swaps are, so another of yours may be the better one to give up). What they make is averaged over the jokers the game can make, one worth less than what the sale leaves sold in turn. Judgement's and Wraith's joker is read at the price a shop would ask for it, though it's free (heuristic: reads them low, most often by under 4% of their By Ante 8, more where money is short), and the joker sold isn't counted among those they can make.";
 
 /// Said where two jokers on screen are an option bought together (`pair_options`)
-const PAIR_NOTE: &str = "Two jokers on the shop's screen that the money pays for are also one option, bought together (its note gives the steps: which is bought first and what's sold for each), valued on the board both leave as one joker on offer is, with your jokers to sell for their room raced as a joker's swaps are. Neither of the two is counted as one a later find may take the place of (heuristic: reads a pair low where a later find would beat one of them); the money left shown leaves out the sales' money, as a single swap's does. Neither is valued at least at what selling it later for a typical find would give, as a single joker is, and two jokers that change a card each round (DNA) each count their factor measured alone, multiplied (heuristic). Not modelled: a perishable joker in a pair, three jokers bought together, a pack's two picks together, a pair on a row with more jokers than slots, one bought on Credit Card's debt, or a sale made before the first buy where a free slot would take it.";
+const PAIR_NOTE: &str = "Two jokers on the shop's screen that the money pays for are also one option, bought together (its note gives the steps: which is bought first and what's sold for each), valued on the board both leave as one joker on offer is, with your jokers to sell for their room raced as a joker's swaps are. Neither of the two is counted as one a later find may take the place of (heuristic: reads a pair low where a later find would beat one of them); the money left shown leaves out the sales' money, as a single swap's does. Neither is valued at least at what selling it later for a typical find would give, as a single joker is, and two jokers that change a card each round (DNA) each count their factor measured alone, multiplied (heuristic). Not modelled: a perishable joker in a pair, three jokers bought together, a pack's two picks together, a pair on a row with more jokers than slots, Credit Card and a joker bought on its debt, or a sale made before the first buy where a free slot would take it.";
+
+/// Said in a shop where a Credit Card in your row lends
+const DEBT_AHEAD_NOTE: &str = "Not modelled: buying on Credit Card's debt after a reroll or in the shops ahead (only this shop's cards are).";
+/// Said where the money doesn't pay for the shop's reroll but Credit Card's debt does
+const REROLL_DEBT_NOTE: &str = "Not modelled: a reroll on Credit Card's debt (the game allows it here).";
+/// The same for a boss reroll at the blind select
+const BOSS_REROLL_DEBT_NOTE: &str = "Not modelled: a boss reroll on Credit Card's debt (the game allows it here).";
+
+/// What the advice leaves out of Credit Card's debt here
+fn debt_notes(run: &RunState) -> Vec<&'static str> {
+    use crate::save::Screen;
+    let on_debt = |cost: i64| cost > 0 && cost as f64 > run.dollars && run.can_pay(cost, None);
+    let shop = run.shop.as_ref().filter(|_| run.screen == Screen::Shop);
+    let boss = run.screen == Screen::BlindSelect && reroll_usable(run, None, true) && on_debt(BOSS_REROLL_COST as i64);
+    let ahead = shop.is_some() && run.debt_floor(&[]) < 0.0;
+    let notes = [(ahead, DEBT_AHEAD_NOTE), (shop.is_some_and(|s| on_debt(s.reroll_cost)), REROLL_DEBT_NOTE), (boss, BOSS_REROLL_DEBT_NOTE)];
+    notes.into_iter().filter(|n| n.0).map(|n| n.1).collect()
+}
 
 /// Said with a shop's first ranking (`FirstSink`)
 const FIRST_RANKING_NOTE: &str = "A first ranking, shown while the rest is worked out: the jokers, planets and vouchers on offer, the planets you hold, your jokers' sales and leaving (with a pack open, its joker and planet picks, skipping it and holding what you hold), each with the numbers the full analysis gives it, ranked among themselves. Not in it yet: the reroll, the packs, tarots and a pack's playing cards (they wait on what is worked out after it: every joker's and tarot's By Ante 8 value, the planets not on offer, a pack's playing cards' own rounds), and an option that leaves you more money than the planet-level cap (what money past it buys reads those values). None is made with more money than that cap, or with a pack open when none of its picks is in it. The full analysis replaces it.";
@@ -5188,8 +5211,8 @@ fn pair_board(ctx: &Ctx, offers: &[Offer], &(first, s1, then, s2): &PairPlan) ->
 
 /// Two jokers on the shop's screen bought together, simulated once a shop, one option each pair (`pair_options`; gap 23: two that pay
 /// together are worth more than each alone, and a pair is bought only where one of them ranks
-/// first alone otherwise): each pair the money pays for, your sales counted (each step's price no
-/// more than the money held then), with your jokers sold where the two need room (every set of
+/// first alone otherwise): each pair the money pays for, your sales counted (each step
+/// one the game lets you pay then: `save::payable`), with your jokers sold where the two need room (every set of
 /// sellable jokers that makes it, a perished one always among them, raced as a joker's swaps are:
 /// `swap_rounds`), valued as one joker on offer is on the board both leave (as you'd arrange it,
 /// `Ctx::placed`): this ante's rounds and the next ante's boss simulated with both, the long run
@@ -5240,8 +5263,12 @@ fn pair_sims(ctx: &Ctx, lr: &value::LongRun, run: &RunState, data: &GameData, ba
             };
             let s1 = sell_for(&offers[first].joker)?;
             let s2 = sell_for(&offers[then].joker)?;
-            let held = run.dollars + s1.map_or(0.0, sale_money) - offers[first].cost as f64;
-            (held >= 0.0 && held + s2.map_or(0.0, sale_money) - offers[then].cost as f64 >= 0.0).then_some((first, s1, then, s2))
+            // (`RunState::can_pay` step by step: a free one in debt, Credit Card's $20 while it's held)
+            let pays = |k: usize, money: f64, sold: &[usize]| crate::save::payable(offers[k].cost as f64, money, run.debt_floor(sold));
+            let at_first = run.dollars + s1.map_or(0.0, sale_money);
+            let at_then = at_first - offers[first].cost as f64 + s2.map_or(0.0, sale_money);
+            let sold: Vec<usize> = s1.into_iter().chain(s2).collect();
+            (pays(first, at_first, s1.as_slice()) && pays(then, at_then, &sold)).then_some((first, s1, then, s2))
         })
     };
     // (for each pair, every set of your jokers whose sales make the room it needs)
@@ -6103,10 +6130,11 @@ fn shop_options(
         // Only the next reroll: the advisor re-evaluates after each one anyway.
         for k in 1..=1usize {
             spent += shop.reroll_cost + k as i64 - 1;
-            if spent as f64 > run.dollars {
+            // (a free one is there whatever you owe; one on Credit Card's debt: `REROLL_DEBT_NOTE`)
+            if !crate::save::payable(spent as f64, run.dollars, 0.0) {
                 break;
             }
-            let budget = run.dollars - spent as f64;
+            let budget = (run.dollars - spent as f64).max(0.0);
             let e = expected_best(ctx, pool, round, now, slots * k, joker_share, budget, per_rarity, &mut rng);
             out.push(ShopOption { then: None, board: Default::default(), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None,
                 money_after: 0.0,
@@ -6262,8 +6290,10 @@ fn shop_options(
             let note = if c.key == "c_wraith" {
                 let held = run.dollars + sell_index.map_or(0.0, |i| run.jokers[i].sell_value as f64);
                 let left = held - c.cost as f64;
-                // (one you can't pay for would leave no debt: no money left to take)
-                note.replace(&wiped_note(held, sell_index.is_some()), &wiped_note(if held >= 0.0 { left.max(0.0) } else { left }, sell_index.is_some()))
+                // (a price past your money is a debt it clears where the game lets you pay it; where
+                // it doesn't, the money you have is all there is to take)
+                let left = if held >= 0.0 && !run.can_pay(c.cost, None) { left.max(0.0) } else { left };
+                note.replace(&wiped_note(held, sell_index.is_some()), &wiped_note(left, sell_index.is_some()))
             } else {
                 note
             };
@@ -6499,7 +6529,7 @@ fn shop_options(
         // Wraith leaves $0 whatever you held, its price, the sale and a debt included (card.lua
         // `Card:use_consumeable`: `ease_dollars(-G.GAME.dollars)`)
         let sale_back = o.committed_sale(run).map_or(0.0, |i| run.jokers[i].sell_value as f64);
-        o.unaffordable = o.then.is_none() && o.cost as f64 > run.dollars;
+        o.unaffordable = o.then.is_none() && !run.can_pay(o.cost, o.sold_to_buy());
         o.money_after = if o.wipes_money() { 0.0 } else { run.dollars - o.cost as f64 + o.money_gain + sale_back };
         o.interest_now = run.interest(run.dollars, run.interest_amount, run.interest_cap);
         // (a voucher's on the cap it leaves: Seed Money's, Money Tree's, `plan::apply_voucher`)
@@ -6642,7 +6672,7 @@ fn order_tips(run: &RunState, data: &GameData, tarots: &[TarotValue]) -> Vec<Str
             }
             let more_paid = pays.paid(0.0, j.sell_value as f64) - pays.paid(0.0, 0.0);
             let gain = (more_paid + j.sell_value as f64 - j.cost as f64).round() as i64;
-            if gain > 0 && room && (j.cost + temperance_price) as f64 <= run.dollars {
+            if gain > 0 && room && run.can_pay(j.cost + temperance_price, None) {
                 tips.push(format!("Buy {} (${}) before using Temperance, then sell it back: +${gain}", j.name, j.cost));
             }
         }
@@ -15201,6 +15231,17 @@ mod tests {
         assert!(!tipped(&r), "$6 buys Temperance or the joker, not both");
         r.dollars = 7.0;
         assert!(tipped(&r));
+        // in debt with Temperance held: a joker that costs nothing is, one at $1 only on Credit Card's
+        let (temperance, held) = (r.shop.as_mut().unwrap().other_cards.clone(), r.clone());
+        r.consumables = temperance;
+        r.dollars = -9.0;
+        assert!(!tipped(&r));
+        r.jokers[0].key = "j_credit_card".into();
+        assert!(tipped(&r));
+        r.jokers[0].key = "j_joker".into();
+        r.shop.as_mut().unwrap().jokers[0].cost = 0;
+        assert!(tipped(&r));
+        r = held;
         // an eternal joker doesn't sell back
         r.shop.as_mut().unwrap().jokers[0].eternal = true;
         assert!(!tipped(&r));
@@ -15526,6 +15567,68 @@ mod tests {
             assert_eq!(option(&a, "pick The Soul").money_after, if slots == 1 { 16.0 } else { 14.0 });
             assert_eq!(a.heuristics.contains(&ROW_SALE_NOTE), slots == 1, "the sale is named as a heuristic only on a full row");
         }
+    }
+
+    #[test]
+    fn a_debt_lets_free_cards_through_and_credit_card_buys_on_debt() {
+        // button_callbacks.lua `can_buy` (the limits themselves: `RunState::can_pay`'s own test)
+        let data = GameData::bundled();
+        let shop = |owned: &str, slots: i64, dollars: f64| {
+            let mut r = shop_run(&[(owned, None, None)], &["j_joker"]);
+            r.shop.as_mut().unwrap().jokers[0].cost = 5;
+            r.shop.as_mut().unwrap().other_cards = vec![test_spectral(data, "c_wraith", 5)];
+            r.consumables = vec![test_item(data, "c_hermit", 0)];
+            (r.joker_slots, r.dollars) = (slots, dollars);
+            let a = analyze(&r, data, None, &quick());
+            (r, a)
+        };
+        let flags = |a: &Analysis| ["The Hermit (you have it)", "Wraith", "Joker"].map(|l| option(a, l).unaffordable);
+        let plan = |(r, a): &(RunState, Analysis)| {
+            let (after, said) = crate::plan::apply(r, a, data, &["Joker".into()]);
+            (after.jokers.len(), after.dollars, said)
+        };
+        let owed = shop("j_duo", 5, -13.0);
+        assert_eq!(flags(&owed.1), [false, true, true], "in debt a held card still costs nothing");
+        // a free reroll (Chaos the Clown's) is offered in debt too; the $5 one isn't
+        let reroll = |a: &Analysis| a.options.iter().any(|o| o.kind == "reroll");
+        let mut free = owed.0.clone();
+        free.shop.as_mut().unwrap().reroll_cost = 0;
+        let free = analyze(&free, data, None, &quick());
+        assert!(!reroll(&owed.1) && reroll(&free) && !option(&free, "reroll").unaffordable);
+        // Credit Card buys on debt, which Wraith bought so clears; without it the game won't sell
+        // you Wraith, and there's no money left to take
+        let on_debt = shop("j_credit_card", 5, 3.0);
+        assert_eq!(flags(&on_debt.1), [false; 3]);
+        assert!(!reroll(&on_debt.1) && on_debt.1.heuristics.contains(&REROLL_DEBT_NOTE), "{:?}", on_debt.1.heuristics);
+        // what's left out of the debt is said only where the game would lend it
+        let notes = |r: &RunState, dollars: f64, cost: i64| {
+            let mut r = RunState { dollars, ..r.clone() };
+            r.shop.as_mut().unwrap().reroll_cost = cost;
+            debt_notes(&r)
+        };
+        assert_eq!(notes(&on_debt.0, 3.0, 5), [DEBT_AHEAD_NOTE, REROLL_DEBT_NOTE]);
+        assert_eq!(notes(&on_debt.0, 6.0, 5), [DEBT_AHEAD_NOTE]);
+        assert_eq!(notes(&on_debt.0, -9.0, 0), [DEBT_AHEAD_NOTE]);
+        assert!(notes(&owed.0, -9.0, 0).is_empty() && notes(&owed.0, 3.0, 5).is_empty());
+        let mut select = on_debt.0.clone();
+        select.screen = crate::save::Screen::BlindSelect;
+        assert!(debt_notes(&select).is_empty(), "no voucher rerolls the boss");
+        select.vouchers = vec!["v_directors_cut".into()];
+        assert_eq!(debt_notes(&select), [BOSS_REROLL_DEBT_NOTE]);
+        assert!(option(&on_debt.1, "Wraith").note.contains("clears your debt ($2)"), "{}", option(&on_debt.1, "Wraith").note);
+        let (jokers, money, said) = plan(&on_debt);
+        assert_eq!((jokers, money), (2, -2.0), "{said:?}");
+        let broke = shop("j_duo", 5, 3.0);
+        assert_eq!(flags(&broke.1), [false, true, true]);
+        assert!(option(&broke.1, "Wraith").note.contains("sets your money to $0"), "{}", option(&broke.1, "Wraith").note);
+        // sold to make room, it lends nothing to the joker bought in its place
+        let swap = shop("j_credit_card", 1, 2.0);
+        let o = option(&swap.1, "Joker");
+        assert_eq!((o.sell_key.as_deref(), o.unaffordable), (Some("j_credit_card"), true));
+        let (jokers, money, said) = plan(&swap);
+        assert_eq!((jokers, money), (1, 2.0), "{said:?}");
+        // (any other joker's $2 pays its part of the price)
+        assert!(!option(&shop("j_duo", 1, 3.0).1, "Joker").unaffordable);
     }
 
     #[test]

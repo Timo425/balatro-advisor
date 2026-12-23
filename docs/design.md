@@ -3971,13 +3971,20 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    option's note), so the walk reads a pair low where a later find would beat one of them, and
    neither is valued at least at what selling it later for a typical find gives, as a single
    joker is (`floor_for`; both read a pair low, the safe direction); (b) a
-   swap's money left (`money_after`) leaves out its sale's money, a single swap's as a pair's;
+   swap's money left (`money_after`) leaves out its sale's money, a single swap's as a pair's, so
+   one its sale pays for shows less than $0 left and is ranked on that;
    (c) the money's walk counts Chaos the Clown's free reroll from your jokers even on an option
    that sells it (the walk reads `run.jokers`), so I6XKKH65's ×2.22 reads high, by how much
    not measured; (d) not tried, each said `not modelled` in the analysis's heuristics: a
    perishable joker in a pair (its fall-back plan is `held_for`'s, which a pair's long run
    doesn't read; said on its own option where the money and room would pair it), three jokers, a pack's picks (Mega Buffoon's
-   two), a pair bought on debt (Credit Card: each step's price within the money held), a sale
+   two), a reroll (9 saves of 3 shops, one seed) or a boss reroll on Credit Card's debt, a buy on it
+   after a reroll or in the shops ahead, Credit Card and a joker bought on its debt (what you can pay for, a pair's two buys included, is the game's
+   rule since 2026-12-23, `save::payable`: a free card whatever you owe, $20 of debt for each
+   Credit Card you still hold, the sale that makes a bought joker's room first; not said: a shop
+   Judgement or Wraith on a full row, whose sale would pay for it, still reads as one you can't
+   afford, as the bot buys it before it sells, and the money's walk takes no free reroll in debt),
+   a sale
    before the first buy where a free slot would take it (the steps sell only once no slot is
    free), and an over-full row; (e) the reroll after the buys, and a reroll's worth against the
    shop it throws away (on 9 of the 104 first screens of two the money pays for it ranks first;
