@@ -55,28 +55,21 @@ run data a cloud card waits on) runs it itself before the owner starts one.
   for that review and the skill's host checks for the task review. Report whether checkers
   ran and who launched them for each review, including the reason for omissions.
 - **Cloud handoff.** Without T3, run the native independent review here. For qualifying work,
-  give the owner a prompt for a fresh local T3 chat in any harness. Start with both sentences:
-
-  > Complete the cross-model review of this pushed cloud task using fan-out-review §0.
-  > Unless the owner explicitly requests review only, put any verified new work into one
-  > fix-forward card, placed by docs/queue.md's "Placing a card", and push the queue commit.
-
-  Include the cloud family, reviews done, missing families, exact revisions of both repos,
+  leave the review as a file in `tests/fixtures/private/reviews/owed/`, marked `soon` or `later`
+  (its README: which is which, and how a local chat does it), push it, and end the report with
+  `Outside review: soon` or `later`, why and the file's name. The owner needs no prompt to carry.
+  In the file: the cloud family, reviews done, missing families, exact revisions of both repos,
   intent, raw evidence paths, the author's model and effort (`echo $CLAUDE_EFFORT`; if empty, say
   so) and author usage. For Claude Code, sum the newest `*.jsonl` in
   `~/.claude/projects/<the checkout's folder>/` plus its `subagents/`: the author's work as one sum, each
   independent reviewer's own transcript as another. Count each message ID once. For each sum give
   the model, input, cache_read, cache_write_5m, cache_write_1h and output, or say the transcript
   was unavailable.
-  The local host can fill a missing seat. Request only missing solo leads unless the owner
-  asks for a fresh three-provider comparison. Give prior report paths for reconciliation
-  after independent findings. The local host verifies findings, avoids duplicating active or parked cards
-  and follows queue rules, including the bounded check on a diagnosis. Report rejections
-  and any card title and commit. For owner-requested review only, ask whether and where
-  to queue the draft.
+  The review here stands as Claude's: the local chat adds only the missing families, verifies
+  every finding and queues what holds.
 - **One card per cloud session; claims work as on any machine** (queue header): read the queue on
   origin/main, claim with `tools/claim.py` (if it can't push, stop first: unclaimed cards stay
-  free), edit `docs/queue.md` in your own commits. After pushing, releasing the claim, and giving
-  the cloud handoff, stop — don't start another card or ask for more work unless the owner asks.
+  free), edit `docs/queue.md` in your own commits. After pushing, leaving the owed review's
+  file and releasing the claim, stop — don't start another card or ask for more work unless the owner asks.
 - **Both repos push to main** (`git fetch`, rebase, `git push origin HEAD:main`), no PR, even if
   started on a branch. Anything that landed on a branch merges as "A cloud session's PR" says.

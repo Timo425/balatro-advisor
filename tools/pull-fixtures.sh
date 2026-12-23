@@ -16,6 +16,9 @@ claims() {
     [ -n "$ts" ] && [ $(( $(date +%s) - ts )) -gt 86400 ] && stale="$stale $(basename "$f" .md)"
   done
   echo "Claims on queue cards: $n$2 (tools/claim.py list).${stale:+ STALE (no change for a day: ask the owner whether its chat still runs):$stale}"
+  n=$(git -C "$d" ls-tree --name-only "$1" reviews/owed/ 2>/dev/null | grep -c '/soon-')
+  f=$(git -C "$d" ls-tree --name-only "$1" reviews/owed/ 2>/dev/null | grep -c '/later-')
+  [ $((n + f)) -gt 0 ] && echo "Outside reviews owed: $n soon, $f later (tests/fixtures/private/reviews/owed/, its README says how)."
   n=$(git -C "$d" ls-tree --name-only "$1" cloud-outbox/ 2>/dev/null | grep -c '\.md$')
   [ "$n" -gt 0 ] && echo "OLD-RULES FILES: $n in the fixtures repo's cloud-outbox/, left by a session started before 2026-12-04: carry each into docs/queue.md or claims/ (tools/claim.py), then git rm it."
 }

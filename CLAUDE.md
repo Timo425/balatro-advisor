@@ -74,10 +74,12 @@ work the workflow's reviewer didn't see, also checks 7 and 10-13 of
 `~/.local/share/balatro-advisor/reviews/`.
 
 Work that changed the advice, a judge or check, or a verdict later cards rely on also gets the
-outside families, within the skill's budget. End the report with `Outside review: yes, <why>` and
-the handoff when that is still owed or a finding is unsettled, otherwise `Outside review: no,
-<why>`. A diagnosis, number or verdict committed to docs or the queue outside a task gets one
-checker who re-derives it.
+outside families, by the skill's budget and the seats in `tests/fixtures/private/reviews/owed/README.md`.
+When that can't run here (a cloud session, or the quota is short) or a finding stays unsettled,
+finish and push as usual and leave a file in that folder, marked `soon` or `later`; the README says
+how to leave one and how to do the next. End the report with `Outside review: soon` or `later`, why
+and the file, or `Outside review: no, <why>`. A diagnosis, number or verdict committed to docs or the
+queue outside a task gets one checker who re-derives it.
 
 ## Working on the owner's PC
 

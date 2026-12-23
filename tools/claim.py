@@ -272,6 +272,10 @@ def main():
         if not ok:
             sys.exit("claim: push failed; run it again")
         print(f"{cmd}: {name} (pushed {git('rev-parse', '--short', 'HEAD').stdout.strip()}).")
+        if cmd == "release" and name != "direction-check" and not name.startswith("review-"):
+            print("If the work changed the advice, a judge or check, or a verdict later cards rely on, and the other model "
+                  "families haven't reviewed it: leave a soon- or later- file in tests/fixtures/private/reviews/owed/ "
+                  "(its README, after a pull) and push it. The owner needs no review prompt.")
 
 
 if __name__ == "__main__":
