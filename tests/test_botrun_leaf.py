@@ -14,7 +14,7 @@ def _gs(jokers, hand_len=5, consumables=(), discards_left=2, chips=0):
         "blinds": {"boss": {"name": "Verdant Leaf", "status": "CURRENT", "score": 400000}},
         "round": {"chips": chips, "hands_left": 4, "discards_left": discards_left},
         "jokers": {"cards": [{"key": k, "label": lbl} for k, lbl in jokers]},
-        "hand": {"cards": [{"label": f"C{i}"} for i in range(hand_len)]},
+        "hand": {"cards": [{"id": 100 + i, "label": f"C{i}"} for i in range(hand_len)]},
         "consumables": {"cards": list(consumables)},
     }
 
@@ -39,7 +39,7 @@ class PlayHandVerdantLeafTest(unittest.TestCase):
         botrun.NAMED_LOGGED.clear()
         self.enterContext(patch.object(botrun, "VERBOSE", False))
 
-    def _run(self, gs, analyses, *, sell_error=None, use_error=None, on_analyze=None):
+    def _run(self, gs, analyses, *, sell_error=None, use_error=None, move_error=None, on_analyze=None):
         state = copy.deepcopy(gs)
         calls = []
         idx = [0]
@@ -59,6 +59,11 @@ class PlayHandVerdantLeafTest(unittest.TestCase):
             elif method == "rearrange" and "jokers" in params:
                 js = state["jokers"]["cards"]
                 state["jokers"]["cards"] = [js[i] for i in params["jokers"]]
+            elif method == "rearrange":
+                if move_error is None or move_error == "no answer":
+                    state["hand"]["cards"] = [state["hand"]["cards"][i] for i in params["hand"]]
+                if move_error is not None:
+                    raise botrun.RpcError(move_error)
             elif method == "play":
                 state["round"]["chips"] += 1500
             return copy.deepcopy(state)
@@ -77,6 +82,29 @@ class PlayHandVerdantLeafTest(unittest.TestCase):
         with patch.object(botrun, "rpc", side_effect=fake_rpc), patch.object(botrun, "analyze", side_effect=fake_analyze):
             botrun.play_hand(100, log)
         return calls, log, idx[0], state
+
+    def test_cards_moved_into_the_order_the_play_was_counted_in(self):
+        gs = _gs([("j_raised_fist", "Raised Fist")])
+        best = {"best_play": _move(indices=[1, 3], arrange_indices=[3, 1, 4, 0, 2])}
+        calls, log, _, state = self._run(gs, [best])
+        self.assertEqual(calls, [("rearrange", {"hand": [3, 1, 4, 0, 2]}), ("play", {"cards": [0, 1]})])
+        self.assertEqual([c["id"] for c in state["hand"]["cards"]], [103, 101, 104, 100, 102])
+        self.assertIn("cards moved for this play: scored 1500, Best play's 1000", log)
+        self.assertEqual(botrun.NOT_FOLLOWED, [])
+
+    def test_cards_moved_though_the_answer_never_came(self):
+        gs = _gs([("j_raised_fist", "Raised Fist")])
+        calls, _, _, _ = self._run(gs, [{"best_play": _move(indices=[1, 3], arrange_indices=[3, 1, 4, 0, 2])}], move_error="no answer")
+        self.assertEqual(calls[-1], ("play", {"cards": [0, 1]}))
+
+    def test_cards_order_refused_or_of_another_hand_plays_as_the_hand_sits(self):
+        gs = _gs([("j_raised_fist", "Raised Fist")])
+        for order, error in ([3, 1, 4, 0, 2], "no"), ([3, 1, 4, 0], None), ([0, 1, 2, 3, 4], None):
+            with self.subTest(order=order):
+                botrun.NOT_FOLLOWED.clear()
+                calls, _, _, _ = self._run(gs, [{"best_play": _move(indices=[1, 3], arrange_indices=order)}], move_error=error)
+                self.assertEqual(calls[-1], ("play", {"cards": [1, 3]}))
+                self.assertEqual(len(botrun.NOT_FOLLOWED), 1)
 
     def test_sell_first_succeeds_reanalyses_and_plays_with_post_sale_order(self):
         gs = _gs([

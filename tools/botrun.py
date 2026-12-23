@@ -91,7 +91,7 @@ verdict on the advice. As of 2026-10-24 the bot:
   the pack deals a hand), a pack
   pick that goes on cards whose value names none ("no cards named"), a skip whose tag is not
   valued at all (Foil, Double, Juggle on a Small blind…), and a blind whose analysis failed: it
-  plays (an analysis past `ANALYSIS_TIMEOUT_S`, 300 s, counts as failed there; anywhere else it
+  plays (an analysis past `ANALYSIS_TIMEOUT_S`, 30 minutes, 300 s until 2026-12-23, counts as failed there; anywhere else it
   ends the run, logged as "errors", as a 20-card hand at The Mark did, 2026-11-19). With
   `--deadline S` each analysis answers by about S seconds with what it has then (the advisor's
   `time_limit`: Best play's leader so far, a shop's first ranking, with its packs, rerolls and tarots not
@@ -99,12 +99,12 @@ verdict on the advice. As of 2026-10-24 the bot:
   deadline aren't compared with runs without one; a blind select's answer so far, its skip-or-play
   not valued when the limit comes first: the bot plays), listed in the run's
   `time_limited`; the steps that can't stop yet (the joker pool's screen before a shop's first
-  ranking, a held tarot's value in a blind) run on, the process limit then S + 120 s, at least 300 s. With
+  ranking, a held tarot's value in a blind) run on, the process limit then S + 120 s, at least `ANALYSIS_TIMEOUT_S`. With
   `--budget small|large|N` in its place, the same stops at a count of simulated decisions (`analyze
   --budget`, the advisor's `progress::BUDGETS`): a run at a budget plays the same on its seed on any
   machine and load, so runs at one budget pair before and after a change; logged as `budget`, its
   count `budget_decisions` and `time_limited`, and not compared with runs at another count or
-  none. Its process limit is 1200 s (`BUDGET_TIMEOUT_S`): the one thing the load still decides. Skip-or-play
+  none. Its process limit is 30 minutes too (`BUDGET_TIMEOUT_S`): the one thing the load still decides. Skip-or-play
   doesn't read the tags held (gap 21). Vouchers move the money a run holds: compare runs on
   either side of 2026-11-02 knowing it, and of 2026-12-05: before, from the second round each
   shop had the round before's payout in place of its own (`cash_out`; a median $4 short at
@@ -119,7 +119,9 @@ verdict on the advice. As of 2026-10-24 the bot:
   analysis (`play_jokers`; the log's "jokers ... for this play" with the score against the
   advice's); before, the play went on the row as it sat. Where it can't (the row isn't the one
   the order names, as when Best play's sale wasn't made; the game refuses), `not_followed`
-  ("blind: jokers ...") says why. Since 2026-12-20 it also sells a joker in a blind when Best
+  ("blind: jokers ...") says why. Since 2026-12-23 it moves the hand's cards for a play the same way
+  (`arrange_indices`, `play_cards`; "cards moved for this play" in the log, "blind: the cards'
+  order ..." in `not_followed`); before, some plays scored less than the advice's. Since 2026-12-20 it also sells a joker in a blind when Best
   play names one (Verdant Leaf: `sell_index` / `sell_key`, checked through `sell_for`, before any
   consumable use), then re-analyses the board it leaves; a refused sale goes in `not_followed`
   ("blind: sell X first") and the bot plays Best play's best move without a sale instead.
@@ -336,7 +338,9 @@ def keep_state(screen):
     return path
 
 
-ANALYSIS_TIMEOUT_S = 300
+# A stop for an analysis that hangs, not a limit on slow ones: a slow one answers the same, later (300 s
+# until 2026-12-23, which cut two runs on big hands: 20 cards at The Mark, about 35 at The Wheel)
+ANALYSIS_TIMEOUT_S = 1800
 # `--deadline`: each analysis answers by then with what it has (`balatro-advisor analyze
 # --deadline`), its process limit a margin above it for the steps that can't stop yet
 DEADLINE_S = None
@@ -347,7 +351,7 @@ DEADLINE_MARGIN_S = 120
 # quieter PC doesn't replay), so it's generous: the steps a budget can't stop (an Arcana pack, a
 # shop's pool screen) took up to about a minute at `small` on a loaded PC (2026-12-07)
 BUDGET = None
-BUDGET_TIMEOUT_S = 1200
+BUDGET_TIMEOUT_S = 1800
 # the named budgets' counts (`progress::BUDGETS`), logged with a run so a series names its count;
 # checked against the advisor's own where an answer at the budget says it (`time_limit.budget`)
 BUDGET_COUNTS = {"small": 57_000, "large": 570_000}
@@ -402,6 +406,8 @@ def analyze(sims, quick=False, keep=None):
         proc.communicate()
         ANALYSIS_S += time.monotonic() - t
         keep_state("error")
+        if VERBOSE:
+            print(f"  (analysis stopped after {limit:.0f} s)")
         raise AnalysisTimeout(f"analysis timed out after {limit:.0f} s") from None
     except BaseException:
         # (Ctrl-C: its own session doesn't get the terminal's signal, so it's stopped here)
@@ -409,7 +415,12 @@ def analyze(sims, quick=False, keep=None):
         proc.wait()
         raise
     out = subprocess.CompletedProcess(proc.args, proc.returncode, stdout, stderr)
-    ANALYSIS_S += time.monotonic() - t
+    took = time.monotonic() - t
+    ANALYSIS_S += took
+    if VERBOSE and took > 60:
+        # (what a blind select or a use before a move does isn't printed: tools/bench_split.py takes
+        # a run that prints nothing for 40 minutes for a hung one)
+        print(f"  (a slow analysis: {took:.0f} s)")
     if out.returncode != 0:
         # (the state it failed on, for a fixture: kept whatever the screen)
         keep_state("error")
@@ -814,19 +825,22 @@ def play_hand(sims, log):
     # the jokers' order Best play valued its play on (`joker_indices`: a Blueprint moved to copy
     # what scores most for this hand, gap 37), set right before it, after the uses above
     moved = play_jokers(bp, gs, log)
-    idx = [i for i in bp["indices"] if i < len(hand)]
+    # and the cards' order it counted the play in (`arrange_indices`)
+    placed = play_cards(bp, gs, log)
+    idx = placed or [i for i in bp["indices"] if i < len(hand)]
     if bp["action"] == "discard" and gs["round"]["discards_left"] > 0:
         rpc("discard", cards=idx)
     else:
         before = (gs.get("round") or {}).get("chips") or 0
         after = rpc("play", cards=idx)
-        if moved:
+        if moved or placed:
             # what the moved play scored against what Best play counted for it (the round's
             # chips, which a won blind's answer still holds: BalatroBot's play.lua answers at the
             # cash-out screen)
             got = ((after or {}).get("round") or {}).get("chips")
             rng = bp.get("score_range")
-            log.append(f"jokers {', '.join(bp['jokers'])} for this play: scored "
+            how = " and ".join(([f"jokers {', '.join(bp['jokers'])}"] if moved else []) + (["cards moved"] if placed else []))
+            log.append(f"{how} for this play: scored "
                        f"{'?' if got is None else f'{got - before:.0f}'}, Best play's {bp.get('score', 0):.0f}"
                        + (f" ({rng[0]:.0f}-{rng[1]:.0f})" if isinstance(rng, list) and len(rng) == 2 else ""))
             if VERBOSE:
@@ -864,6 +878,43 @@ def play_jokers(bp, gs, log):
     if got != want:
         return not_followed(f"the row came out {', '.join(got)}")
     return True
+
+
+def play_cards(bp, gs, log):
+    """Puts the hand in the order Best play counted its play in (`arrange_indices`, there only where
+    the hand as it sits scores less: the cards to play first, in order, then the kept ones), as a
+    player drags them: the game scores the played cards left to right (state_events.lua
+    `play_cards_from_highlighted` sorts them by where they sit) and then the held ones (Raised Fist's
+    Mult before a Steel card's x1.5). Returns the played cards' new places, None when the hand
+    wasn't moved. Where the order isn't one of this hand, or the game refuses it, the play goes as the
+    hand sits, counted in `not_followed`. Runs before 2026-12-23 never moved the cards: some of their plays
+    scored less than Best play's, three of 412d099's runs lost on a last hand shown as a sure win."""
+    places, n = bp.get("arrange_indices") or [], len(bp["indices"])
+    if bp["action"] != "play" or not places:
+        return None
+    hand = cards(gs, "hand")
+
+    def not_followed(why):
+        NOT_FOLLOWED.append(f"blind: the cards' order for this play ({why})")
+        if VERBOSE:
+            print(f"  (not followed: {NOT_FOLLOWED[-1]})")
+        return None
+    if sorted(places) != list(range(len(hand))) or set(places[:n]) != set(bp["indices"]):
+        return not_followed("not this hand's")
+    want = [hand[i].get("id") for i in places]
+    why = "the hand came out otherwise"
+    try:
+        rpc("rearrange", hand=places)
+    except RpcError as e:
+        log.append(f"cards for this play refused: {e}")
+        why = "refused"
+    # read back whatever it answered: an answer that never came can follow a move made
+    # (rearrange.lua sets the order first, then answers)
+    got = [c.get("id") for c in cards(rpc("gamestate"), "hand")]
+    if got == want:
+        return list(range(n))
+    not_followed(why)
+    return None if got == [c.get("id") for c in hand] else [got.index(i) for i in want[:n]]
 
 
 def worth(o, a):
@@ -2142,7 +2193,7 @@ def main():
     p.add_argument("--sims", type=int, default=100, help="advisor round simulations (fewer = faster)")
     p.add_argument("--deadline", type=float, default=None,
                    help="each analysis answers within about this many seconds with what it has then (balatro-advisor analyze --deadline); "
-                        "the run's `time_limited` lists those that did; the process limit is this plus 120 s, at least 300 s")
+                        "the run's `time_limited` lists those that did; the process limit is this plus 120 s, at least 30 minutes")
     p.add_argument("--budget", default=None,
                    help="in place of --deadline, each analysis answers at this work budget (balatro-advisor analyze --budget: small, "
                         "large or a number of simulated decisions), the same on any machine and load; logged as `budget`; "
