@@ -66,6 +66,52 @@ What it changes: neither the advice nor the bot; where `tools/botrun.py --game n
    _Done 2026-12-19 ([in full](queue-history.md#the-colab-pilot)): `tools/colab_run.py` sets a machine up, plays, pulls the runs and stops it. A run there matches the main PC's move for move (BAVANG02, `--budget small`: the same log, money, jokers, and all 18 saved analyses). The game was slow there because Colab has no sound device; fixed (2c172eb: 11.0 → 1.4 minutes on that probe). A machine left alone kept running for at least 117 minutes; longer is untried. v5e machines were twice not free. Units: 600 → 589.6 over all of it. Left of this card: step 2, the split batch._
 2. **The split batch.** The seeds shared between the main PC and two machines, TPU v5e by default (the owner's choice 2026-12-18: with two machines at most and the main PC awake while they run, the batch's hours matter more than the units, which lapse unused after 90 days; about 22 units a batch, so about 9 batches a month on the 200), high-RAM CPU machines when no v5e is free; every machine on the same commit and build, checked before it starts. Each finished seed's run leaves the machine as soon as it ends (pulled by the main PC, or pushed by the machine: what step 1 shows survives decides which; a push needs a credential on the machine, the owner's call), never kept there for later; a machine stops itself when its seeds are done (`google.colab.runtime.unassign()`) as well as the main PC stopping it. Until step 1 shows a machine survives the main PC's suspend with its results safe, a split batch runs while the main PC is awake. An LLM batch on Colab (the card "An LLM choosing over the advice…", step 3's amendment of 2026-12-19) runs on high-RAM CPU machines, the owner's word, and needs the per-seed pull and the resume written there.
 
+## A huge hand answered in time: a simpler simulated player past about a dozen cards
+
+Where: any (the saved hands below; no game needed)
+
+_Placed near the top 2026-12-23 on the owner's word ("these seem important"; both this and the card below, this one first), on their idea: a person with a huge hand, some of it face down, doesn't search it all; the bigger picture says what to do, even at some cost in quality._
+
+_In play: Best play answers a huge hand (Juggle Tags) within the page's 30 s, where it now often gives none before you move._
+
+Worth: rare, but there is no answer at all. On the live page 7 of 7 analyses of a 28-card hand (BLZMQ7NJ, The Eye) were stopped by the owner's next move after 27-257 s, none finished; of the 10 of 13-14 cards 6 finished, in 5-63 s (17 of about 4,200 hand analyses in all, `timings.jsonl`, code of 2026-10). In the 412d099 batch 1 of 25 runs was cut: BAVANG22 at The Wheel, 17 cards with 2 face down, past 300 s on an 8-core Colab machine, its boss' blind select just before it too. Saved hands of 13 or more cards: 12 states on 2 of the owner's seeds, 1 of the bot's.
+
+What there is (docs/design.md gap 20, D10, gap 25): past 12 cards Best play already tries at most 256 plays and the structure's discards, and a face-down hand is decided on 4 draws. What costs is each of those moves' simulated rounds: on a built 14-card face-down hand the simulated player's search for a hand's best play was 85% of the time, the vote over the draws 98% with it.
+
+What it changes: the simulated player's choices in a round dealt far more cards than usual, and Best play's depth there. To try, one at a time: (a) its best play from the structure's strongest few plays instead of every subset of 16 cards; (b) 1 or 2 draws of the face-down cards instead of 4; (c) the look-ahead left out of those decisions (`play_on_instead`, 77% of the rounds on 7JR7ZTZ6's face-down hand); (d) the race stopped once every move left wins almost surely and nothing else tells them apart (a general stop saved 6% and its picks leaned worse, gap 1: only there); (e) fewer candidate moves. A hand of the usual size stays as it is, bit for bit.
+
+Prompt:
+```
+1. Read gap 20, gap 25 (c), D10 and docs/workflow.md. Baseline: time and pick, quick pass, on the saved hands: tools/find_saves.py hand:13 --screen selecting_hand --all (BLZMQ7NJ, MXW8ATQD), BAVANG22's (bot-colab-split-412d099-a3/shops/BAVANG22/a5-r10-056-error.jkr, and the blind select a5-r9-055-error.jkr) and hand32-stuck.jkr, all under ~/.local/share/balatro-advisor. Few states and mostly one situation: build more (Juggle Tags added to saved blinds, with and without a face-down boss).
+2. Profile first, then the cuts above one by one: the time each saves, and its pick judged against the full search's by the history judge.
+3. Keep a cut where its picks aren't judged worse than a small, stated loss; label it (register, `heuristics`). Stop when the hands answer within 30 s on the main PC, or say what is left.
+
+Done = the saved huge hands answer within 30 s with their loss measured, and every hand of 12 cards or fewer is unchanged (snapshot).
+```
+
+## Simulated rounds faster with the same answers: the December profile's plan
+
+Where: any (the timing set; the last timing on timo-PC)
+
+After: Copy-joker boards' analysis time: score a copy's moves only where they can change the hand
+
+_Placed near the top 2026-12-23 on the owner's word, below the card above. It changes `engine/score.rs` and `sim.rs` all through: start it when the cards claimed there have landed, and not beside the card above._
+
+_In play: every answer sooner, on the page and in the bot, none of them different._
+
+Worth: nearly all of an analysis is simulated rounds (98.7-99.8% of the CPU on 6 profiled states), so a cut there shortens every hand, shop and batch about as much. The profile of 2026-12-19 on 738e4ef estimates 2.8-4.5x on the standard timing states and 4-8x on a slow hand with face-down cards with every output the same; those are estimates, no part of it is built. Before it, the Neon card's cuts gave a measured 2.35x on shops and 1.93x on hands (09d9fbf).
+
+What it changes: speed only. The plan is `~/.local/share/balatro-advisor/experiments/rollout-floor/738e4ef/report.md` section 6 (timo-PC; elsewhere profile anew), in three stages, each its own commit: (A) work repeated for nothing (a board cloned for every discarded card, The Hook's pairs, `leaf_choice`'s cache key); (B) a `Board` that is cheap to clone, and no small allocations inside a decision (4.25 billion on the face-down hand); (C) fewer scorings where a joker reads the held cards (Blackboard, Raised Fist, Shoot the Moon), kicker rules beyond the one there is.
+
+Prompt:
+```
+1. Read the report, the `optimize-performance` skill if this machine has it, and docs/workflow.md. Profile again on today's main: which of the plan's parts have landed or moved since 738e4ef (the copy-joker card did some of A and C).
+2. One stage at a time, the largest measured share first, in the one engine (no second fast path). After each: the snapshot with zero difference (a budget one too), the parity tier where `engine/` changed, `tests/player.rs` where `sim.rs` did, and old against new timed on tools/timing-states.txt and a slow face-down hand (7JR7ZTZ6 a7-r22).
+3. A stage that gains under about 10% is left out, and said so. Stages left when a chat ends stay here as this card.
+
+Done = each stage landed or left out with its number, and README's speed line updated.
+```
+
 ## An LLM choosing over the advice, as a way to play this repo supports: the comparisons, the 25 seeds, the README
 
 Where: local (bot runs on the benchmark seeds, natively; the agent runs through the owner's Mistral Vibe sign-in)

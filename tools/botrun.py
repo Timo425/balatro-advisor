@@ -339,7 +339,7 @@ def keep_state(screen):
 
 
 # A stop for an analysis that hangs, not a limit on slow ones: a slow one answers the same, later (300 s
-# until 2026-12-23, which cut two runs on big hands: 20 cards at The Mark, about 35 at The Wheel)
+# until 2026-12-23, which cut two runs on big hands: 20 cards at The Mark, 17 with 2 face down at The Wheel)
 ANALYSIS_TIMEOUT_S = 1800
 # `--deadline`: each analysis answers by then with what it has (`balatro-advisor analyze
 # --deadline`), its process limit a margin above it for the steps that can't stop yet
