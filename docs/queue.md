@@ -37,6 +37,7 @@ Older checks and finished steps: [queue-history.md](queue-history.md). Words lik
 - *Not benchmark evidence:* the LLM runs on BAVANG02, 01b59e6's runs on BAVANG23 with a Blueprint and a Brainstorm added, and the runs set up from saved states for a8cc104 and 57dea21.
 
 Finished since the last direction check:
+What a shop's "shop options" step spends a third of the shop on
 
 ## Queue
 
@@ -989,17 +990,29 @@ Worth: the same pairs judged at either side's depth read for that side: seed 43'
 
 What's wrong: the judge plays on with the analysis' own goals and policy and re-chooses a consumable's target with its own values (`advise/play.rs` the judge's play-on and `utility`; `history.rs` "its consumable's target as the code now chooses it"): the hypothesis, open. What it changes: first the cause (judge the seed's pairs with the target fixed to each pick's own, then with the goals of one side for both); then either a judge both sides share (one fixed setting, each pick's own target) or the history check running every judge both ways round and reporting both. Test level 1: the seed's pairs as the placebo, both readings agreeing in sign.
 
-## What a shop's "shop options" step spends a third of the shop on
+## A blind's quick pass works out the odds of planets you don't hold
 
-Where: any (a profile on saved shops; no change to the advice)
+Where: any (the snapshot, the timing set; no game needed)
 
-_In play: nothing yet; it says where a third of a shop's time goes, before any of it is turned down._
+_In play: a hand's first advice comes about a seventh sooner; nothing it says should change._
 
-_Found 2026-12-23 by "What each part of the depth buys" (docs/design-history.md H89, on 68fcaa5): no budget turned there reached it._
+_Found 2026-12-23 by "What a shop's "shop options" step spends a third of the shop on" (docs/design-history.md H89, "The shop options step", on 12f6671)._
 
-Worth: 27 of the timing set's 82 s of shops (33%), the largest step; with it, the second valuation of every option where the long run built again counting money past the cap keeps or lets go other jokers (`advise.rs` `same_fates`; 5-44 s of a shop's 19-129 s on 12 of 58 rich visits with a rental or money joker, amended onto the depth card 2026-12-22 by "Money past the cap after 25e5dac", not measured by H89); the deck changes' rounds (300 → 150) and the money's walks (2000 → 1000) at half moved a shop's time −1.3% and −1.4%, within one run's noise. The rest of it isn't attributed.
+Worth: the timing set's hands 24.6 → 21.6 s, −12% (`tools/timing.py` on the cloud VM; its shops +2%, where it changes nothing); the planets' odds are 3.3 of the 3.6 s its five hands spend in the step logged as "shop options" (14% of a hand). With the probe (the fixtures repo's `patches/shop-options-substeps-2026-12-23.patch`, `BAV_DEPTH=heldplanets=1`), 11 of 11 analyses came out the same, times aside: the five timing hands and 6 of the 11 saved hands in a blind holding a planet or a High Priestess (2 a seed of 3 seeds; `tools/find_saves.py owned:c_jupiter,...,owned:c_high_priestess --screen selecting_hand --all` finds 11, and one fixture). The probe is incomplete: it leaves out the last planet used, which a held Fool's value reads (found by the task's review: on N2ELPHBR a1-r3, a Fool held after Uranus, the Fool's value drops from 0.763 to 0.61 and the options and tarots change; 5 of the 6 saved in-blind states with a Fool are after Uranus, one blind of one seed).
 
-What's wrong: `advise.rs` `shop_options` (the packs, tarots, planets, vouchers and the reroll beside the jokers) is timed as one step. What it changes: nothing in the advice; a profile (the `optimize-performance` skill: the substeps timed, or a sampling profiler) on the timing set's shops and the slowest kept bot shops, naming each substep's share and the budget that sets it, then a row for each in H89's table where one can be turned alone. Test level 1 only if a budget is then turned.
+What's wrong: `shop_options` works out every planet the game can offer (`offered_planets`: each its round on `Options::sims`, the next ante's boss on half, this ante's earlier blinds) on every pass, where on a blind's quick pass, by the code, only a planet you hold, the last planet used with a Fool held (it copies that one), or all of them with a High Priestess held (her value is the best two), are read; other readers there not ruled out. What it changes: that list on a blind's quick pass (and its full pass, if what reads it there is the same), nothing else; test level 1: the snapshot unchanged on every fixture (meant as a pure speedup), the 11 held-planet hands, the fixture and the Fool states compared field for field, timing old against new.
+
+## Every tarot and spectral that goes on cards is raced for its targets in every shop
+
+Where: any (a profile and the shop check on saved shops; no game needed)
+
+_In play: a shop's advice could come up to a fifth sooner, if a cheaper way to value the tarots you aren't offered moves no pick._
+
+_Found 2026-12-23 by "What a shop's "shop options" step spends a third of the shop on" (docs/design-history.md H89, "The shop options step", on 12f6671)._
+
+Worth: the tarots and spectrals (`tarot_values`) are 27% of the timing set's shops (23.0 of 85.3 s) and 22% of the five slowest bot shops (102 of 469 s, unrestricted); of their CPU on the timing shops, the pool's tarots and spectrals that go on cards (no option takes them as its own value, `valued_singly`), each raced for its targets on one sampled hand, are 67%, and the pool's spectrals that go on none 12%: so about a fifth of a shop. On the 10 rich visits valued twice, the second valuation races every one again (43 s of 454). Halving the screened race's cap or its first batch cut the timing shops' simulated decisions (the analysis' `work`, unmoved by load) by 5.0% and 3.7% only (timed: −3% and 0%, at load 3-4), moving no top option of 48 shops. That the count of races (about 21 a shop) costs more than their rounds is a hypothesis: no run counted each race's rounds or the sets left after each batch (45 of the 112 races have fewer than 10 sets, 45 have 30 or more). What the pool's values move in the picks isn't measured.
+
+What's wrong: every tarot and spectral the game can offer is valued in every shop, the pool's for packs, what money buys (`value::Spending`), The Emperor and the tags' packs, each one that goes on cards by a target race of its own. What it changes: first what those values move (the shop check on the 144 judge shops with them from a cheaper estimate: one race per kind of effect, the previous shop's, or the odds alone), then whichever moves no pick judged worse, and the second valuation reading the first's tarot values where its long run doesn't change them. Test level 1.
 
 ## Typical hands moved on by the engine's own after-hand step
 

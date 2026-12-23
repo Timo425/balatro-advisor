@@ -1534,7 +1534,8 @@ at the end of this section with the next number.
   **Where a shop's time goes** (the five timing shops, 82 s): the shop options step 33% (`shop_options`:
   the packs, tarots, planets, vouchers and the reroll; no budget turned here reaches most of it), By Ante 8 21%, the pool's
   screen 11%, saves 10%, the step logged as "outlook" 9% (skip-or-play's work and the outlook), the pool's refine 8%. A hand's quick pass
-  (22 s): Best play 52%, the growth played for 14%, the step logged as "shop options" (the held consumables' values) 14%.
+  (22 s): Best play 52%, the growth played for 14%, the step logged as "shop options" (the held consumables' values) 14%
+  (below, "The shop options step, profiled": almost all of it the planets' odds).
 
   | Budget (register) | Turned to | Time (timing set) | Best play picks moved (judged) | Shop tops moved (judged) |
   |---|---|---|---|---|
@@ -1615,6 +1616,85 @@ at the end of this section with the next number.
   `unseen_done`'s stop at two alike, 3 draws differ from 4 only where the first two disagree
   or a draw uses a consumable first).
   Not measured: 3 draws on the other 31 hands; how often the bot meets a face-down hand.
+
+- **The shop options step, profiled** (2026-12-23, on 12f6671, the same cloud VM; the queue card
+  "What a shop's "shop options" step spends a third of the shop on"). Nothing in the advice
+  changed: a measurement patch timed the step's parts (`BAV_SUBSTEPS`: the time between marks on
+  the analysis' thread, and inside `tarot_values` each tarot's CPU time summed over the threads)
+  and turned the budgets found there (`BAV_DEPTH`, as above); unset, its analyses on the timing set
+  came out the same field for field as the first probe's (both patched builds; not compared with
+  a clean 12f6671, the patch adding only timers and knobs read from the environment). The patch is the fixtures repo's
+  `patches/shop-options-substeps-2026-12-23.patch`, the raw runs `reviews/shop-options-substeps-2026-12-23/`.
+  One unrestricted analysis a state: the timing set (its five shops 85.3 s, the step 26.9 s, 32%,
+  as above), the 12 rich visits valued twice (amended onto the card 2026-12-22: 453.7 s, the step
+  168.8 s, 37%) and the five slowest bot shops (468.7 s, the step 136.0 s, 29%).
+
+  **Where it goes.** The tarots and spectrals (`tarot_values`): 23.0 s of the timing shops' 26.9 s
+  (85%, 27% of a shop), 102 s of the bot shops' 136 s (75%). Every tarot and spectral the game can
+  offer is valued in every shop, about 38 a shop: one no option takes as its own value (not on
+  offer, held or in the open pack: `valued_singly`) because packs, what money buys and The
+  Emperor read the pool's values. Of their CPU on the timing shops (80.9 s over 4 cores), the
+  pool's that go on cards, each raced for its targets on one sampled hand (`TarotBudget`'s screen:
+  a first batch of 16 rounds, `TARGET_FIRST`, to at most 48, `TAROT_SCREEN_ROUNDS`; odds on 60,
+  `screen_sims`), take 67%; those on offer or held, on 4 sampled hands at the full budget (to 128
+  rounds, odds on 150), 19%; the pool's spectrals that go on no card, simulated on 60 rounds, 12%.
+  By work, the target races take 78% of it and the best set's odds 8%; of `tarot_values`'
+  projection work (a separate run on the five shops), the rounds played (each a deck projected to
+  Ante 8, `LongRun::deck_rounds`) 63 s of CPU and the money a deck earns (`deck_income`) 15 s. The planets' odds: 3.9 s (14%) on the timing
+  shops, 19 s (14%) on the bot shops: every planet the game can offer, each its round on 300
+  (`Options::sims`), the next ante's boss on 150 and this ante's earlier blinds on 300. In a blind
+  the quick pass's step is the same planets' odds (3.3 of 3.6 s on the timing hands, 14% of a hand):
+  there, by the code, a planet or a High Priestess you hold reads them, and a Fool you hold reads
+  the last planet used (`shop_options`, The Fool's value: found by this task's review, after the
+  row below was run, whose probe left that planet out; on a saved hand holding a Fool after Uranus,
+  N2ELPHBR a1-r3, the probe drops the Fool's value from 0.763 to 0.61). The rest of the step (the shop's
+  jokers and pairs, vouchers, rerolls, packs, Standard packs, your jokers' chances) is under 1% on
+  the timing shops; on the bot shops the full-row sale's pool (below) is 11% (15 of 136 s), the
+  rest under 1%. On the rich visits, 10 of the 12 valued twice: the second valuation (where
+  the long run built again counting money past the cap keeps or lets go other jokers) took 102 s of
+  the 454 s: every tarot and spectral valued again on it (43 s; the planets and the money tarots again, 13 s), the full-row sale's pool (Judgement, Wraith, The
+  Soul) projected again on it (31 s, each pool joker on By Ante 8's rounds), the long run built
+  again itself (13 s; 8 s more on the 2 not valued twice, where the step timer counts it in
+  "ranking"); on two of the bot shops the first valuation's full-row sale pool took 5.3 and 8.8 s.
+
+  **The race's budgets.** Halving the screened race's cap or its first batch cut the timing
+  shops' simulated decisions (the analysis' `work`, which load doesn't move) by 5.0% and 3.7%,
+  a little more than the sampled hands (3.4%) and the planets' rounds (3.3%) cut; their timed totals, at
+  load 3-4 on the 4 cores, read −3% and 0%. Of the timing shops' 112 races, 45 have fewer than
+  10 sets and 45 have 30 or more. That the count of races (about 21 a shop, one for each tarot
+  and spectral that goes on cards) costs more than how far each runs is a hypothesis: no run
+  counted each race's rounds or the sets left after each batch.
+
+  | Budget (register) | Turned to | Time (timing set; work: the shops' simulated decisions) | Best play picks moved | Shop tops moved |
+  |---|---|---|---|---|
+  | the screened tarots' race cap (`TAROT_SCREEN_ROUNDS` 48) ‡ | 24 | hands +1%, shops −3% (work −5.0%) | not run ¶ | 0 of 48; 1 top-3 list |
+  | the screened tarots' race's first batch (`TARGET_FIRST` 16, the screen's only) ‡ | 8 | hands +3%, shops 0% (work −3.7%) | not run ¶ | 0 of 48; 2 top-3 lists |
+  | sampled hands for a consumable on offer or held (4) ‡ | 2 | hands −3% (none changed there), shops −4% (work −3.4%) | not run ¶ | 0 of 48; 1 top-3 list |
+  | the planets' rounds (`Options::sims` 300, their odds only) ‡ | 150 | hands −5%, shops −5% (work −3.3%) | not run ¶ | 1 of 48 (BLZMQ7NJ a5-r13: the base's Standard Pack, which the judge doesn't play → Celestial Pack: not judged); 3 top-3 lists |
+  | a blind's quick pass works out only the planets held (all with a High Priestess held; not a budget) ‡ | held only | hands −12% (24.6 → 21.6 s), shops +2% (none changed there) | none: 11 of 11 analyses the same (the 5 timing hands; 6 of the 11 saved hands in a blind holding a planet or High Priestess, 2 a seed of 3 seeds); a held Fool's last planet left out (above) | — |
+
+  ‡: `tools/timing.py` (each state twice, the builds in turns; base and row the same build, the row
+  by `BAV_DEPTH`); work from one run a row (the sweep). The VM's load moved between rows: the
+  base's shops read 93.7 s and 106.5 s in two of them, so only each row against its own base
+  counts, and the sampled hands' row moved the hands −3% where it changes nothing there: about
+  this run's noise. The shops' picks are `shop_picks` on H89's 48 shops (every third of the
+  judge's 144) and `shop_judge` on those moved; the base's first 32 shops ran on the VM before it
+  was replaced mid-run, so the check's own times don't compare. ¶: not run: each reaches Best play
+  only through a held consumable: the sampled hands not at all in a blind (a held one is valued on
+  the hand on screen), the planets' rounds through a held planet, High Priestess or Fool, the
+  race's two rows through a held tarot's tip for a later hand (`kept_decks`, raced on the screen's
+  budget); how many of the history check's 129 in-blind states hold one wasn't counted. The race's
+  first batch at 8 was turned down earlier for the full race (the register: it dropped the best
+  targets).
+
+  **What it argues for** (the queue's follow-ups). No budget of the step's buys much by being
+  turned down: each at half cuts 3-5% of a shop's work, and of 48 shops' top options one moved (the planets' rounds, not judged) and three not at all; a card for any would first
+  measure the time again on a quiet machine. Where the time is: the tarots and spectrals the game
+  can offer, every one that goes on cards raced each shop: a cheaper way to value the pool's, or the second valuation
+  reading the first's (one card, "Found along the way"); and a blind's quick pass skipping the
+  planets nothing there reads (a card: about a seventh of a hand). Not measured: what the pool's
+  tarot values move in the picks (packs, money, The Emperor), the step on shops with an open
+  pack, the bot's shops at its work budget.
 
 ## The parity tier's first run
 
