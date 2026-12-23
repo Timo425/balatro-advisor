@@ -45,6 +45,7 @@ Best play's round cap at 3,200
 Bot runs on rented Colab machines: the pilot, then a batch split between them and the main PC
 Fix-forward after 682b2bc: the hand planets go to by Ante 8 read without this ante's boss; what a price costs by Ante 8 traced (gap 12, gap 17)
 The hands' times played valued (gap 18's rest)
+Typical hands moved on by the engine's own after-hand step
 
 ## Queue
 
@@ -1197,34 +1198,20 @@ Worth: the tarots and spectrals (`tarot_values`) are 27% of the timing set's sho
 
 What's wrong: every tarot and spectral the game can offer is valued in every shop, the pool's for packs, what money buys (`value::Spending`), The Emperor and the tags' packs, each one that goes on cards by a target race of its own. What it changes: first what those values move (the shop check on the 144 judge shops with them from a cheaper estimate: one race per kind of effect, the previous shop's, or the odds alone), then whichever moves no pick judged worse, and the second valuation reading the first's tarot values where its long run doesn't change them. Test level 1.
 
-## Typical hands moved on by the engine's own after-hand step
-
-Where: any (the parity tier only if `Board::after_hand` itself changes)
-
-_In play: a joker's share of the typical hand (the page's %, and the score gain in the shop's tables) now counts Card Sharp's later hands and Acrobat's last, but Card Sharp still reads about three quarters of what its rounds give it (a 27% share on a board where its rounds without it score 35% less and the boss's chance falls from 48% to 2%), Loyalty Card reads as all or nothing, and Ice Cream's and Green Joker's change over a round isn't counted._
-
-_Left 2026-12-22 by "Sampled hands that aren't the round's: Card Sharp's later hands, the hand size" (its commit names it; the reviews: the fixtures repo's `reviews/2026-12-22-1936-sampled-hands-*.md`)._
-
-Worth: small in picks. That card's change moved none of 194 shops' top three picks (the 144 judge shops and 50 with Card Sharp, Acrobat, Dusk, Supernova or Obelisk owned), and typical reaches no Best play pick; its effect is the page's share and `rank_value`'s ×0.1 term (which jokers of the pool the shop simulates in full: 4 of 76 fixtures swapped one). Card Sharp is owned in 933 of the owner's 6,533 states (9 of 53 seeds), Loyalty Card's pool score gain reads exactly 0 on 38 of the 76 fixtures and exactly 3.0 (its ×4 on every deal) on 5.
-
-What's wrong: `sim::typical_hands_detail` moves its rounds on by hand, copying part of `Board::after_hand` (the hand types' counts, the hands left, `deck_remaining`): (1) the rest of what the game moves isn't counted: the run's `hands_played` (Loyalty Card's turn: every deal at the save's count), Ice Cream's and Seltzer's wear, the growth `engine::CHANGE_IN_ROUND` names (Green Joker, Ride the Bus, Obelisk's), a joker eaten; (2) each deal is dealt fresh from the full deck and its play is the best at a round's first hand, so the deals repeat a type less than the simulated rounds (on FHEJG3QR a3-r4, 49-59% of the later hands there; Card Sharp's typical share is 27% where the simulated rounds, every hand played, score 35% less without it: 5,880 against 3,846 over 2,000 rounds, measured 2026-12-22 at ba61986); (3) the mean is a hand's, so a joker that adds hands moves it only through the jokers that read the round (Burglar added beside Card Sharp gains 0.14-0.20 on 5 fixtures, through Card Sharp's repeats over more hands alone: its 3 hands themselves count nothing there); beside Acrobat or Dusk the other way, by reading only: their ×3 on 1 deal in 7 rather than 1 in 4, so Burglar would read lower, no fixture runs it (Acrobat owned on one bot seed, BAVANG18). The fix: the round moved on by `Board::after_hand` on each deal's scored outcome (its `meta` rebuilt when the jokers change), and the later hands dealt from what the round leaves (the held cards kept, drawn from the shrinking pile) while every board compared still sees the same draws; or measured to be small and recorded in the register row "Typical hands". Changes the valuation; test level 1.
-
 ## Fix-forward after ba61986: a sampled hand's size from the round it stands for, and what the typical hand's text gets wrong (gaps 4 and 12)
 
 Where: any (the owner's saves named below; the parity tier for item 2)
-
-After: Typical hands moved on by the engine's own after-hand step
 
 _In play: under The Manacle, or with a Juggle Tag used, "use The Chariot now or keep it" imagines later hands of the usual size, not of the round you're in. Nothing seen so far where that costs you._
 
 _Parked 2026-12-23 by the outside review of ba61986~1..b025e77 (Astra's report: the main PC's `~/.local/share/balatro-advisor/reviews/2026-12-23-1728-b025e77-sampled-hands-gpt-6.3-astra-high.md`). Card Sharp's later hands hold up. The other half of that card, one source for the sampled hand size, was closed without being built: gap 12's card took over the blind select and a size bought in the shop; the kept tarot's hands had no card._
 
-Worth: small. Item 1, of the owner's 6,533 saved states: 53 hands have a size of their own, 3 of them with a held consumable that goes on cards; 14 blind selects have one coming (The Manacle on 12 seeds, 2 of them with such a consumable held; Juggle Tags on 1 seed). With the round's own size put in at b025e77 (scratch build, seed 42): of the 3 hands one changed its first move (EH6FFRAK a4-r10: The Chariot used on the 6♣ → not used), but the seed alone changes it too (seeds 42-46: used on 3 of 5 with the usual size, on 2 of 5 with the round's), so it's a close call, not a mistake shown; at the 3 of those blind selects tried, the held card's ranking value moved by 0.010 and 0.002, and the third has none held. Item 2: Obelisk is owned in 63 of those states and in 240 of about 9,000 of the bot's (2026-12-23, a batch still adding to them), none with one of the three hidden hands ever played. Item 3 is text.
+Worth: small. Item 1, of the owner's 6,533 saved states: 53 hands have a size of their own, 3 of them with a held consumable that goes on cards; 14 blind selects have one coming (The Manacle on 12 seeds, 2 of them with such a consumable held; Juggle Tags on 1 seed). With the round's own size put in at b025e77 (scratch build, seed 42): of the 3 hands one changed its first move (EH6FFRAK a4-r10: The Chariot used on the 6♣ → not used), but the seed alone changes it too (seeds 42-46: used on 3 of 5 with the usual size, on 2 of 5 with the round's), so it's a close call, not a mistake shown; at the 3 of those blind selects tried, the held card's ranking value moved by 0.010 and 0.002, and the third has none held. Item 2: Obelisk is owned in 63 of those states and in 240 of about 9,000 of the bot's (2026-12-23, a batch still adding to them), none with one of the three hidden hands ever played.
 
 What's wrong (lines at b025e77):
 1. `kept_decks` (advise.rs:7759) deals a held tarot's later hands at `run.hand_size`. While the round has hands left after this one they can be this round's, at `RunState::round_hand_size()`; on its last hand they are the next round's, where the usual size is right (BLZMQ7NJ a6-r18, one of the 3 hands). At a blind select `hands_of` (:7650) should take the size the next round starts with (`Board::at_blind_set`: The Manacle's −1, a Juggle Tag's +3). One place that gives the size for the round a sample stands for, built on those two. Best done in one go with "What's left of gap 4", which reworks what keeping is worth; the blind select's half is also named on "What's left of gap 12": whichever lands first takes it off the other.
 2. The game shows a hidden hand type once it's played (state_events.lua `G.FUNCS.evaluate_play`), and Obelisk counts only the types shown (card.lua `Card:calculate_joker`). Nothing in the engine sets `Level::visible` after a play, so a later hand misses it, in the simulated rounds and the typical hand alike. Reproduced: Obelisk, two hands, a Flush Five and then Four of a Kind scores 700, where the game's rule gives 840. The fix belongs where the engine counts a hand as played (`make_pass`, score.rs:2945, kept by `after_hand`, :1758; the typical hand's own copy too, if it still has one), for all three hidden types, with a test.
-3. The register row "Typical hands", where the card above hasn't rewritten it: (a) its 49%, 59% and 57% of later hands repeating a type leave out hands played to dig, which count and can set off Card Sharp too; over every later hand played it's 47%, 51% and 45% (the same 2,000 rounds, seed 42). (b) Troubadour takes a hand away and adds 2 to the hand size; of the jokers only Burglar adds hands.
+3. Done 2026-12-23 with H93: the register row "Typical hands" is rewritten (the shares of later hands gone from it, Troubadour's hand less said). Item 2 now reaches the typical hand through `Board::after_hand` alone: it has no copy of its own.
 
 Not left: the shop check behind ba61986 names no open pack (its 144 judge shops hold none, its 50 others are described as shops), though the change reaches one through the joker pool. 14 of the owner's 106 open Buffoon packs, each of another seed, were run old against new on 2026-12-23: the first four options and their values are the same on all 14.
 
@@ -2332,6 +2319,18 @@ Prompt:
 
 Done = the shop pool matches the game's on any profile, proven, and gap 38 closed.
 ```
+
+## Loyalty Card's turn in the rounds ahead: a new one never pays its ×4 in any of them
+
+Where: any (the snapshot, `shop_picks` on the shops that offer or own one)
+
+_In play: a plain Loyalty Card in the shop is read as if its ×4 never came, so the advice tells you to pass on a joker worth about half your score again; one you own, or one the shops could still show, reads strong or worthless by where its count stands now._
+
+_Found 2026-12-23 by "Typical hands moved on by the engine's own after-hand step" and its review (docs/design-history.md H93), which fixed the same thing for the typical hand: that number moves no pick, these do._
+
+Worth: Loyalty Card is on offer in 45 saved states on 8 seeds (11 of the owner's on 5) and owned in 262 of the owner's on 2. In all 45 its count starts at the run's hands played, so its first ×4 is on the 6th hand and a round of 5 or fewer never sees it: on GA74B7U3's a5-r11 shop (at 69f3636) a plain one in Hallucination's place adds exactly 0 in every round ahead and reads ×0.54 By Ante 8, 8th of 14 options. The pool's, whose count is the run's hands played mod 6, reads ×0.97 By Ante 8 on average at 0 and ×1.62 at 5 (11 and 13 fixtures), and is among the 12 simulated in full on 15 of the 49 fixtures at 2 to 5 and 1 of the 28 at 0 or 1. How many picks a fix moves: not measured.
+
+What's wrong: every simulated round starts from the board as it is now (gap 28), Loyalty Card's count with it: this ante's rounds, the next ante's boss and By Ante 8's 48 rounds (`LongRun::long_stats_more`). The count is right for the next blind only; each blind after it is reached some hands later. And the pool's jokers (`Joker::from_key`) have a `hands_played_at_create` of 0 where the game writes the run's hands played on the card as it's made (card.lua `Card:set_ability`). The fix: the save's own count (a new card's: 0) for the next blind; in every round that stands for a later one, the count one further on each simulated round, as `sim::typical_hands_detail` does, so each hand of a round meets each turn as often. One fix for the owned, the offered and the pool's; not the pool's alone at 0, which would read it worthless always. Changes the valuation; test level 1, and the shop judge on the moved picks (it plays rounds on from the shop with the count carried: check that first).
 
 ## Later: overrides, the choices the saves don't show yet
 
