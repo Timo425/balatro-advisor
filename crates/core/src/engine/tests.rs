@@ -851,3 +851,46 @@ fn a_charged_invisible_jokers_sale_frees_no_slot() {
     b.joker_slots = 1;
     assert!(!b.sale_copies(0) && !b.sale_acts(0));
 }
+
+#[test]
+fn a_charged_invisible_jokers_sale_leaves_its_copy_in_the_row() {
+    // card.lua `Card:calculate_joker`, `selling_self`: a copy of one of the others, each as
+    // likely, put at the right end (`G.jokers:emplace`); common_events.lua `copy_card`: a Negative
+    // without its edition, an Invisible Joker's rounds from none
+    let mut b = board(&["j_invisible", "j_joker", "j_greedy_joker"]);
+    b.joker_slots = 3;
+    b.jokers[2].edition = Some(Edition::Negative);
+    b.jokers[2].sell_value = 5.0;
+    let keys = |b: &Board| b.jokers.iter().map(|j| j.key.clone()).collect::<Vec<_>>();
+    // not charged, its sale is any joker's
+    assert_eq!((b.sale_copies_after(0), b.sale_copies_after(1)), (Some(2), None));
+    let plain = b.sale_rows(0);
+    assert_eq!((plain.len(), keys(&plain[0]), plain[0].joker_slots), (1, vec!["j_joker".to_string(), "j_greedy_joker".into()], 3));
+    b.jokers[0].invis_rounds = 2.0;
+    assert_eq!(b.sale_copies_after(0), Some(0));
+    let rows = b.sale_rows(0);
+    assert_eq!(rows.iter().map(|r| r.jokers[2].key.as_str()).collect::<Vec<_>>(), ["j_joker", "j_greedy_joker"]);
+    let copy = &rows[1].jokers[2];
+    assert_eq!((copy.edition, copy.sell_value, rows[1].jokers[1].edition, rows[1].joker_slots), (None, 1.0, Some(Edition::Negative), 3));
+    // a Negative sold takes its slot with it
+    assert_eq!(b.sale_rows(2)[0].joker_slots, 2);
+    // another Invisible Joker's copy starts its rounds again
+    let mut two = board(&["j_invisible", "j_invisible"]);
+    two.joker_slots = 2;
+    two.jokers.iter_mut().for_each(|j| j.invis_rounds = 2.0);
+    assert_eq!(two.sale_rows(0)[0].jokers.iter().map(|j| j.invis_rounds).collect::<Vec<_>>(), [2.0, 0.0]);
+}
+
+#[test]
+fn a_negative_joker_sold_takes_its_slot_with_it() {
+    // card.lua `Card:remove_from_deck`: the joker limit −1, so Joker Stencil sees no empty slot
+    let mut b = board(&["j_stencil", "j_joker", "j_joker"]);
+    b.joker_slots = 3;
+    b.jokers[1].edition = Some(Edition::Negative);
+    b.jokers[1].sell_value = 4.0;
+    let money = b.dollars;
+    assert_eq!(b.sell_joker(1, None), 4.0);
+    assert_eq!((b.joker_slots, b.jokers.len(), b.dollars - money), (2, 2, 4.0));
+    b.sell_joker(1, None);
+    assert_eq!((b.joker_slots, b.jokers.len()), (2, 1));
+}

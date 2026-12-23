@@ -234,6 +234,10 @@ pub(super) enum Fate {
     /// unchanged: a find in it is `Replaced`), a Negative's gone with it (card.lua
     /// `Card:remove_from_deck`)
     Sold,
+    /// Sold charged (an Invisible Joker, now or once its rounds are held by then:
+    /// `LongRun::copies_by_end`): the copy of another of your jokers it makes stands in its slot
+    /// (`LongRun::copy_of`)
+    Copied,
 }
 
 pub(super) struct LongRun<'a> {
@@ -266,8 +270,13 @@ pub(super) struct LongRun<'a> {
     fates_set: bool,
     /// Each of your sellable jokers' better way to let it go (`Fate::Replaced` or `Fate::Sold`,
     /// whichever leaves more; a Negative's only `Sold`): what selling it now leads to
-    /// (`sold_now`); `None` for one that can't be sold or doesn't last
+    /// (`sold_now`; so not `Copied` for one that isn't charged yet, nor anything else for one that
+    /// is); `None` for one that can't be sold or doesn't last
     let_go: Vec<Option<Fate>>,
+    /// For an Invisible Joker charged by Ante 8, your jokers it could copy, the one whose copy
+    /// leaves the run nearest the average over them first: the game picks one at random, the
+    /// projected board holds one (`copy_of`; heuristic)
+    copies: Vec<Vec<usize>>,
     /// A typical find's price (`find_price`): what a joker the projection replaces nets is its
     /// sale less this
     find_price: f64,
@@ -762,6 +771,7 @@ impl<'a> LongRun<'a> {
             fates: vec![Fate::Kept; run.jokers.len()],
             fates_set: false,
             let_go: vec![None; run.jokers.len()],
+            copies: vec![vec![]; run.jokers.len()],
             find_price: find_price(pool, data),
             left_base: (0.0, 0.0, 0.0, 0.0, 0.0),
             l0: 0.0,
@@ -792,11 +802,15 @@ impl<'a> LongRun<'a> {
         // fates, with `round` set first so jokers changing hand size, hands or discards count
         // their Blue Seal planets too. Once no remaining joker is clearly better let go, the last
         // iteration's `left_base`, `past_base`, `round` and `before` are the final board's.
+        // An Invisible Joker charged by Ante 8 is also weighed sold for its copy, on the mean over
+        // the jokers it could copy, round by round (`copies_by_end`); one charged already has no
+        // other way to go, its copy taking the slot (`Board::sale_copies_of`).
         struct Eval {
             i: usize,
-            way: Fate,
+            way: Option<Fate>,
             clear: Option<(Fate, f64)>,
             moved: bool,
+            copies: Vec<usize>,
         }
         let mut past_kept = false;
         let mut first_past_flow: Option<f64> = None;
@@ -821,7 +835,7 @@ impl<'a> LongRun<'a> {
             let (before, before_rs) = Self::stats_rounds(&lr.long_stats_more(&yours, (0, 0, 0), 0, 0.0), 1.0);
             l0 = before.max(1.0);
             let candidates: Vec<usize> = (0..run.jokers.len())
-                .filter(|&i| !run.jokers[i].eternal && lr.lasts(i) && lr.fates[i] == Fate::Kept && !(keep_growers && (crate::engine::grows_in_rounds(&ctx.base.jokers[i].key) || crate::engine::GROWS_BY_PLAYS.contains(&ctx.base.jokers[i].key.as_str()))))
+                .filter(|&i| !run.jokers[i].eternal && (lr.lasts(i) || !lr.copies_by_end(i).is_empty()) && lr.fates[i] == Fate::Kept && !(keep_growers && (crate::engine::grows_in_rounds(&ctx.base.jokers[i].key) || crate::engine::GROWS_BY_PLAYS.contains(&ctx.base.jokers[i].key.as_str()))))
                 .collect();
             let evals: Vec<Eval> = par_map(&candidates, |&i| {
                 let money = lr.let_go_money(i);
@@ -829,47 +843,77 @@ impl<'a> LongRun<'a> {
                 // can't afford a replacement find) prefer `Replaced` rather than locking the slot
                 // permanently empty (`Projected::empty`), matching `sell_base` and downstream money
                 let mut ways = Vec::with_capacity(3);
-                if !lr.negative(i) {
-                    ways.push(Fate::Replaced { end: false });
-                    if lr.end_differs(i) {
-                        ways.push(Fate::Replaced { end: true });
+                // (nor one whose sale copies by the next shop, where a sale is next advised; one that
+                // runs out leaves its slot by itself)
+                let copies_next = super::sale_locks(&ctx.base, run, i).is_some_and(|k| k <= super::first_shop(run));
+                if !copies_next && lr.lasts(i) {
+                    if !lr.negative(i) {
+                        ways.push(Fate::Replaced { end: false });
+                        if lr.end_differs(i) {
+                            ways.push(Fate::Replaced { end: true });
+                        }
                     }
+                    ways.push(Fate::Sold);
                 }
-                ways.push(Fate::Sold);
-                let mut best_way = (f64::NEG_INFINITY, ways[0]);
+                let mut best_way: (f64, Option<Fate>) = (f64::NEG_INFINITY, ways.first().copied().or(copies_next.then_some(Fate::Copied)));
                 let mut best_clear: Option<(Fate, f64)> = None;
                 let mut moved = false;
                 let mut seen: Vec<(Option<String>, u64, f64, Vec<f64>)> = Vec::with_capacity(3);
-                for way in ways {
-                    let p_way = lr.let_go_projected(i, way, money);
-                    if way == Fate::Sold {
-                        moved = lr.past_moved(&p_way);
-                    }
+                let mut scored = |p_way: Projected| {
                     let past = lr.past_cap(&p_way);
                     let b = lr.fill_long(p_way, None, 0.0);
                     let key = (serde_json::to_string(&b).ok(), past.to_bits());
-                    let (score, rs) = if let Some((_, _, s, r)) = seen.iter().find(|(k, pb, _, _)| key.0.is_some() && *k == key.0 && *pb == key.1) {
+                    if let Some((_, _, s, r)) = seen.iter().find(|(k, pb, _, _)| key.0.is_some() && *k == key.0 && *pb == key.1) {
                         (*s, r.clone())
                     } else {
                         let (s, r) = Self::stats_rounds(&lr.long_stats_more(&b, (0, 0, 0), 0, 0.0), past);
                         seen.push((key.0, key.1, s, r.clone()));
                         (s, r)
-                    };
-                    if score > best_way.0 {
-                        best_way = (score, way);
                     }
-                    if super::compare::clearly_better_ratio(&rs, &before_rs) {
+                };
+                let mut clearly = |way: Fate, score: f64, rs: &[f64]| {
+                    if super::compare::clearly_better_ratio(rs, &before_rs) {
                         let gain = if before > 0.0 { score / before } else { score };
                         if best_clear.is_none_or(|(_, g)| gain > g) {
                             best_clear = Some((way, gain));
                         }
                     }
+                };
+                for way in ways {
+                    let p_way = lr.let_go_projected(i, way, money);
+                    if way == Fate::Sold {
+                        moved = lr.past_moved(&p_way);
+                    }
+                    let (score, rs) = scored(p_way);
+                    if score > best_way.0 {
+                        best_way = (score, Some(way));
+                    }
+                    clearly(way, score, &rs);
                 }
-                Eval { i, way: best_way.1, clear: best_clear, moved }
+                let mut copies = lr.copies_by_end(i);
+                if !copies.is_empty() {
+                    let made: Vec<(f64, Vec<f64>)> = copies
+                        .iter()
+                        .map(|&k| {
+                            let p = lr.copied_projected(i, k, money);
+                            moved |= lr.past_moved(&p);
+                            scored(p)
+                        })
+                        .collect();
+                    let n = made.len() as f64;
+                    let mean = made.iter().map(|m| m.0).sum::<f64>() / n;
+                    let rs: Vec<f64> = (0..made[0].1.len()).map(|r| made.iter().map(|m| m.1[r]).sum::<f64>() / n).collect();
+                    clearly(Fate::Copied, mean, &rs);
+                    let off: std::collections::HashMap<usize, f64> = copies.iter().zip(&made).map(|(&k, m)| (k, (m.0 - mean).abs())).collect();
+                    // (equally near: in the order they came, the jokers' places aside)
+                    copies.sort_by(|a, b| off[a].total_cmp(&off[b]));
+                }
+                Eval { i, way: best_way.1, clear: best_clear, moved, copies }
             });
             past_kept |= evals.iter().any(|e| e.moved);
             for e in &evals {
-                lr.let_go[e.i] = Some(e.way);
+                lr.let_go[e.i] = e.way;
+                lr.copies[e.i] = e.copies.clone();
             }
             let ed_ord = |e: Option<crate::model::Edition>| match e {
                 None => 0u8,
@@ -897,14 +941,26 @@ impl<'a> LongRun<'a> {
                     .then_with(|| lb[2].total_cmp(&la[2]))
                     .then_with(|| b.cmp(&a))
             };
-            let pick = evals
-                .iter()
-                .filter_map(|e| e.clear.map(|(way, gain)| (e.i, way, gain)))
-                .max_by(|a, b| a.2.total_cmp(&b.2).then_with(|| cmp_tie(a.0, b.0)));
+            // An Invisible Joker's way is decided once every other joker's is, and none after it:
+            // what its copy is worth is read off what the projection does with the joker copied
+            // (`copy_fate`), so a joker let go later would change the board it was chosen on
+            let copying = |i: usize| !lr.copies[i].is_empty();
+            let settled = (0..run.jokers.len()).any(|i| lr.fates[i] == Fate::Copied);
+            let best = |of: &dyn Fn(usize) -> bool| {
+                evals
+                    .iter()
+                    .filter(|e| of(e.i))
+                    .filter_map(|e| e.clear.map(|(way, gain)| (e.i, way, gain)))
+                    .max_by(|a, b| a.2.total_cmp(&b.2).then_with(|| cmp_tie(a.0, b.0)))
+            };
+            let pick = best(&|i| !copying(i) && !settled).or_else(|| best(&copying));
             match pick {
                 Some((i, way, _)) => {
                     lr.fates[i] = way;
-                    lr.let_go[i] = Some(way);
+                    // (one sold for its copy only once it's charged is let go now the other way)
+                    if way != Fate::Copied {
+                        lr.let_go[i] = Some(way);
+                    }
                 }
                 None => break yours_spare,
             }
@@ -917,9 +973,9 @@ impl<'a> LongRun<'a> {
         if let Some((key, choice)) = final_spare {
             lr.spare_choice.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(key, choice);
         }
-        let lasting = (0..run.jokers.len()).filter(|&i| lr.lasts(i)).count() as i64;
-        // (a Negative that doesn't last takes its slot with it: `project_as`)
-        let gone_slots = (0..run.jokers.len()).filter(|&i| !lr.lasts(i) && lr.negative(i)).count() as i64;
+        let lasting = (0..run.jokers.len()).filter(|&i| lr.holds_place(i)).count() as i64;
+        // (a Negative that doesn't last, or is sold for its copy, takes its slot with it: `project_as`)
+        let gone_slots = (0..run.jokers.len()).filter(|&i| (!lr.lasts(i) || lr.fates[i] == Fate::Copied) && lr.negative(i)).count() as i64;
         lr.full = lasting >= ctx.base.joker_slots - gone_slots;
         lr.sell_base = if lr.full {
             par_map(&(0..run.jokers.len()).collect::<Vec<_>>(), |&i| {
@@ -928,13 +984,83 @@ impl<'a> LongRun<'a> {
         } else {
             vec![]
         };
-        lr.runs_out = if lr.full { vec![] } else { (0..run.jokers.len()).filter(|&i| !lr.lasts(i) && !lr.negative(i)).collect() };
+        lr.runs_out = if lr.full { vec![] } else { (0..run.jokers.len()).filter(|&i| !lr.holds_place(i) && !lr.negative(i)).collect() };
         lr
     }
 
-    /// Whether this long run keeps or lets go each of your jokers as `other` does (`fates`)
+    /// Whether this long run keeps or lets go each of your jokers as `other` does (`fates`), with
+    /// the same copies on the board (`copy_of`)
     pub fn same_fates(&self, other: &LongRun) -> bool {
-        self.fates == other.fates
+        self.fates == other.fates && (0..self.fates.len()).all(|i| self.copy_of(&|_| true, i) == other.copy_of(&|_| true, i))
+    }
+
+    /// Your jokers your joker `i` could copy as it's sold charged by Ante 8 (an Invisible Joker,
+    /// its rounds held by then and before it perishes: `advise::sale_locks`), in an order their
+    /// places don't change
+    fn copies_by_end(&self, i: usize) -> Vec<usize> {
+        let charged = super::sale_locks(&self.ctx.base, self.run, i).is_some_and(|k| k as f64 <= (3.0 * self.antes_left).round());
+        let mut of: Vec<usize> = if charged { (0..self.run.jokers.len()).filter(|&k| k != i).collect() } else { vec![] };
+        of.sort_by_cached_key(|&k| super::joker_facts(&self.ctx.base.jokers[k]));
+        of
+    }
+
+    /// Whether your joker `i`'s place is taken by Ante 8: it lasts, or it's sold for a copy
+    /// (`Fate::Copied`) before it runs out
+    pub(super) fn holds_place(&self, i: usize) -> bool {
+        self.lasts(i) || self.fate(i) == Fate::Copied
+    }
+
+    /// The joker of yours whose copy the projected board with the jokers `keep`s holds in place
+    /// of your joker `i`, where it's sold for one (`Fate::Copied`): of those kept, the one nearest
+    /// the average over the jokers it could copy (`copies`); one the projection lets go counts as
+    /// kept, its copy let go with it (`copy_fate`), so selling it now leads to the same board
+    fn copy_of(&self, keep: &dyn Fn(usize) -> bool, i: usize) -> Option<usize> {
+        let copied = self.fate(i) == Fate::Copied && keep(i);
+        self.copies[i].iter().copied().find(|&k| copied && (keep(k) || self.fate(k) != Fate::Kept))
+    }
+
+    /// What the projection does by Ante 8 with a copy of your joker `k`: what it does with `k`
+    /// (`Fate::Kept` for one it sells for a copy itself, the copy's rounds starting again; a Negative
+    /// sold leaves its copy's slot to a find); `None`
+    /// where `k` runs out before then, its copy with it
+    fn copy_fate(&self, k: usize) -> Option<Fate> {
+        self.lasts(k).then(|| match self.fate(k) {
+            Fate::Copied => Fate::Kept,
+            // (its copy has no edition, so its slot stays: a find's)
+            Fate::Sold if self.negative(k) => Fate::Replaced { end: false },
+            fate => fate,
+        })
+    }
+
+    /// The jokers of yours whose copies stand as themselves on the projected board with the jokers
+    /// `keep`s (`copy_of`, `copy_fate`)
+    fn copies_on(&self, keep: &dyn Fn(usize) -> bool) -> Vec<usize> {
+        (0..self.run.jokers.len()).filter_map(|i| self.copy_of(keep, i)).filter(|&k| self.copy_fate(k) == Some(Fate::Kept)).collect()
+    }
+
+    /// Your joker `k`'s copy (`Joker::copied`) put on projected board `p`, as the projection holds
+    /// `k` itself (`copy_fate`): grown to Ante 8, or sold in its turn, a find in its place or not
+    fn put_copy(&self, p: &mut Projected, k: usize) {
+        let copy = self.ctx.base.jokers[k].copied();
+        match self.copy_fate(k) {
+            Some(Fate::Replaced { .. }) => {
+                p.sales += copy.sell_value;
+                p.replaced += 1;
+                p.jokers.push(self.stand_in(1.25, 0.0, 0.0));
+            }
+            Some(Fate::Sold) => {
+                p.sales += copy.sell_value;
+                p.empty += 1;
+            }
+            Some(_) => p.jokers.push(self.grown_yours(k, &copy)),
+            None => {}
+        }
+    }
+
+    /// Your joker `i` (as `j`: itself, changed, or its copy) as it is by Ante 8: measured on the
+    /// rounds (`Growths::owned_by_end`), else by the table (`grow_antes`)
+    fn grown_yours(&self, i: usize, j: &Joker) -> Joker {
+        self.growths.owned_by_end(i, j).flatten().or_else(|| grow_antes(j, self.antes_left).map(|g| g.0)).unwrap_or_else(|| j.clone())
     }
 
     /// When your joker `i` runs out before Ante 8 (`lasts`), if it does: after how many rounds
@@ -989,6 +1115,9 @@ impl<'a> LongRun<'a> {
 
     /// The `Projected` state with your joker `i` let go as `way` and `money` one-off sale money
     fn let_go_projected(&self, i: usize, way: Fate, money: f64) -> Projected {
+        if let (Fate::Copied, Some(&k)) = (way, self.copies[i].first()) {
+            return self.copied_projected(i, k, money);
+        }
         let run = self.run;
         let find = self.stand_in(1.25, 0.0, 0.0);
         let mut p = match way {
@@ -1007,6 +1136,22 @@ impl<'a> LongRun<'a> {
             _ if !self.negative(i) => p.empty += 1,
             _ => {}
         }
+        p
+    }
+
+    /// `let_go_projected` with your joker `i` sold for a copy of your joker `k` (`Fate::Copied`)
+    fn copied_projected(&self, i: usize, k: usize, money: f64) -> Projected {
+        let (copy, find) = (self.ctx.base.jokers[k].copied(), self.stand_in(1.25, 0.0, 0.0));
+        let kept = self.copy_fate(k) == Some(Fate::Kept);
+        let added = match self.copy_fate(k) {
+            Some(Fate::Kept) => Some(&copy),
+            Some(Fate::Replaced { .. }) => Some(&find),
+            _ => None,
+        };
+        let rent = if kept && self.run.jokers[k].rental { RENT_PER_ANTE } else { 0.0 };
+        let mut p = self.project_as(&|x| x != i, self.run.dollars, rent, None, added, (0, 0, 0));
+        p.sales += money;
+        self.put_copy(&mut p, k);
         p
     }
 
@@ -1038,16 +1183,18 @@ impl<'a> LongRun<'a> {
             return None;
         }
         let flow = if self.gone_anyway(i) { self.round_flow(i) } else { 0.0 };
+        // (one the projection sells for a copy it doesn't make yet: sold now, its slot is free)
+        let early = |way: Fate| way == Fate::Copied && !self.ctx.base.sale_copies(i);
         let score = match self.let_go.get(i).copied().flatten() {
             // (the way and slot the projection chose: its value as `l0` holds it)
-            Some(way) => self.let_go_score(i, way, self.let_go_money(i) + flow),
-            None if !self.lasts(i) => {
+            Some(way) if !early(way) => self.let_go_score(i, way, self.let_go_money(i) + flow),
+            way if way.is_some() || !self.lasts(i) => {
                 let mut p = self.project(&|k| k != i, self.run.dollars);
                 p.sales += self.run.jokers[i].sell_value as f64 + flow;
                 let past = self.past_cap(&p);
                 self.long_score(&self.fill_long(p, None, 0.0)) * past
             }
-            None => return None,
+            _ => return None,
         };
         Some(score / self.l0)
     }
@@ -1071,6 +1218,8 @@ impl<'a> LongRun<'a> {
     /// projection lets go (`fates`: its rent goes with it, as its income does)
     pub fn owned_rent(&self, keep: &dyn Fn(usize) -> bool) -> f64 {
         self.run.jokers.iter().enumerate().filter(|(i, sj)| keep(*i) && self.lasts(*i) && sj.rental && self.fate(*i) == Fate::Kept).count() as f64 * RENT_PER_ANTE
+            // (a rental's copy pays its rent too: `Joker::copied`)
+            + self.copies_on(keep).into_iter().filter(|&k| self.run.jokers[k].rental).count() as f64 * RENT_PER_ANTE
     }
 
     /// Planets on the hand that earns most of your points: half a level per ante as a base,
@@ -1118,7 +1267,7 @@ impl<'a> LongRun<'a> {
         let same = added.is_empty() && more == (0, 0, 0) && self.money_mask(keep, false) == self.money_mask(&all, false);
         let change = if same { 0.0 } else { money_difference(&self.money_board_with(keep, added, more, false), &yours) };
         // (the interest they add isn't income: the walk pays it on the money it holds, `Projected::rate`)
-        let besides: f64 = (0..jokers.len()).filter(|&i| self.on_projection(keep, i)).map(|i| payout_past_interest(&jokers[i], &self.ctx.base, self.antes_left)).sum::<f64>() + added.iter().map(|j| payout_past_interest(j, &self.ctx.base, self.antes_left)).fold(0.0, |a, x| a + x);
+        let besides: f64 = (0..jokers.len()).filter(|&i| self.on_projection(keep, i)).chain(self.copies_on(keep)).map(|i| payout_past_interest(&jokers[i], &self.ctx.base, self.antes_left)).sum::<f64>() + added.iter().map(|j| payout_past_interest(j, &self.ctx.base, self.antes_left)).fold(0.0, |a, x| a + x);
         3.0 * (anchor + change + besides)
     }
 
@@ -1173,13 +1322,16 @@ impl<'a> LongRun<'a> {
                 }
             })
             .collect();
+        // (the copies the projection sells an Invisible Joker for, `copies_on`, then what's added)
+        let copies: Vec<Joker> = if now { vec![] } else { self.copies_on(keep).into_iter().map(|k| bb.jokers[k].copied()).collect() };
+        let added: Vec<&Joker> = copies.iter().chain(added.iter().copied()).collect();
         b.jokers.extend(added.iter().map(|j| (*j).clone()));
         // (as you'd arrange it: `Ctx::placed`)
         let b = self.ctx.placed(b);
         let starts: Vec<RoundStart> = starts
             .iter()
             .map(|s| {
-                let mut s = super::apply_mods(s, added, &gone);
+                let mut s = super::apply_mods(s, &added, &gone);
                 s.hand_size = (s.hand_size + more.0).max(1);
                 s.hands = (s.hands + more.1).max(1);
                 s.discards = (s.discards + more.2).max(0);
@@ -1204,12 +1356,28 @@ impl<'a> LongRun<'a> {
 
     /// Each of your jokers on the money board (`money_board`): '-' left out (not kept, or, for
     /// the projection, gone by Ante 8 or sold), 'r' replaced by its typical find (`fates`), 'k'
-    /// itself
+    /// itself; then each copy one is sold for that stands there as itself (`copies_on`; one the
+    /// projection sells in its turn as that, in its place)
     fn money_mask(&self, keep: &dyn Fn(usize) -> bool, now: bool) -> String {
-        let fate = |i: usize| if now { Fate::Kept } else { self.fate(i) };
-        (0..self.money_rounds.0.jokers.len())
-            .map(|i| if !keep(i) || (!now && !self.lasts(i)) || fate(i) == Fate::Sold { '-' } else if fate(i) == Fate::Kept { 'k' } else { 'r' })
-            .collect()
+        let place = |i: usize| {
+            if !keep(i) {
+                return '-';
+            }
+            let fate = if now {
+                Some(Fate::Kept)
+            } else if self.fate(i) == Fate::Copied {
+                self.copy_of(keep, i).and_then(|k| self.copy_fate(k)).filter(|&f| f != Fate::Kept)
+            } else {
+                self.lasts(i).then(|| self.fate(i))
+            };
+            match fate {
+                Some(Fate::Kept) => 'k',
+                Some(Fate::Replaced { .. }) => 'r',
+                _ => '-',
+            }
+        };
+        let copies = if now { vec![] } else { self.copies_on(keep) };
+        (0..self.money_rounds.0.jokers.len()).map(place).collect::<String>() + &copies.iter().map(|k| format!("+{k}")).collect::<String>()
     }
 
     /// What deck `d` (with `more` hand size, hands and discards a round that come with it:
@@ -1577,20 +1745,21 @@ impl<'a> LongRun<'a> {
         let (ctx, run) = (self.ctx, self.run);
         let mut b = ctx.base.clone();
         let sold = |i: usize| keep(i) && self.lasts(i) && self.fate(i) == Fate::Sold;
+        let copied = |i: usize| keep(i) && self.fate(i) == Fate::Copied;
         b.jokers = ctx
             .base
             .jokers
             .iter()
             .zip(&run.jokers)
             .enumerate()
-            .filter(|(i, _)| keep(*i) && self.lasts(*i) && !sold(*i) && self.fate(*i) != Fate::Replaced { end: true })
+            .filter(|(i, _)| keep(*i) && self.lasts(*i) && !sold(*i) && !copied(*i) && self.fate(*i) != Fate::Replaced { end: true })
             .map(|(i, (j, _))| {
                 let j = changed.filter(|c| c.0 == i).map_or(j, |c| c.1);
                 if self.fate(i) == (Fate::Replaced { end: false }) {
                     self.stand_in(1.25, 0.0, 0.0)
                 } else {
                     // (one the runs use up doesn't last: left out above, its slot an empty one)
-                    self.growths.owned_by_end(i, j).flatten().or_else(|| grow_antes(j, self.antes_left).map(|g| g.0)).unwrap_or_else(|| j.clone())
+                    self.grown_yours(i, j)
                 }
             })
             .collect();
@@ -1600,14 +1769,14 @@ impl<'a> LongRun<'a> {
         b.jokers.extend((0..at_end).map(|_| self.stand_in(1.25, 0.0, 0.0)));
         // A joker left off the board takes its slot with it when it's Negative (card.lua
         // `Card:remove_from_deck`: the joker limit −1, sold or destroyed); another the projection
-        // sells leaves its slot empty (`Fate::Sold`: no find)
+        // sells leaves its slot empty (`Fate::Sold`: no find), or a copy in it (`put_copy`, below)
         let n = run.jokers.len();
-        let on = |i: usize| keep(i) && self.lasts(i) && !sold(i);
+        let on = |i: usize| keep(i) && self.lasts(i) && !sold(i) && !copied(i);
         b.joker_slots -= (0..n).filter(|&i| !on(i) && self.negative(i)).count() as i64;
         let empty = (0..n).filter(|&i| sold(i) && !self.negative(i)).count() as i64;
         // (each joker it lets go is sold, replaced by a find or not: its sale once, the find
         // bought on the money's walk)
-        let let_go = |i: usize| keep(i) && self.lasts(i) && self.fate(i) != Fate::Kept;
+        let let_go = |i: usize| keep(i) && self.holds_place(i) && self.fate(i) != Fate::Kept;
         let sales: f64 = (0..n).filter(|&i| let_go(i)).map(|i| self.let_go_money(i)).sum();
         let replaced = (0..n).filter(|&i| let_go(i) && matches!(self.fate(i), Fate::Replaced { .. })).count() as i64;
         let rent = self.owned_rent(keep) + extra_rent;
@@ -1624,8 +1793,12 @@ impl<'a> LongRun<'a> {
         if let (Some(top), Some(l)) = (self.top_hand, top_base) {
             b.levels[top as usize] = self.top_level(l, dollars, flow, (dollars - self.line).max(0.0));
         }
-        let rate = added.iter().map(|j| j.interest_added() as f64).fold(0.0, |a, x| a + x) - (0..n).filter(|&i| !self.on_projection(keep, i)).map(|i| ctx.base.jokers[i].interest_added() as f64).sum::<f64>();
-        Projected { board: b, dollars, flow, held, top_base, sales, empty, replaced, rate }
+        let rate = added.iter().copied().chain(self.copies_on(keep).into_iter().map(|k| &ctx.base.jokers[k])).map(|j| j.interest_added() as f64).fold(0.0, |a, x| a + x) - (0..n).filter(|&i| !self.on_projection(keep, i)).map(|i| ctx.base.jokers[i].interest_added() as f64).sum::<f64>();
+        let mut p = Projected { board: b, dollars, flow, held, top_base, sales, empty, replaced, rate };
+        for k in (0..n).filter_map(|i| self.copy_of(keep, i)) {
+            self.put_copy(&mut p, k);
+        }
+        p
     }
 
     /// What one more Mult, ×Mult and Chip on joker `i` (the numbers `Joker::lasting` counts,
@@ -1677,6 +1850,31 @@ impl<'a> LongRun<'a> {
     /// Whether the projection sells your joker `i` outright by Ante 8 (`Fate::Sold`)
     pub fn is_sold(&self, i: usize) -> bool {
         self.fate(i) == Fate::Sold
+    }
+
+    /// The joker of yours whose copy the projection sells your joker `i` for by Ante 8
+    /// (`Fate::Copied`)
+    pub fn sold_for_copy(&self, i: usize) -> Option<usize> {
+        self.copy_of(&|_| true, i)
+    }
+
+    /// Whether your joker `i`'s place holds more than a typical find or nothing by Ante 8: itself,
+    /// or the copy it's sold for (`copies_on`)
+    fn stands(&self, i: usize) -> bool {
+        // (one that runs out is `Kept` too: `lasts` is the callers' to ask)
+        self.fate(i) == Fate::Kept || self.sold_for_copy(i).is_some_and(|k| self.copy_fate(k) == Some(Fate::Kept))
+    }
+
+    /// Your board by Ante 8 with your joker `i` in its place as one bought there is (`long_of`,
+    /// at its sale value, so the sale nets nothing), grown as `l0` grows yours; the copy it's sold
+    /// for where the projection does that (`stands`)
+    fn in_its_place(&self, i: usize) -> f64 {
+        let (j, of) = match self.sold_for_copy(i) {
+            Some(k) => (self.ctx.base.jokers[k].copied(), k),
+            None => (self.ctx.base.jokers[i].clone(), i),
+        };
+        let g = Some(self.grown_yours(of, &j));
+        self.long_of_grown(&j, g, Some(i), self.run.jokers[i].sell_value, self.run.jokers[of].rental)
     }
 
     /// What the numbers your jokers a round changes (`engine::CHANGE_IN_ROUND`) are left with at a
@@ -2068,9 +2266,11 @@ impl<'a> LongRun<'a> {
     /// (`fill_split`): what it earns while held (its money a round on your board,
     /// `added_money`; a boss's raise a third of the time) and its rent, all one-off money. Scored
     /// on the board you'd hold: with `sold` (the joker the option replaces) gone and its sale
-    /// counted, against the same baseline as the option (`ratio`).
+    /// counted, against the same baseline as the option (`ratio`). An Invisible Joker is held no
+    /// longer than its sale still frees its slot (`Joker::rounds_to_charge`).
     pub fn held_for(&self, cost: i64, sells: i64, rental: bool, j: &Joker, sold: Option<usize>, rounds: f64) -> f64 {
         let run = self.run;
+        let rounds = j.rounds_to_charge().map_or(rounds, |k| rounds.min(k.saturating_sub(1) as f64));
         let rent = if rental { RENT_PER_ROUND * rounds } else { 0.0 };
         let back = sold.map_or(0, |i| run.jokers[i].sell_value) as f64;
         let earns = rounds * self.added_money(&|k| Some(k) != sold, j, (rounds / 3.0).min(self.antes_left));
@@ -2185,9 +2385,9 @@ impl<'a> LongRun<'a> {
     }
 
     /// Whether your joker `i` has a baseline sold (`sell_base`): one you could sell (not eternal,
-    /// its sale frees a slot) that lasts to Ante 8
+    /// its sale frees a slot) that lasts to Ante 8, or is sold for its copy before (`holds_place`)
     fn has_sold_base(&self, i: usize) -> bool {
-        !self.run.jokers[i].eternal && self.ctx.base.sale_frees_slot(i) && self.lasts(i)
+        !self.run.jokers[i].eternal && self.ctx.base.sale_frees_slot(i) && self.holds_place(i)
     }
 
     /// Your board with your jokers at `sold` sold, their sales counted and a typical find bought
@@ -2206,26 +2406,23 @@ impl<'a> LongRun<'a> {
     /// it sold for a typical find there (`sold_base`), the unit a joker bought in its place is
     /// read in (`long_mult`, `ratio`). So an even swap reads 1: `l0` holds the benchmark stand-in
     /// past the slots on a full row (`fill_split_with`), which a joker bought in a place doesn't.
-    /// One the long run lets go (`fates`) is a typical find's place in `l0` already: 1, or a find
+    /// One the long run lets go for a find or nothing (`stands`) is a typical find's place in `l0` already: 1, or a find
     /// put there would be counted twice. Not computed in `new`: only money past the cap reads it
     pub fn swap_ratios(&self, swappable: &[usize]) -> Vec<(usize, f64)> {
         let is: Vec<usize> = swappable.iter().copied().filter(|&i| self.has_sold_base(i)).collect();
         par_map(&is, |&i| {
-            if self.lets_go(i) {
+            if !self.stands(i) {
                 return Some((i, 1.0));
             }
             let base = if self.full { self.sell_base.get(i).copied().flatten() } else { Some(self.sold_base(&[i])) };
-            let mine = &self.run.jokers[i];
-            let j = &self.ctx.base.jokers[i];
             // grown as `l0` grows yours (`project_as`: the rounds' growth, `Growths::owned_by_end`,
-            // else `grow_antes`), not as a pool joker: the pool holds none you hold (Showman
+            // else `grow_antes`: `in_its_place`), not as a pool joker: the pool holds none you hold (Showman
             // aside), so a held Green Joker's copy read flat (the independent review of
             // 2026-12-13); it lasts (`has_sold_base`), so never used up here. A held Madness so
             // grows to Ante 8, as your board's own does, where one on offer grows an ante
             // (`grown_by_end`: it destroys a joker each time): its ratio is your board's over
             // your board without it, not a bought one's
-            let g = Some(self.growths.owned_by_end(i, j).flatten().or_else(|| grow_antes(j, self.antes_left).map(|g| g.0)).unwrap_or_else(|| j.clone()));
-            let v = self.long_of_grown(j, g, Some(i), mine.sell_value, mine.rental);
+            let v = self.in_its_place(i);
             base.filter(|b| *b > 0.0).map(|b| (i, (v / b).max(1e-3)))
         })
         .into_iter()
@@ -2233,15 +2430,16 @@ impl<'a> LongRun<'a> {
         .collect()
     }
 
-    /// Whether the projection lets your joker `i` go by Ante 8 (`fates`)
+    /// Whether the projection lets your joker `i` go by Ante 8 (`fates`) with nothing of its own
+    /// left in its place: replaced by a typical find or sold (not one sold for a copy: `stands`)
     pub(super) fn lets_go(&self, i: usize) -> bool {
-        self.fate(i) != Fate::Kept
+        !self.stands(i)
     }
 
     /// The baseline score for a joker replacing your joker `s` on a committed full-row sale
     /// (`RowCreateSale`: Judgement, Wraith, The Soul), matching the slot count of `long_of(j, Some(s), ...)`:
     /// - When `!self.full`, `self.l0` already holds the same slot count as `long_of(j, Some(s), ...)`.
-    /// - When `self.full` and `self.fate(s) == Fate::Kept`, your board keeping `s` (grown as `l0`
+    /// - When `self.full` and `self.stands(s)`, your board keeping `s` (grown as `l0`
     ///   grows yours, at `s`'s sale value and rental, without `l0`'s extra benchmark stand-in).
     /// - Otherwise (`self.full` and `s` already let go by `l0`), `self.sell_base[s]` (same slot
     ///   count with a typical find in `s`'s place).
@@ -2249,11 +2447,8 @@ impl<'a> LongRun<'a> {
         if !self.full {
             return self.l0;
         }
-        if self.fate(s) == Fate::Kept && self.has_sold_base(s) {
-            let mine = &self.run.jokers[s];
-            let j = &self.ctx.base.jokers[s];
-            let g = Some(self.growths.owned_by_end(s, j).flatten().or_else(|| grow_antes(j, self.antes_left).map(|g| g.0)).unwrap_or_else(|| j.clone()));
-            return self.long_of_grown(j, g, Some(s), mine.sell_value, mine.rental).max(1e-9);
+        if self.stands(s) && self.has_sold_base(s) {
+            return self.in_its_place(s).max(1e-9);
         }
         self.sell_base.get(s).copied().flatten().unwrap_or(self.l0).max(1e-9)
     }
@@ -2881,7 +3076,7 @@ impl Spending {
         // (on another long run's board, `curve`: whether it keeps each of yours that one lets go,
         // as far as it has decided)
         let yours = self.yours(lr);
-        let keeps = |i: usize| self.told && !lr.lets_go(i) && lr.lasts(i);
+        let keeps = |i: usize| self.told && !lr.lets_go(i) && lr.holds_place(i);
         let kept: Vec<bool> = yours.iter().map(|&(i, o)| o.ends.is_some() && keeps(i)).collect();
         let key = ((excess / 5.0).round() as i64, flow.round() as i64, row.key(), if row.added.is_some() { own.to_bits() } else { 0 }, kept);
         if let Some(v) = self.rerolls.lock().unwrap().get(&key) {
@@ -2894,7 +3089,7 @@ impl Spending {
         // (one the first long run let go and the one walked keeps is only its place: the `flow` of
         // that board without it says already what it pays or costs, `LongRun::past_of`, so it
         // isn't stopped here too. The other way round, one the first kept, isn't stopped: gap 17)
-        let mut mine: Vec<Owned> = yours.iter().filter(|e| !row.removed.contains(&e.0)).map(|&(i, o)| if keeps(i) { Owned::placed(o.ratio) } else { o }).collect();
+        let mut mine: Vec<Owned> = yours.iter().filter(|e| !row.removed.contains(&e.0)).map(|&(i, o)| if keeps(i) { Owned { locks: o.locks, ..Owned::placed(o.ratio) } } else { o }).collect();
         // One it takes off that the long run doesn't hold to Ante 8 leaves in its place what your
         // row is still paid and charged for it till it stops: the option's long run counts what
         // it counts of that (`sold_now`), and the walk its places alone, or a let-go rental's
@@ -4170,6 +4365,17 @@ impl Kept<'_> {
         }
     }
 
+    /// The copy your joker `o` is sold for (`Owned::copy`), as the walk keeps it in its place:
+    /// what the board with it scores more than yours, and what `o` itself adds there, which goes
+    /// (`Chances`: as a find, read on the scores alone; `Weighted`: a gain of its own, no find's)
+    fn copied(&self, o: &Owned, c: &CopyMade) -> KeptJoker {
+        let share = owned_share(o.ratio);
+        match self {
+            Kept::Chances(_) => (0.0, c.ratio + share, false),
+            Kept::Weighted(_) => (c.ratio - 1.0 + share, 1.0, true),
+        }
+    }
+
     /// A pool joker (its gain over the walk's `now` and its scores against your board's, `of`)
     /// with what the joker of yours its simulation replaced added given back, that joker ×`ratio`
     /// as `Start::replaced` reads it (none on a board with room: `None`, or 1): on a full board
@@ -4284,6 +4490,29 @@ pub(super) struct Owned {
     /// gone then, nothing to sell): at the shop after it, still there, it's sold and its rent and
     /// money stop, its place one a find takes at no loss
     pub(super) ends: Option<(usize, bool)>,
+    /// After how many rounds its sale frees no slot any more, a copy taking it (an Invisible
+    /// Joker once charged: `Board::sale_copies_after`; 0 for a Negative one, whose slot goes with
+    /// it): from the shop after it on, no find takes its place, but where its `copy` can be sold in
+    /// its turn
+    pub(super) locks: Option<usize>,
+    /// The copy of another of your jokers its sale makes once charged; none where the board the
+    /// walk starts from is read with it already (`placed`) or it isn't measured (one bought)
+    pub(super) copy: Option<CopyMade>,
+}
+
+/// The copy a joker of yours is sold for on the walk (`Owned::copy`: Invisible Joker's), at the
+/// first shop after `at` rounds, on the mean over the jokers it could copy: your board's scores
+/// with it in that joker's place over yours (`ratio`), what it changes in a round's rent, money and
+/// interest rate, and whether a find may take its place (at least half of them could be sold, and
+/// the place isn't a Negative's; its own sale isn't paid then)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct CopyMade {
+    pub(super) at: usize,
+    pub(super) ratio: f64,
+    pub(super) rent: f64,
+    pub(super) money: f64,
+    pub(super) interest: f64,
+    pub(super) sellable: bool,
 }
 
 impl Owned {
@@ -4587,6 +4816,7 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
     let mut kept_at: Vec<usize> = vec![];
     let mut kept_place: Vec<f64> = vec![];
     let mut ended: Vec<usize> = vec![];
+    let mut copied: Vec<usize> = vec![];
     let mut trial: Vec<KeptJoker> = vec![];
     let mut order: Vec<f64> = vec![];
     let mut cards: Vec<Card> = Vec::with_capacity(slots);
@@ -4599,6 +4829,11 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
     let owned_places: Vec<f64> = from.owned.iter().map(|o| o.place.unwrap_or(1.0)).collect();
     let ending: Vec<usize> = (0..from.owned.len()).filter(|&j| from.owned[j].ends.is_some()).collect();
     let base = kept_as.together(&owned, from.ratio, share, &mut order, false);
+    // Those the walk sells for a copy at one of its shops, where the copy adds (`Owned::copy`): on
+    // the walk from its start as the copy they'll be, since a find in their place before then gives
+    // it up too; its money moves at the shop it's made at
+    let ahead: Vec<usize> = (0..from.owned.len()).filter(|&j| from.owned[j].copy.is_some_and(|c| c.ratio > 1.0 && c.at <= future)).collect();
+    let copies: Vec<KeptJoker> = from.owned.iter().zip(&owned).map(|(o, k)| o.copy.map_or(*k, |c| kept_as.copied(o, &c))).collect();
     // What a joker a shop shows adds per dollar of its price, on average over what the shops
     // show (each rarity at the odds `draw` rolls it, its jokers alike; each joker on its own on
     // the board the walk starts from, where the walk's first buy would put it: a free slot, else
@@ -4608,7 +4843,8 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
     // (`BUY_BARS`)
     let per_dollar = {
         let (mut added, mut price) = (0.0, 0.0);
-        let swap = if owned.len() >= open_slots { (0..owned.len()).min_by(|&a, &b| kept_as.loss(&owned[a]).total_cmp(&kept_as.loss(&owned[b]))) } else { None };
+        // (one whose sale frees no slot now makes no room for it: `Owned::locks`)
+        let swap = if owned.len() >= open_slots { (0..owned.len()).filter(|&k| from.owned[k].locks != Some(0) || from.owned[k].copy.is_some_and(|c| c.sellable)).min_by(|&a, &b| kept_as.loss(&owned[a]).total_cmp(&kept_as.loss(&owned[b]))) } else { None };
         let place = swap.map_or(1.0, |i| owned_places[i]);
         // (what the walk's start adds with that joker off, where that's more than with it)
         let floor = swap.map_or(base, |i| {
@@ -4689,17 +4925,24 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
             let mut grown = paid_now;
             kept.clear();
             kept.extend_from_slice(&owned);
+            for &j in &ahead {
+                kept[j] = copies[j];
+            }
             kept_at.clear();
             kept_at.extend((0..owned.len()).map(|j| usize::MAX - j));
             kept_place.clear();
             kept_place.extend_from_slice(&owned_places);
             ended.clear();
+            copied.clear();
             for s in 0..(in_shop as usize + future) {
                 // (what's kept after the shop before, as the walk's end reads it, but no boss
                 // reroll: the blind after that shop isn't the boss, and only a boss is rerolled,
                 // button_callbacks.lua `G.FUNCS.reroll_boss`)
+                // (nor a copy not made yet)
                 if s > 0 && by_shop.is_some() && walk % 2 == 1 {
-                    tried_shop[s - 1] += kept_as.together(&kept, from.ratio, share, &mut order, false) - base;
+                    trial.clear();
+                    trial.extend(kept.iter().zip(&kept_at).map(|(k, &at)| Some(usize::MAX - at).filter(|j| ahead.contains(j) && !copied.contains(j)).map_or(*k, |j| owned[j])));
+                    tried_shop[s - 1] += kept_as.together(&trial, from.ratio, share, &mut order, false) - base;
                 }
                 let here = in_shop && s == 0;
                 cards.clear();
@@ -4721,13 +4964,24 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
                 // (yours that run out by this shop, still there: sold, or gone already)
                 for &j in &ending {
                     let o = &from.owned[j];
-                    if let Some((_, gone)) = o.ends.filter(|e| e.0 <= played && !ended.contains(&j) && kept_at.contains(&(usize::MAX - j))) {
+                    if let Some((_, gone)) = o.ends.filter(|e| e.0 <= played && !ended.contains(&j) && !copied.contains(&j) && kept_at.contains(&(usize::MAX - j))) {
                         ended.push(j);
                         m += if gone { 0.0 } else { o.sells };
                         rent -= o.rent;
                         round -= o.money;
                         rate -= o.interest;
                         sells -= o.sells;
+                    }
+                }
+                // (yours sold for its copy at this shop, still there: `ahead`)
+                for &j in &ahead {
+                    let (o, c) = (&from.owned[j], from.owned[j].copy.expect("a copy ahead"));
+                    if c.at <= played && !copied.contains(&j) && kept_at.contains(&(usize::MAX - j)) {
+                        copied.push(j);
+                        m += o.sells;
+                        rent += c.rent;
+                        round += c.money;
+                        rate += c.interest;
                     }
                 }
                 if let Some((p, _)) = paid.as_ref().filter(|_| walk % 2 == 1) {
@@ -4755,7 +5009,12 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
                         let full = kept.len() >= open_slots;
                         // (its loss, and what the find adds less in that place than in a free slot)
                         let costs = |k: usize| kept_as.loss(&kept[k]) + (gain - gain / kept_place[k]);
-                        let least = |mine: bool| (0..kept.len()).filter(|&k| kept[k].2 == mine).min_by(|&a, &b| costs(a).total_cmp(&costs(b)));
+                        // (not one whose sale frees no slot by this shop: `Owned::locks`)
+                        let locked = |k: usize| {
+                            let j = usize::MAX - kept_at[k];
+                            from.owned.get(j).is_some_and(|o| o.locks.is_some_and(|r| r <= played) && !ended.contains(&j) && !o.copy.is_some_and(|c| c.sellable))
+                        };
+                        let least = |mine: bool| (0..kept.len()).filter(|&k| kept[k].2 == mine && !locked(k)).min_by(|&a, &b| costs(a).total_cmp(&costs(b)));
                         let places = if full { [least(true).map(Some), least(false).map(Some)] } else { [Some(None), None] };
                         let mut pick: Option<(Option<usize>, f64)> = None;
                         for i in places.into_iter().flatten() {
@@ -4778,7 +5037,13 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
                                 let gone = kept_at.swap_remove(i);
                                 // (a joker of yours sold for it: card.lua `Card:sell_card`)
                                 if let Some(o) = from.owned.get(usize::MAX - gone) {
-                                    if !ended.contains(&(usize::MAX - gone)) {
+                                    let c = o.copy.filter(|_| copied.contains(&(usize::MAX - gone)));
+                                    if let Some(c) = c {
+                                        // (the copy it was sold for: what it changed, the joker's own back)
+                                        rent -= c.rent + o.rent;
+                                        round -= c.money + o.money;
+                                        rate -= c.interest + o.interest;
+                                    } else if !ended.contains(&(usize::MAX - gone)) {
                                         m += o.sells;
                                         rent -= o.rent;
                                         round -= o.money;

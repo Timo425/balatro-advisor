@@ -439,6 +439,20 @@ impl Judge {
         js[i].copies && js.len() > 1 && js.len() as i64 <= self.slots(js)
     }
 
+    /// `js[i]` sold: off the row, with the copy of another a charged Invisible Joker makes put at
+    /// the right end, one of the others at random (`Board::sale_rows`, `engine` `Joker::copied`: a
+    /// Negative's without its edition, sold for $1). Returns its money
+    fn sell(&self, js: &mut Vec<Held>, i: usize, s: &mut Stream) -> i64 {
+        let copies = self.copies(js, i);
+        let sold = js.remove(i);
+        if copies {
+            let of = js[s.below(js.len())].clone();
+            let negative = of.ed == Some("negative");
+            js.push(Held { ed: of.ed.filter(|_| !negative), sell: if negative { 1 } else { of.sell }, copies: false, ..of });
+        }
+        sold.sell
+    }
+
     fn free_after_sale(&self, js: &[Held], i: usize) -> i64 {
         self.slots(js) - js.len() as i64 + 1 - (js[i].ed == Some("negative")) as i64 - self.copies(js, i) as i64
     }
@@ -945,6 +959,24 @@ fn a_full_row_has_room_only_by_a_sale_that_frees_a_slot() {
     assert_eq!((0..3).map(|i| j.free_after_sale(&j.held, i)).collect::<Vec<_>>(), (0..3).map(|i| board.slots_freed_by_sale(i)).collect::<Vec<_>>());
 }
 
+/// A charged Invisible Joker sold leaves a copy of one of the others, each as likely, a Negative's
+/// without its edition; any other sale only takes the joker off
+#[test]
+fn a_charged_invisible_jokers_sale_leaves_a_copy() {
+    let j = test_judge(&[("j_invisible", None, 2), ("j_jolly", Some("negative"), 0), ("j_joker", None, 0)], &[], 3);
+    let mut made = [0; 2];
+    for t in 0..200 {
+        let mut js = j.held.clone();
+        assert_eq!(j.sell(&mut js, 0, &mut Stream::new(step_seed(0xc09, t, 0))), 1);
+        assert_eq!((js.len(), js[2].ed), (3, None));
+        made[(js[2].key == "j_joker") as usize] += 1;
+    }
+    assert!(made.iter().all(|&n| (70..=130).contains(&n)), "{made:?}");
+    let mut js = j.held.clone();
+    j.sell(&mut js, 2, &mut Stream::new(1));
+    assert_eq!(js.iter().map(|h| h.key.as_str()).collect::<Vec<_>>(), ["j_invisible", "j_jolly"]);
+}
+
 /// A branch of `j` before any step, with $10
 #[cfg(test)]
 fn branch_of(j: &Judge) -> Branch {
@@ -1445,14 +1477,13 @@ impl Judge {
             // (card.lua `Card:can_sell_card`)
             let (k, place) = r.split_once(':').map_or((r, None), |(k, p)| (k, p.parse::<usize>().ok()));
             let at = place.and_then(|p| p.checked_sub(1)).filter(|&i| b.js.get(i).is_some_and(|h| h.key == k));
+            // (which joker a charged Invisible Joker copies: `Judge::sell`)
+            let mut copy = Stream::new(step_seed(0xc09, t, i));
             let Some(i) = at.or_else(|| b.js.iter().position(|h| h.key == k && !h.eternal)) else { return Err(format!("{opt}: no {k} to sell")) };
             if b.js[i].eternal {
                 return Err(format!("{opt}: {k} is eternal"));
             }
-            if j.copies(&b.js, i) {
-                return Err(format!("{opt}: the copy its sale makes isn't played"));
-            }
-            b.money += b.js.remove(i).sell as f64;
+            b.money += j.sell(&mut b.js, i, &mut copy) as f64;
         } else if let Some((hand, cost)) = opt.strip_prefix("planet:").and_then(|r| r.rsplit_once(':')) {
             pay(b, opt, cost.parse::<f64>().unwrap_or(3.0))?;
             j.level(b, hand);

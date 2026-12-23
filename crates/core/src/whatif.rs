@@ -788,7 +788,8 @@ fn swapped(board: Vec<Joker>, prev: &[(String, Option<Edition>)], next: &[(Strin
 /// does nothing to the joker it copies): Popcorn loses its `extra` Mult (eaten once it would reach
 /// none), Turtle Bean its `h_mod` hand size (eaten likewise), Gros Michel and Cavendish are eaten
 /// at 1 in their `odds` (`G.GAME.probabilities.normal` in it; Gros Michel's sets
-/// `gros_michel_extinct`), Campfire's ×Mult back to ×1 after a boss; then `Card:calculate_perishable`:
+/// `gros_michel_extinct`), Campfire's ×Mult back to ×1 after a boss, Invisible Joker a round nearer its
+/// copy (`invis_rounds`); then `Card:calculate_perishable`:
 /// a perishable joker's rounds count down, debuffed at none. The other round-end steps change the
 /// money, not a round's score (Egg, Rocket, Gift Card, rent), or are drawn as the next round starts
 /// (the round targets: `Board::draw_round_targets`; Hit the Road's reset: `Board::new_round`).
@@ -803,6 +804,7 @@ fn round_end(b: &mut Board, boss: bool, rng: &mut Rng, perish: &mut [(u32, i64)]
             "j_turtle_bean" => j.extra.h_size -= h_mod,
             "j_gros_michel" | "j_cavendish" if j.extra.odds > 0.0 && rng.unit() < p / j.extra.odds => gone.push(i),
             "j_campfire" if boss && j.x_mult > 1.0 => j.x_mult = 1.0,
+            "j_invisible" => j.invis_rounds += 1.0,
             _ => {}
         }
     }
@@ -847,6 +849,14 @@ mod tests {
         assert!(b.jokers[3].debuff && perish[0].1 == 0);
         round_end(&mut b, true, &mut Rng::new(1), &mut perish, 1.0);
         assert_eq!(b.jokers[2].x_mult, 1.0, "Campfire back to ×1 after a boss");
+        // Invisible Joker a round nearer its copy (card.lua `end_of_round`: `invis_rounds` + 1)
+        let mut b = Board { joker_slots: 5, ..Board::empty() };
+        b.jokers = vec![joker("j_invisible"), joker("j_joker")];
+        assert_eq!(b.sale_copies_after(0), Some(2));
+        round_end(&mut b, false, &mut Rng::new(1), &mut [], 1.0);
+        assert!(b.sale_copies_after(0) == Some(1) && b.sale_frees_slot(0));
+        round_end(&mut b, false, &mut Rng::new(1), &mut [], 1.0);
+        assert!(b.sale_copies_after(0) == Some(0) && !b.sale_frees_slot(0));
         // Popcorn eaten once it would reach no Mult (20 → 16 → 12 → 8 → 4 → gone)
         let mut b = Board::empty();
         let mut pop = joker("j_popcorn");

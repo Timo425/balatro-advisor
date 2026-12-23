@@ -2049,6 +2049,44 @@ at the end of this section with the next number.
   and the main phase, the row's own included, 23%. These leads are on the queue's "Simulated rounds
   faster with the same answers".
 
+### H95
+
+- **Done 2026-12-23** (gap 33; the queue card "A joker's sale as a board step: Invisible Joker's
+  copy in the row, its charge grown"): a sale is a step that leaves a row, so a charged Invisible
+  Joker's sale is worth the copy it makes, and one not charged yet is held for it, in the sale's
+  option, the projection's let-go and the money's walk (gap 33 says how).
+  Rare: an Invisible Joker you hold is on 36 states of 1 of the owner's 53 runs (F67C37FV), 1 state
+  of 1 of the bot's 211 and 7 of one LLM run (`tools/find_saves.py owned:j_invisible`, before the
+  fixtures; what it can't read: its report's end).
+  *What moved.* F67C37FV a3-r7, charged (`shop_charged_invisible_full_row`), the one saved shop with
+  a charged one: selling it reads 73% at the next ante's boss (41% with its slot empty) and is among
+  the first of the shop, above rerolling, where it was below; the owner sold it first thing there. A
+  round earlier (`shop_invisible_a_round_from_charged`): selling it By Ante 8 ×1.00 -> ×0.68, below
+  leaving, where it was level; the owner held it. The history check on the 7 saved hands: no pick
+  moved. The shop check on the 31 saved shops and packs that hold one: 5 top picks moved. Judged: 1 worse (below), leaving -> Greedy Joker; the pair Spare
+  Trousers + Blackboard -> Spare Trousers alone the same to the judge (it sells no differently).
+  Not judged: a Tarot pack's The Magician -> The High Priestess (no card in hand worth The
+  Magician on), and two on boards that couldn't pay for the new first row, whose first payable row
+  the judge puts within noise of the old pick: BAVANG02 a3-r4 at $0, sell Brainstorm -> a Standard
+  Pack (then leaving, +0.027 ± 0.045); BAVANG25-14 a3-r5 at $5, sell the Invisible Joker -> a $6
+  Jumbo Arcana Pack (then the $4 Arcana Pack, −0.028 ± 0.016).
+  *The worse one* is F67C37FV a3-r6 at $52, leaving -> Greedy Joker, an eternal rental, sold for
+  Mail-In Rebate: −0.106 ± 0.043, the same with that sale named to the judge. The base valued it over
+  leaving too (rank 0.496 against 0.385, sold for the Invisible Joker), but listed the two as a tie;
+  it now leads by more than the tie's margin (0.543 against 0.398): the Invisible Joker kept for its
+  copy raises the buy, sold for Mail-In Rebate instead, more than leaving (By Ante 8 ×0.47 -> ×0.54;
+  the lead 0.110 against a bar of 0.128, now 0.145 against 0.134). Why the ranking reads this buy
+  above leaving on both, where the judge reads it below, isn't found (the queue's "Does keeping a
+  slot open repay the survival it costs?" has it).
+  The judge now sells a charged Invisible Joker for its copy where the option does (`Judge::sell`),
+  but doesn't charge one as it plays on: what holding one is worth it can't say.
+  *Tried first and dropped* (F67C37FV a3-r6 at $60, `shop_mail_in_sold_rich`, on 8831a43): the walk
+  only stopped selling a charging Invisible Joker for a find, its copy not counted: leaving fell
+  (rank 0.296 -> 0.236) under selling Mail-In Rebate, which that fixture holds against. Then the
+  copy counted from the shop it's made at: a reroll, which can buy in its place before that, gave it
+  up unseen (next-ante strength 1.000 -> 0.934 of leaving's at $52). The walk now holds it as the
+  copy from its start.
+
 ### H96
 
 - **Done 2026-12-24** (the queue card "A check's before-side reused when its code was already run"):

@@ -958,7 +958,7 @@ fn leaf_sales(bb: &Board, start: &RoundStart, data: &crate::data::GameData, row:
         .filter(|&j| !bb.jokers[j].eternal)
         .map(|j| {
             let mut board = bb.clone();
-            board.sell_joker(j);
+            board.sell_joker(j, None);
             let mut start = start.clone();
             board.debuff_cards(&mut start.hand, &mut start.deck);
             let key = bb.jokers[j].key.clone();

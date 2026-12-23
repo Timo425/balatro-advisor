@@ -1617,14 +1617,28 @@ impl Board {
             || key == "bl_final_leaf";
     }
 
-    /// Joker `j` sold (card.lua `Card:sell_card`): its sell value to your money, the jokers left
-    /// in the `selling_card` context (Campfire's ×Mult grows by its `extra`, unless debuffed; not
-    /// copied) and a Verdant Leaf in play disabled, after which the blind's debuffs are set again
-    /// on the cards (`debuff_cards`, by the caller, which holds them). Not modelled: what the joker
-    /// sold does itself (`selling_self`: Luchador disabling any boss, Diet Cola's tag, Invisible
-    /// Joker's copy). Returns the money.
-    pub fn sell_joker(&mut self, j: usize) -> f64 {
-        let sold = self.jokers.remove(j);
+    /// Joker `j` off the row, as the game leaves the row: a Negative's slot goes with it (card.lua
+    /// `Card:remove_from_deck`, the joker limit −1), and with `copied` (one of `sale_copies_of`,
+    /// for a sale) the copy a charged Invisible Joker makes of that joker is put at the right end
+    /// (`Card:calculate_joker`, `selling_self`: `copy_card`, `G.jokers:emplace`). Returns it.
+    pub fn take_off(&mut self, j: usize, copied: Option<usize>) -> Joker {
+        let copy = copied.map(|k| self.jokers[k].copied());
+        let gone = self.jokers.remove(j);
+        if gone.edition == Some(Edition::Negative) {
+            self.joker_slots -= 1;
+        }
+        self.jokers.extend(copy);
+        gone
+    }
+
+    /// Joker `j` sold (card.lua `Card:sell_card`): off the row (`take_off`, `copied` as there), its
+    /// sell value to your money, the jokers left in the `selling_card` context (Campfire's ×Mult
+    /// grows by its `extra`, unless debuffed; not copied) and a Verdant Leaf in play disabled,
+    /// after which the blind's debuffs are set again on the cards (`debuff_cards`, by the caller,
+    /// which holds them). Not modelled: what else the joker sold does itself (`selling_self`:
+    /// Luchador disabling any boss, Diet Cola's tag). Returns the money.
+    pub fn sell_joker(&mut self, j: usize, copied: Option<usize>) -> f64 {
+        let sold = self.take_off(j, copied);
         for jk in self.jokers.iter_mut().filter(|jk| !jk.debuff && jk.key == "j_campfire") {
             jk.x_mult += jk.extra.n;
         }
@@ -1635,14 +1649,37 @@ impl Board {
         sold.sell_value
     }
 
-    /// Whether selling your joker `i` puts a joker in the row (card.lua `Card:calculate_joker`,
-    /// `selling_self`): a charged Invisible Joker copies another before it leaves, the row
-    /// counted with it still in (so a full row copies too, an over-full one doesn't); a Negative
-    /// copy loses its edition (`copy_card`'s `strip_edition`), so the copy takes a slot. A
-    /// debuffed joker does nothing when sold (`calculate_joker` returns at once).
+    /// The jokers selling your joker `i` could put a copy of in the row, one of them at random,
+    /// each as likely (card.lua `Card:calculate_joker`, `selling_self`): a charged Invisible Joker
+    /// copies another before it leaves, the row counted with it still in (so a full row copies
+    /// too, an over-full one doesn't); none for any other joker, a debuffed one
+    /// (`calculate_joker` returns at once) or one alone
+    pub fn sale_copies_of(&self, i: usize) -> Vec<usize> {
+        if self.sale_copies_after(i) == Some(0) { (0..self.jokers.len()).filter(|&k| k != i).collect() } else { vec![] }
+    }
+
+    /// After how many more rounds' ends selling your joker `i` puts a copy of another in the row
+    /// (`sale_copies_of`; 0: now), the row as it is: an Invisible Joker's (`Joker::rounds_to_charge`)
+    pub fn sale_copies_after(&self, i: usize) -> Option<usize> {
+        let (j, n) = (&self.jokers[i], self.jokers.len());
+        j.rounds_to_charge().filter(|_| !j.debuff && n > 1 && n as i64 <= self.joker_slots)
+    }
+
+    /// Whether selling your joker `i` puts a joker in the row (`sale_copies_of`)
     pub fn sale_copies(&self, i: usize) -> bool {
-        let j = &self.jokers[i];
-        !j.debuff && j.charged() && self.jokers.len() > 1 && self.jokers.len() as i64 <= self.joker_slots
+        !self.sale_copies_of(i).is_empty()
+    }
+
+    /// The rows selling your joker `i` can leave (`take_off`), each as likely: one, or one for each
+    /// joker a charged Invisible Joker could copy (`sale_copies_of`), its copy the last on it
+    pub fn sale_rows(&self, i: usize) -> Vec<Board> {
+        let row = |k: Option<usize>| {
+            let mut b = self.clone();
+            b.take_off(i, k);
+            b
+        };
+        let copies = self.sale_copies_of(i);
+        if copies.is_empty() { vec![row(None)] } else { copies.into_iter().map(|k| row(Some(k))).collect() }
     }
 
     /// Whether selling your joker `i` does something of its own (`ACTS_WHEN_SOLD`: Diet Cola's
@@ -1652,11 +1689,14 @@ impl Board {
         !j.debuff && ACTS_WHEN_SOLD.contains(&j.key.as_str()) && (j.key != "j_invisible" || self.sale_copies(i))
     }
 
-    /// The free slots selling your joker `i` makes: one, less the one a Negative's slot takes
-    /// with it (card.lua `Card:remove_from_deck`, the joker limit −1), less the one a copy its
-    /// sale makes fills (`sale_copies`); so 0 or −1 for a sale that can't make room
+    /// The free slots selling your joker `i` makes, read off the row it leaves (`take_off`): one,
+    /// none for a Negative (its slot goes with it) or where its copy fills it (`sale_copies_of`),
+    /// −1 for both
     pub fn slots_freed_by_sale(&self, i: usize) -> i64 {
-        1 - (self.jokers[i].edition == Some(Edition::Negative)) as i64 - self.sale_copies(i) as i64
+        let free = |b: &Board| b.joker_slots - b.jokers.len() as i64;
+        let mut row = self.clone();
+        row.take_off(i, self.sale_copies_of(i).first().copied());
+        free(&row) - free(self)
     }
 
     /// Whether selling your joker `i` frees a slot for another (`slots_freed_by_sale`)

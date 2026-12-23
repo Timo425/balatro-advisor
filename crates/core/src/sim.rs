@@ -5126,7 +5126,7 @@ const LEAF_DEALS: usize = 8;
 /// end (gap 15, gap 13), and Best play's sales are valued alike (`advise/play.rs` `leaf_sales`).
 fn leaf_sale(b: &mut Board, hand: &mut [Card], deck: &mut [Card], size: usize, hands: i64) {
     if let Some(j) = leaf_choice(b, hand, deck, size, hands) {
-        b.sell_joker(j);
+        b.sell_joker(j, None);
         b.debuff_cards(hand, deck);
     }
 }
@@ -5168,7 +5168,7 @@ fn leaf_deals(b: &Board, all: &[Card], size: usize, hands: i64) -> std::rc::Rc<V
     let on = |b: &Board| std::array::from_fn(|i| leaf_pace(b, &deals[i], hands));
     let sold = (0..b.jokers.len()).filter(|&j| !b.jokers[j].eternal).map(|j| {
         let mut b2 = b.clone();
-        b2.sell_joker(j);
+        b2.sell_joker(j, None);
         on(&b2)
     });
     let worth = std::rc::Rc::new(std::iter::once(on(b)).chain(sold).collect::<Vec<_>>());
@@ -5225,7 +5225,7 @@ pub fn leaf_choice(b: &Board, hand: &[Card], deck: &[Card], size: usize, hands: 
     let mut best: Option<(f64, f64, usize)> = None;
     for (j, on_deals) in (0..b.jokers.len()).filter(|&j| !b.jokers[j].eternal).zip(&on_deals[1..]) {
         let mut b2 = b.clone();
-        let money = b2.sell_joker(j);
+        let money = b2.sell_joker(j, None);
         let w = worth(&b2, on_deals);
         let better = best.is_none_or(|(m, d, k)| w > m + 1e-9 || ((w - m).abs() <= 1e-9 && (money > d || (money == d && b.jokers[j].key < b.jokers[k].key))));
         if better {
@@ -6037,8 +6037,15 @@ pub fn round_results(b: &Board, start: &RoundStart, range: std::ops::Range<usize
 /// Simulations run in parallel; each has its own seed, so the result doesn't depend on
 /// how they're split across threads.
 pub fn round_odds(b: &Board, start: &RoundStart, sims: usize, seed: u64) -> (f64, Stats) {
+    round_odds_in_turn(&[(b, start)], sims, seed)
+}
+
+/// `round_odds` of a board that can be any of `boards`, each as likely (what a random effect
+/// leaves, with the round's start on it): round i played on the i-th of them in turn
+pub fn round_odds_in_turn(boards: &[(&Board, &RoundStart)], sims: usize, seed: u64) -> (f64, Stats) {
     let run_one = |i: usize| {
         let mut rng = Rng::new(seed.wrapping_add(i as u64 * 7919));
+        let (b, start) = boards[i % boards.len()];
         sim_round(b, start, &mut rng)
     };
     let results: Vec<RoundResult> = crate::progress::par_chunks_split(sims, 16, run_one);
@@ -9597,7 +9604,7 @@ mod tests {
             let mut best: Option<(f64, f64, usize)> = None;
             for j in (0..b.jokers.len()).filter(|&j| !b.jokers[j].eternal) {
                 let mut b2 = b.clone();
-                let money = b2.sell_joker(j);
+                let money = b2.sell_joker(j, None);
                 let w = worth(&b2);
                 if best.is_none_or(|(m, d, k)| w > m + 1e-9 || ((w - m).abs() <= 1e-9 && (money > d || (money == d && b.jokers[j].key < b.jokers[k].key)))) {
                     best = Some((w, money, j));
@@ -9640,12 +9647,12 @@ mod tests {
         fire.blind.key = "bl_final_leaf".into();
         fire.jokers[0].sell_value = 2.0;
         let x = fire.jokers[1].x_mult;
-        assert_eq!(fire.sell_joker(0), 2.0);
+        assert_eq!(fire.sell_joker(0, None), 2.0);
         assert!(fire.blind.disabled && fire.jokers.len() == 1 && fire.jokers[0].x_mult == x + fire.jokers[0].extra.n && fire.dollars == 2.0);
         // a debuffed Campfire doesn't grow (card.lua: a debuffed joker answers no context)
         let mut out = sample_board(&["j_joker", "j_campfire"]);
         out.jokers[1].debuff = true;
-        out.sell_joker(0);
+        out.sell_joker(0, None);
         assert_eq!(out.jokers[0].x_mult, x);
         let mut cards = Card::parse_list("AS AH").unwrap();
         b.at_blind_set(&fresh).0.debuff_cards(&mut cards, &mut []);

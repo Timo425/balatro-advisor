@@ -540,17 +540,38 @@ impl Joker {
 
 /// The jokers that act when they're sold in the shop (card.lua `Card:calculate_joker`,
 /// `selling_self`: Diet Cola makes a Double Tag, Invisible Joker copies a joker once charged:
-/// `Board::sale_acts`; Luchador's disables a boss blind in play, so in the shop it does
+/// `Board::sale_acts`, its copy in the row the sale leaves, `Board::sale_rows`; Luchador's disables a boss blind in play, so in the shop it does
 /// nothing), and those that grow when any card is sold (`selling_card`, button_callbacks.lua
 /// `G.FUNCS.sell_card`: Campfire). A debuffed one does neither. Not modelled: an option that
 /// sells a joker says so where they're involved.
 pub const ACTS_WHEN_SOLD: &[&str] = &["j_diet_cola", "j_invisible"];
 
 impl Joker {
-    /// Invisible Joker held its rounds: sold now, it copies another joker (card.lua
-    /// `Card:calculate_joker`, `selling_self`: `invis_rounds >= extra`; `Board::sale_copies`)
+    /// Invisible Joker: the rounds still to end before its sale copies another joker (card.lua
+    /// `Card:calculate_joker`, `end_of_round`: `invis_rounds` one up a round, charged at `extra`);
+    /// `None` for any other
+    pub fn rounds_to_charge(&self) -> Option<usize> {
+        (self.key == "j_invisible").then(|| (self.extra.n - self.invis_rounds).max(0.0).ceil() as usize)
+    }
+
+    /// Invisible Joker held its rounds (`rounds_to_charge`)
     pub fn charged(&self) -> bool {
-        self.key == "j_invisible" && self.invis_rounds >= self.extra.n
+        self.rounds_to_charge() == Some(0)
+    }
+
+    /// The copy a charged Invisible Joker's sale makes of this joker (common_events.lua
+    /// `copy_card`, card.lua `Card:calculate_joker`, `selling_self`): its numbers and stickers as
+    /// they stand, a Negative without its edition (`strip_edition`; its price then never set, so it
+    /// sells for $1: `Card:set_cost` runs with `set_edition`), an Invisible Joker's rounds back to
+    /// none. Not one of the jokers on your board as read (`id` 0). Not read: a debuffed Negative's
+    /// `queue_negative_removal`, copied with its ability, which takes a slot when the copy leaves
+    pub fn copied(&self) -> Joker {
+        let mut c = Joker { id: 0, invis_rounds: 0.0, ..self.clone() };
+        if c.edition == Some(Edition::Negative) {
+            c.edition = None;
+            c.sell_value = 1.0;
+        }
+        c
     }
 }
 
