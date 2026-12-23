@@ -1066,6 +1066,27 @@ What it changes: the advice (item 1), the engine (item 2). Test level 1: a test 
 
 Done = both sizes come from the round they stand for, or gap 4 says why not; the hidden hand types shown once played; the row's text right; committed and pushed.
 
+## Fix-forward after 390a87b: the spectrals' new cards are never Stones, and a Stone is matched by what you can see of it (gap 24)
+
+Where: any (`crates/core/src/advise.rs`, `model.rs`, `whatif.rs`, `crates/cli/src/main.rs`; no game needed)
+
+_In play: Familiar, Grim and Incantation are valued on the cards the game can really give; a tarot or spectral named for one of two Stones means the right one._
+
+_Parked 2026-12-23 by the outside review of 390a87b (Astra and Neon; reports: `~/.local/share/balatro-advisor/reviews/2026-12-23-1835-390a87b-stone-cards-*.md`). What 390a87b set out to do holds: the advice and `whatif` no longer read or name a Stone's hidden rank and suit. These are what it left. Item 1 was there before it. "Fix-forward after 240471b", item 4, changes the same three spectrals: not beside it._
+
+Worth: small. Of 16,868 saved states (6,533 the owner's, 10,335 the bots'; 2026-12-23): Familiar, Grim or Incantation held, in the pack or in the shop in 42 (12 the owner's on 10 seeds, 30 the bots' on 22), item 1; two Stones alike but for a bonus or The Pillar's mark in 126 (81 the owner's on 2 seeds, 45 the bots' on 2), with one of them in hand in 26 (one seed), item 2; The Tower held or in the pack with a Stone in the deck and The Pillar in the ante in 30 (16 on 5 seeds, 14 on 8), item 2's second half; a Stone in an open pack with none in the deck in 29 (15 and 14), 2 of them with a tarot held that would change it, item 4. Items 3 and 5 are commands typed by hand, and no saved state has a Stone with a Vampire. How far any of it moves a pick: not measured.
+
+What's wrong (lines at 390a87b; 3 and 5 reproduced with the installed build, the others read in the code):
+1. `random_card` (advise.rs:7381, used by the Familiar, Grim and Incantation arm at :7424) draws a Stone one time in eight. The game takes `m_stone` out of that pool (card.lua `Card:use_consumeable`, `cen_pool`), so it is one of the other seven, each as likely.
+2. A card is found again by `Card::same_kind`, which leaves out a bonus and The Pillar's mark but compares rank and suit. With every saved Stone's front now the same, (a) two Stones you can tell apart (a Hiker bonus, played this ante) match each other: `tarot_values`' `hand_idx` (advise.rs:7221) can take the unmarked Stone in the draw pile for the marked one in hand, so a seal put on it also frees it from The Pillar in the simulated round; `whatif --remove-cards` takes the first. Gap 31 accepts this for a bonus alone; it reaches further now. (b) A Stone The Tower makes in a simulated round keeps its old front (`consumable::apply`), so it doesn't match your other Stones: `RoundGoals::played_shift` charges it nothing before The Pillar, `seen_gain` misses it (so before 390a87b too). For both: look for the card itself first (`order_eq`), then its kind, and let two Stones be of one kind whatever their fronts. Don't blank The Tower's front instead: you saw that card, so its front is known if Vampire strips it.
+3. `score --hand` without `--golden` scores the save's own cards. With Vampire the trace names the Stone's hidden front and counts it (one save edited to two fronts: "2♦", 7,438 against "A♠", 8,307). Hide the fronts there; `--golden` and `state --json` keep the save's.
+4. The note on what isn't modelled for Stones (`STONE_NOTE`) is left out where the only Stone is in the open pack, and `whatif` never says it. Say too, in the register's row on the stripped front, that a play counts as a sure win on that Ace of Spades (Vampire with Arrowhead: 72 points where a 2♦ gives 7); valuing it over the 52 stays in "What's left of gap 24".
+5. `Card::parse` refuses `Stone`, the name the advice now uses ("bad rank in 'Stone'"), so `whatif --remove-cards Stone` needs a made-up front. Read `Stone`, `Stone:holo:gold`.
+
+Test level 1: `cargo test` with a test for each item, clippy, the snapshot with every move explained (item 1 moves the boards that list those spectrals, `pack_hex_pays_nothing` among them), and the shop check on the 42 states of item 1.
+
+Done = the five fixed or, for one not worth its code, said in docs/design.md gap 24; committed and pushed.
+
 ## What's left of gap 24: the card a Stone turns back into
 
 Where: any (the owner's saved states)
