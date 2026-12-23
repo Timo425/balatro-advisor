@@ -1588,6 +1588,9 @@ at the end of this section with the next number.
   still in is within a margin wasn't tried for the pool's screen and refine or By Ante 8 (gap
   20's question), nor rounds spent where a round's chance is in the middle. Not reachable by any
   budget turned here: the shop options step, a third of a shop.
+  _Since 2026-12-23 the round cap is 3,200 (gap 1 has the check: 6 moments picked another move,
+  none read worse, each closer to the reference's best; the one better pick here, M9T2ND47
+  a1-r2, read +0.09% ± 0.56% on fresh judge rounds; the slow state +15%)._
   Not measured: rounds per board (`sims`, H2: 300 → 100 saved 13%), Best play's search budget
   (gap 1), the swap and target races' budgets, the saves step, the second valuation where money
   past the cap keeps or lets go other jokers (`same_fates`, amended onto the card on 2026-12-22,

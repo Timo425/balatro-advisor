@@ -448,7 +448,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             // a lost round counts 0
             true,
         );
-        // as good as the leader: shown equal, or still undecided at the round cap (1600 rounds
+        // as good as the leader: shown equal, or still undecided at the round cap (`compare::MAX` rounds
         // couldn't tell them apart); a move still in at the analysis' deadline is neither: not
         // decided, ranked below the leader by its estimate
         let tied: Vec<bool> = race.tied.iter().zip(&race.undecided).map(|(t, u)| *t || *u).collect();
