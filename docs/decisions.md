@@ -364,6 +364,10 @@ one independent lead, subject to short and weekly capacity. See CLAUDE.md, “Re
 steps” and “Cloud sessions”. Record unique verified findings and usage before drawing conclusions
 about model choice or effort.
 
+**Amended 2026-12-23.** One outside reviewer instead of one per family: Astra on high, by the
+skill's §0 (the scorecards and the fallback are there). The owner's call: the quota covers more
+tasks with one reviewer each than with two.
+
 ## D12. Proof in two tiers; picks a change moves on the owner's history, judged by the oracle (accepted, amended 2026-10-23, 2026-11-03, 2026-11-14, 2026-11-29, 2026-12-02)
 
 **Decision.** Every change to how advice is decided or valued runs a fixed set of checks:
