@@ -24,7 +24,8 @@ decides or values things follows these steps, in order:
    grep -i '<stage>'` (commits before d8c27ef aren't prefixed: read the recent log too); if it was
    fixed before, change how the stage works for every case instead of adding a rule to it.
    Search by the mechanic's own words too (eternal, rental, a joker's or boss's name), across
-   `git log -i --grep`, `docs/queue.md`, the known gaps in `docs/design.md` and the fixtures'
+   `git log -i --grep`, `docs/queue.md`, the known gaps in `docs/design.md`, what was already
+   tried and dropped (`docs/design-history.md`) and the fixtures'
    names (`ls tests/fixtures/private | grep -i`): earlier work on it often sits under another
    gap. Name what turns up only where it changes the diagnosis, in one line.
    Then say what the fix can be worth at most, before building it: how often the situation comes
@@ -157,7 +158,10 @@ decides or values things follows these steps, in order:
 6. **Record.** The commit message starts with the stage (`valuation: …`, `simulated player: …`,
    `moves tried: …`, `noise: …`; `refactor`/`docs` otherwise). Update `docs/design.md` when a stage,
    rule, register entry or known gap changed, and its "Where things stand" lines when the work moves
-   on. Then commit and push.
+   on. It says what is true now: rewrite the sentence your change made untrue instead of adding one
+   beside it. How it was found, the counts and what was tried go to `docs/design-history.md` under
+   the next H number, with a one-line conclusion and the link left in its gap or "Where things stand"; what no later change will
+   need stays in the commit message. Then commit and push.
 
 **When the rules don't fit the fix.** First ask whether the fix brings the advice closer to the
 question every piece of advice answers (`docs/design.md`, top: a choice is worth its chance to get

@@ -9,7 +9,8 @@ plays, shop buys and so on. You have not seen the conversation that produced the
 is the point. Do not edit files, commit, or run anything that changes the repo. Use the author’s saved results. Avoid competing with the running checks.
 
 Read first: `docs/design.md` (the four stages, the rules, the retire list; the assumption register
-is a lookup table for the values the change touches) and the "Refining the advice" part of `CLAUDE.md` (`docs/workflow.md`). Then read the change: the
+is a lookup table for the values the change touches; what was tried and dropped is in
+`docs/design-history.md`) and the "Refining the advice" part of `CLAUDE.md` (`docs/workflow.md`). Then read the change: the
 commits or diff you're pointed at (`git log`, `git show`, `git diff`), and enough of the
 surrounding code to judge it.
 
