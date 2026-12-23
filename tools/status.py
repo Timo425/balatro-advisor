@@ -456,6 +456,8 @@ def bench_rows(runs):
             "never_skip": any(r.get("never_skip") for r in rs),
             "agent": ", ".join(sorted({f"{r['agent'].get('model')} {r['agent'].get('thinking')}" + (" game view" if r["agent"].get("view") == "game" else "")
                                        for r in rs if r.get("agent")})),
+            # moves between blinds that weren't the model's: the advice's pick for want of an answer, or never asked
+            "not_its_own": sum((r.get("agent") or {}).get("fallbacks", 0) + len((r.get("agent") or {}).get("unasked") or []) for r in rs),
             "seeds": len(rs), "wins": sum(1 for r in rs if r.get("won")),
             "mean_ante": sum(r["ante"] for r in rs) / len(rs), "antes": sorted(r["ante"] for r in rs),
             "money": {a: (m[len(m) // 2] if len(m) % 2 else (m[len(m) // 2 - 1] + m[len(m) // 2]) / 2) if m else None
@@ -470,7 +472,7 @@ def bench_rows(runs):
 def bench_line(row):
     money = "/".join("-" if v is None else f"${v:g}" for v in row["money"].values())
     nf = f"{row['not_followed'][0]} x{row['not_followed'][1]}" if row["not_followed"] else "none"
-    commit = row["commit"] + (f" at {row['budget']}" if row["budget"] else "") + (" no skips" if row["never_skip"] else "") + (f", {row['agent']} choosing" if row["agent"] else "")
+    commit = row["commit"] + (f" at {row['budget']}" if row["budget"] else "") + (" no skips" if row["never_skip"] else "") + (f", {row['agent']} choosing" + (f" (!!! {row['not_its_own']} moves not its own)" if row["not_its_own"] else "") if row["agent"] else "")
     return (f"{row['date']} | {commit} | {row['wins']} of {row['seeds']} | {row['mean_ante']:.2f} | "
             f"{' '.join(map(str, row['antes']))} | {money} | {nf} | {row['hours']:.1f}")
 

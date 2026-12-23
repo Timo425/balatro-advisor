@@ -93,6 +93,9 @@ class _Agent:
         want = self.wants.pop(0) if self.wants else None
         return next((i for i, m in enumerate(moves) if want and want in m), 0)
 
+    def unasked(self, what):
+        pass
+
     def note(self, text):
         self.notes.append(text)
 

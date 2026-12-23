@@ -962,6 +962,8 @@ def shop(sims, log):
         if n == SHOP_GUARD:
             # never in a real shop: rerolls cost more each time and money runs out first
             log.append(f"error in SHOP: {SHOP_GUARD} actions in one shop, left (loop guard)")
+            if AGENT:
+                AGENT.unasked("shop left at the loop guard")
             break
         was = rpc("gamestate")
         a = analyze(sims, keep="shop")
@@ -1429,6 +1431,8 @@ def open_pack(sims, log):
     # the shop's next move
     if rpc("gamestate")["state"] == "SMODS_BOOSTER_OPENED":
         log.append("skip the pack (loop guard)")
+        if AGENT:
+            AGENT.unasked("pack skipped at the loop guard")
         rpc("pack", skip=True)
 
 
@@ -1455,6 +1459,8 @@ def blind_select(args, log, skips, a=None):
         except RuntimeError as e:
             log.append(f"blind: analysis failed, played: {e}")
             NOT_FOLLOWED.append("blind: analysis failed, played")
+            if AGENT:
+                AGENT.unasked("blind played, its analysis failed")
             rpc("select")
             return
     # the jokers as the advice valued them (outside a blind it values them as you'd arrange
@@ -1467,6 +1473,8 @@ def blind_select(args, log, skips, a=None):
         on_deck = next((x for x in a.get("blinds", []) if x.get("state") == "Select"), {})
         if on_deck.get("slot") != "Boss":
             log.append(f"blind: no skip-or-play for {on_deck.get('slot')}, played")
+            if AGENT:
+                AGENT.unasked("blind played, the advice gave no skip to choose")
         rpc("select")
         return
     s, tag = b["skip"], b.get("skip_tag") or {}

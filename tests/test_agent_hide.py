@@ -1,5 +1,6 @@
 """What an LLM playing a run (tools/agent_play.py) mustn't read is hidden in the places this repo's tools keep it.
 Run: python3 -m unittest tests.test_agent_hide"""
+import contextlib
 import json
 import os
 import re
@@ -59,6 +60,45 @@ class AgentHide(unittest.TestCase):
         for d in (".claude", ".claude-main"):
             for n in ("projects", "tasks", "skills"):
                 self.assertIn(str(home / d / n), got["box"])
+
+
+class NotTheModels(unittest.TestCase):
+    """A move that isn't the model's own is told, and a model that is gone doesn't leave the run to the bot."""
+
+    def agent(self, replies):
+        sys.path.insert(0, str(REPO / "tools"))
+        import agent_play
+        d = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (d / "save.jkr").write_text("x")
+
+        class Fake:
+            def __init__(self, *a, **k): pass
+            def start(self): return self
+            def alive(self): return True
+            def close(self): pass
+            def turn(self, *a, **k): return {"calls": {}, "status": "complete", "minutes": 0, "tokens": None, "text": next(replies)}
+        a = agent_play.Agent.__new__(agent_play.Agent)
+        a.Session, a.NotStarted, a.cli, a.model, a.thinking, a.deck, a.stake, a.numbers = Fake, RuntimeError, "claude", "m", "high", "RED", "WHITE", False
+        a.out_dir, a.state_file, a.session = d / "out", d / "save.jkr", None
+        a.begin("S")
+        return agent_play, a
+
+    def ask(self, a):
+        with open(os.devnull, "w") as f, contextlib.redirect_stdout(f):
+            return a.choose("blind", {}, {}, ["play", "skip"], 1)
+
+    def test_answers_are_its_own_and_a_missing_one_is_told(self):
+        play, a = self.agent(iter(["MOVE: 0", "no", "no", "MOVE: 1"]))
+        self.assertEqual([self.ask(a), play.not_its_own(a.counts)], [0, ""])
+        self.assertEqual([self.ask(a), self.ask(a)], [1, 1])
+        self.assertIn("1 of 3 decisions the ADVICE'S", play.not_its_own(a.counts))
+
+    def test_a_model_that_is_gone_stops_the_run(self):
+        play, a = self.agent(iter(["no"] * 20))
+        for _ in range(play.FALLBACKS_MAX - 1):
+            self.ask(a)
+        with self.assertRaises(SystemExit):
+            self.ask(a)
 
 
 if __name__ == "__main__":

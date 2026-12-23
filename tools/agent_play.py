@@ -9,8 +9,10 @@ options as it ranks them with its numbers, and the moves the bot can carry out. 
 with `balatro-advisor whatif` on a copy of the current state. Its answer ends with MOVE / WHY / PLAN lines.
 
 A decision the agent doesn't answer (a timeout, a reply with no valid MOVE after one reminder, Vibe gone)
-takes the advisor's pick, counted as a fallback; a session that died starts again with the run's moves
-so far. Every decision goes to <bot dir>/agent/<seed>.jsonl: the options, the advisor's pick, the agent's
+takes the advisor's pick, counted as a fallback; FALLBACKS_MAX in a row stop the run, no result (the model is
+gone, and the rest would be the bot's play). A move the bot makes between blinds without asking is counted
+too (`unasked`). Both are printed with !!! and told by bench_split.py and `status.py --bench`. A session that
+died starts again with the run's moves so far. Every decision goes to <bot dir>/agent/<seed>.jsonl: the options, the advisor's pick, the agent's
 move, why, its plan, time and tokens. Where to find vibe_run.py: BAV_VIBE_RUN, else the vault's copy.
 
 With `numbers=False` (botrun's `--agent-view game`) the agent sees only what the game shows (the state, the
@@ -252,6 +254,15 @@ def blind(a, b):
             f"{pct(s['skip_next'])}, long run ×{s['skip_long']:.3f}), ±{s.get('error', 0):.3f}: {s['verdict']}. {s.get('tag', '')}")
 
 
+FALLBACKS_MAX = 3
+
+
+def not_its_own(counts):
+    """What in a run between its blinds wasn't the model's choice, in words; "" when all of it was."""
+    said = [f"{counts['fallbacks']} of {counts['decisions']} decisions the ADVICE'S, not the model's"] if counts.get("fallbacks") else []
+    return "; ".join(said + ([f"{len(counts['unasked'])} moves made WITHOUT ASKING it ({', '.join(sorted(set(counts['unasked'])))})"] if counts.get("unasked") else []))
+
+
 def bench_label(commit, model, thinking, view="advisor", cli="vibe"):
     """The label of a benchmark batch an LLM plays (`botrun --bench --strategy agent`): not the bot's
     `bench-gold-`, so nothing that reads the bot's batches takes one for the bot's."""
@@ -269,19 +280,19 @@ class Agent:
         self.Session, self.NotStarted, self.cli = Session, NotStarted, cli
         self.model, self.thinking, self.deck, self.stake, self.numbers = model, thinking, deck, stake, numbers
         self.out_dir, self.state_file = Path(out_dir), Path(state_file)
-        self.session, self.restarts, self.seed = None, 0, None
+        self.session, self.restarts, self.seed, self.lost = None, 0, None, 0  # lost: fallbacks in a row
         self.moves = []  # (screen, move, why, plan) this run: a new session's memory
 
     def begin(self, seed):
         """A new run: its own conversation, state copy and log."""
         self.close()
-        self.seed, self.moves, self.restarts = seed, [], 0
+        self.seed, self.moves, self.restarts, self.lost = seed, [], 0, 0
         self.run_dir = self.out_dir / seed
         self.state_dir = self.run_dir / "state"
         (self.state_dir / "1").mkdir(parents=True, exist_ok=True)
         self.log = self.out_dir / f"{seed}.jsonl"
         self.pending = ""
-        self.counts = {"decisions": 0, "overrides": 0, "fallbacks": 0, "tokens": 0, "minutes": 0.0,
+        self.counts = {"decisions": 0, "overrides": 0, "fallbacks": 0, "unasked": [], "tokens": 0, "minutes": 0.0,
                        "budget_used_eur": [self._budget()]}  # the month's Mistral spend at the start and the end
         if self.cli != "vibe":  # what the CLI reports a turn cost (Claude Code's notional USD; none from the others)
             self.counts["usd"] = 0.0
@@ -361,21 +372,31 @@ class Agent:
         if fallback:
             pick, why, plan = advisor_pick, "fallback: the advisor's pick", ""
             self.counts["fallbacks"] += 1
+            self.lost += 1
         elif pick != advisor_pick:
             self.counts["overrides"] += 1
+        self.lost = self.lost if fallback else 0
         self.moves.append((f"a{gs.get('ante_num')} {screen}", moves[pick], why, plan))
         rec.update(pick=pick, why=why, plan=plan, fallback=fallback, override=not fallback and pick != advisor_pick)
         with open(self.log, "a") as f:
             f.write(json.dumps(rec) + "\n")
-        mark = "FALLBACK" if fallback else "override" if pick != advisor_pick else "agrees"
+        mark = "!!! FALLBACK, not the model's choice" if fallback else "override" if pick != advisor_pick else "agrees"
         print(f"  AGENT {screen} a{gs.get('ante_num')} ${gs.get('money')}: {moves[pick]}  [{mark}; advisor: {moves[advisor_pick]}]"
               f"\n    why: {why}\n    plan: {plan}", flush=True)
+        if self.lost >= FALLBACKS_MAX:
+            self.close()
+            raise SystemExit(f"!!! {self.lost} decisions in a row without an answer from {self.model}: the run is stopped, no result")
         return pick
 
     def blind_text(self, a, b):
         """The blind on deck: with the advisor's skip-or-play, or in the game view only which one it is (its
         effect and tag are in the state)."""
         return blind(a, b) if self.numbers else f"The {b.get('slot')} blind is on deck: {b.get('name')}."
+
+    def unasked(self, what):
+        """The bot makes a move between blinds that the agent wasn't asked about."""
+        self.counts["unasked"].append(what)
+        print(f"  !!! AGENT NOT ASKED: {what}", flush=True)
 
     def note(self, text):
         """Something the agent should hear in its next message (a move the game refused)."""

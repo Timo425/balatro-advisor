@@ -28,7 +28,7 @@ moments of an old batch, whose answers must equal this PC's (`check`). A machine
 An LLM's batch (`--agent-model`, `--agent-thinking`: botrun's `--strategy agent` through Mistral Vibe on the
 owner's sign-in) is a series of its own (`agent_play.bench_label`). Its runs aren't the same twice, so its pilot
 checks that every machine plays, not that the runs match. A run the game crashed on is void and played again from
-its start; one with many fallbacks (the advice's pick, where the model gave none) is told as it comes home. The
+its start; any move that wasn't the model's own choice is told (!!!) as the run comes home. The
 pack for the machines holds the Vibe key, so it goes when the batch is done.
 
 This PC plays one thing at a time: a seed starts here only while no other chat plays or tests (`busy`); until
@@ -296,7 +296,7 @@ class Split:
         slow = [l for l in r["log"] if "timed out" in l]
         g = r.get("agent")
         self.say(f"{t['where']}: {t['seed']} home, " + ("WON" if r["won"] else f"Ante {r['ante']}") + f", {r['minutes']} min"
-                 + (f", {g['decisions']} decisions, {g['overrides']} its own, {g['fallbacks']} FALLBACKS"[:None if g["fallbacks"] else -13] if g else "")
+                 + (f", {g['decisions']} decisions, {g['overrides']} against the advice" + (f"; !!! {own}" if (own := agent_play.not_its_own(g)) else ", every one the model's") if g else "")
                  + (f"; ENDED ON ERRORS: {[l for l in r['log'] if l.startswith('error')][-1:]}" if r["ended"] == "errors" else "")
                  + (f"; {len(slow)} ANALYSES TIMED OUT, which the machine's speed decides: play it again on a faster one" if slow else ""))
 
