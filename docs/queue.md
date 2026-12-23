@@ -21,7 +21,7 @@ Older checks and finished steps: [queue-history.md](queue-history.md). Words lik
 
 **Bot runs and tests.** Each card says what it changes (the advice, the bot, or both) and which test level it needs, by the repo CLAUDE.md's "Test a card by what it changes"; the rules there aren't repeated here or in the cards.
 
-**Where a card runs (2026-12-04).** Each card has a line `Where:` under its title: `any` (a cloud session too: since 2026-12-21 it has the game's source, the parity tier and native bot runs, `tools/cloud-setup.sh`), `the game` (the live page, the owner's own game or profile, timing on a quiet PC: one of the owner's PCs), or `local` (the owner's vault or their global rules: one of the owner's PCs), with the reason in brackets. A cloud session takes only `any` cards. A chat writing or amending a card gives it the line; a chat picking work that meets a card without one decides from its text, and adds the line only in a queue commit it makes anyway (finishing its card, amending one), never in a commit of its own.
+**Where a card runs (2026-12-04).** Each card has a line `Where:` under its title: `any` (a cloud session too: since 2026-12-21 it has the game's source, the parity tier and native bot runs, `tools/cloud-setup.sh`), or `local` (one of the owner's PCs: the live page, the owner's own game or profile, their vault, global rules or sign-ins, timing on a quiet PC), with the reason in brackets. Needing the game is no reason for `local`. A cloud session takes only `any` cards. A chat writing or amending a card gives it the line; a chat picking work that meets a card without one decides from its text, and adds the line only in a queue commit it makes anyway (finishing its card, amending one), never in a commit of its own.
 
 **Placing a card (2026-11-10; the repo's `docs/decisions.md` D21).** The file's order is the priority. A chat doesn't decide it by where it inserts; a direction check sets it (below), and the owner can change it by saying so. Cards should run end to end without mid-card owner-approval stops: implement, verify, and let the end-of-task review check the result (ask mid-card only for scope, heavy dependencies, or what the advice should value in play, per `CLAUDE.md`). (1) A card the owner asks for isn't a follow-up and isn't parked: it goes where the owner says, and with no place said, the chat asks in one line (top, or below which card). A follow-up found while working a card is not put on top, nor next to the card that found it. It goes under "Found along the way" near the file's end, with a line `Worth:` under its title: how often its situation comes up in the saved games it is about (states, of how many of their kind) and how far it can move the pick, the chance or a run's money there; `not measured` when it isn't. (2) It moves up from there only at a direction check, on the owner's word, or as a prerequisite: a card above that can't be done without it names it in an `After:` line, and it then sits right above that card. (3) The chat's final report says in one line how many it parked and what the biggest is worth; the next direction check places them, not the owner card by card. (4) What is left of a gap once its main card is done (reads still wrong in the safe direction, ties, the cases the fix didn't reach) is one parked card, `What's left of gap N`, amended as more turns up, not a row of cards. (5) A chat picking work takes the first free card above "Found along the way"; a parked card only when nothing above is free. Cards placed before 2026-11-10 stay where the queue had them until a direction check moves them.
 
@@ -75,7 +75,7 @@ What it changes: neither the advice nor the bot; where `tools/botrun.py --game n
 
 ## An LLM choosing over the advice, as a way to play this repo supports: the comparisons, the 25 seeds, the README
 
-Where: the game (bot runs on the benchmark seeds, natively; the agent runs through the owner's Mistral Vibe sign-in)
+Where: local (bot runs on the benchmark seeds, natively; the agent runs through the owner's Mistral Vibe sign-in)
 
 _Moved to the top 2026-12-18 on the owner's word ("for me its exciting high prio stuff"; "get the llm + advisor more forefront in readme as an option this repo supports"). Asked the same day as a parked card ("a card to the queue for a llm + advisor benchmark, that would also go to readme ... combines with ... the full golden seed benchmark with llm + advisor mode")._
 
@@ -191,7 +191,7 @@ Done = a play's hands' times played counts by Ante 8 through the projection, or 
 
 ## One click on the live page: "this advice looks wrong" saves a fixture
 
-Where: the game (the live page)
+Where: local (the live page)
 
 _Raised by the owner 2026-10-25. Low priority: a convenience for the workflow's capture step, not a better pick. The live page (crates/cli/src/ui.rs, ui.html), not the advice; small._
 
@@ -425,6 +425,27 @@ Also there (found 2026-12-22 fixing a8cc104 forward):
 - The judge's packs (`deal`) turn a card into The Soul (Arcana and Spectral packs) or Black Hole (Spectral) 0.3% of the time, as the game does, but take each card's value from the one analysis at the start (`Judge::tarot`), which now values those two only where they're on offer or held (`advise.rs` `tarot_values`), so neither is ever picked. The analysis the judge reads has to value every card `deal` can give.
 - The states to judge once it can: the 16 of the 103 full-row ones that moved between b31703f and a8cc104, the same with 99e2c86's change on 7900249 (the packs' lists have changed since, 295eb3a and 9aa1710: take today's picks). 12 leave Judgement for another pick, 2 go to The Soul or Wraith, 1 to Judgement (99e2c86's message has the direction wrong: "15 of them to"). The sixteenth, 545MMUWQ a5-r14's Temperance -> The Fool, isn't a creator's: The Fool copies The Wheel of Fortune, whose score against the next ante's boss (about 55%, your board's 50%) it showed as your board's before a8cc104.
 
+## Fix-forward after 240471b: the shop judge's last illegal uses, and two comparisons that aren't choices (gap 32)
+
+Where: any (`crates/core/tests/shop_playon.rs`, `crates/core/tests/shop_picks.rs`; items 4 and 5 also a line each in `crates/core/src/advise.rs`)
+
+_In play: nothing today. It keeps the judge, which says whether a change of the shop advice was better, from counting what a player can't do or wouldn't notice._
+
+_Parked 2026-12-23 by the three-provider review of 3d949d4 and 240471b (reports: `~/.local/share/balatro-advisor/reviews/2026-12-23-1620-240471b-gap32-*.md`). What that work set out to fix holds; these are what it left. Same code as "The shop judge commits full-row Judgement/Wraith/Soul sales instead of peeking" above: best done in one go with it._
+
+Worth: small. Of 10,055 saved shop and pack states (321 run folders, 2026-12-23), 58 are a Buffoon, Celestial or Standard pack with a held card that needs a hand (item 2; 18 folders, of 1,537 such packs). None has Immolate held where no hand is dealt or sold in the shop (item 1), and none holds a Negative consumable (item 5). Item 3 needs a base from an 11-hour window of 2026-12-22, item 4 a hand of one card: not counted. No verdict already recorded is known to change.
+
+What's wrong (lines at 240471b; 1, 4 and 5 reproduced with a scratch test, 2 and 3 read off the task's own logs):
+1. A held card that needs a hand is played after the option's steps (`Judge::as_usable`, shop_playon.rs:577) but before the rest of the same shop (`Visit::Rest`, :1584). Immolate's $20 (:754) can so pay for jokers and rerolls in a shop you've left by the time you can use it; one bought (`tarot:c_immolate`) the same. Pay it once this shop is done, before the next blind's cash. Whether the rest of the shop is picked knowing the card's change to your deck is a modelling choice: a player would know; say which in the module's doc. Test: $0, a $5 reroll, Immolate held: nothing bought or rerolled with its money.
+2. Under a pack that deals no hand, using such a card and holding it are the same act: it waits for a blind. The judge still plays "use it in a blind" against "never use it" (892GTHNB a5-r11's Magician) and would count a move between the two rows as better or worse. In the held cards' list on those packs give it no judged option, with the reason said (`shop_picks::judge_option`): the card 3d949d4 finished had asked for such uses to be declined. An Arcana or Spectral pack saved before its hand is dealt does deal one (`Screen::deals_hand`): not among these. On the shop's own screen, where it stands among the shop's rows, it stays judged.
+3. For code from 9f586b8 to 9aa1710 the judge can't tell whether a tag pack's held list was led by the skip or by a card, plays it as the skip and counts the difference: `emperor_charm` a2-r3, where The Empress led on both sides, reads "1 better, +0.022" (judge3.log in the task's evidence). Make such a list not judged, and drop what only words it (`STAND_IN`'s use in `side`, `Side::shown` for it, "the skip or, told from nothing, X"). Keep `nothing_there` and `fill_unseen`: the missing list and the money-card guard are right.
+4. Familiar, Grim, Incantation and Immolate need more than one card in hand (card.lua `Card:can_use_consumeable`, `#G.hand.cards > 1`). `spectral_value` (advise.rs:7442) asks that of Sigil and Ouija only, so with one card in hand the advice values the other four and the judge plays them. Ask it of all six there; the judge then follows.
+5. A Negative consumable (Perkeo's) takes its slot with it when used (card.lua `Card:remove_from_deck`). `Judge::free_slots` (shop_playon.rs:564) counts the slot free: 3 held in 3 with one Negative, that one used, and The Fool is played where the game has 2 in 2. `advise.rs` `emperor_makes` (:1365) has the same slip for a held Negative Emperor; `value.rs` `consumable_slots` already leaves the Negatives out.
+
+Test level 1: `cargo test` with a test for each item, clippy, and the snapshot (expected: nothing moves). No history or shop check unless it does.
+
+Done = the five fixed or, for one not worth its code, said in the module's doc; docs/design.md gap 32's paragraph on legal uses matches; committed and pushed.
+
 ## What's left of gap 12: slots, vouchers to come, a tarot's targets in a bigger hand, Wasteful
 
 Where: any (the owner's and the bot's saved shops)
@@ -572,7 +593,7 @@ What's wrong: gap 30. Measure the weight from what money turned into (`calibrati
 
 ## Gap 14: a joker you keep, out of every sell choice
 
-Where: the game (the live page)
+Where: local (the live page)
 
 _Carded 2026-12-05: docs/design.md gap 14 (raised in play 2026-10-05 and 10-12, a joker sold before its Gold sticker) had no card since the queue began._
 
@@ -1174,7 +1195,7 @@ Done = a shop and a blind's quick pass answer by the deadline plus a few seconds
 
 ## The live page's best so far, updated while it runs: one answer that grows, not fixed tiers
 
-Where: the game (the live page)
+Where: local (the live page)
 
 After: What's left of gap 20: a shop's pool screen and a held tarot's value in a blind, past the deadline
 
@@ -1936,7 +1957,7 @@ Done = a discard that pays only at one card is cashed where the round stays safe
 
 ## The shop pool read with the profile's unlocks (gap 38)
 
-Where: the game (a game profile's unlocks)
+Where: local (a game profile's unlocks)
 
 _Parked at the direction check of 2026-12-05 (cloud): the owner rates gap 38 low ("white stakes and not finished profiles are low prio for now")._
 
@@ -2008,7 +2029,7 @@ Done = consumable use, pack cards and the winning hand read and graded where the
 
 ## Later: overrides logged as they happen, the advice shown beside your choice and reason
 
-Where: the game (the live page)
+Where: local (the live page)
 
 _Seen 2026-12-05: playing BAVANG15 blind, the owner wrote each override and its reason by hand as they went (the fixtures repo's `owner-play/BAVANG15-2026-12-05.md`, its states in their history `BAVANG15/`), about 25 in one run: what this card would log, a sample to shape it on._
 
