@@ -37,6 +37,7 @@ Older checks and finished steps: [queue-history.md](queue-history.md). Words lik
 - *Not benchmark evidence:* the LLM runs on BAVANG02, 01b59e6's runs on BAVANG23 with a Blueprint and a Brainstorm added, and the runs set up from saved states for a8cc104 and 57dea21.
 
 Finished since the last direction check:
+The history judge leans to the depth it runs at
 What a shop's "shop options" step spends a third of the shop on
 
 ## Queue
@@ -936,6 +937,30 @@ Done = one click on the page saves the questionable state as a fixture with the 
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
 
+## The history judge plays each pick's own consumable target
+
+Where: any (`tests/history.rs`, `tests/history_picks.rs`, the judge's path in `advise/play.rs` and the tarot values it reads; no game needed)
+
+_In play: nothing directly; a history check's verdict on a pick that uses a tarot first judges the move the pick made, so fewer of those read "unclear"._
+
+_Found 2026-12-23 by "The history judge leans to the depth it runs at" (docs/design-history.md H91, 0fa9b5e and its fix)._
+
+Worth: in H91's 58 seed pairs, 14 use a consumable first, and the committed judge gives none of them a verdict. Of the 51 that the two values-only judges (seed 43's values and seed 42's, on seed 44's rounds) both read, the 7 with a consumable carry most of the judge's lean (5 of 7 shifted by the values' seed, by +1.0% to +14.2%, against 6 of 44 plain pairs). Two effects of the judge's own target: it misjudges a pick made on another target (on LK1JWUX3, rebuilt by position, the old pick plays the 3♥ that seed 44 had made a K♠), and a pick using the consumable against one that doesn't keeps the lean of a target chosen and played on by the same values, at both seeds alike. The rule also costs verdicts: 892GTHNB a2-r5's Devil pair reads +1.69% and +1.56% but is unclear because the Devil went on the 8♠ at one seed and the 7♥ at the other. The judge now calls a pair unclear wherever its two seeds put the consumable on different cards: 5 of the 6 consumable pairs it judged at both seeds (LK1JWUX3 a6-r14, IBGHV1IW a2-r4, 892GTHNB a2-r5, 545MMUWQ a7-r20, 7JR7ZTZ6 a7-r22). How many of a typical check's moved picks use one first: not measured.
+
+What's wrong: `history_picks` records a pick's consumable by name only, and the judge rebuilds it on the target its own analysis chooses at each seed, one target for every move using it (`judge_move`, `targets_of`). That is not the target the pick used. What it changes: record the pick's targets (`PlayAdvice::use_targets`'s places) in `picks.tsv` as a fourth column; old files without it are read as now. Then have the judge build each named move's use on those places, its deck value worked out as the target search's is, with "?" where the cards aren't there. It must leave the advice unchanged (snapshot). Placebo: H91's seed pairs, where the consumable pairs should then get verdicts, with no pair clearly opposite at the two seeds and no more pairs differing past 2 standard errors than the plain ones. Test level 1.
+
+## Best play's tarot target turns on the seed
+
+Where: any (the history's held-tarot hands; `search_against_reference`; no game needed)
+
+_In play: Best play's "use Death first" would put Death on the right card more often where two targets read close._
+
+_Found 2026-12-23 by "The history judge leans to the depth it runs at" (docs/design-history.md H91, on 68fcaa5)._
+
+Worth: on LK1JWUX3 a6-r14, Best play's Death target follows the seed: seeds 42 and 45 make the 8♣ a copy of the K♠, seeds 43 and 44 the 3♥. A play with the 3♥ target reads +7.1% to +7.5% against the default seed's pick at the seeds that choose that target, and about −1% at the others. Each analysis judges by its own deck values, so which is really better isn't settled. On IBGHV1IW a2-r4 (Death), seed 43's pick reads between 3.7% worse and 1.5% better by seed. In H91's seed pairs, the judge's analysis put the consumable on different cards at seeds 44 and 45 in 5 of the 6 pairs that use one and were judged at both: on those states the target is often the seed's call. How many of the history's held-tarot hands change target with the seed: not measured. The deck changes' rounds at 150 moved 10 of 129 picks (H89), so the pick is sensitive there.
+
+What's wrong (hypothesis): the target search (`tarot_values`, its race at 128 rounds, the deck changes' rounds, 300) settles one target a consumable at the analysis' seed. Where two targets are close, the seed decides, and Best play's race then carries that target as fixed. What it changes: first measure on the history's hands holding a tarot that goes on cards: the target at three seeds, and the reference's best (workflow step 4, `search_against_reference`). Then, if it pays, the target's noise counted where two targets are close, or more rounds there (gap 7's "no more rounds where options are close"). Test level 1.
+
 ## What's left of gap 21: the edition tags' joker as the shop makes it, one projection for a tag's jokers
 
 Where: any (the owner's and the bot's saved blind selects with an edition, Rare or Uncommon Tag)
@@ -962,6 +987,8 @@ _In play: a shop's advice comes about a sixth sooner, the first ranking sooner t
 
 _Found 2026-12-23 by "What each part of the depth buys" (docs/design-history.md H89, on 68fcaa5): of every budget turned alone, these saved the most and moved no pick judged worse (By Ante 8's rounds and the look-ahead read either way round)._
 
+_Amended 2026-12-23 by "The history judge leans to the depth it runs at" (H91): the history judge now names both picks and runs at seeds of its own (44, 45), so swapping the before and after files only flips the sign; "mirrored" below now means running the new judge on the base's code as well as the change's. Its verdicts at the picks' own seed leaned to that side through the values (not the rounds), so H89's readings here carry that lean._
+
 Worth: By Ante 8's rounds, the pool's screen and its refine at half together, the timing set's five shops 81.9 → 68.5 s (−16%) and its five hands −4% (`tools/timing.py` on the cloud VM); alone, By Ante 8's 48 rounds a projected board → 24 hands −5% and shops −7%, the pool's screen 60 → 30 rounds shops −7%, its refine 12 → 6 shops −3%, the look-ahead's 8 futures → 4 hands −5% and shops 0. Picks: 0, 2, 0 and 0 of 48 shops' top options moved (the 2 even by the shop judge); By Ante 8's rounds moved 8 of 129 Best play picks (5 tie, 3 unclear; judged mirrored 6 tie, 2 unclear), the look-ahead 5 (3 tie, 2 unclear, the same mirrored). The screen and refine are work before a shop's first ranking that no deadline stops (gap 20). Not measured: the 144 shops, shops beside an open pack (the 144 hold none), the screen and refine on Best play (its rounds also screen held tarots, `TarotBudget`), the four together on picks, the bot's runs.
 
 What's wrong: those budgets were set by hand (the register) and pay for nothing the checks can see. What it changes: `value.rs` `long_stats_more`'s 48, `Options::default`'s `screen_sims` and `rescue_top`, `sim.rs` `LOOKAHEAD_ROLLOUTS`, each as a register value; the shop check on all 144 judge shops and on saved shops with an open pack (`BAV_SHOP_STATES`), and the history check on the full sample with them together, every moved pick judged twice, as the check runs and mirrored (before = the new code, after = the old: the history judge leans to the depth it runs at, H89); timing old against new. A pick judged worse either way keeps that budget where it is. Test level 1.
@@ -974,21 +1001,11 @@ _In play: Best play picks more often the move that's really best where two moves
 
 _Found 2026-12-23 by "What each part of the depth buys" (docs/design-history.md H89, on 68fcaa5): the one budget where more depth moved a pick better._
 
+_Amended 2026-12-23 by "The history judge leans to the depth it runs at" (H91): M9T2ND47 a1-r2's +3.0% and +3.1% below were read by judges at a pick's own seed, which lean to that pick through the values; the new judge (both picks named, seeds 44 and 45) should read it again before it counts._
+
 Worth: the cap 1,600 → 3,200 moved 8 of 129 Best play picks: 1 better (M9T2ND47 a1-r2, +3.0% ± 1.2, and +3.1% ± 1.2 for that move against the base's at the default depth), 1 tie, 6 unclear; the timing set's hands within noise, the history check's run +2% (1046 → 1069 s, one run). One state: not shown that it repeats, and a new seed at 1,600 picks the same move (a noisy race may explain it as well). Halving it cost a pick (−4.4%, gap 1, 2026-11-14 too).
 
 What's wrong: the cap is a register value set by hand, and the one better pick says it stops some races short. What it changes: `compare::MAX` at 3,200 (and the stream offsets that follow it, `play.rs`); the reference search (`search_against_reference`, workflow step 4) on the fixtures and the history check, judged by how close each pick is to the best; timing on the timing set and `--slow`. Kept only if the picks move closer to the reference at a time the owner's "go all out" pays (owner-view 2026-12-07). Test level 1.
-
-## The history judge leans to the depth it runs at
-
-Where: any (`tests/history.rs` `history_judge`; the history check's verdicts)
-
-_In play: nothing directly; a history check's "better" and "worse" read truer, so fewer good changes are dropped and fewer bad ones kept._
-
-_Found 2026-12-23 by "What each part of the depth buys" (docs/design-history.md H89, on 68fcaa5)._
-
-Worth: the same pairs judged at either side's depth read for that side: seed 43's picks at seed 43 8 better, 0 worse; at seed 42, seed 42's 4 better, 3 worse, every pair the seed-43 judge found better (7) reversed in sign at seed 42 (LK1JWUX3 a6-r14 +7.5% then −1.0%; I6XKKH65 a5-r11 +3.2% then −5.9%), and over the 51 pairs judged both ways each judge favours its own side on 32, the other on 16. Largest where a consumable's target moved: the deck changes' rounds at 150, three Death pairs read +8.1/+8.6%, +2.7/+11.5%, +1.8/+3.7% for whichever side ran the judge. Every history check of a change to the valuation or the simulated player reads its verdicts with this lean; the workflow says such a change "half judges itself", unmeasured until now.
-
-What's wrong: the judge plays on with the analysis' own goals and policy and re-chooses a consumable's target with its own values (`advise/play.rs` the judge's play-on and `utility`; `history.rs` "its consumable's target as the code now chooses it"): the hypothesis, open. What it changes: first the cause (judge the seed's pairs with the target fixed to each pick's own, then with the goals of one side for both); then either a judge both sides share (one fixed setting, each pick's own target) or the history check running every judge both ways round and reporting both. Test level 1: the seed's pairs as the placebo, both readings agreeing in sign.
 
 ## A blind's quick pass works out the odds of planets you don't hold
 
