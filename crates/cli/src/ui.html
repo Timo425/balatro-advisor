@@ -380,7 +380,7 @@ function render(d) {
     }
   }
   if (a.hand_mix && a.hand_mix.length) {
-    left += `<div style="margin-top:8px"><div class="lbl" title="From simulated ${esc(roundName(nowRounds(a)[nowRounds(a).length - 1]))} rounds; junk hands played to dig are left out">Hands that score your points</div><table class="mix">` +
+    left += `<div style="margin-top:8px"><div class="lbl" title="From simulated ${esc(roundName(nowRounds(a)[nowRounds(a).length - 1]))} rounds; junk hands played to dig are left out${a.run_hand && a.run_hand !== a.hand_mix[0].hand ? `. By Ante 8 your planets are counted on ${esc(a.run_hand)}, which scores most without this boss's rule` : ""}">Hands that score your points</div><table class="mix">` +
       a.hand_mix.slice(0, 4).map((h) => `<tr><td>${esc(h.hand)}</td><td class="num" style="width:44px">${pct(h.share)}</td><td style="width:38%"><div class="bar"><i style="width:${h.share * 100}%;background:var(--chips)"></i></div></td><td class="num muted">avg ${num(h.mean)}</td></tr>`).join("") + `</table></div>`;
   }
   left += `</section>`;

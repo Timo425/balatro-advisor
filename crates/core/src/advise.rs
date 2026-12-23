@@ -485,6 +485,9 @@ pub struct Analysis {
     pub typical_hand: Stats,
     /// Which hands the board ends up playing, best hand per fresh deal.
     pub hand_mix: Vec<HandShare>,
+    /// The hand the long run's planets go to: the one that scores most on a boss's round without
+    /// its rule (`hand_mix` is the hardest round's ahead, with its boss's rule)
+    pub run_hand: Option<String>,
     pub jokers: Vec<JokerReport>,
     pub order: Option<OrderAdvice>,
     pub shop: Vec<Candidate>,
@@ -2167,6 +2170,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             rounds: rounds.clone(),
             typical_hand: base_typical.clone(),
             hand_mix: vec![],
+            run_hand: None,
             jokers: vec![],
             order: None,
             shop: vec![],
@@ -2239,18 +2243,24 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
     // Which hands carry the points, from the hardest round (usually the boss), played from the
     // start: a round in progress is near its end (hands and discards spent, a target nearly
     // reached), which says how this round ends, not which hands your run scores with
+    let mix_of = |b: &Board, start: &RoundStart| -> Vec<HandShare> {
+        sim::round_hand_mix(b, start, opts.sims.min(200), opts.seed)
+            .into_iter()
+            .map(|(h, share, played, mean)| HandShare { hand: h.name().to_string(), share, played, mean })
+            .collect()
+    };
     let hand_mix: Vec<HandShare> = ctx
         .specs
         .iter()
         .rfind(|s| !s.horizon)
-        .map(|spec| {
-            let spec = &fresh_round(spec, run, &ctx.fresh_deck);
-            sim::round_hand_mix(&ctx.base, &spec.start, opts.sims.min(200), opts.seed)
-                .into_iter()
-                .map(|(h, share, played, mean)| HandShare { hand: h.name().to_string(), share, played, mean })
-                .collect()
-        })
+        .map(|spec| mix_of(&ctx.base, &fresh_round(spec, run, &ctx.fresh_deck).start))
         .unwrap_or_default();
+    // The same past this ante, for the hand the long run's planets go to: a ×2 boss of this ante
+    // without its rule or its debuffs, on your jokers as you'd arrange them, as the jokers' growth is
+    // measured (`growths_for`). This ante's boss is met once: The Window's debuffed Diamonds don't
+    // say which hand the antes after it are played with
+    let run_mix: Vec<HandShare> = growth_rounds(&ctx).and_then(|(b, starts)| starts.last().map(|s| mix_of(&ctx.arranged(b), s))).unwrap_or_default();
+    let run_hand = run_mix.first().map(|h| h.hand.clone());
     let missing = |k: &str| gold.is_some_and(|g| g.is_missing(k));
 
     lap("order + hand mix");
@@ -2276,11 +2286,11 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
     let growths = growths_for(&ctx, &keys);
     lap("growth");
     // Your jokers' growth measured again on runs played to the round's goals (`played_for`)
-    let growths = played_for(&ctx, &hand_mix, growths, &pool, per_rarity);
+    let growths = played_for(&ctx, &run_mix, growths, &pool, per_rarity);
     lap("growth played for");
     // By Ante 8: every board projected to then, valued in one measure (see `value`). Built before
     // the jokers on offer are, so the joker one replaces is chosen by it (`evaluate_candidate`)
-    let lr = value::LongRun::new(&ctx, &hand_mix, &growths, &pool, per_rarity, None);
+    let lr = value::LongRun::new(&ctx, &run_mix, &growths, &pool, per_rarity, None);
     let (antes_left, top_hand, l0, full) = (lr.antes_left, lr.top_hand, lr.l0, lr.full);
     // What giving up each of your jokers leaves, by the shop ranking's measure (`swap_measure`):
     // its rounds simulated without it (as a pool joker's are with it: what a joker does outside
@@ -2444,7 +2454,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         let line_now = lr.line;
         let planet_levels = planet_levels.round() as i64;
         format!(
-            "Your board projected {antes_left:.1} antes ahead: growing jokers grown (those that grow from shop events, Red Card and Flash Card, by one pack skip and one reroll an ante, plus 1 per pack's or reroll's price above the interest line, at most 5 an ante, all on the one that grows most per dollar; those a round changes as the simulated player's rounds at this ante's blind sizes leave them), fading ones faded, perishables that run out and jokers those rounds use up dropped, {} +{planet_levels} levels (about {levels_per_ante:.1} per ante with your money), empty slots filled with stand-in jokers (×1.5, +60 Chips or +15 Mult, in proportion to how often your shop pool offers each type) as far as the money pays for them at ${:.1} each (a typical find's price; money for part of one gives that part of its effect, a slot with no money for it stays empty; heuristic), ante by ante: the money you hold up to the interest line (${line_now:.0}, past which interest stops growing; a debt paid back first; what's above it buys planets, rerolls and packs), and each round the jokers' money less rent, this ante's blind reward, the interest on what's left and what a round pays besides the jokers that pay money (hands and discards left, the cards' money), each find bought once the money's there: the typical find an option is compared with in its slot, then the empty slots, then the finds put in place of jokers let go (on your board it pays for {finds_now:.1} of the {slots_now:.0} empty slots left beside the one an option takes), then the planets from what's left; what the walk leaves at the end, more or less than on your board, buys or costs planets for that hand (~$12 a level; heuristic). Each option is compared with a typical find (×1.25) in its slot, on whole simulated rounds, with the money it leaves you: its price, what selling a joker gives back or a money card gives (up to the interest line it's in the money held, on the same walk, with its interest; above it spent once: ~$4 a pack skip or a reroll at its cost when a joker grows from them (Red Card, Flash Card), else ~$12 a level of your main hand, and ~$4 a planet for Constellation; money counts for less the more you have (the next dollar is worth about half at $20)), and $9 less money held every ante per rental; the jokers add the money a round won pays on the board held against your board, and yours against it without the jokers that pay money, each on the same rounds of this ante's plain blinds won by both (scoring, discards, the round's end, hands left; counted past $0.5 an ante and 2 standard errors), to the money held every ante, with what they pay besides a round's play (Rocket's raises at the bosses ahead, Egg's sell value); To the Moon's interest is paid each round on the money the walk holds then, $1 more per $5 up to the interest line for each To the Moon the projected board keeps; past the most levels planets can add, it's counted on the money you hold now. Your sellable jokers are let go by then where that is clearly more on the projection's rounds, decided one by one against those already let go: replaced by a typical find in their place, or sold outright (no find: the sale counted once, its slot left empty to Ante 8, a Negative's gone with it; not modelled: the copy a charged Invisible Joker makes as it's sold, its slot counted as any other's), whichever leaves more, their money (income, rent) gone with them; selling one now is an option of its own (its rounds without it, its sale, the run with it let go, and the round's rent and money it would be held for when the projection lets it go anyway; its ×1.00 is keeping it), and a sellable option is never valued below its fallback plan: holding it an ante (a perishable until it runs out), then selling it for a typical find in its slot bought on that walk, counting its price, its rent and money while held (not what it scores then) and its sale; that plan itself comes out below ×1.00 where those cost more than they pay; eternal ones stay, however weak; one on offer can't make room later, so it counts less the more eternals you hold (as your second eternal or later: read against what a strong Ante 8 board holds in the slot it takes for good; a heuristic, the analysis' notes). ×1.00 = as good as a typical find in its slot, as far as your money pays for one.",
+            "Your board projected {antes_left:.1} antes ahead: growing jokers grown (those that grow from shop events, Red Card and Flash Card, by one pack skip and one reroll an ante, plus 1 per pack's or reroll's price above the interest line, at most 5 an ante, all on the one that grows most per dollar; those a round changes as the simulated player's rounds at this ante's blind sizes leave them), fading ones faded, perishables that run out and jokers those rounds use up dropped, {} (the hand that scores most on a boss's round without its rule) +{planet_levels} levels (about {levels_per_ante:.1} per ante with your money), empty slots filled with stand-in jokers (×1.5, +60 Chips or +15 Mult, in proportion to how often your shop pool offers each type) as far as the money pays for them at ${:.1} each (a typical find's price; money for part of one gives that part of its effect, a slot with no money for it stays empty; heuristic), ante by ante: the money you hold up to the interest line (${line_now:.0}, past which interest stops growing; a debt paid back first; what's above it buys planets, rerolls and packs), and each round the jokers' money less rent, this ante's blind reward, the interest on what's left and what a round pays besides the jokers that pay money (hands and discards left, the cards' money), each find bought once the money's there: the typical find an option is compared with in its slot, then the empty slots, then the finds put in place of jokers let go (on your board it pays for {finds_now:.1} of the {slots_now:.0} empty slots left beside the one an option takes), then the planets from what's left; what the walk leaves at the end, more or less than on your board, buys or costs planets for that hand (~$12 a level; heuristic). Each option is compared with a typical find (×1.25) in its slot, on whole simulated rounds, with the money it leaves you: its price, what selling a joker gives back or a money card gives (up to the interest line it's in the money held, on the same walk, with its interest; above it spent once: ~$4 a pack skip or a reroll at its cost when a joker grows from them (Red Card, Flash Card), else ~$12 a level of your main hand, and ~$4 a planet for Constellation; money counts for less the more you have (the next dollar is worth about half at $20)), and $9 less money held every ante per rental; the jokers add the money a round won pays on the board held against your board, and yours against it without the jokers that pay money, each on the same rounds of this ante's plain blinds won by both (scoring, discards, the round's end, hands left; counted past $0.5 an ante and 2 standard errors), to the money held every ante, with what they pay besides a round's play (Rocket's raises at the bosses ahead, Egg's sell value); To the Moon's interest is paid each round on the money the walk holds then, $1 more per $5 up to the interest line for each To the Moon the projected board keeps; past the most levels planets can add, it's counted on the money you hold now. Your sellable jokers are let go by then where that is clearly more on the projection's rounds, decided one by one against those already let go: replaced by a typical find in their place, or sold outright (no find: the sale counted once, its slot left empty to Ante 8, a Negative's gone with it; not modelled: the copy a charged Invisible Joker makes as it's sold, its slot counted as any other's), whichever leaves more, their money (income, rent) gone with them; selling one now is an option of its own (its rounds without it, its sale, the run with it let go, and the round's rent and money it would be held for when the projection lets it go anyway; its ×1.00 is keeping it), and a sellable option is never valued below its fallback plan: holding it an ante (a perishable until it runs out), then selling it for a typical find in its slot bought on that walk, counting its price, its rent and money while held (not what it scores then) and its sale; that plan itself comes out below ×1.00 where those cost more than they pay; eternal ones stay, however weak; one on offer can't make room later, so it counts less the more eternals you hold (as your second eternal or later: read against what a strong Ante 8 board holds in the slot it takes for good; a heuristic, the analysis' notes). ×1.00 = as good as a typical find in its slot, as far as your money pays for one.",
             top_hand.map_or("your main hand", |h| h.name()),
             lr.find_price()
         )
@@ -3497,6 +3507,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 rounds: rounds.clone(),
                 typical_hand: base_typical.clone(),
                 hand_mix: hand_mix.clone(),
+                run_hand: run_hand.clone(),
                 jokers: jokers.clone(),
                 order: order.clone(),
                 shop: shop.clone(),
@@ -3624,7 +3635,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
     // it (the reroll, Buffoon packs, Judgement, Wraith, the tarot packs, The Fool and The
     // Emperor that read them), the rescue list, the joker a buy replaces (raced on the first long
     // run) and what `Spending` is valued from.
-    let past_lr = past_counted.then(|| value::LongRun::new(&ctx, &hand_mix, &growths, &pool, per_rarity, Some(spending.curve(&lr))));
+    let past_lr = past_counted.then(|| value::LongRun::new(&ctx, &run_mix, &growths, &pool, per_rarity, Some(spending.curve(&lr))));
     if let Some(l2) = &past_lr {
         if !l2.same_fates(&lr) {
             let row_sale2: Option<RowCreateSale> = row_sell_idx.map(|s| make_row_sale(l2, s, false));
@@ -4034,31 +4045,37 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                     // played); each planet used grows Constellation by ×0.1 (card.lua). With the
                     // copies, the packs that show it (binomial), each its main hand's planet and
                     // another, the rest two others
-                    let hit = (5.0 * main_planet_share(data, &ctx.base, top_hand)).min(1.0);
-                    let grown = |levels: usize| {
+                    let grown = |levels: usize, hand: Option<crate::engine::HandType>| {
                         let mut b = skip_base.clone();
                         for j in b.jokers.iter_mut().filter(|j| j.key == "j_constellation") {
                             j.x_mult += 0.2 * n as f64;
                         }
-                        if let (true, Some(top)) = (levels > 0, top_hand) {
+                        if let (true, Some(top)) = (levels > 0, hand) {
                             b.levels[top as usize] = value::add_levels(b.levels[top as usize], levels as f64);
                         }
                         b
                     };
-                    let mut choose = 1.0;
-                    let mut weighted: Vec<(f64, usize)> = (0..=n).map(|j| {
-                        let w = choose * hit.powi(j as i32) * (1.0 - hit).powi((n - j) as i32);
-                        choose = choose * (n - j) as f64 / (j + 1) as f64;
-                        (w, j)
-                    }).collect();
-                    // (the most levels first, as one pack's hit before its miss)
-                    weighted.reverse();
+                    let weighted = |hand: Option<crate::engine::HandType>| -> Vec<(f64, usize)> {
+                        let hit = (5.0 * main_planet_share(data, &ctx.base, hand)).min(1.0);
+                        let mut choose = 1.0;
+                        let mut weighted: Vec<(f64, usize)> = (0..=n).map(|j| {
+                            let w = choose * hit.powi(j as i32) * (1.0 - hit).powi((n - j) as i32);
+                            choose = choose * (n - j) as f64 / (j + 1) as f64;
+                            (w, j)
+                        }).collect();
+                        // (the most levels first, as one pack's hit before its miss)
+                        weighted.reverse();
+                        weighted
+                    };
                     if chance {
-                        let boards: Vec<(f64, Board)> = weighted.iter().map(|&(w, j)| (w, grown(j))).collect();
+                        // (this ante's boss on the planet of the hand that scores most there, the next
+                        // ante on the run's: where they differ, the pack's two picks can be both)
+                        let boards = |hand| -> Vec<(f64, Board)> { weighted(hand).into_iter().map(|(w, j)| (w, grown(j, hand))).collect() };
+                        let boss_hand = hand_mix.first().and_then(|h| crate::engine::HandType::from_name(&h.hand)).or(top_hand);
                         if let Some(sp) = ctx.specs.get(key_round) {
-                            t.boss_p = boards.iter().map(|(w, b)| w * ctx.odds_one(b, sp, opts.sims).0).sum::<f64>().max(p_boss);
+                            t.boss_p = boards(boss_hand).iter().map(|(w, b)| w * ctx.odds_one(b, sp, opts.sims).0).sum::<f64>().max(p_boss);
                         }
-                        t.next_boards = boards;
+                        t.next_boards = boards(top_hand);
                     }
                     // each pack: your main hand's planet and another, or two others; or one planet,
                     // then the pack skipped instead of the second
@@ -4077,7 +4094,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                         }
                         v.max(lr.value(&one))
                     };
-                    t.long = weighted.iter().map(|&(w, j)| w * or_skip(if top_hand.is_some() { j } else { 0 })).sum();
+                    t.long = weighted(top_hand).into_iter().map(|(w, j)| w * or_skip(if top_hand.is_some() { j } else { 0 })).sum();
                     let cons = run.jokers.iter().any(|j| j.key == "j_constellation");
                     format!("{}a Mega Celestial pack (5 planets, pick 2){}{skip_note}", times(n), if cons { format!("; Constellation +×{:.1} from the {} planets", 0.2 * n as f64, if n == 1 { "two".to_string() } else { (2 * n).to_string() }) } else { String::new() })
                 }
@@ -4530,6 +4547,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             rounds: rounds.clone(),
             typical_hand: base_typical.clone(),
             hand_mix: hand_mix.clone(),
+            run_hand: run_hand.clone(),
             jokers: jokers.clone(),
             order: order.clone(),
             shop: shop.clone(),
@@ -15694,7 +15712,9 @@ mod tests {
         rich_sell.jokers[1].sell_value = 30;
         let a_low = a_pack.tarots.iter().find(|t| t.key == "c_wraith").unwrap().long_mult.unwrap();
         let a_high = analyze(&rich_sell, data, None, &quick()).tarots.iter().find(|t| t.key == "c_wraith").unwrap().long_mult.unwrap();
-        assert!(a_high < a_low - 0.05, "Wraith wipes $30 sale proceeds, so must drop vs $2 ($2 -> {a_low}, $30 -> {a_high})");
+        // (by a small margin: a dollar is worth what a level of your main hand is, Two Pair here since
+        // it's read without The Wall's longer round, Full House before: 0.137 then, 0.030 now)
+        assert!(a_high < a_low - 0.01, "Wraith wipes $30 sale proceeds, so must drop vs $2 ($2 -> {a_low}, $30 -> {a_high})");
 
         // `!lr.full` full row selling a LASTING joker (other joker is perishable so lr.full == false).
         let mut mix = shop_run(&[("j_duo", None, None), ("j_duo", None, None), ("j_joker", None, None)], &[]);
@@ -15941,5 +15961,31 @@ mod tests {
         assert!((l0 - 1.0).abs() < 1e-6, "0 free slots -> 0 tarots -> x1.00, got {l0}");
         assert!((l1 * l1 - l2).abs() < 1e-5, "1 free slot ({l1}) should be sqrt of 2 free slots ({l2})");
         assert!(l2 > l1 && l1 > l0, "expected l2 ({l2}) > l1 ({l1}) > l0 ({l0})");
+    }
+
+    /// What the shops ahead bring your main hand by Ante 8 isn't read off the boss this ante happens
+    /// to have, met once (docs/design-history.md H90): the same shop before two bosses of one size and
+    /// reward (as set here) has the same values by Ante 8, though other hands score at them
+    #[test]
+    fn the_long_run_doesnt_read_this_antes_boss() {
+        let data = GameData::bundled();
+        let at = |boss: &str| {
+            let mut r = shop_run(&[("j_jolly", None, None), ("j_joker", None, None)], &[]);
+            for (key, name) in [("c_earth", "Earth"), ("c_uranus", "Uranus")] {
+                r.shop.as_mut().unwrap().other_cards.push(crate::save::ItemCard { key: key.into(), name: name.into(), set: "Planet".into(), cost: 3, edition: None, card: None, rental: false, eternal: false, perishable: None, ability: serde_json::Value::Null });
+            }
+            r.blinds[2].key = boss.into();
+            // (few jokers left for the shops to offer: quicker, and nothing here reads them)
+            r.banned_keys = data.jokers().filter(|c| !matches!(c.key.as_str(), "j_sly" | "j_duo" | "j_half")).map(|c| c.key.clone()).collect();
+            analyze(&r, data, None, &Options { screen_sims: 10, hand_samples: 20, ..Options::default() })
+        };
+        let long = |a: &Analysis, planet: &str| a.options.iter().find(|o| o.label.contains(planet)).and_then(|o| o.long_mult).expect("a planet valued by Ante 8");
+        let (wall, psychic) = (at("bl_wall"), at("bl_psychic"));
+        // (the two bosses are won with different hands: else this shows nothing)
+        assert_ne!(wall.hand_mix[0].hand, psychic.hand_mix[0].hand);
+        assert_eq!((&wall.run_hand, wall.run_hand.is_some()), (&psychic.run_hand, true));
+        for planet in ["Earth", "Uranus"] {
+            assert_eq!(long(&wall, planet), long(&psychic, planet), "{planet}");
+        }
     }
 }

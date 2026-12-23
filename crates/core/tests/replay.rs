@@ -181,6 +181,8 @@ fn replayed_states_give_the_expected_advice() {
                     "skip_verdict" => a["blinds"].as_array().and_then(|b| b.iter().find(|b| !b["skip"].is_null())).map_or(Value::Null, |b| b["skip"]["verdict"].clone()),
                     // the hand that carries most of your points ("Hands that score your points")
                     "top_hand" => a["hand_mix"][0]["hand"].clone(),
+                    // the hand the planets ahead are counted on by Ante 8 (no boss's rule)
+                    "run_hand" => a["run_hand"].clone(),
                     // cards the best move must not use (play or discard)
                     "best_not_cards" => Value::Bool(want.as_array().unwrap().iter().all(|c| !uses(c))),
                     // cards the best move must not play (discarding them is fine)

@@ -1191,15 +1191,19 @@ at the end of this section with the next number.
   analysis's 48), its price alone ×0.78-1.00, ×0.935 on average. On the last save before the
   purchase, the screen the owner chose on, by Ante 8 is ×1.096 for the card (1.01-1.37) and ×0.922
   for its price (0.68-1.00; $10, $7 on LK1JWUX3).
-  The three causes suspected: the simulated player's use of the card (no: at a score each hand size
-  reaches half the time, the oracle's lead over the player is 1.1 ± 0.7 points larger with the
-  extra card (the error from the ten boards' own), 400 rounds a board, where the card adds 25
-  points to the chance at the score the hand without it reaches half the time); the rounds' pairing
+  The three causes suspected: the simulated player's use of the card (not shown to matter: at the score the hand without it reaches half the time, the player's own chance rises 25 points with the card, 20,000 rounds a board; apart from that, each hand size at the score it reaches half the time itself, the oracle's lead over the player is 1.1 ± 0.7 points larger with the card, the error from the ten boards' own, 400 rounds a board. The two are read at different scores, so they don't say what share of the card the player makes; corrected 2026-12-23); the rounds' pairing
   (no: the analysis's few rounds agree with many on average, within 0.05 on each board); the
   projection's stand-in jokers, which play nothing off held cards (hardly: with them taken off the
   projected board the card by Ante 8 is ×1.117 against ×1.096, 0 to 7 points higher on each of the
-  10 purchase screens; finds that do pay on held cards not tested). Not traced: FIPKWV7K's by Ante
-  8, ×1.162 where no joker pool is read and ×1.022 on the analysis's own board (3,000 rounds).
+  10 purchase screens; finds that do pay on held cards not tested). FIPKWV7K's by Ante
+  8 read ×1.162 in the probe and ×1.022 in the analysis (3,000 rounds) because the two level
+  different hands, not because of the joker pool (corrected 2026-12-23): the probe took your main
+  hand from a plain round (Two Pair), the analysis from The Window's (Pair, its Diamonds debuffed;
+  H90). Two more readings of the probe, corrected the same day: its "value()" lines were printed before the
+  ranking's last steps (money past the cap), so A7LD1T91's 1.008 is 0.984 in the ranking, and
+  its "48 rounds paid" leaves out Blue Seal planets, so LK1JWUX3's ×1.078 is 1.088 in both. And
+  W3VJ9L1D's ×1.373 for the free card is not the card's scoring alone: the money of the hands it leaves
+  adds 0.504 Full House levels to that board (108.75 → 121.35 Chips at 25 a level).
   The picks: in 5 of the 10 visits the owner bought or sold something before it (Stuntman, Ramen,
   Misprint and Zany Joker among them, each the advice's first pick there), so the first save isn't
   the choice they made. On the last save before the purchase it ranks 1st in one, 3rd in two (one
@@ -1209,7 +1213,7 @@ at the end of this section with the next number.
   summing -0.349. The advice has it under leaving on 6 of the 10; the judge has it over leaving on
   one of those (892GTHNB, +0.045 ± 0.018), under on two (P4NKP4S7, BLZMQ7NJ), within on three.
   Open: whether its price is read right (on W3VJ9L1D the $10 takes ×0.68 by Ante 8, 2.25 of
-  the 2.75 Full House levels the projection adds, by its chips: the queue's "A price's interest read along the
+  the 2.75 Full House levels the projection adds, by its chips: traced in H90, the rest in the queue's "A price's interest read along the
   money's path"), and whether the card pays past that boss. The probe and its output: the fixtures
   repo's
   `patches/gap12-paint-brush-probe-2026-12-21.txt`, `.patch` and `-2.patch`.
@@ -1699,6 +1703,75 @@ at the end of this section with the next number.
   tarot values move in the picks (packs, money, The Emperor), the step on shops with an open
   pack, the bot's shops at its work budget.
 
+### H90
+
+- **2026-12-23 (gaps 12, 17): your main hand by Ante 8 is no longer read off this ante's boss; what
+  a price costs by Ante 8, traced and left to its card.**
+  *The main hand.* The projection's planets go to the hand that scores most (`LongRun::top_hand`), and
+  the same hand is what growing jokers are played for. It was read on the hardest round ahead, this ante's
+  boss with its rule, so a boss met once redirected every ante after it: before The Window
+  (Diamonds debuffed) FIPKWV7K's planets went to Pair, where a plain round scores most with Two Pair. How
+  often (8831a43, cloud, 200 rounds a side, one seed): on 80 of the owner's 554 shop visits (last save of each; 31 of 52
+  seeds) and 28 of 300 of the bot's drawn at random (14 of 27 seeds), and on 83 of 700 of the owner's hands in a blind
+  drawn at random. Part is a near tie: on 20 of the 80 and 7 of the 28 a second seed of the plain round
+  names another hand too, and of all the visits two seeds of the plain round
+  disagree on 29 of the 554 and 21 of the 300 (gap 9). Most by The Window, The Manacle, The Psychic, The Club, The Hook, The Needle,
+  The House, The Eye; The Wall, twice as long, on 2 of 24. Now it is read on a boss of this ante without its rule or debuffs (×2 the base,
+  `plain_rounds_of`), as joker growth and jokers' money are; the hands shown on the page stay
+  the hardest round's.
+  What moved, all on states where the two hands differ (old code 8831a43; raw
+  picks in the fixtures repo's `reviews/h90-main-hand-2026-12-23/`):
+  - *Hands in a blind* (quick pass; the 83): Best play moved on 12, judged 2 better (+4.5%, +5.4%), 5 tied, 5
+    unclear, none worse (H89's judge, before H91; it reads what's left by the new main hand, so it half judges
+    itself). The 5 unclear are 4 situations, each a move whose planet or growth counts for another hand now, with too
+    little between the two for the judge's rounds: F67C37FV a7-r19 (Pair, The Eye's Two Pair before; +0.05 ± 2.34%),
+    M9T2ND47 a1-r3 (Straight, The Goad's Flush before; +0.16 ± 2.39%), FHEJG3QR a2-r4 on two saves of one hand (Full House,
+    The House's Flush before; +0.30 ± 0.67%), I6XKKH65 a2-r4 (High Card, The House's Flush before; +0.75 ± 0.58%).
+  - *Shops:* the first pick on 1 of 26 of the 80 of the owner's (24 drawn one a seed first, and The Wall's two): FIPKWV7K a2-r4, a
+    Jumbo Standard Pack → Paint Brush, third before, which the owner bought in the next shop (the judge doesn't
+    play a Standard pack); on none of 7 of the bot's 28, a seed each.
+  - *Open packs:* on 3 of 10 (of 16 where they differ, among 200 drawn at random). F67C37FV a7-r18: Temperance → The Moon, judged
+    better, +0.044 ± 0.015; the other two take a playing card or concern a Standard pack, not judged.
+  - *Blind selects:* 9 run of the 24 of 200 where they differ; only one has a verdict (FIPKWV7K a2-r4, "close" on both), so
+    this says little. It is also the one saved state seen that runs the Meteor Tag's two hands (its pack is
+    read at this ante's boss on the planet of the hand that boss is won with, past it on the main hand's: the pack's two picks can be
+    both): fixture `skip_meteor_tag_before_the_window`.
+  - *Fixtures:* values moved on the 11 of 81 where the hands differ, only the wording on the rest.
+    `pack_pick_before_the_shop_behind_it`: Justice now 1% over The Magician, inside the margin and shown as a tie; pending under gap 7.
+  - *Time* (cloud VM): hands in a blind 33.5 → 34.8 s, shops 134.5 → 143.5 s, the day's other commits included.
+  *The price.* The levels a price costs, read on the walk (`LongRun::walk`, `fill_split_with`) at
+  other amounts held on the same saved shop, nothing else changed (a scratch print, `patches/h90-price-walk-2026-12-23.patch` in
+  the fixtures repo, its output beside it):
+
+  | Shop (interest line) | Held | Levels ahead, score by Ante 8, nothing bought | after a $10 price | ratio |
+  |---|---|---|---|---|
+  | W3VJ9L1D a3-r6 ($50) | $22 (its own) | 2.75, 15,814 | 0.50, 10,738 | ×0.679 |
+  | | $12 | 2.75, 15,814 | 0 (level 1), 10,298 | ×0.651 |
+  | | $35 | 2.75, 15,814 | 1.70, 12,971 | ×0.820 |
+  | | $60 | 5.42, 23,653 | 5.30, 23,267 | ×0.984 |
+  | 1RVL49LQ a2-r5 ($25) | $14 (its own) | 3.25, 41,821 | 1.60, 39,592 | ×0.947 |
+  | | $35 | 6.50, 47,235 | 6.19, 46,704 | ×0.989 |
+  | BLZMQ7NJ a3-r7, first save ($25, Flush level 1, a rental) | $15 (its own) | 0, 49,327 | 0, 49,327 | ×1.000 |
+  | the same visit, last save (Flush level 2) | $13 (its own) | 0, 45,653 | −1.00 (level 1), 43,953 | ×0.963 |
+
+  So W3VJ9L1D with $12 held reads 15,814, and with $12 left of $22 after a price 10,738.
+  Two things make it. (1) The walk: at W3VJ9L1D's $22 a $10 price leaves $45 less past the line over the
+  antes ahead ($112.5 → $67.5), the price and the interest it would have earned until the line, both
+  sides buying the same three finds. That much is the game's own arithmetic, if you'd save as the walk
+  does. (2) What it's taken from: the levels ahead with nothing bought are read off the money held now
+  (`top_level`: half a level an ante below the line, whether $10 or $50), the $112.5 the same walk leaves past the line
+  not among them (`left_base`), so the whole loss comes off a base that left out what it is lost from.
+  Above the line the reverse: the base takes the money past it as there again every ante, a price as spent once.
+  And at level 1 with rent there is nothing left to take: the price reads as free, and a
+  level later as not. Counting the walk's money in the base was dropped once (the register, "What the money's
+  walk leaves": every board then ended about 2 levels an ante up, and a planet was worth half). Tried again as a probe, to
+  see how much hangs on it (`SCRATCH_WALK=own`): the first pick moves on 2 of 16 of the owner's shop visits
+  drawn at random (F26FRJ8U a1-r2, $9: a Standard Pack → leaving; 2BTAA2XK a2-r4, $21: a Celestial Pack →
+  reroll) and the first three on 5, a Celestial or Standard Pack falling below leaving on 4 of the 5 (as
+  cheaper planets would do; not traced). Not judged and not a fix; it says the reading of a price reaches picks, not which
+  way is right. Left to the queue's "A price's interest read along the money's path", which now says what
+  finishes it.
+
 ### H91
 
 - **Measured 2026-12-23** (on 68fcaa5, H89's commit, the cloud VM; the queue card "The history judge
@@ -1785,7 +1858,6 @@ at the end of this section with the next number.
   changes' rounds) carry this lean on one side or the other. They are not rerun. That Best play's
   Death target on LK1JWUX3 turns on the seed, with about 7% at stake, is a lead for the advice
   itself (a queue card).
-
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6
