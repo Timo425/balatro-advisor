@@ -255,8 +255,8 @@ What the runs have shown, each as strong as its series allows:
   the runs don't show what the eternals cost (gap 27).
 - *Odds:* a blind shown at 10-90% is won more often than shown, why isn't settled (gap 6, "Blinds
   at risk, 2026-12-22"), and the next
-  ante's chance under 10% reads low (the queue's "What's left of gap 39", (j); (k) there is money
-  tags that give up this ante's chance).
+  ante's chance under 10% reads low (the queue's "What's left of gap 39", (j); its "Skip for
+  money now, or live through this ante" is money tags that give up this ante's chance).
 - *Open on a fixture:* `shop_gluttonous_spent_below_interest`, a joker bought at $14 on its By Ante 8
   alone where the owner would "rather save the economy": pending on gap 17 (gap 40 has the numbers).
 
