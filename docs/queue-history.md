@@ -8,6 +8,41 @@ next chat needs. Nothing here is a card or a rule; a finished card itself is in 
 
 **Where it lived before (for digging).** Until 2026-12-04 the queue was the owner's Obsidian note `Arvutimängud/Balatro/advisor-queue.md` (started 2026-10-22; every edit is in the vault's git backup, vault note `Linux/Linux Mint/obsidian-git-setup.md`), with local chats' claims as files in the vault's `Arvutimängud/Balatro/advisor-active/` and cloud sessions' claims and finished-card results in the private fixtures repo's `cloud-outbox/` (its git log). A card cut before then, and the claims and results of that time, are found there, not in this repo's history. The Obsidian note is now a read-only copy of this file (`tools/queue-copy.sh`). Why it moved: docs/decisions.md D23.
 
+## The direction check of 2026-12-23
+
+Main PC, read at ff33367, on the owner's word: is the queue ready for 10-20 cloud sessions at once? It wasn't: above "Found along the way" no card a cloud session could take was free. 10 titles finished since 2026-12-22:
+
+- Fix-forward after 68fcaa5: shop_judge consumable legality & stand-ins, ui.html holdLeave & handless-pack held-card label, and gap 32 queue stop guard (gap 32)
+- Sampled hands that aren't the round's: Card Sharp's later hands, the hand size
+- Gap 24: a Stone card shown as a Stone, its front read only where you saw it
+- Fix-forward after 5423f8f: undecided uses_first/wins_now bug, post-screen reference blind spot, Keep/missing tip gaps, H88 evidence, and gap 4/31 card wording (gap 4, gap 2, gap 31)
+- Money past the cap after 25e5dac: free-slot Eternal/pair lockout, Kept::Weighted swap inversion, expiring rentals and proof gaps (gap 17, gap 39)
+- What each part of the depth buys: time against picks moved
+- In debt, a card that costs nothing is marked as one you can't afford
+- The bot's face-down draws at 2
+- Skip-or-play values the edition tags: Foil, Holographic, Polychrome, Negative (gap 21)
+- What's left of gap 31: the bot buys shop tarots that go on cards
+
+**Benchmark.** The batch at 412d099 started 2026-12-23 15:50 (this PC and two Colab machines), so nothing was replayed. Read instead: 56b00e3's 25 runs (2 won). The 23 lost ended at Ante 1 (2), 2 (1), 3 (3), 4 (3), 5 (7), 6 (3), 7 (1) and 8 (3); 8 of them had skipped the last blind they could choose on (BAVANG02, 03, 10, 14, 15, 19, 20, 21). The most common thing the bot couldn't do: Judgement picked with no free joker slot (6 runs).
+
+**Timing.** No main-PC timing since 99e2c86 (hands 17.9 of 40 s, shops 65.3 of 165 s), and none taken: the batch holds the PC. On the cloud VMs the changes since moved hands by -8% to +3% and shops by at most +5% (10a1331; 412d099 +4%): nothing near the ceilings.
+
+**The owner's play.** None since BAVANG15 (triaged).
+
+**Moved.** 31 up, each with its reason under its title, in this order of reasons: whether the shown chances mislead; what makes later cards cheaper or surer (reused before sides, the shop judge); what the bot buys and holds, where the last batch's boards grew too weak; Best play and the bosses; the skips; the bot; then what is small or has little known room. Two of them got an `After:` line (both read the running batch), and those without a `Where:` line got one. A checker re-derived the batch's figures and the overlaps; the other figures are the cards' own. None down. Claimed cards weren't moved, so six claimed ones still stand under "Found along the way".
+
+**Left parked on purpose.** Gap 27's future partner (whether to build it is the owner's call), Red Deck White Stake and the owner's own seeds (parked by the owner), gap 11's split of `advise.rs` (it would collide with nearly every session), gap 36 (a) (moved no pick on 20 rich shops), gap 33 (0 of 144 top picks), the bot's boss rerolls (it has held Director's Cut in one run).
+
+**What was left in the header by the check before:**
+
+**The last direction check** (2026-12-22, main PC, read at ba0b371; [in full](queue-history.md#the-direction-check-of-2026-12-22)): 11 newly parked cards read, one moved up; every open gap has a card. What it leaves for now:
+
+- *The benchmark batch is still due*, not started: none since 56b00e3 (2026-12-09). It waits for two things, in order: the fix to the order Best play suggests ("Fix-forward after 5423f8f"), then the bot buying the shop tarots that go on cards.
+- *The cards from reviews that came in at the top* now sit by what they are worth: the Glass Joker one parked, the price one after the money card. The cards claimed that day weren't moved.
+- *Old batches can read wrong:* botrun reuses a run's folder, so 67 of 277 rows in `bot/runs.jsonl` (counted 2026-12-20) point at folders gone or reused. 56b00e3's are intact; 0e95d7f's and 8faf446's BAVANG23 aren't.
+- *Not benchmark evidence:* the LLM runs on BAVANG02, 01b59e6's runs on BAVANG23 with a Blueprint and a Brainstorm added, and the runs set up from saved states for a8cc104 and 57dea21.
+- *A lead for the batch to read:* BAVANG23, won at 56b00e3, lost at Ante 4 in 01b59e6's natural run (no jokers added); the cause isn't known. The first split in the logs is the shop at a3-r7, entered with $6 against $7, where Hanging Chad was bought in Matador's place.
+
 ## The direction check of 2026-12-22
 
 Main PC, read at ba0b371, by the Claude chat that took the orchestration over from the Astra chat that day. 23 titles finished since 2026-12-20, 8 of them fix-forwards from reviews:
