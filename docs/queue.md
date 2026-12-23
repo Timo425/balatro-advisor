@@ -43,6 +43,7 @@ Fix-forward after 5423f8f: undecided uses_first/wins_now bug, post-screen refere
 Money past the cap after 25e5dac: free-slot Eternal/pair lockout, Kept::Weighted swap inversion, expiring rentals and proof gaps (gap 17, gap 39)
 What each part of the depth buys: time against picks moved
 In debt, a card that costs nothing is marked as one you can't afford
+The bot's face-down draws at 2
 
 ## Queue
 
@@ -304,18 +305,6 @@ _Found 2026-12-23 by "What each part of the depth buys" (docs/design-history.md 
 Worth: the same pairs judged at either side's depth read for that side: seed 43's picks at seed 43 8 better, 0 worse; at seed 42, seed 42's 4 better, 3 worse, every pair the seed-43 judge found better (7) reversed in sign at seed 42 (LK1JWUX3 a6-r14 +7.5% then −1.0%; I6XKKH65 a5-r11 +3.2% then −5.9%), and over the 51 pairs judged both ways each judge favours its own side on 32, the other on 16. Largest where a consumable's target moved: the deck changes' rounds at 150, three Death pairs read +8.1/+8.6%, +2.7/+11.5%, +1.8/+3.7% for whichever side ran the judge. Every history check of a change to the valuation or the simulated player reads its verdicts with this lean; the workflow says such a change "half judges itself", unmeasured until now.
 
 What's wrong: the judge plays on with the analysis' own goals and policy and re-chooses a consumable's target with its own values (`advise/play.rs` the judge's play-on and `utility`; `history.rs` "its consumable's target as the code now chooses it"): the hypothesis, open. What it changes: first the cause (judge the seed's pairs with the target fixed to each pick's own, then with the goals of one side for both); then either a judge both sides share (one fixed setting, each pick's own target) or the history check running every judge both ways round and reporting both. Test level 1: the seed's pairs as the placebo, both readings agreeing in sign.
-
-## The bot's face-down draws at 2
-
-Where: any (the owner's face-down hands; botrun's settings)
-
-_In play: nothing on the page; the bot's hands with face-down cards (The House, The Mark, The Wheel, The Fish) take about half the time._
-
-_Found 2026-12-23 by "What each part of the depth buys" (docs/design-history.md H89, on 68fcaa5): the biggest saving of any budget turned alone, but one pick judged worse, so a setting for the bot, not the page's default (the owner: "go all out" on the advice)._
-
-Worth: on 32 of the owner's face-down hands (2 a seed of 16 seeds) 313 → 146 s (−53%), the slowest timing state 89 → 52 s; 11 picks moved, 1 judged worse (GA74B7U3 a4-r11, −12.2% ± 4.1), 5 tie, 5 unclear. How often the bot meets face-down hands, and what that time is of a run's, not measured (in-blind states aren't kept by the bot).
-
-What's wrong: the bot pays the page's depth on face-down hands. What it changes: `sim.rs` `UNSEEN_DRAWS` as an option the analysis takes (the page keeps 4), botrun passing 2; first the worse pick looked at (is it the draws or the seed); a bot run of about 20 minutes on a seed with a face-down boss early (level 2). Test level 1 on the face-down hands, level 2 for the bot. Done = the bot plays face-down hands at 2 draws, the page at 4, or the worse pick shown to be the draws' and the setting dropped.
 
 ## What a shop's "shop options" step spends a third of the shop on
 

@@ -1593,6 +1593,29 @@ at the end of this section with the next number.
   after these runs' base); a full 144-shop check of any row;
   the bot's play at any setting.
 
+- **Followed up 2026-12-23** (on 12f6671, the cloud VM; the queue card "The bot's face-down
+  draws at 2"): the bot doesn't take 2 draws either. The one pick judged worse at 2 (GA74B7U3
+  a4-r11, `play 9♥ 7♦` and the two face-down cards in place of `play 9♥ 7♦ 6♦`) is the draws',
+  not the seed's: on that state at the analysis' seeds 42-46, 4 draws picked `9♥ 7♦ 6♦` four times
+  and `9♥ 7♦` once, never a face-down card; 2 draws picked the face-down play three times (seeds
+  42, 44, 46, the last with `9♥ 6♦`) and `9♥ 7♦ 6♦` twice; Best play's chance fell from 64-68% to
+  62-64% on every seed at 2 (the simulated player playing the round's later face-down hands on 2
+  draws). At 2 the player decides on its first draw alone unless that draw uses a consumable
+  first (`unseen_done`: one draw of two can't be outvoted, the earliest winning a tie), so 2 draws
+  is the 1-draw player (`analyze --unseen-draws 1` and 2 gave the same analysis at seed 42, the
+  review's run) and H89's row at 2 measured that; 3 is the fewest that compares draws. Judged the other way round, at 4 draws (before = the 2-draw pick, after = 4's, so the
+  judge's lean (above) is on 4's side where H89's was on 2's): 4's pick +10.6% ± 3.7, agreeing
+  in sign and size with H89's −12.2% ± 4.1. By the card's own test the setting is dropped: an
+  `analyze --unseen-draws` option carried to the simulated player by the analysis' progress,
+  `BAV_UNSEEN_DRAWS` for the history check and botrun passing 2, kept as the fixtures repo's
+  `patches/unseen-draws-option-2026-12-23.patch` (on 12f6671); the raw runs in
+  `reviews/face-down-draws-2026-12-23/`. 3 draws on the same state and seeds picked no
+  face-down play (`9♥ 7♦ 6♦` twice, `9♥ 7♦` three times, chances 64-68%) in 84 s against 4's
+  93 s and 2's 60 s, one run each: a tenth of one state's time, not taken further (with
+  `unseen_done`'s stop at two alike, 3 draws differ from 4 only where the first two disagree
+  or a draw uses a consumable first).
+  Not measured: 3 draws on the other 31 hands; how often the bot meets a face-down hand.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6
