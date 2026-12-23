@@ -1531,6 +1531,27 @@ impl<'a> LongRun<'a> {
         j
     }
 
+    /// The projected board's score with `k` typical finds (`stand_in`'s ×1.25, the one an option
+    /// is compared against) bought free, each with edition `e` (none: plain): one in the option's
+    /// slot, the rest beside the projection (`fill_long_with`, as a pair's first joker), so they
+    /// share one walk's money; on a full row your joker at `sold` gone, its sale in the money. A
+    /// Negative brings its slot (card.lua `Card:add_to_deck`). Read for jokers not seen yet that a
+    /// tag gives an edition (skip-or-play's edition tags): the edition, and the copies past the
+    /// first, measured on typical finds, not on each joker they can be (heuristic). `k` 0: your
+    /// board with no find at all (a joker that does nothing in the option's slot: not `l0`, whose
+    /// benchmark find is pushed past a full row), for a row with no place for one. Not
+    /// `long_of`: a stand-in has no growth or round effect, and these are `k` jokers
+    pub fn finds_score(&self, e: Option<crate::model::Edition>, k: usize, sold: Option<usize>) -> f64 {
+        let find = if k == 0 { self.stand_in(1.0, 0.0, 0.0) } else { Joker { edition: e, ..self.stand_in(1.25, 0.0, 0.0) } };
+        let back = sold.map_or(0, |i| self.run.jokers[i].sell_value) as f64;
+        let p = self.project(&|i| Some(i) != sold, self.run.dollars);
+        let past = self.past_cap(&p);
+        // (the copies past the first as jokers of their own, bought already: a `stand-in` beside
+        // the projection is a find the walk pays for, `fill_split_with`)
+        let pushed = vec![Joker { key: "tag-find".into(), ..find.clone() }; k.saturating_sub(1)];
+        self.long_score(&self.fill_long_with(p, &pushed, Some(find), back)) * past
+    }
+
     /// The projected board: the jokers kept (by index), grown in rounds (measured, `Growths`;
     /// else `grow_antes`); what
     /// the money you'd hold buys comes with it (`Projected`). `extra_rent`: more rent per ante

@@ -126,6 +126,26 @@ impl Edition {
             _ => return None,
         })
     }
+
+    /// What it adds to a card's price (card.lua `Card:set_cost`: Holographic $3, Foil $2,
+    /// Polychrome and Negative $5), before the discount
+    pub fn extra_cost(self) -> i64 {
+        match self {
+            Edition::Foil => 2,
+            Edition::Holo => 3,
+            Edition::Polychrome | Edition::Negative => 5,
+        }
+    }
+
+    /// Its name as the game shows it
+    pub fn name(self) -> &'static str {
+        match self {
+            Edition::Foil => "Foil",
+            Edition::Holo => "Holographic",
+            Edition::Polychrome => "Polychrome",
+            Edition::Negative => "Negative",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

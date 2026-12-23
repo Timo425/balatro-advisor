@@ -44,6 +44,7 @@ Money past the cap after 25e5dac: free-slot Eternal/pair lockout, Kept::Weighted
 What each part of the depth buys: time against picks moved
 In debt, a card that costs nothing is marked as one you can't afford
 The bot's face-down draws at 2
+Skip-or-play values the edition tags: Foil, Holographic, Polychrome, Negative (gap 21)
 
 ## Queue
 
@@ -157,31 +158,6 @@ What to fix (all verified in the 2026-12-22 fan-out review; amend existing docs 
 
 Done = `LongRun::walk` / `top_level` price behavior traced and either fixed (steps 1–6) or explicitly scoped in `"A price's interest read along the money's path"`; boss-contaminated `hand_mix` diagnosed/fixed (steps 1–6) or scoped and H84's `FIPKWV7K` attribution corrected; oracle wording, `SCRATCH_LONG` (`A7LD1T91`/`LK1JWUX3`/`W3VJ9L1D`), and `"What's left of gap 12"` Level-3 wording fixed in `docs/design.md`, `docs/design-history.md`, and `docs/queue.md`; bounded claim checker passed; committed and pushed.
 
-## Skip-or-play values the edition tags: Foil, Holographic, Polychrome, Negative (gap 21)
-
-Where: any (the owner's saved blind selects)
-
-_Moved up 2026-12-22 by the direction check (the owner wants work that can start now, and this overlaps no running claim's named parts): on 75 of the owner's 451 saved blind selects with a choice the page has no verdict at all, and they skipped 24 of them._
-
-_Seen again 2026-12-05 by the owner's BAVANG15 run (Ante 4): a Foil Tag with a Double Tag held got no verdict (not modelled); the owner skipped for it ("i need chips") and the Foil came twice (a Foil eternal Egg in the next shop)._
-
-_Found 2026-11-17 by "Skip-or-play on a poor board: find what the money's walk decides, then count every blind (gap 39)" (a289c0d): a tag skip-or-play doesn't value now gives "not modelled" (the bot plays) instead of a verdict on what skipping costs alone. The edition tags make the next shop's first joker without an edition free and give it that edition (tag.lua `Tag:apply_to_run`, 'store_joker_modify'; card.lua `Card:set_edition`, `Card:set_cost` for the couponed price), as the Rare and Uncommon Tags give a free joker in the next shop ('store_joker_create'), which skip-or-play already values with `rarity_avg` (advise.rs, the tag `match`). Changes valuation (advise.rs skip-or-play); level 1 with the snapshot and the owner's blind selects (`skip_verdict` fixtures)._
-
-Worth: the edition tags were offered at 75 of the owner's 451 saved blind selects with a choice (Polychrome 24, Foil 20, Holo 18, Negative 13) and the owner skipped 24 of them, the most of any tags skip-or-play doesn't value (33 of their 55 skips are on tags it doesn't value); all get "not modelled" now and the bot plays them. How far a verdict moves: not measured (a free joker of the shop's rarity odds, plus the edition: Negative's extra slot the most).
-
-Background:
-```
-balatro-advisor (Rust, this folder): docs/design.md gap 21 and gap 39, the register's tag rows; advise.rs the skip-or-play block (the tag `match`: "tag_rare" | "tag_uncommon" with `rarity_avg`), how the shop ranking values a joker with an edition. Game: tag.lua `Tag:apply_to_run` ('store_joker_modify'), card.lua `Card:set_edition` (each edition's effect), `Card:set_cost` (couponed).
-```
-
-Prompt:
-```
-1. Read gap 21 and the skip-or-play tag `match`'s Rare and Uncommon arm. Value the four edition tags in one arm beside it: the next shop's first joker without an edition, at the shop's rarity odds, free and with the tag's edition (its effect valued as the shop ranking values that edition), in the shop the tag's joker comes in (after the boss when no shop comes before it).
-2. Prove it per CLAUDE.md step 4 (`skip_verdict` fixtures from the owner's skips on a Negative and a Holo Tag, and a play); record in gaps 21 and 39.
-
-Done = the owner's blind selects with an edition tag get a verdict.
-```
-
 ## Copy-joker boards' analysis time: score a copy's moves only where they can change the hand
 
 Where: any (the timing set and the copy boards' saved states; no game needed)
@@ -270,6 +246,24 @@ Done = one click on the page saves the questionable state as a fixture with the 
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
 
+## What's left of gap 21: the edition tags' joker as the shop makes it, one projection for a tag's jokers
+
+Where: any (the owner's and the bot's saved blind selects with an edition, Rare or Uncommon Tag)
+
+_In play: a skip for a Foil, Holographic, Polychrome or Negative Tag weighed for the joker the shop really gives you._
+
+_Found 2026-12-23 by "Skip-or-play values the edition tags" (gap 21) and its reviews: what it reads as the Rare and Uncommon Tags' joker, or leaves labelled._
+
+Worth: (a) none of the owner's 78 saved blind selects with an edition tag holds a Rare or Uncommon Tag; the bot's saves do on 4 seeds (BAVANG06-9 a4-r7, BAVANG08-5 a4-r8, BAVANG08-11 a4-r6, BAVANG12-6 a1-r0, BAVANG23-4 a3-r4; which tag is on offer not checked). (b)-(e) not measured: (b) up to about $1 of a rental's sale (30% of the jokers at Gold Stake), more where a perishable's 5 rounds or an eternal's place counts.
+
+What's left:
+- (a) A Rare or Uncommon Tag you hold makes the next shop's first joker, and the edition goes on it (UI_definitions.lua `create_card_for_shop`): the skip then gives an edition on that joker, not a joker of its own. Shown as not modelled on the tag's line. The other way round too: an edition tag you hold puts its edition on a Rare Tag's joker, which the Rare arm doesn't count.
+- (b) The tag's joker's stickers: at Gold Stake a shop joker can be eternal, perishable or rental (common_events.lua `create_card`), but the pool reads it plain, the rent alone on the walk; the Rare and Uncommon Tags' joker the same (labelled not modelled in the skip note). `buffoon_pick` sells a rental for half its price where the game gives $1 (card.lua `Card:set_cost`; `value::sell_value` has it right), and a Buffoon pack's pick at half the pack's price, not its own.
+- (c) `LongRun::finds_score` repeats `long_of_pair`'s path for k stand-ins (project, `fill_long_with`, `long_score`, `past_cap`), without `project_with`'s income or `grown_by_end`, which a stand-in doesn't have: one projection for n jokers that both call would keep them together.
+- (d) The shop ranking reads a Negative bought on a full row with no joker to sell against `l0`, whose benchmark find is pushed past the row (the same baseline the edition tags' Negative had until the task-end review; `finds_score` with no find is the board as it is). Rows it can come up on: the bot's eternal-filled ones (bot/shops/BAVANG13-12 a5-r13, BAVANG22-9 a6-r12: full, nothing to sell; whether a Negative joker is offered there not checked).
+- (e) The edition joker's price is the pool's average plus the edition's, rounded; the game adds the edition before the discount and floors each card (card.lua `Card:set_cost`): at most about $1.
+- (f) A Negative's joker isn't on the shops' walk this ante (`edition_tag_pick`: `added` None, as a Negative bought), so where its chance at the boss doesn't beat playing's the skip side walks as your board (`skip_on_board`), where a Foil Tag's joker in the same spot is walked at its chance: the same joker read two ways. Found by the task-end review; not measured.
+
 ## By Ante 8's rounds, the joker pool's screen and refine and the look-ahead at half, where no pick is judged worse
 
 Where: any (the shop check on the 144 judge shops and on shops beside an open pack, the history check, timing old against new on one machine)
@@ -344,7 +338,7 @@ What it changes: the advice (tarots on a Stone; Vampire's strip in the simulated
 
 Where: any (the snapshot, `shop_picks` and the shop judge on saved states)
 
-_Found 2026-12-21 by a8cc104's outside review (Astra's finding 2) and measured while fixing it forward: the joker pool's By Ante 8 (`long_mult`) is each joker bought at its shop price, and every reader of a joker you don't pay for uses it: Judgement and Wraith in a free slot and on a full row (`build_row_pool`), a Buffoon pack's draws (`long_draw`, the pack's own price charged on top), the Rare, Uncommon and Buffoon Tags (`take`). The Soul's Legendaries are read at $0. Said in the output for full-row creators (`ROW_SALE_NOTE`)._
+_Found 2026-12-21 by a8cc104's outside review (Astra's finding 2) and measured while fixing it forward: the joker pool's By Ante 8 (`long_mult`) is each joker bought at its shop price, and every reader of a joker you don't pay for uses it: Judgement and Wraith in a free slot and on a full row (`build_row_pool`), a Buffoon pack's draws (`long_draw`, the pack's own price charged on top), the Rare, Uncommon and Buffoon Tags (`take`), and since 2026-12-23 the edition Tags (`take`, at the shop's rarity odds). The Soul's Legendaries are read at $0. Said in the output for full-row creators (`ROW_SALE_NOTE`)._
 
 Worth: on 7 of the 103 full-row creator states (the fastest to analyse, not a random sample), free against priced moved Judgement's By Ante 8 by +0.1%, +0.2%, +0.7%, +0.8%, +2.7%, +3.3% and +15% (BAVANG08-11 a4-r6, $16); under the ranking's square root about half that. Buffoon packs, on most shops, not measured. Reads these options low, never high.
 
@@ -785,6 +779,8 @@ _Amended 2026-12-05 by the owner's BAVANG15 run: (i) a shop's walks play every b
 _Parked 2026-12-02 by "Skip-or-play counts the Big Blind through `Ahead`; playing's walk can leave the shop it paid for (gap 39)" (cloud session, aad3a4a and its review fixes 2808105). Its steps 1 and 2 are done. What's left of its steps 3 and 4, and what its checks found:_
 
 _Amended 2026-12-05 by gap 39 (a) (cloud session, 2c2683b): (a) is done, with an Investment Tag's $25 in the next ante's shops; what's left of it is (a1)-(a5) below._
+
+_Amended 2026-12-23 by "Skip-or-play values the edition tags" (gap 21): the edition tags now get a verdict. On the owner's 78 saved blind selects with one, against their choice 27 times, 14 of them Polychrome Tags they played (the advice skips 14 of their 23; they skipped for a Polychrome Tag 2 times in 25): a lead for the judge of skip verdicts this card's measurements lack, not a known fault (docs/design.md gap 21 has the counts)._
 
 Worth: every blind select skip-or-play shows (451 of the owner's saved blind selects with a choice, 230 with the Small Blind on offer); how far each part moves a verdict is on its line.
 

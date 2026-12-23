@@ -3816,6 +3816,9 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         let key = bv.skip_tag.as_ref().map_or("", |t| t.key.as_str()).to_string();
         let name = bv.skip_tag.as_ref().map_or(String::new(), |t| t.name.clone());
         let shop_before_boss = k > 1;
+        // (your board's scores at this ante's boss: an edition tag's joker read on them, and the
+        // skip side's walks below)
+        let key_scores = Scores::of(&ctx, key_round, &base_odds);
         let rarity_avg = |r: u8| {
             let xs: Vec<&Candidate> = pool_entries.iter().filter(|c| c.rarity_n == r).collect();
             let n = xs.len().max(1) as f64;
@@ -3843,6 +3846,69 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         let doubles = if copies_tag(&key) { 0 } else { run.tags.iter().filter(|t| copies_tag(t)).count() };
         // The joker slots free for a tag's jokers (one at least: a full board sells for the best)
         let room = (run.joker_slots - run.jokers.len() as i64).max(1) as usize;
+        // An edition tag (its config type `store_joker_modify`, tag.lua `Tag:apply_to_run`) puts
+        // its edition on the first joker without one that a shop makes next (UI_definitions.lua
+        // `create_card_for_shop`, a reroll's too) and makes it free (`couponed`, card.lua
+        // `Card:set_cost`); each copy on another. That joker: one of the pool's at the shop's rarity
+        // odds (`RARITY_ODDS`), each read as the Rare and Uncommon Tags' (`rarity_avg`), its
+        // edition's worth measured once on a typical find (`stand_in`'s ×1.25), not on each joker
+        // (heuristic): by Ante 8 on the projected board (`LongRun::finds_score`), at this ante's
+        // boss on your board as a multiplier on every score (`edition_now`)
+        let edition_of = |k: &str| {
+            let cfg = &data.tag(k)?.config;
+            (cfg.get("type").and_then(|t| t.as_str()) == Some("store_joker_modify")).then(|| cfg.get("edition").and_then(|e| e.as_str()).and_then(Edition::from_type)).flatten()
+        };
+        // (each pool joker with its weight: its rarity's odds over that rarity's jokers in the pool,
+        // the rarities with none left out)
+        let pool_odds: Vec<(f64, &Candidate)> = {
+            let count = |r: u8| pool_entries.iter().filter(|c| c.rarity_n == r).count();
+            let total: f64 = (1..=3u8).filter(|&r| count(r) > 0).map(|r| value::RARITY_ODDS[r as usize]).sum();
+            pool_entries.iter().filter(|c| (1..=3).contains(&c.rarity_n)).map(|c| (value::RARITY_ODDS[c.rarity_n as usize] / total.max(1e-9) / count(c.rarity_n) as f64, c)).collect()
+        };
+        // (on a full row the joker the tag's find replaces, as the pool's screen replaces one;
+        // a full row with none to sell has no place for it, but a Negative's: as
+        // `evaluate_candidate`'s `room` and `can_go`)
+        let sold = weakest_swappable(&ctx);
+        let placed = (run.jokers.len() as i64) < run.joker_slots || sold.is_some();
+        // By Ante 8, the edition and the copies past the first (`LongRun::finds_score`, on one
+        // projection so they share one walk's money: `k` finds with the edition over one plain
+        // find, or your board as it is where a find has no place), each (edition, copies) once
+        let finds = std::cell::RefCell::new(std::collections::HashMap::<(Option<Edition>, usize), f64>::new());
+        let finds_score = |e: Option<Edition>, k: usize, sold: Option<usize>| *finds.borrow_mut().entry((e, k)).or_insert_with(|| lr.finds_score(e, k, sold));
+        let edition_long = |e: Edition, k: usize| -> f64 {
+            let negative = e == Edition::Negative;
+            if !placed && !negative {
+                return 1.0;
+            }
+            let plain = if placed { finds_score(None, 1, sold) } else { finds_score(None, 0, None) };
+            finds_score(Some(e), k, if negative { None } else { sold }) / plain.max(1e-9)
+        };
+        // Your board's scores at this ante's boss with a typical find carrying the edition, over
+        // the same find without it (your board as it is where a find has no place), each as
+        // you'd arrange it; on a full row the find replaces your joker `sold`, a Negative none
+        // (it brings its slot). Whole rounds with no target, the boss's rules kept, as the long
+        // run's (`LongRun::long_spec`): a round stops at its target, so its totals would
+        // understate a multiplier where it's often reached
+        let edition_now = |e: Edition| -> f64 {
+            if !placed && e != Edition::Negative {
+                return 1.0;
+            }
+            let Some(mut sp) = ctx.specs.get(key_round).cloned() else { return 1.0 };
+            sp.start.target = 1e300;
+            let find = lr.stand_in(1.25, 0.0, 0.0);
+            let board = |with: Option<Edition>| {
+                if with.is_none() && !placed {
+                    return ctx.base.clone();
+                }
+                let rest = match sold.filter(|_| with != Some(Edition::Negative)) {
+                    Some(s) => without(&ctx.base, s),
+                    None => ctx.base.clone(),
+                };
+                ctx.placed(with_joker(&rest, Joker { edition: with, ..find.clone() }, rest.jokers.len()))
+            };
+            let n = spec_rounds(&sp, opts.sims);
+            ctx.odds_one(&board(Some(e)), &sp, n).1.mean / ctx.odds_one(&board(None), &sp, n).1.mean.max(1e-9)
+        };
         // What taking a tag `n` times with `dollars` held gives the skip side (`TagTake`):
         // `chance` false reads only its money and long run (the Doubles playing keeps, valued on
         // a later tag), with no simulated round
@@ -3891,6 +3957,37 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                     }
                     t.long = l.powi(n.min(room) as i32);
                     format!("{}a free {} joker in the next shop{}", times(n), if r == 3 { "Rare" } else { "Uncommon" }, if shop_before_boss { "" } else { " (after the boss)" })
+                }
+                _ if edition_of(tag).is_some() => {
+                    let e = edition_of(tag).unwrap_or(Edition::Foil);
+                    let negative = e == Edition::Negative;
+                    // (each pool joker's By Ante 8 as the Rare and Uncommon Tags' read it, at the
+                    // shop's rarity odds, times the edition's before the floor at 1 for a joker
+                    // you'd turn down: a weak joker with the edition may be one you'd keep)
+                    let g = edition_long(e, if negative { n } else { n.min(room) });
+                    if chance && shop_before_boss {
+                        // (each pool joker's chance there with every score ×the edition's
+                        // multiplier, from the multiplier its own chance gives on your board's
+                        // scores; the copies' jokers, the best of them: each copy is a free
+                        // joker to choose from, a slot or not, as a Rare Tag's)
+                        let f = edition_now(e);
+                        let n_rounds = ctx.specs.get(key_round).map_or(opts.sims, |sp| spec_rounds(sp, opts.sims));
+                        let kinds: Vec<(f64, f64)> = pool_odds.iter().map(|&(w, c)| (w, key_scores.chance(key_scores.ratio_for(value(c), n_rounds, None) * f).max(p_boss))).collect();
+                        t.boss_p = best_of_drawn(&kinds, n, p_boss);
+                    }
+                    // (the first copy's joker the pool's, its edition and the copies past it typical
+                    // finds on one projection; one past your free slots counts nothing, as a Rare
+                    // Tag's, a Negative always: it brings its slot)
+                    t.long = pool_odds.iter().map(|(w, c)| w * (c.long_mult.unwrap_or(1.0) * g).max(1.0)).sum();
+                    {
+                        // a Rare or Uncommon Tag you hold makes its joker first and the edition
+                        // goes on it (UI_definitions.lua `create_card_for_shop`): no joker of its
+                        // own then, not modelled
+                        let forced = run.tags.iter().any(|h| h == "tag_rare" || h == "tag_uncommon");
+                        format!("{}a free {} joker in the next shop (its first joker without an edition){}{}", times(n), e.name(),
+                            if shop_before_boss { "" } else { " (after the boss)" },
+                            if forced { " · not modelled: your Rare or Uncommon Tag's joker comes first and takes the edition" } else { "" })
+                    }
                 }
                 "tag_economy" => {
                     // each copy doubles the money it then finds, at most its `max` (Economy's
@@ -4091,6 +4188,13 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 let price = if xs.is_empty() { 0.0 } else { xs.iter().sum::<f64>() / xs.len() as f64 };
                 BoardChange::buffoon_pick(run, price.round() as i64, 1)
             }
+            // (an edition tag's joker, as a Rare Tag's: in the next shop, priced as the pool's at the
+            // shop's rarity odds with the edition's price on top, a Negative with its own slot)
+            k if shop_before_boss && edition_of(k).is_some() => {
+                let e = edition_of(k).unwrap_or(Edition::Foil);
+                let price: f64 = pool_odds.iter().map(|(w, c)| w * c.cost as f64).sum::<f64>() + e.extra_cost() as f64;
+                BoardChange::edition_tag_pick(run, price.round() as i64, e == Edition::Negative)
+            }
             _ => BoardChange::default(),
         };
         // (its scores at a chance `p` it starts from: also for its slope, as a shop option's. A
@@ -4098,7 +4202,6 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         // from your board at every chance, as playing does and as the shop ranking's options that
         // leave your board do (`on_board`), so the two sides read the same slope on the same
         // board; any other skip reads its scores at every chance, with no gate at playing's)
-        let key_scores = Scores::of(&ctx, key_round, &base_odds);
         let skip_on_board = tag_joker.added.is_none() && boss_p <= p_play_boss;
         let skip_ratio_at = |p: f64| if skip_on_board { 1.0 } else { key_scores.ratio_for(p, opts.sims, None) };
         let skip_ratio = skip_ratio_at(boss_p);
@@ -4588,7 +4691,7 @@ const TAG_SKIPS: &[(&str, f64, f64)] = &[
 ];
 
 /// Said with a skip-or-play comparison (`SkipCompare`)
-const SKIP_NOTE: &str = "Skip or play compares the chance to get through this ante (playing, the blind you choose and the boss; the shops before the boss counted, one fewer if you skip; with the Small Blind on offer, each side's boss chance is taken times what the Big Blind does to it (the runs it loses, and what your jokers grow in it): the Big and the boss played one after the other on the same simulated runs, each carrying what that side's shops before it find (playing, the shop after the Small Blind before the Big; skipping, none) as a multiplier on every score, sized so the boss alone gets through as often as that shop estimate says, as Best play's blinds ahead (heuristic); a tag's pack or planets taken at once lift the Big Blind as they lift the boss, a Juggle Tag's hand size counts there) × the next ante's boss × √(By Ante 8 × the strength at the next ante's boss), as the shop ranking measures its options: that strength is what each side's money finds in the shops before that boss, and skipping, what Meteor's planets or a joker the skip grows add there (heuristic, as the shop ranking's; a tag's pack or joker isn't counted there, nor in the next ante's boss chance: only in this ante's chance and in By Ante 8). Each side's shops may sell a joker of yours for a better find, from the board that side leaves: this ante's with a Rare, Uncommon or Buffoon Tag's joker on it in a free slot (a Rare or Uncommon Tag's only with a shop before the boss), priced as the shop's jokers of its rarity on average (heuristic); the next ante's from your board, the tag's joker not on it, as its strength there isn't counted (heuristic). Each round's chance (the blind you choose and the boss, and the next ante's boss) counts at least a chance told from none (3 wins in its rounds, as in the shop ranking), so a round hopeless both ways leaves the rest to decide. Close: as two shop options are tied, unless one is ahead by more than two standard errors, of what the simulated rounds and the shops ahead may move the two by (their luck, the same rounds and shops for both, so what both owe to it cancels) and 1.5% of the larger added in squares, so by 3% of the larger at least (heuristic). A tag whose effect isn't valued gives no verdict (not modelled). Each Double Tag you hold copies the tag skipping takes: each copy counted as the tag again (its money, Economy's each doubling the money it then finds; its packs or jokers each the same again, their By Ante 8 values multiplied, the best card for this ante's boss among packs drawn apart; a Buffoon pack past your free joker slots counted as its two picks sold, a Rare or Uncommon joker past them as nothing, and a copy's joker not one more on the board the shops' walks start from: heuristic). Playing keeps them for the next tag you skip for: what its copies add to the one copy that skip takes anyway, counted the same way (its money on top of the round's), in playing's By Ante 8 only (not this ante's chance or the strength at the next ante's boss, where the skip side's money counts too: heuristic): with the Small Blind on offer, the Big Blind's tag, skipped as often as you skipped for that tag in your saved runs; then each blind left before the win ante's boss, skipped as often as you skip a blind there, for a tag as the tags you skipped for (heuristic: valued on your board as it is, as if taken now, a money tag from your money after this round with nothing spent in the shops between; a copy of a tag whose effect isn't valued, or of one that acts only on a round's chance, the Juggle Tag, as the mean of those that are).";
+const SKIP_NOTE: &str = "Skip or play compares the chance to get through this ante (playing, the blind you choose and the boss; the shops before the boss counted, one fewer if you skip; with the Small Blind on offer, each side's boss chance is taken times what the Big Blind does to it (the runs it loses, and what your jokers grow in it): the Big and the boss played one after the other on the same simulated runs, each carrying what that side's shops before it find (playing, the shop after the Small Blind before the Big; skipping, none) as a multiplier on every score, sized so the boss alone gets through as often as that shop estimate says, as Best play's blinds ahead (heuristic); a tag's pack or planets taken at once lift the Big Blind as they lift the boss, a Juggle Tag's hand size counts there) × the next ante's boss × √(By Ante 8 × the strength at the next ante's boss), as the shop ranking measures its options: that strength is what each side's money finds in the shops before that boss, and skipping, what Meteor's planets or a joker the skip grows add there (heuristic, as the shop ranking's; a tag's pack or joker isn't counted there, nor in the next ante's boss chance: only in this ante's chance and in By Ante 8). Each side's shops may sell a joker of yours for a better find, from the board that side leaves: this ante's with a Rare, Uncommon, Buffoon or edition Tag's joker on it in a free slot (a Negative's not: it takes no slot, its rent counted; a Rare, Uncommon or edition Tag's only with a shop before the boss), priced as the shop's jokers of its rarity on average (an edition Tag's at the shop's rarity odds, the edition's price on top) (heuristic); the next ante's from your board, the tag's joker not on it, as its strength there isn't counted (heuristic). Each round's chance (the blind you choose and the boss, and the next ante's boss) counts at least a chance told from none (3 wins in its rounds, as in the shop ranking), so a round hopeless both ways leaves the rest to decide. Close: as two shop options are tied, unless one is ahead by more than two standard errors, of what the simulated rounds and the shops ahead may move the two by (their luck, the same rounds and shops for both, so what both owe to it cancels) and 1.5% of the larger added in squares, so by 3% of the larger at least (heuristic). An edition tag (Foil, Holographic, Polychrome, Negative) gives the next shop's first joker without an edition that edition, free: one of the shop's jokers at its rarity odds (each read as the Rare and Uncommon Tags' are, at its shop price: heuristic), the edition's worth measured once on a typical find (a ×1.25 joker) and taken as a multiplier on that joker's: by Ante 8 on your projected board, at this ante's boss on your board's whole-round scores with the boss's rules (heuristic: a Foil's chips or a Holographic's Mult add less beside a joker that adds the same, so it reads high there; one shop with no joker in it carries the tag to the next, not counted; not modelled: the joker's Gold Stake stickers, eternal, perishable or rental, but for its rent on the shops' walks, as a Rare Tag's). On a full row the joker replaces your weakest joker, a Negative none; with no joker you can sell, only a Negative counts. A tag whose effect isn't valued gives no verdict (not modelled). Each Double Tag you hold copies the tag skipping takes: each copy counted as the tag again (its money, Economy's each doubling the money it then finds; its packs or jokers each the same again, their By Ante 8 values multiplied, the best card for this ante's boss among packs drawn apart; a Buffoon pack past your free joker slots counted as its two picks sold, a Rare, Uncommon or edition Tag's joker past them as nothing by Ante 8 (a Negative's always counts), though one more to choose from for this ante's boss; an edition Tag's copies past the first counted by Ante 8 as typical finds with the edition, all on one projection; and a copy's joker not one more on the board the shops' walks start from: heuristic). Playing keeps them for the next tag you skip for: what its copies add to the one copy that skip takes anyway, counted the same way (its money on top of the round's), in playing's By Ante 8 only (not this ante's chance or the strength at the next ante's boss, where the skip side's money counts too: heuristic): with the Small Blind on offer, the Big Blind's tag, skipped as often as you skipped for that tag in your saved runs; then each blind left before the win ante's boss, skipped as often as you skip a blind there, for a tag as the tags you skipped for (heuristic: valued on your board as it is, as if taken now, a money tag from your money after this round with nothing spent in the shops between; a copy of a tag whose effect isn't valued, or of one that acts only on a round's chance, the Juggle Tag, as the mean of those that are).";
 
 /// Said where a joker-creating card is valued on a full row, on offer or in a pack or The
 /// Emperor's draw (`RowCreateSale`)
@@ -8780,6 +8883,18 @@ impl BoardChange {
         // (the pick on the board holds its own rent, as `joker`'s does, so a walk that sells it
         // for a find stops it; the board's the `choose` picks')
         BoardChange { removed: vec![], added: Some(AddedJoker { sells: (cost / 2).max(1) as f64, rent: one, money: 0.0, interest: 0.0, copied: false }), slots: -1, rent: choose as f64 * one, money: 0.0, interest: 0.0 }
+    }
+
+    /// An edition tag's joker in the next shop (skip-or-play), priced at `cost` with its edition:
+    /// as a Buffoon pack's one pick (`buffoon_pick`); a Negative brings its own slot (card.lua
+    /// `Card:add_to_deck`), so it goes on a full row too, taking no slot, and is none a find may
+    /// take the place of (as `joker` reads a Negative bought)
+    fn edition_tag_pick(run: &RunState, cost: i64, negative: bool) -> BoardChange {
+        if !negative {
+            return Self::buffoon_pick(run, cost, 1);
+        }
+        let one = if run.stake >= value::RENTAL_STAKE { value::RENTAL_SHARE * value::RENT_PER_ROUND } else { 0.0 };
+        BoardChange { removed: vec![], added: None, slots: 0, rent: one, money: 0.0, interest: 0.0 }
     }
 
     /// Your joker at `i` sold: the slots its sale frees (`Board::slots_freed_by_sale`: none for a
@@ -13543,6 +13658,82 @@ mod tests {
         assert!(meteor.skip_strength > none.skip_strength, "{} vs {}", meteor.skip_strength, none.skip_strength);
         assert!(rare.skip_long > none.skip_long, "{rare:?} vs {none:?}");
         assert!((rare.skip_next - none.skip_next).abs() < 1e-9 && (rare.skip_strength - none.skip_strength).abs() < 1e-9, "{rare:?} vs {none:?}");
+    }
+
+    #[test]
+    fn skip_or_play_values_the_edition_tags() {
+        // An edition tag (config type `store_joker_modify`) gives the next shop's first joker
+        // without an edition that edition, free: valued (a verdict), its joker in the skip side's
+        // long run, and with a shop before the boss in this ante's chance there, the edition's
+        // multiplier on top of the joker's (Polychrome's ×1.5 above Foil's +50 chips on a board
+        // of two Jokers, +8 Mult)
+        let skip = |tag: &str| {
+            let mut r = shop_run(&[("j_joker", None, None), ("j_joker", None, None)], &[]);
+            r.screen = crate::save::Screen::BlindSelect;
+            r.shop = None;
+            r.joker_slots = 5;
+            r.dollars = 12.0;
+            r.blinds[0].state = "Select".into();
+            r.blinds[0].skip_tag = Some(tag.into());
+            for (b, t) in r.blinds.iter_mut().zip([300.0, 450.0, 900.0]) {
+                b.target = t;
+            }
+            let a = analyze(&r, GameData::bundled(), None, &quick());
+            a.blinds[0].skip.clone().expect("skip or play")
+        };
+        let none = skip("tag_boss");
+        assert_eq!(none.verdict, "not modelled");
+        let [foil, holo, poly, negative] = ["tag_foil", "tag_holo", "tag_polychrome", "tag_negative"].map(skip);
+        for s in [&foil, &holo, &poly, &negative] {
+            assert!(s.valued && s.verdict != "not modelled", "{s:?}");
+            assert!(s.skip_long > none.skip_long, "{s:?} vs {none:?}");
+            assert!(s.skip_survive >= none.skip_survive, "{s:?} vs {none:?}");
+            assert!(s.tag.contains("free") && s.tag.contains("joker in the next shop"), "{}", s.tag);
+        }
+        assert!(poly.skip_long > foil.skip_long && poly.skip_survive >= foil.skip_survive, "{poly:?} vs {foil:?}");
+        // A full row of eternals: no place for the joker, so a Foil adds nothing (as a tag not
+        // valued), a Negative brings its own slot
+        let full = |tag: &str, doubles: usize| {
+            let mut r = shop_run(&[("j_joker", None, None), ("j_joker", None, None)], &[]);
+            r.screen = crate::save::Screen::BlindSelect;
+            r.shop = None;
+            r.joker_slots = 2;
+            r.dollars = 12.0;
+            r.jokers.iter_mut().for_each(|j| j.eternal = true);
+            r.tags = vec!["tag_double".to_string(); doubles];
+            r.blinds[0].state = "Select".into();
+            r.blinds[0].skip_tag = Some(tag.into());
+            for (b, t) in r.blinds.iter_mut().zip([300.0, 450.0, 900.0]) {
+                b.target = t;
+            }
+            let a = analyze(&r, GameData::bundled(), None, &quick());
+            a.blinds[0].skip.clone().expect("skip or play")
+        };
+        let (none, foil, neg) = (full("tag_boss", 0), full("tag_foil", 0), full("tag_negative", 0));
+        assert!((foil.skip_long - none.skip_long).abs() < 1e-9 * none.skip_long && foil.skip_survive == none.skip_survive, "{foil:?} vs {none:?}");
+        assert!(neg.skip_long > none.skip_long, "{neg:?} vs {none:?}");
+        // A Negative on that row, and three (two Doubles) on one projection sharing one walk's
+        // money: one and three ×1.25 finds' own ×Mult over your board (before the review's
+        // fix each copy's lift, its walk's money included, was compounded: ×13.55 on the owner's
+        // 35K1TYBU Ante 4)
+        let three = full("tag_negative", 2);
+        assert_eq!(three.copies, 3);
+        let (one_x, three_x) = (neg.skip_long / none.skip_long, three.skip_long / none.skip_long);
+        // (against your board with no find, not `l0`, whose benchmark find is pushed past the
+        // full row: there one free ×1.25 read about 1)
+        assert!((one_x - 1.25).abs() < 0.02 && (three_x - 1.25f64.powi(3)).abs() < 0.04, "{one_x} {three_x}");
+        // A Rare Tag held makes its joker first and takes the edition: said, not modelled
+        assert!(!foil.tag.contains("not modelled"), "{}", foil.tag);
+        let mut r = shop_run(&[("j_joker", None, None)], &[]);
+        r.screen = crate::save::Screen::BlindSelect;
+        r.shop = None;
+        r.dollars = 12.0;
+        r.tags = vec!["tag_rare".into()];
+        r.blinds[0].state = "Select".into();
+        r.blinds[0].skip_tag = Some("tag_foil".into());
+        let a = analyze(&r, GameData::bundled(), None, &quick());
+        let held = a.blinds[0].skip.clone().expect("skip or play");
+        assert!(held.tag.contains("not modelled: your Rare or Uncommon Tag's joker"), "{}", held.tag);
     }
 
     #[test]
