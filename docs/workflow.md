@@ -53,7 +53,9 @@ decides or values things follows these steps, in order:
    - History check: `tests/history_picks.rs` before (in a `git worktree` of the base commit, started
      while you work) and after, then
      `history_judge` in `tests/history.rs` (each moved pick against the old one, the oracle playing
-     on). Explain or fix every WORSE, unclear, ? and LOST pick (the
+     on, at two seeds of its own, a verdict where both give it and put a consumable on the same
+     cards: docs/design-history.md H91).
+     Explain or fix every WORSE, unclear, ? and LOST pick (the
      judge shares the valuation and engine: a change to those half judges itself, so say so).
      It runs on the states the change can reach, told by what its code does and widened to every
      kind of state the snapshot moved, a kind taken as the quick pass plays it: past the screen,

@@ -17,8 +17,8 @@
 //! `progress::Progress::with_deadline`; this needs the code of 2026-11-23 on), each state's time
 //! and whether it answered at the limit in `$BAV_PICKS/times.tsv`. A pick moved at a limit is
 //! partly the machine's load (how many rounds fit by then): say the load with the result (D22); such
-//! picks are judged against waiting as `BAV_PICKS_BEFORE` (`history.rs`: the judge's yardstick is
-//! the code's own pick with no limit). Killed midway, the same command run again carries on
+//! picks are judged against waiting as `BAV_PICKS_BEFORE` (`history.rs`: the judge names both
+//! picks, at seeds of its own, not the picks' `BAV_SEED`). Killed midway, the same command run again carries on
 //! where it stopped (`stamp::Partial`).
 
 #![allow(dead_code)]

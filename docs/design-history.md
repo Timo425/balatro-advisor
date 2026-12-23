@@ -1505,7 +1505,7 @@ at the end of this section with the next number.
   45 minutes a run here). Every moved pick was judged: `history_judge` run at the row's own depth,
   because it judges only where its own pick is "after's"; `shop_judge` at the default depth (it
   plays both options on, no own pick). The history judge plays on with the analysis' own goals
-  and policy, which a row's depth moves, so it leans to the side whose depth it runs at (below):
+  and policy, which a row's depth moves, so it leans to the side whose depth it runs at (below; why, and the judge since: H91):
   the rows that move what it plays on with (By Ante 8's rounds, the look-ahead, the growth runs,
   the deck changes' rounds) were judged a second time mirrored, before = the row and after = the
   base at the default depth, which puts that lean on the base's side. The round cap doesn't move
@@ -1695,6 +1695,93 @@ at the end of this section with the next number.
   planets nothing there reads (a card: about a seventh of a hand). Not measured: what the pool's
   tarot values move in the picks (packs, money, The Emperor), the step on shops with an open
   pack, the bot's shops at its work budget.
+
+### H91
+
+- **Measured 2026-12-23** (on 68fcaa5, H89's commit, the cloud VM; the queue card "The history judge
+  leans to the depth it runs at"): why the history judge leans to the side whose pick was made at
+  the seed it runs at, and a judge that leans less. The pairs are H89's noise yardstick: the 58 Best
+  play picks that move when only the analysis' seed changes (42 → 43). Each judge below is read as
+  seed 43's pick's gain over seed 42's. The judge took two settings (the fixtures repo's
+  `patches/judge-seed-experiments-2026-12-23.patch`): both picks named, the new one judged against
+  the old (`Options::judge_first`, no longer against the judge's own pick), and a seed for the judged
+  rounds alone. Raw runs and the table: `reviews/judge-lean-2026-12-23/`. Only seeds were measured,
+  not a depth row's lasting difference in values; the card's title says depth.
+
+  | Judge: values worked out at / judged rounds at | Seed 43's pick better : worse (sign) | Clearly better / worse |
+  |---|---|---|
+  | 43 / 43 (H89's, against its own pick) | 33 : 15 | 8 / 0 |
+  | 42 / 42 (H89's mirror, against its own pick) | 22 : 28 | 3 / 4 |
+  | 43 / 44 | 28 : 20 | 8 / 1 |
+  | 42 / 44 | 19 : 33 | 1 / 6 |
+  | 44 / 44 | 23 : 24 | 5 / 3 |
+  | 45 / 45 | 29 : 17 | 4 / 3 |
+
+  **The cause: the values, not the rounds.** The comparisons below are paired, pair by pair. A shift
+  counts when it is past 2 standard errors of the difference and 0.3%.
+  - *Moving the judged rounds only* (and the yardstick: the first two rows judge against their own
+    pick): pairs move both ways, as noise does. 43 / 43 against 43 / 44 reads 26 : 22, with 1 shift
+    each way. 42 / 42 against 42 / 44 reads 25 : 25, with 0 and 2.
+  - *Moving the values only*, on the same rounds: 43 / 44 against 44 / 44 shifts 6 pairs, all toward
+    seed 43, by +0.7% to +8.4%. 42 / 44 against 44 / 44 shifts 6 toward seed 42 and 1 toward 43.
+    43 / 44 against 42 / 44 reads 29 : 9, with 11 shifts toward 43 and 0 toward 42.
+
+  So a pick made at a seed won on that seed's noise in the values it was chosen by. A judge at that
+  seed plays on with the same values and reads the win again: the winner's curse, shared. The values
+  are the round's goals and a used consumable's deck value. Consumable pairs carry the most: of
+  43 / 44 against 42 / 44's 11 shifts, 5 are among the 7 pairs where a consumable is used, by +1.0%
+  to +14.2%. The other 6 are among the 44 plain pairs, mostly under 1.4% (I6XKKH65 a5-r11 +8.8%).
+  A consumable's target is part of those values. The analysis picks one target a consumable for
+  every move that uses it, at its own seed. On LK1JWUX3 a6-r14, seeds 42 and 45 make the 8♣ a copy
+  of the K♠ and seeds 43 and 44 the 3♥. Seed 43's pick reads +7.5% and +7.1% at 43 and 44, and
+  −1.0% and −0.8% at 42 and 45: two different moves, not one move's deck value read two ways.
+
+  **One seed of its own isn't enough, and the card's test isn't met.** The judges at 44 and 45 are
+  neither side's: 23 : 24 and 29 : 17. The second is as lopsided as the 43 / 44 row, so sign counts
+  alone don't settle the lean; the paired comparisons above do. They agree in sign on only 24 of 42
+  pairs. That fails the card's test ("both readings agreeing in sign") for a judge at one seed of its
+  own, though most of those are pairs within 2 standard errors at both, where a sign is a coin flip.
+  A seed's ± counts its 400 rounds, not the noise in the values it plays on or the target it
+  chose. Of the 8 pairs past 2 standard errors at both seeds, 3 read opposite signs (LK1JWUX3 and
+  IBGHV1IW, their targets apart; FIPKWV7K a5-r13, +0.8% and −1.0%). 9 of 49 differ by more than 2
+  standard errors of the difference, where about 2.5 would by the ± alone. On plain pairs the second
+  seed mostly acts as a stricter bar: the readings it drops have the same sign at the other seed.
+
+  **The judge since** (`tests/history.rs` `history_judge`):
+  - Both picks are named and judged at seeds of its own, 44 and 45 (`BAV_JUDGE_SEEDS`; never the
+    picks' 42 or `BAV_SEED`).
+  - The verdict is BETTER, WORSE or tie only where both seeds give it and put each consumable on
+    the same cards (each row shows where it went). A consumable that goes on cards whose cards
+    aren't among the moves shown also gives no verdict. Otherwise it is unclear.
+  - Where both seeds agree on the cards, that is still one target for both picks. It misjudges a
+    pick made on another target. A pick using the consumable against one that doesn't keeps the
+    lean of a target chosen, then played on, by the same values, at both seeds alike.
+  - It runs on any code: the yardstick is no longer its own pick.
+
+  This is a heuristic that cuts false verdicts; it doesn't bound them. A pair whose values' noise is
+  large can read clearly the same way at both seeds by chance. Q84UC3NR a3-r7, a discard, reads
+  −6.8% ± 1.4 and −14.3% ± 1.8 at 44 and 45, but −2.8% and −0.5% with the values of 42 and 43.
+
+  On these pairs, the committed judge at the current code (8831a43 with this change) reads 0 better, 1 worse (Q84UC3NR a3-r7), 18 tie and 31 unclear. Of the unclear, 5 are pairs where the two seeds put the consumable on different cards: 5 of the 6 consumable pairs judged at both seeds. 8 more can't be judged (7 at one seed or both, 1 the same move with a changed target). At one seed of its own the
+  readings were 5 better and 3 worse (44) or 4 better and 3 worse (45). At the picks' own seed they
+  were 8 better and 0 worse, or 3 better and 4 worse.
+
+  It costs two quick passes a moved pick, twice the old judge (about 29 minutes a seed for these 58
+  on the VM); through the ante (`BAV_JUDGE_CHAIN`) two full analyses, not timed. More pairs need a
+  look: 40 of 58 (WORSE, unclear, ?), against 24 and 29 for the judges at the picks' own seed.
+
+  Not changed:
+  - The judge still plays on with the code's own valuation and engine, so a change to those half
+    judges itself. A verdict that decides such a change can be read on the base's code too.
+  - The target stays the judge's own choice at each seed, not the pick's (a queue card). On these
+    pairs 14 of 58 use a consumable first, and none of them gets a verdict.
+  - Whether a verdict that decides a change to the valuation or the simulated player must also be
+    read on the base's code is the workflow's call, not made here.
+
+  Open: H89's earlier mirrored judges (By Ante 8's rounds, the look-ahead, the growth runs, the deck
+  changes' rounds) carry this lean on one side or the other. They are not rerun. That Best play's
+  Death target on LK1JWUX3 turns on the seed, with about 7% at stake, is a lead for the advice
+  itself (a queue card).
 
 ## The parity tier's first run
 

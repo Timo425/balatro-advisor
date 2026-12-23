@@ -703,6 +703,10 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
       sorts show, and can be played.
     - [H27](design-history.md#h27) 2026-10-31 (gap 35): face-down cards are named by place.
   - *Time and judges:*
+    - [H91](design-history.md#h91) 2026-12-23: the history judge leaned to the side made at its
+      seed, by the values it plays on (the round's goals, a used consumable's deck value), not its
+      rounds; it now names both picks and judges at two seeds of its own, a verdict where both agree
+      and put a consumable on the same cards.
     - [H89](design-history.md#h89) 2026-12-23 (D21, gaps 1, 20, 25): what each part of the depth
       buys, each budget turned alone on 68fcaa5: By Ante 8's rounds and the pool's screen and
       refine at half save 16% of a shop with no pick judged worse; half the face-down draws
@@ -3717,8 +3721,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    (`BAV_HOLDS=face_down,hand:11`, `BAV_SAMPLE=0`), the old code against the new: 1904 s →
    1577 s in all, 12 → 6 over 35 s (at most 121 → 55 s; the 6 all BLZMQ7NJ's Ante 6 boss,
    9–25 s past, its held tarots' values 7–19 s of it). What a pick at the limit costs against
-   waiting isn't measured: the history judge's yardstick is the code's own pick with no limit
-   (`history_judge`), so a pick made at the limit goes in `BAV_PICKS_BEFORE`; the verdicts
+   waiting isn't measured: the history judge's yardstick was then the code's own pick with no
+   limit (`history_judge`; since H91 it names both), so a pick made at the limit goes in
+   `BAV_PICKS_BEFORE`; the verdicts
    first written here had it the other way round (a pick judged against itself, or the old
    code's picks at the limit against waiting), measuring nothing about the cut (the queue's "A
    shop's first ranking at a deadline against its full ranking, judged", with Best play's). A

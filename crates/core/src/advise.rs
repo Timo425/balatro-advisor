@@ -46,7 +46,8 @@ pub struct Options {
     /// Slow; for tests.
     pub reference: bool,
     /// Best play also judges these moves ("action p,q,r [use first]", by positions in your hand
-    /// as the game orders it) against its pick (with `judge_chain`, against the first one named),
+    /// as the game orders it) against its pick (with `judge_chain` or `judge_first`, against the
+    /// first one named),
     /// on `judge_rounds` rounds where the oracle
     /// (`sim::set_oracle`, `JUDGE_ROLLOUTS`) makes the policy's decisions that aren't a win on
     /// the table (with a face-down card in hand, a win in every draw of it): `PlayAdvice::judged`. Independent of the search and of those decisions, not of
@@ -59,6 +60,12 @@ pub struct Options {
     /// paired across the moves; each move judged against the first one named, not the pick
     /// (`PlayAdvice::judged`). 0: judged by the round's goals (`sim::RoundGoals::value`)
     pub judge_chain: usize,
+    /// With `judge`: each move judged against the first one named, not the pick, on the round's
+    /// goals too (what `judge_chain` does through the ante), so a judge can run at another seed
+    /// than the picks were made at: at a pick's own seed, the goals and values the judge plays
+    /// on (a consumable's deck value among them) carry the noise that pick won on, and the judge
+    /// leans to it (docs/design-history.md H91)
+    pub judge_first: bool,
     /// Steps done, and a stop to ask for (`progress`): the live page stops an analysis when the
     /// game writes a newer state
     pub progress: Option<crate::progress::Progress>,
@@ -91,7 +98,7 @@ impl std::fmt::Debug for FirstSink {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { sims: 300, screen_sims: 60, hand_samples: 300, seed: 42, rescue_top: 12, quick: false, reference: false, judge: vec![], judge_rounds: 400, judge_chain: 0, progress: None, first: None }
+        Options { sims: 300, screen_sims: 60, hand_samples: 300, seed: 42, rescue_top: 12, quick: false, reference: false, judge: vec![], judge_rounds: 400, judge_chain: 0, judge_first: false, progress: None, first: None }
     }
 }
 
@@ -321,7 +328,7 @@ pub struct PlayAdvice {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reference_gap: Option<(f64, f64)>,
     /// With `Options::judge`: each judged move, and how much more it's worth than the pick
-    /// (with `Options::judge_chain`, than the first move named, itself 0 ± 0) (a
+    /// (with `Options::judge_chain` or `judge_first`, than the first move named, itself 0 ± 0) (a
     /// share of the pick's value; negative: worth less) with the standard error, the rounds
     /// after it played as `Options::judge` says; `None` when it can't be judged: not a move the
     /// game allows, not in your hand, a consumable used first and no single move considered
@@ -10367,7 +10374,7 @@ mod tests {
     }
 
     fn quick() -> Options {
-        Options { sims: 60, screen_sims: 20, hand_samples: 80, seed: 7, rescue_top: 2, quick: false, reference: false, judge: vec![], judge_rounds: 0, judge_chain: 0, progress: None, first: None }
+        Options { sims: 60, screen_sims: 20, hand_samples: 80, seed: 7, rescue_top: 2, quick: false, reference: false, judge: vec![], judge_rounds: 0, judge_chain: 0, judge_first: false, progress: None, first: None }
     }
 
     fn shop_action(owned: &[(&str, Option<Edition>, Option<i64>)], buy: &str) -> String {
@@ -14151,6 +14158,14 @@ mod tests {
         assert_eq!(bp.judged[0].1, Some((0.0, 0.0)), "{:?}", bp.judged);
         assert!(bp.judged[1].1.is_some_and(|(d, se)| d.is_finite() && se.is_finite()), "{:?}", bp.judged);
         assert!(bp.judged[2..].iter().all(|j| j.1.is_none()), "{:?}", bp.judged);
+        // `judge_first`: the first named is the yardstick (0 ± 0), and the pick named second is
+        // judged against the discard, the mirror of the discard judged against the pick (opposite
+        // signs, each on the other's scale). Fails if the yardstick stays the pick.
+        let pair = vec!["discard 0 []".to_string(), opts.judge[0].clone()];
+        let a = analyze(&r, GameData::bundled(), None, &Options { judge: pair, judge_first: true, ..opts.clone() }).best_play.unwrap();
+        assert_eq!(a.judged[0].1, Some((0.0, 0.0)), "{:?}", a.judged);
+        let (d_pick, d_first) = (bp.judged[1].1.unwrap().0, a.judged[1].1.unwrap().0);
+        assert!(d_pick == 0.0 && d_first == 0.0 || d_pick.signum() == -d_first.signum(), "{d_pick} {d_first}");
     }
 
     #[test]

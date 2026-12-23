@@ -413,6 +413,11 @@ parity tier where a change touches them (amended 2026-10-23, D17: before, it too
 owner and the hands log). The quick pass takes 1-60 s a state
 by the Ante (median 2.6 s; all 353 in 58 min), hence the sample (about 20 minutes each side;
 the judge about 30 s a moved pick).
+*Amended 2026-12-23* (docs/design-history.md H91): the judge leaned to the side whose pick was
+made at its seed, through the values it plays on, so it now names both picks and judges at two
+seeds of its own (44, 45), a verdict only where both give it, about 60 s a moved pick; a
+consumable goes on the cards the judge's analysis chooses at that seed, not the pick's own, and
+seeds that choose differently give no verdict; "?" also covers a move found at one seed only.
 
 **Revisit if** most moved picks are ties flipping rather than changes, the oracle's verdicts
 disagree with the owner's on cases the owner can explain, the sample misses regressions the

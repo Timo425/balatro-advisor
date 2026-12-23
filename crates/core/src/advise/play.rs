@@ -587,6 +587,8 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
         // shifts its money and planets give the blinds ahead stay the round goals' (the played
         // runs carry neither into the shops before them)
         let chain = ctx.opts.judge_chain;
+        // the yardstick: the first move named (through the ante, or asked), else the pick
+        let first_named = chain > 0 || ctx.opts.judge_first;
         let rounds_ahead = ahead.filter(|_| chain > 0 && ctx.opts.judge_rounds > 0).map(|a| a.through_rounds());
         let through = |o: &sim::Outcome, end: Option<&Board>, i: usize| -> f64 {
             let Some(end) = end else { return 0.0 };
@@ -649,10 +651,9 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             }
         };
         let to_judge: Vec<(String, Option<Judged>)> = ctx.opts.judge.iter().map(|j| (j.clone(), judge_move(j))).collect();
-        // the yardstick: the pick, or with `judge_chain` the first move named
         let (pick_block, pick_marks) = if ctx.opts.judge_rounds == 0 || to_judge.iter().all(|t| t.1.is_none()) {
             (vec![], vec![])
-        } else if chain > 0 {
+        } else if first_named {
             to_judge[0].1.as_ref().map_or((vec![], vec![]), |(m, b, st, u)| oracle_block(m, b, st, u))
         } else {
             let (m, b, st, u, ..) = &cands[first];
@@ -668,7 +669,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             .into_iter()
             .enumerate()
             .map(|(n, (j, mv))| {
-                if chain > 0 && n == 0 {
+                if first_named && n == 0 {
                     let r = mv.filter(|_| !pick_block.is_empty()).map(|_| (0.0, 0.0));
                     return (j, r, r.and(apart(&pick_marks)));
                 }
