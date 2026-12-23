@@ -85,7 +85,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
     let has_seals = run.hand.iter().chain(&run.draw_pile).any(|c| c.seal == Some(crate::model::Seal::Blue));
     // A dollar won this round, in the same long-run measure: what +$10 does, spent once and
     // held (rerolls and packs, `Spending`)
-    let dollar_gain = ((lr.value(&Gain::money(10.0)) * spending.factor(lr, run.dollars + 10.0) / spending.factor(lr, run.dollars).max(1e-9) - 1.0) / 10.0).max(0.0);
+    let dollar_gain = ((lr.value(&Gain::money(10.0)) * spending.ratio(lr, run.dollars + 10.0, run.dollars) - 1.0) / 10.0).max(0.0);
     b.deck_remaining = run.draw_pile.len() as i64;
     // What each consumable you hold that goes on cards leaves the run by Ante 8 used now, beside
     // keeping it for a later hand (`TarotValue::kept`, `LongRun::use_or_keep`). Heuristic: a later hand is one you'd be dealt, its best targets there;

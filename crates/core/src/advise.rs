@@ -2469,13 +2469,13 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             .collect();
         let text = long_text(lr);
         let note = if let_go.is_empty() { text } else { format!("{text} Let go by then here: {}.", let_go.join(", ")) };
-        // (the walk of what money past the cap buys reads the slots of your jokers that run out
-        // free from its first shop: `Spending::with_running_out`)
+        // (on the walk of what money past the cap buys a find may take the place of a joker of
+        // yours that runs out, which adds nothing by Ante 8: `swap_yours`)
         let note = if lr.runs_out.is_empty() {
             note
         } else {
             let names: Vec<String> = lr.runs_out.iter().map(|&i| data.name(&ctx.base.jokers[i].key).to_string()).collect();
-            format!("{note} Above ${past_cap_now:.0} held, what money buys in rerolls counts the slots of {} as empty from the next shop on, as they wear off (perishables, sold then) or are used up before Ante 8 (heuristic).", and_list(&names))
+            format!("{note} Above ${past_cap_now:.0} held, what money buys in rerolls may take the place of {} from the next shop on, since they wear off or are used up before Ante 8 (heuristic).", and_list(&names))
         };
         if past_counted {
             format!("{note} Past ${past_cap_now:.0} (the interest line + $30, where money buys no more planets), the money a joker pays or a rental's rent takes every ante to Ante 8 counts as the rerolls and packs it buys or costs, as money you hold there does (heuristic).")
@@ -2496,7 +2496,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         let mean = base_odds.get(round).map_or(0.0, |o| o.1.mean).max(1e-9);
         swappable
             .iter()
-            .filter_map(|&i| contrib[i].1.get(round).map(|(p, st)| (i, Owned { ratio: 1.0 / x(*p, st.mean / mean).max(1e-3), sells: run.jokers[i].sell_value as f64, rent: rent_of(run.jokers[i].rental), money: lr.owned_round_money(i), interest: interest_of(&ctx.base, i) })))
+            .filter_map(|&i| contrib[i].1.get(round).map(|(p, st)| (i, Owned { ratio: 1.0 / x(*p, st.mean / mean).max(1e-3), sells: run.jokers[i].sell_value as f64, rent: rent_of(run.jokers[i].rental), money: lr.owned_round_money(i), interest: interest_of(&ctx.base, i), ..Default::default() })))
             .collect()
     };
     // (in a walk that reads chances in `round`, `Kept::Chances` on your board's scores there read
@@ -3599,16 +3599,8 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
     // Money past the planet-level cap is worth the rerolls and packs it buys (`Spending`):
     // each option's money left (plus what an economy voucher earns by then) against keeping
     // your money.
-    // (from your board with your jokers to swap, each in By Ante 8's unit: a copy of it bought in
-    // its own place over your board with it sold for a typical find there, `LongRun::swap_ratios`,
-    // as a pool joker's By Ante 8 in that place is read, measured where the long run sees your
-    // row full and
-    // on a row full now with jokers of yours that run out before Ante 8, whose slots then read
-    // free (`with_running_out`); its sale, rent and money in that measure already, so none again
-    // on the walk. On a row with a free slot, none: a find takes a free slot or one found before,
-    // as before (a heuristic: gap 17))
-    let long_yours = swap_yours(&lr, &swappable);
-    let spending = value::Spending::new(&lr, &pool_entries, &tarots, &tarot_long).with_running_out(lr.runs_out.clone()).with_yours(long_yours);
+    // (from the row an option leaves with your jokers to swap, `swap_yours`)
+    let spending = value::Spending::new(&lr, &pool_entries, &tarots, &tarot_long, &swappable);
     // What the money a board's jokers pay every ante past the cap buys is that too, and
     // `Spending` is valued from the pool and the tarots after the long run they're valued in:
     // where some board's money past the cap differs from yours (`past_counted`), the long run is
@@ -3620,7 +3612,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
     // it (the reroll, Buffoon packs, Judgement, Wraith, the tarot packs, The Fool and The
     // Emperor that read them), the rescue list, the joker a buy replaces (raced on the first long
     // run) and what `Spending` is valued from.
-    let past_lr = past_counted.then(|| value::LongRun::new(&ctx, &hand_mix, &growths, &pool, per_rarity, Some(spending.curve())));
+    let past_lr = past_counted.then(|| value::LongRun::new(&ctx, &hand_mix, &growths, &pool, per_rarity, Some(spending.curve(&lr))));
     if let Some(l2) = &past_lr {
         if !l2.same_fates(&lr) {
             let row_sale2: Option<RowCreateSale> = row_sell_idx.map(|s| make_row_sale(l2, s, false));
@@ -3669,6 +3661,10 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         }
         shop = again;
     }
+    let spending = match &past_lr {
+        Some(l2) if !l2.same_fates(&lr) => spending.refated(),
+        _ => spending,
+    };
     let lr = past_lr.as_ref().unwrap_or(&lr);
     // (the jokers let go by the long run the options are valued on)
     let long_note = long_note_on(lr);
@@ -3679,23 +3675,22 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
     let skip = lr.event(RunEvent::SkipPack);
     let skip_note = if skip > 1.0 { format!(" · or skip it for {} (×{skip:.2} by Ante 8)", lr.event_note(RunEvent::SkipPack)) } else { String::new() };
     {
-        let base = spending.factor(lr, run.dollars).max(1e-9);
         // money tarots' own values too (The Hermit, Temperance): their money is held as well
         for t in tarots.iter_mut().filter(|t| t.money_gain > 0.0 && t.deck.is_none() && t.decks.is_empty()) {
             if let Some(l) = t.long_mult.as_mut() {
-                *l *= spending.factor(lr, run.dollars + t.money_gain) / base;
+                *l *= spending.ratio(lr, run.dollars + t.money_gain, run.dollars);
             }
         }
         for o in options.iter_mut() {
             let m = o.money_after + extra_money.get(&o.label).copied().unwrap_or(0.0);
             // (from the joker row it leaves, its rent, money and interest your board's: its long
-            // run counts its own; the joker it puts on at its own By Ante 8: `option_factor`)
+            // run counts its own)
             let b = &o.board;
-            let row = BoardChange { removed: b.removed.clone(), added: b.added.map(|a| AddedJoker { rent: 0.0, money: 0.0, interest: 0.0, ..a }), slots: b.slots, ..BoardChange::default() };
-            // (a joker bought or a Buffoon pack's pick at the option's By Ante 8; a tarot's joker,
-            // Judgement's or Ankh's copy, at none: the tarot's long run isn't the joker's)
-            let added = matches!(o.kind.as_str(), "joker" | "pack").then(|| o.long_mult.unwrap_or(1.0));
-            let f = spending.option_factor(lr, m, &row, added, base);
+            let row = BoardChange { removed: b.removed.clone(), added: b.added.map(|a| AddedJoker { sells: 0.0, rent: 0.0, money: 0.0, interest: 0.0, ..a }), slots: b.slots, ..BoardChange::default() };
+            // (the joker it puts on by the option's By Ante 8: one bought, a Buffoon pack's pick; a
+            // tarot's (Judgement's, the one Hex or Ankh keeps) isn't known: a typical find)
+            let own = if matches!(o.kind.as_str(), "joker" | "pack") { o.long_mult.unwrap_or(1.0) } else { 1.0 };
+            let f = spending.option_factor(lr, m, &row, own, run.dollars);
             if (f - 1.0).abs() > 1e-6 {
                 o.long_mult = Some(o.long_mult.unwrap_or(1.0) * f);
             }
@@ -3739,7 +3734,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         let (mine, replaced) = (BoardChange::default().owned(&owned, 1.0), replaced_ratios(&pool_entries, &owned));
         let play_from = BoardChange::default().start(&mine, 1.0, board_rent, None, &replaced);
         // money spent once, and held (rerolls and packs), as for every option
-        let gain_long = |g: &Gain| lr.value(g) * spending.factor(lr, run.dollars + g.money) / spending.factor(lr, run.dollars).max(1e-9);
+        let gain_long = |g: &Gain| lr.value(g) * spending.ratio(lr, run.dollars + g.money, run.dollars);
         let money_long = |delta: f64| gain_long(&Gain::money(delta));
         // Money cards you hold (Immolate, Hermit…) get used either way: in the blind when you
         // play it, or inside the pack / before the boss when you skip.
@@ -4362,7 +4357,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 }
                 None => 1.0,
             };
-            let long = |delta: f64| lr.value(&Gain::money(delta)) * spending.factor(lr, run.dollars + delta) / spending.factor(lr, run.dollars).max(1e-9);
+            let long = |delta: f64| lr.value(&Gain::money(delta)) * spending.ratio(lr, run.dollars + delta, run.dollars);
             let (keep_next, rerolled_next) = (next(run.dollars), next(run.dollars - BOSS_REROLL_COST));
             let (keep_long, rerolled_long) = (long(0.0), long(-BOSS_REROLL_COST));
             let keep_value = keep.max(keep_floor) * keep_next.max(next_floor) * keep_long;
@@ -8888,8 +8883,8 @@ impl BoardChange {
     /// (`yours`: each its place in your row and itself on your board) but those it takes off, and
     /// the one it puts on, its scores against that board without it: `ratio` (the board it leaves
     /// over yours) times the ratios of those it takes off (yours over yours without them), so in
-    /// the unit of yours; a caller holding the joker's By Ante 8 in that unit already
-    /// (`long_mult`) passes it ÷ theirs (`Spending::rerolls`)
+    /// the unit of yours (the walk past the cap reads its row by the place each stands in instead:
+    /// `Spending::rerolls`)
     fn owned(&self, yours: &[(usize, Owned)], ratio: f64) -> Vec<Owned> {
         let mut out: Vec<Owned> = yours.iter().filter(|e| !self.removed.contains(&e.0)).map(|e| e.1).collect();
         if let Some(a) = self.added {
@@ -8897,7 +8892,7 @@ impl BoardChange {
             // (Ankh's: the board without it still holds its copy, one of those it may be on
             // average)
             let copy = if a.copied && !gone.is_empty() { gone.iter().sum::<f64>() / gone.len() as f64 } else { 1.0 };
-            out.push(Owned { ratio: ratio * gone.iter().product::<f64>() / copy, sells: a.sells, rent: a.rent, money: a.money, interest: a.interest });
+            out.push(Owned { ratio: ratio * gone.iter().product::<f64>() / copy, sells: a.sells, rent: a.rent, money: a.money, interest: a.interest, ..Default::default() });
         }
         out
     }
@@ -8919,12 +8914,23 @@ fn replaced_ratios(pool: &[Candidate], owned: &[(usize, Owned)]) -> Vec<f64> {
     pool.iter().map(|c| c.sell_index.and_then(|r| owned.iter().find(|e| e.0 == r)).map_or(1.0, |e| e.1.ratio)).collect()
 }
 
-/// Your jokers a find may take the place of on the money's walk past the cap (`Spending`): each
-/// at `swappable` with a baseline sold, its ratio a copy of it bought in its own place over your
-/// board with it sold for a typical find there (`LongRun::swap_ratios`: the unit a joker bought
-/// in its place is read in, `long_mult`); its sale, rent and money in that measure already
+/// Your jokers at `swappable` as the walk of what money past the cap buys (`Spending`) reads them,
+/// each by what it adds by Ante 8 over a typical find in its place. One that lasts: its ratio
+/// there (`LongRun::swap_ratios`), its sale, rent and money in that measure already, so none again
+/// on the walk. One the long run lets go adds nothing and its sale is counted there; its rent and
+/// money it counts for a round (`fates`), so here they stop, its place free, at the first shop
+/// after one. One that runs out before Ante 8 adds nothing either, and the long run counts nothing
+/// of it: its sale is paid (none once the rounds have used it up), its rent and money stop, where a
+/// find takes its place or once it has run out (`Owned::ends`; that a find may take it while it still works is by its By Ante 8 alone,
+/// and that its last round's end pays its money and interest, which the game's debuff stops:
+/// heuristics)
 fn swap_yours(lr: &value::LongRun, swappable: &[usize]) -> Vec<(usize, Owned)> {
-    lr.swap_ratios(swappable).into_iter().map(|(i, ratio)| (i, Owned { ratio, sells: 0.0, rent: 0.0, money: 0.0, interest: 0.0 })).collect()
+    let run = lr.run;
+    let gone_by = |i: usize, sells: f64, ends: (usize, bool)| Owned { sells, rent: rent_of(run.jokers[i].rental), money: lr.owned_round_money(i), interest: interest_of(&lr.ctx.base, i), ends: Some(ends), ..Owned::placed(1.0) };
+    let mut out: Vec<(usize, Owned)> = lr.swap_ratios(swappable).into_iter().map(|(i, r)| (i, if lr.lets_go(i) { gone_by(i, 0.0, (1, false)) } else { Owned::placed(r) })).collect();
+    out.extend(swappable.iter().filter_map(|&i| Some((i, gone_by(i, run.jokers[i].sell_value as f64, lr.ends(i)?)))));
+    out.sort_by_key(|e| e.0);
+    out
 }
 
 /// The rent your rentals take at each round's end (card.lua `Card:calculate_rental`)
@@ -9935,7 +9941,7 @@ mod tests {
         };
         let pool = [find];
         let long = |c: &Candidate| c.long_mult.unwrap_or(1.0);
-        let own = |ratio: f64| Owned { ratio, sells: 0.0, rent: 0.0, money: 0.0, interest: 0.0 };
+        let own = Owned::at;
         let owned = [(0, own(1.2)), (1, own(1.3))];
         let yours: Vec<Owned> = owned.iter().map(|e| e.1).collect();
         let replaced = replaced_ratios(&pool, &owned);
@@ -9957,7 +9963,7 @@ mod tests {
         let found = scores.chance(1.5) - scores.chance(1.0);
         let kept = Kept::Chances(scores);
         let mut order = vec![];
-        let mine: Vec<(f64, f64, bool)> = yours.iter().map(|o| kept.owned(o.ratio)).collect();
+        let mine: Vec<(f64, f64, bool)> = yours.iter().map(|o| kept.owned(o)).collect();
         let share: f64 = yours.iter().map(|o| 1.0 - 1.0 / o.ratio).sum();
         // (its own gain left out, so the walk's floor, the best find's own simulated gain, reads
         // nothing)
@@ -11602,7 +11608,7 @@ mod tests {
         let growths = growths_for(&ctx, &[]);
         let mix = [HandShare { hand: "Pair".into(), share: 1.0, played: 1.0, mean: 1.0 }];
         let plain = value::LongRun::new(&ctx, &mix, &growths, &[], [0; 4], None);
-        let curve = value::Spending::new(&plain, &[], &[], &[]).curve();
+        let curve = value::Spending::new(&plain, &[], &[], &[], &[]).curve(&plain);
         let past = value::LongRun::new(&ctx, &mix, &growths, &[], [0; 4], Some(curve));
         let golden = Joker::from_key("j_golden", data).unwrap();
         let of = |lr: &value::LongRun, rental: bool| lr.long_of(&golden, None, 6, rental) / lr.l0;
@@ -11961,97 +11967,314 @@ mod tests {
         });
     }
 
+    /// A joker the walk of what money past the cap buys may find: its By Ante 8 as the shop's
+    /// pool reads it (`long_mult`), in place of your joker at `sell`, for `cost`
+    fn walk_find(key: &str, long: f64, sell: Option<usize>, cost: i64) -> Candidate {
+        Candidate {
+            key: key.into(), name: String::new(), rarity: String::new(), cost, edition: None, action: "add".into(),
+            p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
+            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(long), long_held: None, sell_index: sell, sell_tied: vec![],
+        }
+    }
+
+    /// Your joker `i` on that walk, `ratio` over a typical find in its place (`swap_yours`)
+    fn walk_mine(i: usize, ratio: f64) -> (usize, Owned) {
+        (i, Owned::placed(ratio))
+    }
+
+    const PLAIN: AddedJoker = AddedJoker { sells: 0.0, rent: 0.0, money: 0.0, interest: 0.0, copied: false };
+
     #[test]
     fn money_past_the_cap_walks_the_row_an_option_leaves() {
-        // A full row of two jokers, each adding more to your board (×10: 0.9 of it) than a find the
-        // pool offers would (×1.5 By Ante 8: 0.5): on your row the rerolls never swap one for a
-        // find, on the row a sale leaves they put one in its free slot, so the walks read the two
-        // rows apart. Fails if `Spending` walks every row as yours, or (with no jokers of yours to
-        // swap, the walk before 2026-12-10) gives a full row a free slot it doesn't have: the two
-        // then read the same
+        // A full row of two jokers, each ×10 by Ante 8, over the finds the pool offers (×1.5): on
+        // your row the rerolls never swap one for a find, on the row a sale leaves they put one
+        // in its free slot, so the walks read the two rows apart. Fails if `Spending` walks every
+        // row as yours, or gives a full row a free slot it doesn't have: the two then read the same
         let mut r = shop_run(&[("j_joker", None, None), ("j_joker", None, None)], &[]);
         r.joker_slots = 2;
-        let c = |key: &str| Candidate {
-            key: key.into(), name: String::new(), rarity: String::new(), cost: 60, edition: None, action: "add".into(),
-            p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
-            rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(1.5), long_held: None, sell_index: None, sell_tied: vec![],
-        };
-        let pool = [c("a"), c("b")];
+        let pool = [walk_find("a", 1.5, None, 60), walk_find("b", 1.5, None, 60)];
+        // (finds priced past what the shops' income buys: only money past the cap buys one)
+        let dear = [walk_find("a", 1.5, None, 300), walk_find("b", 1.5, None, 300)];
+        let own = BoardChange::default();
         with_long_run(&r, |lr| {
-            let yours = |ratio: f64| (0..2).map(|i| (i, Owned { ratio, sells: 1.0, rent: 0.0, money: 0.0, interest: 0.0 })).collect::<Vec<_>>();
-            let spending = |y: Vec<(usize, Owned)>| value::Spending::new(lr, &pool, &[], &[]).with_yours(y);
+            let yours = |ratio: f64| vec![walk_mine(0, ratio), walk_mine(1, ratio)];
+            let spending = |y: Vec<(usize, Owned)>| value::Spending::new(lr, &pool, &[], &[], &[]).with_yours(y);
             let m = value::Spending::starts_at(lr) + 70.0;
             let sale = BoardChange { removed: vec![0], slots: 1, ..BoardChange::default() };
             let strong = spending(yours(10.0));
-            let (kept, sold) = (strong.factor(lr, m), strong.factor_on(lr, m, &sale, Some(1.0)));
+            let (kept, sold) = (strong.factor(lr, m), strong.factor_on(lr, m, &sale, 1.0));
             assert!(sold > kept, "the sale's free slot: {sold} against your row's {kept}");
+            // The find in the slot the sale freed reads there what it is over a typical find in
+            // the place (×1.5), whatever the joker sold was worth
+            let slot = |ratio: f64| spending(vec![walk_mine(0, ratio), walk_mine(1, 10.0)]).rerolls(lr, 300.0, 0.0, &sale, 1.0);
+            assert!((slot(10.0) - slot(1.0)).abs() < 1e-9 && slot(1.0) > 1.4, "{} {}", slot(10.0), slot(1.0));
             // What the ranking reads (`option_factor`): the money past the cap against none past
-            // it, on each row; on your row the factor over your money's, as before. The shops'
-            // own income fills the sale's free slot at the cap already, which the sale's long run
-            // counts, so it isn't counted again: money past the cap buys the same packs on both
-            // rows here, and the same factor (fails if a row's factor is read over your row's at
-            // the cap: the free slot ×1.5 again)
-            let base = strong.factor(lr, r.dollars);
-            let (kept_past, sold_past) = (strong.option_factor(lr, m, &BoardChange::default(), Some(1.0), base), strong.option_factor(lr, m, &sale, Some(1.0), base));
+            // it, on each row; on your row the factor over your money's. The shops' own income
+            // fills the sale's free slot at the cap already, which the sale's long run counts, so
+            // it isn't counted again: money past the cap buys the same packs on both rows here,
+            // and the same factor (fails if a row's factor is read over your row's at the cap)
+            let (kept_past, sold_past) = (strong.option_factor(lr, m, &own, 1.0, r.dollars), strong.option_factor(lr, m, &sale, 1.0, r.dollars));
             assert!((sold_past - kept_past).abs() < 1e-9 * kept_past, "money past the cap on the sale's row: {sold_past} against your row's {kept_past}");
-            assert!((kept_past - kept / base).abs() < 1e-12, "your row: {kept_past} against {}", kept / base);
-            // Finds priced past what the shops' income buys ($300): money past the cap buys one
-            // only where the sale freed its slot, so the ranking reads the sale's row higher
-            // (fails if `option_factor` reads every row as yours)
-            let dear = [Candidate { cost: 300, ..c("a") }, Candidate { cost: 300, ..c("b") }];
-            let sp = value::Spending::new(lr, &dear, &[], &[]).with_yours(yours(10.0));
-            let (base, mm) = (sp.factor(lr, r.dollars), value::Spending::starts_at(lr) + 300.0);
-            let (yours_past, sale_past) = (sp.option_factor(lr, mm, &BoardChange::default(), Some(1.0), base), sp.option_factor(lr, mm, &sale, Some(1.0), base));
+            assert!((kept_past - kept / strong.factor(lr, r.dollars)).abs() < 1e-12, "your row: {kept_past}");
+            // The dear finds: only the sale freed a slot for one, so the ranking reads the sale's
+            // row higher (fails if `option_factor` reads every row as yours)
+            let sp = value::Spending::new(lr, &dear, &[], &[], &[]).with_yours(yours(10.0));
+            let mm = value::Spending::starts_at(lr) + 300.0;
+            let (yours_past, sale_past) = (sp.option_factor(lr, mm, &own, 1.0, r.dollars), sp.option_factor(lr, mm, &sale, 1.0, r.dollars));
             assert!(sale_past > 1.2 * yours_past, "a find money past the cap buys in the sale's slot: {sale_past} against your row's {yours_past}");
-            // A swap that puts on a joker worth the one it takes off (its By Ante 8 as the long
-            // run reads a joker bought in place of yours, over your board with a typical find in
-            // that place: the one taken off's own ratio, 1.2) leaves the walk the same row (fails
-            // if that ratio is multiplied by the one taken off's again: 1.44, before 2026-12-12)
-            let weak = spending(yours(1.2));
-            let swap = BoardChange { removed: vec![0], added: Some(AddedJoker { sells: 1.0, rent: 0.0, money: 0.0, interest: 0.0, copied: false }), ..BoardChange::default() };
-            let (same, swapped) = (weak.factor(lr, m), weak.factor_on(lr, m, &swap, Some(1.2)));
-            assert!((same - swapped).abs() < 1e-9 * same, "an even swap: {swapped} against your row's {same}");
             // With none of yours to swap on a full row (every joker on it Eternal or a Negative),
-            // the walk has no slot for a find: one only a sale frees (fails if a full row reads a
-            // slot free that isn't there, as before 2026-12-12)
+            // the walk has no slot for a find: one only a sale frees
             let none = spending(vec![]);
-            let (yours_m, sold_m) = (none.factor(lr, m), none.factor_on(lr, m, &sale, Some(1.0)));
-            assert!(sold_m > yours_m + 1e-6, "a full row with none of yours: {yours_m} against the sale's {sold_m}");
+            assert_eq!(none.rerolls(lr, 300.0, 0.0, &own, 1.0), 1.0);
+            assert!(none.rerolls(lr, 300.0, 0.0, &sale, 1.0) > 1.4);
+            // Below the cap on both sides nothing is walked
+            assert_eq!(none.ratio(lr, 10.0, r.dollars), 1.0);
         });
-        // With a free slot (none of yours: the long run sees the row not full), a joker bought
-        // into it is on the walk to swap: the finds money past the cap buys must beat it there,
-        // where your row puts them in the free slot (fails if the joker bought is read as no
-        // joker, or as one no find can take the place of)
+        // With one slot free: a joker bought into it is on the walk to swap, so the finds money
+        // past the cap buys must beat it there, where your row puts them in the free slot
         r.joker_slots = 3;
         with_long_run(&r, |lr| {
-            let none = value::Spending::new(lr, &pool, &[], &[]);
             let m = value::Spending::starts_at(lr) + 70.0;
-            let buy = BoardChange { added: Some(AddedJoker { sells: 1.0, rent: 0.0, money: 0.0, interest: 0.0, copied: false }), slots: -1, ..BoardChange::default() };
-            let (yours_m, bought) = (none.factor(lr, m), none.factor_on(lr, m, &buy, Some(1.34)));
+            let eternals = value::Spending::new(lr, &pool, &[], &[], &[]);
+            let buy = BoardChange { added: Some(PLAIN), slots: -1, ..BoardChange::default() };
+            let (yours_m, bought) = (eternals.factor(lr, m), eternals.factor_on(lr, m, &buy, 1.34));
             assert!(bought < yours_m - 1e-6, "the last free slot bought into: {bought} against your row's {yours_m}");
-            // An Eternal one bought there (`added` none: no find takes its place) leaves no slot
-            // for a find at all: lower still (fails if it reads a slot that isn't there, as
-            // before 2026-12-12, the same as your free one)
+            // An Eternal one bought there (`added` none: no find takes its place) on a row of
+            // Eternals leaves no place at all: money buys no joker. On a row of jokers you can
+            // sell, a find may still take the place of one of those (fails if a row with a free
+            // slot has none of yours to swap, as until 2026-12-21)
             let eternal = BoardChange { slots: -1, ..BoardChange::default() };
-            let locked = none.factor_on(lr, m, &eternal, None);
-            assert!(locked < bought - 1e-6, "an Eternal in the last free slot: {locked} against a joker to swap there {bought}");
-            // what the ranking reads (`option_factor`), with finds the shops' income can't buy
-            // ($300): money past the cap puts one in your free slot, but on the row the buy leaves
-            // it must beat the joker bought (fails if that row reads your free slot)
-            let dear = [Candidate { cost: 300, ..c("a") }, Candidate { cost: 300, ..c("b") }];
-            let sp = value::Spending::new(lr, &dear, &[], &[]);
-            let (base, mm) = (sp.factor(lr, r.dollars), value::Spending::starts_at(lr) + 300.0);
-            let (yours_past, bought_past) = (sp.option_factor(lr, mm, &BoardChange::default(), Some(1.0), base), sp.option_factor(lr, mm, &buy, Some(1.34), base));
+            assert_eq!(eternals.rerolls(lr, 300.0, 0.0, &eternal, 1.34), 1.0);
+            let sellable = value::Spending::new(lr, &pool, &[], &[], &[0, 1]);
+            let ratio = lr.swap_ratios(&[0, 1])[0].1;
+            assert!(ratio < 1.4, "a find beats your joker: {ratio}");
+            let swaps = sellable.rerolls(lr, 300.0, 0.0, &eternal, 1.0);
+            assert!(swaps > 1.0 + 0.9 * (1.5 - ratio) / ratio, "an Eternal in the last free slot, your jokers still to swap: {swaps}, yours ×{ratio}");
+            // (and a pair bought into the last two slots of a row of three the same)
+            let mut two = r.clone();
+            two.joker_slots = 4;
+            with_long_run(&two, |lr| {
+                let pair = BoardChange { slots: -2, ..BoardChange::default() };
+                let v = value::Spending::new(lr, &pool, &[], &[], &[0, 1]).rerolls(lr, 300.0, 0.0, &pair, 1.0);
+                assert!(v > 1.05, "a pair in the last two slots, your jokers still to swap: {v}");
+            });
+            // what the ranking reads, with the finds the shops' income can't buy: on your row
+            // money past the cap puts one in the free slot, on the row the buy leaves it must
+            // beat the joker bought
+            let sp = value::Spending::new(lr, &dear, &[], &[], &[]);
+            let mm = value::Spending::starts_at(lr) + 300.0;
+            let (yours_past, bought_past) = (sp.option_factor(lr, mm, &own, 1.0, r.dollars), sp.option_factor(lr, mm, &buy, 1.34, r.dollars));
             assert!(bought_past < yours_past - 1e-6, "money past the cap on the last free slot bought into: {bought_past} against your row's {yours_past}");
         });
-        // A full row's pool joker is read against your board with the joker it replaced sold for
-        // a typical find: over your board it's that over the replaced one's ratio, so a find as
-        // good as the joker it would replace nets nothing (fails if the walk reads it as found
-        // on a free slot)
-        let as_good = Candidate { sell_index: Some(0), long_mult: Some(2.0), ..c("c") };
-        let mine = [(0, Owned { ratio: 2.0, sells: 0.0, rent: 0.0, money: 0.0, interest: 0.0 })];
-        assert_eq!(value::over_yours(std::slice::from_ref(&as_good), &mine), vec![1.0]);
-        assert_eq!(value::over_yours(&[as_good], &[]), vec![2.0]);
+    }
+
+    #[test]
+    fn money_past_the_cap_never_swaps_a_stronger_joker_for_a_weaker_find() {
+        // Each joker's By Ante 8 is over a typical find in the place it stands in, so a find is
+        // an upgrade there exactly where its own is the higher, whoever put the other one there:
+        // yours, or the one an option bought (until 2026-12-21 a ×1.45 find beat the ×1.5 joker
+        // bought in place of a ×1.2 one: 0.45 / 1.2 against 1 − 1 / 1.5)
+        let mut r = shop_run(&[("j_joker", None, None), ("j_joker", None, None)], &[]);
+        r.joker_slots = 2;
+        let own = BoardChange::default();
+        let gain = |lr: &value::LongRun, find: f64, yours: &[(usize, Owned)], row: &BoardChange, bought: f64| {
+            let pool = [walk_find("a", find, Some(0), 6)];
+            value::Spending::new(lr, &pool, &[], &[], &[]).with_yours(yours.to_vec()).rerolls(lr, 300.0, 0.0, row, bought) - 1.0
+        };
+        with_long_run(&r, |lr| {
+            assert!(lr.full);
+            let yours = [walk_mine(0, 1.2), walk_mine(1, 9.0)];
+            let swap = BoardChange { removed: vec![0], added: Some(PLAIN), ..BoardChange::default() };
+            // (the bought joker ×1.5 as the shop reads it, over a typical find in the place)
+            for (find, better) in [(1.45, false), (1.5, false), (1.55, true)] {
+                let g = gain(lr, find, &yours, &swap, 1.5);
+                assert_eq!(g > 1e-9, better, "a ×{find} find against the ×1.5 joker bought: {g}");
+            }
+            // found on nearly every walk, it ends the run at what it reads in that place, over
+            // the board the buy left (×1.8 over ×1.5), as on your row over yours (×1.8 over ×1.2)
+            let (after, yours_) = (gain(lr, 1.8, &yours, &swap, 1.5), gain(lr, 1.8, &yours, &own, 1.0));
+            assert!(after > 0.95 * 0.2 && after <= 0.2 + 1e-9, "{after}");
+            assert!(yours_ > 0.95 * 0.5 && yours_ <= 0.5 + 1e-9, "{yours_}");
+            // an even swap leaves the walk your row
+            let even = gain(lr, 1.8, &yours, &swap, 1.2);
+            assert!((even - yours_).abs() < 1e-9, "an even swap: {even} against your row's {yours_}");
+            // In a place the option doesn't touch a find is worth as much on any board (By Ante 8
+            // is a ratio): beside a ×3 joker bought it takes your ×1.2 one's place for the same
+            // share as on your row, and after your ×9 joker is sold the free slot holds what it
+            // holds beside it (fails read as a share of your board over the option's: a third of
+            // the first, nine times the second)
+            let strong = BoardChange { removed: vec![1], added: Some(PLAIN), ..BoardChange::default() };
+            let beside = gain(lr, 1.8, &yours, &strong, 3.0);
+            assert!((beside - yours_).abs() < 1e-9, "beside a ×3 joker bought: {beside} against {yours_}");
+        });
+        r.joker_slots = 3;
+        with_long_run(&r, |lr| {
+            let yours = [walk_mine(0, 2.0), walk_mine(1, 9.0)];
+            let sale = BoardChange { removed: vec![1], slots: 1, ..BoardChange::default() };
+            let (kept, sold) = (gain(lr, 1.5, &yours, &own, 1.0), gain(lr, 1.5, &yours, &sale, 1.0));
+            assert!((kept - sold).abs() < 1e-9 && kept > 0.45 && kept <= 0.5 + 1e-9, "the free slot: {kept} on your row, {sold} after the ×9 joker's sale");
+        });
+        // A full row with a perishable that runs out: the long run doesn't see it full. The find
+        // goes in the perishable's place, never in that of a joker it doesn't beat (until
+        // 2026-12-21 a ×1.7 one took a ×3 one's: 0.7 against 1 − 1 / 3)
+        let mut r = shop_run(&[("j_joker", None, None), ("j_joker", None, Some(2))], &[]);
+        r.joker_slots = 2;
+        with_long_run(&r, |lr| {
+            assert!(!lr.full);
+            assert_eq!(lr.runs_out, vec![1]);
+            let ending = swap_yours(lr, &[1]);
+            let pool = [walk_find("a", 1.7, Some(1), 6), walk_find("b", 1.7, Some(1), 6)];
+            let walk = |yours: Vec<(usize, Owned)>| value::Spending::new(lr, &pool, &[], &[], &[]).with_yours(yours).rerolls(lr, 300.0, 0.0, &own, 1.0);
+            let (held, eternal) = (walk(vec![walk_mine(0, 3.0), ending[0]]), walk(ending.clone()));
+            assert!(eternal > 1.6, "a find takes the perishable's place: {eternal}");
+            assert!((held - eternal).abs() < 1e-9, "the ×3 joker stays: {held} against {eternal}");
+            let weak = walk(vec![walk_mine(0, 1.1), ending[0]]);
+            assert!(weak > eternal + 0.1, "a ×1.1 one goes: {weak}");
+        });
+    }
+
+    #[test]
+    fn money_past_the_cap_stops_an_expiring_rentals_rent_when_it_goes() {
+        // A rental that runs out in 2 rounds pays its $3 a round until a find takes its place or
+        // it has run out, then no more (until 2026-12-21 to Ante 8). With finds only the saved
+        // rent and its sale pay for: the walk buys more than with a joker paying its rent for good
+        let mut r = shop_run(&[("j_joker", None, None), ("j_gros_michel", None, Some(2))], &[]);
+        r.joker_slots = 3;
+        r.jokers[1].rental = true;
+        r.jokers[1].sell_value = 1;
+        with_long_run(&r, |lr| {
+            assert_eq!((lr.runs_out.clone(), lr.ends(1), lr.ends(0)), (vec![1], Some((2, false)), None));
+            let mine = swap_yours(lr, &[1]);
+            let o = mine[0].1;
+            assert_eq!((o.ratio, o.place, o.sells, o.rent, o.ends), (1.0, Some(1.0), 1.0, value::RENT_PER_ROUND, Some((2, false))));
+            // (what it pays a round, which stops too, left out)
+            let o = Owned { money: 0.0, ..o };
+            // the money at the last shop, read by a find priced just past what it holds
+            let affords = |o: Owned, cost: i64| {
+                let pool = [walk_find("a", 1.7, None, cost)];
+                value::Spending::new(lr, &pool, &[], &[], &[]).with_yours(vec![(1, o)]).rerolls(lr, 50.0, 0.0, &BoardChange::default(), 1.0) > 1.0 + 1e-9
+            };
+            let most = |o: Owned| (1..600).rev().find(|&c| affords(o, c)).unwrap();
+            let shops = (3.0 * lr.antes_left).round() as i64;
+            let (ends, stays, gone) = (most(o), most(Owned { ends: None, ..o }), most(Owned { ends: Some((2, true)), ..o }));
+            // ($3 a round from the third round on, its $1 sale, and a little more interest)
+            assert!(ends > stays + 3 * (shops - 2), "{ends} against {stays} over {shops} rounds");
+            assert!(gone < ends && gone >= stays + 3 * (shops - 2), "used up, nothing to sell: {gone} against {ends}");
+        });
+    }
+
+    #[test]
+    fn money_past_the_cap_reads_a_joker_the_run_lets_go_as_a_typical_find() {
+        // Popcorn has no Mult left by Ante 8: the long run lets it go for a typical find, so your
+        // board holds that find already, and one put in its place on the walk is over it (until
+        // 2026-12-21 the walk held Popcorn at below 1, and counted the typical find again). Its
+        // sale is the long run's, and it's held a round, as there (`sold_now`): a rental's rent
+        // stops with it
+        let mut r = shop_run(&[("j_joker", None, None), ("j_popcorn", None, None)], &[]);
+        r.joker_slots = 2;
+        r.jokers[1].rental = true;
+        with_long_run(&r, |lr| {
+            assert!(lr.lasts(1) && lr.lets_go(1), "the run lets Popcorn go");
+            let o = swap_yours(lr, &[1])[0].1;
+            assert_eq!((o.ratio, o.place, o.sells, o.ends), (1.0, Some(1.0), 0.0, Some((1, false))));
+            let o0 = o;
+            // On the walk of a board another long run projects, one it has let go stops as here;
+            // one it still keeps is only its place, the money every ante it's told says what it
+            // pays or costs (`LongRun::past_of`), so its rent isn't stopped there too
+            let by = [walk_find("a", 1.05, Some(1), 45), walk_find("b", 1.4, Some(1), 60), walk_find("c", 2.0, Some(1), 90)];
+            let m = value::Spending::starts_at(lr) + 10.0;
+            let sp = value::Spending::new(lr, &by, &[], &[], &[1]);
+            let past = value::Spending::of(lr.antes_left, sp.curve(lr));
+            assert_eq!(past.factor(lr, m), sp.factor(lr, m));
+            // Sold now, its rent stops a round sooner, which the sale's long run counts: on the
+            // walk the sale is your row (until 2026-12-22 it read worse, by what those dollars buy
+            // where money is short)
+            let sale = BoardChange { removed: vec![1], slots: 1, ..BoardChange::default() };
+            let cap = value::Spending::starts_at(lr);
+            let rich = cap + 300.0;
+            let dear = [walk_find("a", 1.05, Some(1), 150), walk_find("b", 1.4, Some(1), 250), walk_find("c", 2.0, Some(1), 400)];
+            let costly = Owned { money: -12.0, ends: Some((1, false)), ..Owned::placed(1.0) };
+            let sold = value::Spending::new(lr, &dear, &[], &[], &[]).with_yours(vec![(1, costly)]).option_factor(lr, rich, &sale, 1.0, rich);
+            assert_eq!(sold, 1.0, "the sale is your row (0.83 read against its own row at the cap)");
+            // Where the long run built again counting money past the cap keeps it (here, one of a
+            // row that keeps both), the options are scaled on that board, your jokers read on it
+            // again (`Spending::refated`)
+            let kept = shop_run(&[("j_joker", None, None), ("j_cavendish", None, None)], &[]);
+            let mut kept = RunState { joker_slots: 2, ..kept };
+            kept.jokers[1].rental = true;
+            with_long_run(&kept, |other| {
+                assert!(!other.lets_go(1) && !other.same_fates(lr), "a run that keeps it");
+                let o = swap_yours(other, &[1])[0].1;
+                assert!(o.ends.is_none() && o.ratio > 1.2 && o.place == Some(o.ratio), "{o:?}");
+                let pool = [walk_find("a", 1.2, Some(1), 20), walk_find("b", 1.2, Some(1), 20)];
+                let m = value::Spending::starts_at(lr) + 60.0;
+                let told = value::Spending::of(lr.antes_left, sp.curve(lr)).factor(other, cap);
+                let place = value::Spending::of(lr.antes_left, sp.curve(lr)).with_yours(vec![(1, Owned::placed(1.0))]).factor(other, cap);
+                let stops = value::Spending::new(other, &by, &[], &[], &[]).with_yours(vec![(1, o0)]).factor(other, cap);
+                assert!((told - place).abs() < 1e-12 && stops > told * 1.001, "{told} {place} {stops}");
+                let first = value::Spending::new(lr, &pool, &[], &[], &[1]);
+                let _ = first.curve(lr);
+                let stale = first.factor(other, m);
+                let (again, fresh) = (first.refated().factor(other, m), value::Spending::new(other, &pool, &[], &[], &[1]).factor(other, m));
+                // (a pack's worth is the first's)
+                assert!((again - fresh).abs() < 1e-3 && stale > again * 1.02, "no find betters the one kept: {again} ({fresh}), {stale} read on the first");
+            });
+        });
+    }
+
+    #[test]
+    fn a_swap_past_the_cap_ranks_by_the_joker_it_leaves() {
+        // Through `analyze`, a full row at $200 with the shop's own pool, each pool joker read in
+        // place of the joker of yours it was raced against: the same joker as one of yours, a
+        // weaker and a stronger one on offer. What money past the cap buys on the row a buy
+        // leaves is what the option's By Ante 8 is over its joker's own: for the even swap and the
+        // weaker one about what it buys on your row, for the stronger less (a find beats it less
+        // often), but never so much less that the stronger buy ends the run lower
+        let data = GameData::bundled();
+        let mut r = shop_run(&[("j_jolly", None, None), ("j_jolly", None, None)], &["j_scholar", "j_jolly", "j_cavendish"]);
+        r.dollars = 200.0;
+        // (each price a sale's money: the same dollars on every row)
+        r.shop.as_mut().unwrap().jokers.iter_mut().for_each(|j| j.cost = 2);
+        let a = analyze(&r, data, None, &quick());
+        assert!(a.pool.iter().filter(|c| c.sell_index.is_some()).count() > 50, "the pool is read in place of yours");
+        let read = |buy: &str| {
+            let o = a.options.iter().find(|o| o.key.as_deref() == Some(buy) && o.kind == "joker" && o.then.is_none()).unwrap();
+            assert!(o.sell_index.is_some());
+            let (own, total) = (a.shop.iter().find(|c| c.key == buy).unwrap().long_mult.unwrap(), o.long_mult.unwrap());
+            (own, total, total / own)
+        };
+        let (weak, even, strong) = (read("j_scholar"), read("j_jolly"), read("j_cavendish"));
+        assert!(weak.0 < even.0 && even.0 < strong.0, "{weak:?} {even:?} {strong:?}");
+        assert!((even.2 - 1.0).abs() < 0.02 && (weak.2 - 1.0).abs() < 0.02, "no better joker to beat: {weak:?} {even:?}");
+        assert!(strong.2 < even.2 - 0.02, "{even:?} {strong:?}");
+        assert!(weak.1 < even.1 && even.1 < strong.1, "{weak:?} {even:?} {strong:?}");
+    }
+
+    #[test]
+    fn an_eternal_in_the_last_slot_leaves_your_jokers_to_swap_past_the_cap() {
+        // Through `analyze`, at $200 with one slot free: an Eternal joker bought into it leaves
+        // your jokers for later finds to take the place of, so what money past the cap buys there
+        // is near what it buys beside the same joker not eternal (until 2026-12-21 it bought no
+        // joker at all there: 0.88 against 0.99)
+        let data = GameData::bundled();
+        let read = |eternal: bool| {
+            let mut r = shop_run(&[("j_jolly", None, None), ("j_jolly", None, None)], &["j_scholar", "j_sly"]);
+            r.dollars = 200.0;
+            r.joker_slots = 3;
+            r.shop.as_mut().unwrap().jokers.iter_mut().for_each(|j| {
+                j.cost = 2;
+                j.eternal = eternal;
+            });
+            analyze(&r, data, None, &quick())
+        };
+        // (each option's By Ante 8 over its joker's own: what the money buys on its row)
+        let bought = |a: &Analysis, key: &str| {
+            let o = a.options.iter().find(|o| o.key.as_deref() == Some(key) && o.kind == "joker" && o.then.is_none()).unwrap();
+            o.long_mult.unwrap() / a.shop.iter().find(|c| c.key == key).unwrap().long_mult.unwrap()
+        };
+        let (plain, eternal) = (bought(&read(false), "j_scholar"), bought(&read(true), "j_scholar"));
+        // (0.96; 0.89 until 2026-12-21, the finds all locked out)
+        assert!(eternal > 0.92 * plain, "{eternal} against {plain}");
     }
 
     /// Your joker to swap on the money's walk past the cap is read grown as the long run grows
@@ -12113,67 +12336,31 @@ mod tests {
             assert!((even - r0).abs() < 1e-9 * r0, "a copy of your joker bought in its place reads its ratio: {even} against {r0}");
             let j = Joker::from_key("j_scary_face", data).unwrap();
             let added = long_mult(&j, 4, 2);
-            let twice = added * r0;
-            let top = twice.min(r1);
-            assert!((r0 - 1.0).abs() > 0.03 && added < top - 0.05, "the jokers' ratios {r0} {r1}, the bought one's By Ante 8 {added}");
-            let find = |key: &str| Candidate {
-                key: key.into(), name: String::new(), rarity: String::new(), cost: 20, edition: None, action: "add".into(),
-                p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
-                rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some((added + top) / 2.0), long_held: None, sell_index: None, sell_tied: vec![],
-            };
-            let pool = [find("a"), find("b")];
+            assert!((r0 - 1.0).abs() > 0.03 && (added - r0).abs() > 0.03 && added < r1, "the jokers' ratios {r0} {r1}, the bought one's By Ante 8 {added}");
+            let pool = [walk_find("a", added + 0.05, Some(0), 20), walk_find("b", added + 0.05, Some(0), 20)];
             let m = value::Spending::starts_at(lr) + 60.0;
-            let sp = value::Spending::new(lr, &pool, &[], &[]).with_yours(yours.clone());
+            let sp = value::Spending::new(lr, &pool, &[], &[], &[0, 1]);
             let row = BoardChange::joker(&r, &lr.ctx.base, (&j, false, 2), Some(0), None);
-            let bought = sp.factor_on(lr, m, &row, Some(added));
-            let as_yours = |ratio: f64| {
-                let mut y = yours.clone();
-                y[0].1 = Owned { ratio, sells: 2.0, ..y[0].1 };
-                value::Spending::new(lr, &pool, &[], &[]).with_yours(y).factor(lr, m)
-            };
-            assert!((bought - as_yours(added)).abs() < 1e-9 * bought, "the buy's row: {bought} against your row with it read at {added}: {}", as_yours(added));
-            assert!((as_yours(twice) - as_yours(added)).abs() > 1e-3 * bought, "the test can tell the ratio taken twice: {} against {}", as_yours(twice), as_yours(added));
-            // (the even swap's row reads your row, its sale's money aside: a copy of yours sold for
-            // its sale value, so the same jokers and the same money)
+            let bought = sp.factor_on(lr, m, &row, added);
+            // (your row with that joker of yours read at the bought one's: the other one's share
+            // of your board as it is, so only the place bought into compares)
+            let alone = |ratio: f64| value::Spending::new(lr, &pool, &[], &[], &[]).with_yours(vec![walk_mine(0, ratio)]);
+            let sp0 = alone(r0);
+            let on_row = sp0.factor_on(lr, m, &row, added);
+            assert!((on_row - alone(added).factor(lr, m)).abs() < 1e-9 * bought, "the buy's row: {on_row} against your row with it read at {added}: {}", alone(added).factor(lr, m));
+            assert!((alone(added * r0).factor(lr, m) - on_row).abs() > 1e-3 * bought, "the test can tell the ratio taken twice");
+            // (the even swap's row reads your row: a copy of yours sold for its sale value, so
+            // the same jokers and the same money)
             let swap = BoardChange::joker(&r, &lr.ctx.base, (copy, false, r.jokers[0].sell_value), Some(0), None);
-            let (on_swap, on_yours) = (sp.factor_on(lr, m, &swap, Some(even)), sp.factor(lr, m));
-            assert!((on_swap - on_yours).abs() < 1e-6 * on_yours, "an even swap's row {on_swap} against yours {on_yours}");
+            let swap = BoardChange { added: swap.added.map(|_| PLAIN), ..swap };
+            let (on_swap, on_yours) = (sp.factor_on(lr, m, &swap, even), sp.factor(lr, m));
+            assert!((on_swap - on_yours).abs() < 1e-9 * on_yours, "an even swap's row {on_swap} against yours {on_yours}");
             // Another long run of the same state (`LongRun::past_cap`) walks your row as this one
-            // does, your jokers to swap with it (until 2026-12-12 none, and a slot it doesn't have)
-            let again = value::Spending::of(lr.antes_left, sp.curve());
+            // does, your jokers to swap with it
+            let again = value::Spending::of(lr.antes_left, sp.curve(lr));
             assert!((again.factor(lr, m) - on_yours).abs() < 1e-12 * on_yours, "{} against {on_yours}", again.factor(lr, m));
-            let bare = value::Spending::of(lr.antes_left, value::Spending::new(lr, &pool, &[], &[]).curve());
-            assert!((bare.factor(lr, m) - on_yours).abs() > 1e-3 * on_yours, "the test can tell a walk with none of yours: {} against {on_yours}", bare.factor(lr, m));
-        });
-        // A full row holding a perishable that runs out before Ante 8: the long run doesn't see it
-        // full, but your joker that lasts is still yours to swap on the walk, and the perishable's
-        // slot reads free (`LongRun::runs_out`, `Spending::with_running_out`): a find lands there
-        let mut r = shop_run(&[("j_joker", None, None), ("j_joker", None, Some(2))], &[]);
-        r.joker_slots = 2;
-        r.dollars = 90.0;
-        with_long_run(&r, |lr| {
-            assert!(!lr.full && lr.sell_base.is_empty(), "the perishable runs out: {}", lr.full);
-            assert_eq!(lr.runs_out, vec![1]);
-            let yours = swap_yours(lr, &[0, 1]);
-            assert_eq!(yours.iter().map(|e| e.0).collect::<Vec<_>>(), vec![0], "{yours:?}");
-            let find = |key: &str, sell_index: Option<usize>| Candidate {
-                key: key.into(), name: String::new(), rarity: String::new(), cost: 6, edition: None, action: "add".into(),
-                p_win: vec![], p_win_delta: vec![], reach: vec![], reach_delta: vec![], score_gain: 0.0, missing_gold: false,
-                rarity_n: 1, precise: false, sims: 0, rounds: vec![], before: vec![], per_shop: None, roles: vec![], note: None, desc: None, growth: None, long_mult: Some(1.3), long_held: None, sell_index, sell_tied: vec![],
-            };
-            let m = value::Spending::starts_at(lr) + 60.0;
-            let walk = |pool: &[Candidate], running_out: bool, mine: &[(usize, Owned)]| {
-                let sp = value::Spending::new(lr, pool, &[], &[]);
-                let sp = if running_out { sp.with_running_out(lr.runs_out.clone()) } else { sp };
-                sp.with_yours(mine.to_vec()).factor(lr, m)
-            };
-            // (none of yours to swap: the walk buys only where a slot is free, the perishable's)
-            let (slot, none) = (walk(&[find("a", None)], true, &[]), walk(&[find("a", None)], false, &[]));
-            assert!(slot > none + 1e-6, "a find takes the perishable's slot: {slot} against {none}");
-            let free = walk(&[find("a", None)], true, &yours);
-            // (the pool read with no sale there: none of yours given back for it, whatever joker
-            // of yours it was raced against)
-            assert!((walk(&[find("a", Some(0))], true, &yours) - free).abs() < 1e-12 * free, "{} against {free}", walk(&[find("a", Some(0))], true, &yours));
+            let bare = value::Spending::new(lr, &pool, &[], &[], &[]).factor(lr, m);
+            assert!((bare - on_yours).abs() > 1e-3 * on_yours, "the test can tell a walk with none of yours: {bare} against {on_yours}");
         });
     }
 
@@ -12209,7 +12396,7 @@ mod tests {
         r.joker_slots = 1;
         with_long_run(&r, |lr| {
             let share = |c: &Candidate| c.reach[0] / reach_now;
-            let one = |ratio: f64| (vec![Owned { ratio, sells: 1.0, rent: 0.0, money: 0.0, interest: 0.0 }], vec![1.0; pool.len()]);
+            let one = |ratio: f64| (vec![Owned { sells: 1.0, ..Owned::at(ratio) }], vec![1.0; pool.len()]);
             let weak = money_value(lr, &pool, &Kept::Weighted(&share), 1.0, 12.0, true, &one(1.05));
             let strong = money_value(lr, &pool, &Kept::Weighted(&share), 1.0, 12.0, true, &one(3.0));
             assert!(weak > strong + 0.05, "{weak} against {strong}");
@@ -15076,7 +15263,7 @@ mod tests {
         let hex = BoardChange::consumable(&r, &Board::from_run(&r, data), data, "c_hex", None);
         assert_eq!((hex.slots, hex.removed.clone(), hex.added), (1, vec![0, 1], kept));
         // (so the walk starts with one slot free and the one kept to sell, as the game leaves it)
-        let own = |ratio: f64, rent: f64| Owned { ratio, sells: 2.0, rent, money: 0.0, interest: 0.0 };
+        let own = |ratio: f64, rent: f64| Owned { sells: 2.0, rent, ..Owned::at(ratio) };
         let yours = [(0, own(1.5, 0.0)), (1, own(1.2, 0.0))];
         assert_eq!(hex.owned(&yours, 1.0), vec![own(1.5 * 1.2, 0.0)]);
         // Ankh needs a free slot for the copy
