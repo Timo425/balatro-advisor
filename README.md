@@ -1,7 +1,11 @@
 # balatro-advisor
 
-A local advisor for **Balatro**. It reads your run from the game's own files and
-shows, in a small window that updates as you play:
+A local advisor for **Balatro**. It reads your run from the game's own files and tells you what to
+play, buy and skip. Here is how a bot does that only follows its advice:
+
+[![Benchmark: the bot won 4 of 25 Gold Stake runs and got past Ante 5 in 14 (23 December 2026)](docs/images/benchmark.svg)](#benchmark-the-advice-playing-on-its-own)
+
+In a small window that updates as you play, it shows:
 
 - the **best play** for the hand you hold: which cards to play or discard, each move simulated
   through the rest of the round, with your chance to win the blind;
@@ -42,10 +46,10 @@ A bot (`tools/botrun.py`, see [docs/development.md](docs/development.md#the-bot)
 seeds on **Anaglyph Deck at Gold Stake**—the game's hardest stake—taking the advisor's top choice
 at every shop, pack, blind and hand, with no human overrides or restarts.
 
-As of December 2026, the bot wins **4 of 25** runs and reaches past Ante 5 in **14 of 25** (up from
-0 wins and 0 past Ante 5 in October 2026; one run, cut off by the bot's own time limit, was played again
-from its start with a longer one). With 25 seeds a few runs either way can be luck; for
-context, the author wins about 1 in 7 Gold Stake runs on this deck with the advisor's help.
+The latest batch (23 December 2026): **4 of 25** won and **14 of 25** past Ante 5, up from 0 and 0 in
+October 2026. For context, the author wins about 1 in 7 Gold Stake runs on this deck with the advisor's
+help. With 25 seeds a few runs either way can be luck. One run, cut off by the bot's own time limit, was
+played again from its start with a longer one.
 
 **Speed** on a 6-core AMD Ryzen 5 5600: a first answer for a hand appears in ~5 s (full analysis
 in ~30 s), and a shop takes ~35 s. The advisor window updates live with its best answer so far.
