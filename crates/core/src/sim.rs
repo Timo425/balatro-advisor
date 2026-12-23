@@ -5744,17 +5744,20 @@ impl JokerGrowth {
 /// carried from one to the next (the round targets drawn anew from the round's deck,
 /// `Board::draw_round_targets`: Castle's suit; the round's reset as the next one starts,
 /// `Board::at_blind_set`), read after
-/// `checkpoints` rounds (ascending, from 1). The same seed gives the same runs. A lost round
+/// `checkpoints` rounds (ascending, from 1); and with `plays`, how many times
+/// more each hand is played by each checkpoint, their mean over the runs (what Supernova
+/// adds: `engine::GROWS_BY_PLAYS`; none where nothing is asked). The same seed gives the same runs. A lost round
 /// doesn't end a run here; a save is spent in it as in the game (`play_round`: the Mr. Bones
 /// that saved is gone for the rounds after, which the jokers that read the joker count see).
-pub fn grown_over(b: &Board, starts: &[RoundStart], checkpoints: &[usize], chains: usize, seed: u64) -> Vec<Option<JokerGrowth>> {
+pub fn grown_over(b: &Board, starts: &[RoundStart], checkpoints: &[usize], chains: usize, seed: u64, plays: bool) -> (Vec<Option<JokerGrowth>>, Vec<[f64; 12]>) {
     let counted: Vec<bool> = b.jokers.iter().map(|j| crate::engine::grows_in_rounds(&j.key)).collect();
-    if !counted.contains(&true) || checkpoints.is_empty() || starts.is_empty() {
-        return vec![None; b.jokers.len()];
+    if !(counted.contains(&true) || plays) || checkpoints.is_empty() || starts.is_empty() {
+        return (vec![None; b.jokers.len()], vec![]);
     }
     let last = *checkpoints.last().expect("checkpoints");
     // each run's jokers at each checkpoint (`None`: used up), by place on the board
-    let chain = |c: usize| -> Vec<Vec<Option<[f64; 3]>>> {
+    type At = (Vec<Option<[f64; 3]>>, [f64; 12]);
+    let chain = |c: usize| -> Vec<At> {
         let mut rng = Rng::new(seed.wrapping_add(c as u64 * 7919) ^ 0x6772_6f77);
         let mut board = b.clone();
         let mut out = vec![];
@@ -5763,23 +5766,26 @@ pub fn grown_over(b: &Board, starts: &[RoundStart], checkpoints: &[usize], chain
             board = play_round(&board, start, &mut rng, &[]).1;
             board.draw_round_targets(&start.deck, &mut rng);
             if checkpoints.contains(&r) {
-                out.push(b.jokers.iter().map(|j| board.jokers.iter().find(|n| n.id == j.id).map(Joker::lasting)).collect());
+                let jokers = b.jokers.iter().map(|j| board.jokers.iter().find(|n| n.id == j.id).map(Joker::lasting)).collect();
+                out.push((jokers, std::array::from_fn(|h| (board.levels[h].played - b.levels[h].played) as f64)));
             }
         }
         out
     };
-    let runs: Vec<Vec<Vec<Option<[f64; 3]>>>> = crate::progress::par_chunks_split(chains, 2, chain);
+    let runs: Vec<Vec<At>> = crate::progress::par_chunks_split(chains, 2, chain);
     let none = |n: Option<[f64; 3]>| n.unwrap_or([0.0, 1.0, 0.0]);
     let n = runs.len().max(1) as f64;
-    (0..b.jokers.len())
+    let played = if plays { (0..checkpoints.len()).map(|k| std::array::from_fn(|h| runs.iter().map(|c| c[k].1[h]).sum::<f64>() / n)).collect() } else { vec![] };
+    let jokers = (0..b.jokers.len())
         .map(|i| {
             counted[i].then(|| {
-                let at = (0..checkpoints.len()).map(|k| std::array::from_fn(|f| runs.iter().map(|c| none(c[k][i])[f]).sum::<f64>() / n)).collect();
-                let gone = (0..checkpoints.len()).map(|k| runs.iter().filter(|c| c[k][i].is_none()).count() as f64 / n).collect();
+                let at = (0..checkpoints.len()).map(|k| std::array::from_fn(|f| runs.iter().map(|c| none(c[k].0[i])[f]).sum::<f64>() / n)).collect();
+                let gone = (0..checkpoints.len()).map(|k| runs.iter().filter(|c| c[k].0[i].is_none()).count() as f64 / n).collect();
                 JokerGrowth { key: b.jokers[i].key.clone(), start: b.jokers[i].lasting(), at, gone }
             })
         })
-        .collect()
+        .collect();
+    (jokers, played)
 }
 
 /// Whether each of `sims` runs gets through `rounds` (fresh ones) one after another, each
@@ -8386,7 +8392,7 @@ mod tests {
         b.jokers[0].mult = 10.0;
         let start = |target| RoundStart { hand: vec![], deck: standard_deck(), hand_size: 8, hands: 4, discards: 3, scored: 0.0, target, fresh: true, ..Default::default() };
         let starts = [start(20000.0), start(30000.0), start(40000.0)];
-        let g = grown_over(&b, &starts, &[3, 6], 16, 1);
+        let g = grown_over(&b, &starts, &[3, 6], 16, 1, false).0;
         assert!(g[4].is_none() && g[5].is_none());
         let green = g[0].as_ref().unwrap();
         assert_eq!((green.key.as_str(), green.start[0], green.at.len()), ("j_green_joker", 10.0, 2));
@@ -8403,7 +8409,22 @@ mod tests {
         // Seltzer's 10 hands are gone in 6 rounds of 4 hands
         assert!(g[3].as_ref().unwrap().gone[1] == 1.0 && g[3].as_ref().unwrap().numbers(1, [0.0, 1.0, 0.0]).is_none(), "{:?}", g[1..4].iter().map(|x| x.as_ref().map(|x| (x.at.clone(), x.gone.clone()))).collect::<Vec<_>>());
         // the same seed, the same runs
-        assert_eq!(grown_over(&b, &starts, &[3, 6], 16, 1)[0].as_ref().unwrap().at, green.at);
+        assert_eq!(grown_over(&b, &starts, &[3, 6], 16, 1, false).0[0].as_ref().unwrap().at, green.at);
+    }
+
+    #[test]
+    fn the_runs_count_how_often_each_hand_is_played() {
+        // Supernova alone (no joker with numbers of its own to follow): the runs are played for
+        // the counts, each round playing at least a hand, more by the later checkpoint; not
+        // asked, nothing is run
+        let b = sample_board(&["j_supernova"]);
+        let start = |target| RoundStart { hand: vec![], deck: standard_deck(), hand_size: 8, hands: 4, discards: 3, scored: 0.0, target, fresh: true, ..Default::default() };
+        let starts = [start(300.0), start(450.0), start(600.0)];
+        let (jokers, plays) = grown_over(&b, &starts, &[3, 6], 16, 1, true);
+        assert!(jokers.iter().all(Option::is_none) && plays.len() == 2);
+        let all = |k: usize| plays[k].iter().sum::<f64>();
+        assert!((3.0..=12.0).contains(&all(0)) && (all(0) + 3.0..=24.0).contains(&all(1)), "{plays:?}");
+        assert!(grown_over(&b, &starts, &[3, 6], 16, 1, false).1.is_empty());
     }
 
     #[test]

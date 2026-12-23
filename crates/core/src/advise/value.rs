@@ -398,11 +398,15 @@ pub(super) struct Growths {
     pub owned: Vec<Option<JokerGrowth>>,
     /// A joker the shop could offer, on your board as it is, by key
     pub pool: std::collections::HashMap<String, JokerGrowth>,
+    /// How many times more each hand is played by each checkpoint on your board as it is
+    /// (`sim::grown_over`; empty: not measured, no joker of yours or on offer grows with
+    /// it, `engine::GROWS_BY_PLAYS`; one only in the pool reads today's counts)
+    pub plays: Vec<[f64; 12]>,
 }
 
 impl Growths {
     pub fn none() -> Growths {
-        Growths { checkpoints: vec![], rounds: 0, owned: vec![], pool: Default::default() }
+        Growths { checkpoints: vec![], rounds: 0, owned: vec![], pool: Default::default(), plays: vec![] }
     }
 
     /// Rounds to Ante 8 and the checkpoints read: one ante (or less, near the end) and the end
@@ -817,7 +821,7 @@ impl<'a> LongRun<'a> {
             let (before, before_rs) = Self::stats_rounds(&lr.long_stats_more(&yours, (0, 0, 0), 0, 0.0), 1.0);
             l0 = before.max(1.0);
             let candidates: Vec<usize> = (0..run.jokers.len())
-                .filter(|&i| !run.jokers[i].eternal && lr.lasts(i) && lr.fates[i] == Fate::Kept && !(keep_growers && crate::engine::grows_in_rounds(&ctx.base.jokers[i].key)))
+                .filter(|&i| !run.jokers[i].eternal && lr.lasts(i) && lr.fates[i] == Fate::Kept && !(keep_growers && (crate::engine::grows_in_rounds(&ctx.base.jokers[i].key) || crate::engine::GROWS_BY_PLAYS.contains(&ctx.base.jokers[i].key.as_str()))))
                 .collect();
             let evals: Vec<Eval> = par_map(&candidates, |&i| {
                 let money = lr.let_go_money(i);
@@ -1610,6 +1614,12 @@ impl<'a> LongRun<'a> {
         let flow = self.income(keep, added, more) - rent;
         let held = dollars;
         let dollars = dollars + flow;
+        // the hands' times played, as the runs' rounds move them by Ante 8 (Supernova)
+        if let Some(plays) = self.growths.plays.last() {
+            for (l, n) in b.levels.iter_mut().zip(plays) {
+                l.played += n.round() as i64;
+            }
+        }
         let top_base = self.top_hand.map(|top| b.levels[top as usize]);
         if let (Some(top), Some(l)) = (self.top_hand, top_base) {
             b.levels[top as usize] = self.top_level(l, dollars, flow, (dollars - self.line).max(0.0));
@@ -1701,6 +1711,11 @@ impl<'a> LongRun<'a> {
             .filter(|(_, (per, gone, a))| per.iter().any(|&x| x > 0.0) || a.counts() || (floor && *gone != 0.0))
             .map(|(&i, (per, gone, ahead))| crate::sim::JokerWorth::new(&jokers[i], self.ctx.base.hands_played, per, gone, floor, ahead))
             .collect()
+    }
+
+    /// Whether the projection carries how often each hand is played by Ante 8 (`Growths::plays`)
+    pub fn counts_plays(&self) -> bool {
+        !self.growths.plays.is_empty()
     }
 
     /// The round's goals as this projection values them (`sim::RoundGoals`), for Best play's

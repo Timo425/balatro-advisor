@@ -1217,15 +1217,16 @@ fn unprojected_growth(key: &str) -> Option<&'static str> {
         "j_hiker" => "adds Chips for good to each card it scores",
         "j_caino" => "grows from each face card destroyed",
         "j_fortune_teller" => "grows from each Tarot used",
-        "j_supernova" => "grows each time a hand type is played again",
         _ => return None,
     })
 }
 
 /// What a joker's row says about how it's valued: its non-score value, or the growth that
-/// isn't projected.
-fn joker_note(key: &str) -> Option<String> {
-    non_scoring_note(key).map(str::to_string).or_else(|| unprojected_growth(key).map(|g| format!("{g}: not modelled, valued at its size now")))
+/// isn't projected (`plays`: whether the long run carries how often each hand is played by Ante 8,
+/// `LongRun::counts_plays`, without which a joker that reads it stands at today's count).
+fn joker_note(key: &str, plays: bool) -> Option<String> {
+    let still = (!plays && crate::engine::GROWS_BY_PLAYS.contains(&key)).then_some("grows each time a hand type is played again");
+    non_scoring_note(key).map(str::to_string).or_else(|| unprojected_growth(key).or(still).map(|g| format!("{g}: not modelled, valued at its size now")))
 }
 
 /// A round to simulate, before joker-specific adjustments.
@@ -2230,7 +2231,8 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 perishable: sj.perishable,
                 rental: sj.rental,
                 debuff: j.debuff,
-                note: joker_note(&j.key),
+                // (one of yours is on the runs, where there are any: `growth_rounds`)
+                note: joker_note(&j.key, ctx.specs.iter().any(|x| !x.horizon)),
                 desc: describe(&j.key, &sj.ability, &dctx),
                 missing_gold: gold.is_some_and(|g| g.is_missing(&j.key)),
             }
@@ -2283,7 +2285,10 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
     // The jokers a round changes, grown or faded as the simulated player's rounds leave them
     // (`value::Growths`): yours to Ante 8, and every one the shop could offer or offers now
     let keys: Vec<&str> = pool.iter().map(String::as_str).chain(offers.iter().map(|o| o.joker.key.as_str())).collect();
-    let growths = growths_for(&ctx, &keys);
+    // (and how often each hand is played by then, where a joker of yours or on offer grows with it)
+    let reads = |k: &str| crate::engine::GROWS_BY_PLAYS.contains(&k);
+    let plays = ctx.base.jokers.iter().any(|j| reads(&j.key)) || offers.iter().any(|o| reads(&o.joker.key));
+    let growths = growths_for(&ctx, &keys, plays);
     lap("growth");
     // Your jokers' growth measured again on runs played to the round's goals (`played_for`)
     let growths = played_for(&ctx, &run_mix, growths, &pool, per_rarity);
@@ -2454,7 +2459,8 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         let line_now = lr.line;
         let planet_levels = planet_levels.round() as i64;
         format!(
-            "Your board projected {antes_left:.1} antes ahead: growing jokers grown (those that grow from shop events, Red Card and Flash Card, by one pack skip and one reroll an ante, plus 1 per pack's or reroll's price above the interest line, at most 5 an ante, all on the one that grows most per dollar; those a round changes as the simulated player's rounds at this ante's blind sizes leave them), fading ones faded, perishables that run out and jokers those rounds use up dropped, {} (the hand that scores most on a boss's round without its rule) +{planet_levels} levels (about {levels_per_ante:.1} per ante with your money), empty slots filled with stand-in jokers (×1.5, +60 Chips or +15 Mult, in proportion to how often your shop pool offers each type) as far as the money pays for them at ${:.1} each (a typical find's price; money for part of one gives that part of its effect, a slot with no money for it stays empty; heuristic), ante by ante: the money you hold up to the interest line (${line_now:.0}, past which interest stops growing; a debt paid back first; what's above it buys planets, rerolls and packs), and each round the jokers' money less rent, this ante's blind reward, the interest on what's left and what a round pays besides the jokers that pay money (hands and discards left, the cards' money), each find bought once the money's there: the typical find an option is compared with in its slot, then the empty slots, then the finds put in place of jokers let go (on your board it pays for {finds_now:.1} of the {slots_now:.0} empty slots left beside the one an option takes), then the planets from what's left; what the walk leaves at the end, more or less than on your board, buys or costs planets for that hand (~$12 a level; heuristic). Each option is compared with a typical find (×1.25) in its slot, on whole simulated rounds, with the money it leaves you: its price, what selling a joker gives back or a money card gives (up to the interest line it's in the money held, on the same walk, with its interest; above it spent once: ~$4 a pack skip or a reroll at its cost when a joker grows from them (Red Card, Flash Card), else ~$12 a level of your main hand, and ~$4 a planet for Constellation; money counts for less the more you have (the next dollar is worth about half at $20)), and $9 less money held every ante per rental; the jokers add the money a round won pays on the board held against your board, and yours against it without the jokers that pay money, each on the same rounds of this ante's plain blinds won by both (scoring, discards, the round's end, hands left; counted past $0.5 an ante and 2 standard errors), to the money held every ante, with what they pay besides a round's play (Rocket's raises at the bosses ahead, Egg's sell value); To the Moon's interest is paid each round on the money the walk holds then, $1 more per $5 up to the interest line for each To the Moon the projected board keeps; past the most levels planets can add, it's counted on the money you hold now. Your sellable jokers are let go by then where that is clearly more on the projection's rounds, decided one by one against those already let go: replaced by a typical find in their place, or sold outright (no find: the sale counted once, its slot left empty to Ante 8, a Negative's gone with it; not modelled: the copy a charged Invisible Joker makes as it's sold, its slot counted as any other's), whichever leaves more, their money (income, rent) gone with them; selling one now is an option of its own (its rounds without it, its sale, the run with it let go, and the round's rent and money it would be held for when the projection lets it go anyway; its ×1.00 is keeping it), and a sellable option is never valued below its fallback plan: holding it an ante (a perishable until it runs out), then selling it for a typical find in its slot bought on that walk, counting its price, its rent and money while held (not what it scores then) and its sale; that plan itself comes out below ×1.00 where those cost more than they pay; eternal ones stay, however weak; one on offer can't make room later, so it counts less the more eternals you hold (as your second eternal or later: read against what a strong Ante 8 board holds in the slot it takes for good; a heuristic, the analysis' notes). ×1.00 = as good as a typical find in its slot, as far as your money pays for one.",
+            "Your board projected {antes_left:.1} antes ahead: growing jokers grown (those that grow from shop events, Red Card and Flash Card, by one pack skip and one reroll an ante, plus 1 per pack's or reroll's price above the interest line, at most 5 an ante, all on the one that grows most per dollar; those a round changes as the simulated player's rounds at this ante's blind sizes leave them{}), fading ones faded, perishables that run out and jokers those rounds use up dropped, {} (the hand that scores most on a boss's round without its rule) +{planet_levels} levels (about {levels_per_ante:.1} per ante with your money), empty slots filled with stand-in jokers (×1.5, +60 Chips or +15 Mult, in proportion to how often your shop pool offers each type) as far as the money pays for them at ${:.1} each (a typical find's price; money for part of one gives that part of its effect, a slot with no money for it stays empty; heuristic), ante by ante: the money you hold up to the interest line (${line_now:.0}, past which interest stops growing; a debt paid back first; what's above it buys planets, rerolls and packs), and each round the jokers' money less rent, this ante's blind reward, the interest on what's left and what a round pays besides the jokers that pay money (hands and discards left, the cards' money), each find bought once the money's there: the typical find an option is compared with in its slot, then the empty slots, then the finds put in place of jokers let go (on your board it pays for {finds_now:.1} of the {slots_now:.0} empty slots left beside the one an option takes), then the planets from what's left; what the walk leaves at the end, more or less than on your board, buys or costs planets for that hand (~$12 a level; heuristic). Each option is compared with a typical find (×1.25) in its slot, on whole simulated rounds, with the money it leaves you: its price, what selling a joker gives back or a money card gives (up to the interest line it's in the money held, on the same walk, with its interest; above it spent once: ~$4 a pack skip or a reroll at its cost when a joker grows from them (Red Card, Flash Card), else ~$12 a level of your main hand, and ~$4 a planet for Constellation; money counts for less the more you have (the next dollar is worth about half at $20)), and $9 less money held every ante per rental; the jokers add the money a round won pays on the board held against your board, and yours against it without the jokers that pay money, each on the same rounds of this ante's plain blinds won by both (scoring, discards, the round's end, hands left; counted past $0.5 an ante and 2 standard errors), to the money held every ante, with what they pay besides a round's play (Rocket's raises at the bosses ahead, Egg's sell value); To the Moon's interest is paid each round on the money the walk holds then, $1 more per $5 up to the interest line for each To the Moon the projected board keeps; past the most levels planets can add, it's counted on the money you hold now. Your sellable jokers are let go by then where that is clearly more on the projection's rounds, decided one by one against those already let go: replaced by a typical find in their place, or sold outright (no find: the sale counted once, its slot left empty to Ante 8, a Negative's gone with it; not modelled: the copy a charged Invisible Joker makes as it's sold, its slot counted as any other's), whichever leaves more, their money (income, rent) gone with them; selling one now is an option of its own (its rounds without it, its sale, the run with it let go, and the round's rent and money it would be held for when the projection lets it go anyway; its ×1.00 is keeping it), and a sellable option is never valued below its fallback plan: holding it an ante (a perishable until it runs out), then selling it for a typical find in its slot bought on that walk, counting its price, its rent and money while held (not what it scores then) and its sale; that plan itself comes out below ×1.00 where those cost more than they pay; eternal ones stay, however weak; one on offer can't make room later, so it counts less the more eternals you hold (as your second eternal or later: read against what a strong Ante 8 board holds in the slot it takes for good; a heuristic, the analysis' notes). ×1.00 = as good as a typical find in its slot, as far as your money pays for one.",
+            if lr.counts_plays() { ", and so the times each hand was played, which Supernova adds" } else { "" },
             top_hand.map_or("your main hand", |h| h.name()),
             lr.find_price()
         )
@@ -5200,7 +5206,7 @@ fn evaluate_candidate(lr: &value::LongRun, j: Joker, cost: i64, rental: bool, ba
         before: vec![],
         per_shop: None,
         roles: roles(&j),
-        note: joker_note(&j.key),
+        note: joker_note(&j.key, lr.counts_plays()),
         desc: None,
         growth: None,
         long_mult: None,
@@ -5493,7 +5499,7 @@ fn pair_options(ctx: &Ctx, lr: &value::LongRun, run: &RunState, data: &GameData,
         for k in [first, then] {
             let o = &offers[k];
             // (each joker's own, as its single option says it: `joker_note`)
-            if let Some(n) = joker_note(&o.joker.key) {
+            if let Some(n) = joker_note(&o.joker.key, lr.counts_plays()) {
                 notes.push(format!("{}: {n}", name(k)));
             }
             if o.rental {
@@ -8130,13 +8136,14 @@ fn blind_from_start(key: &str, target: f64, run: &RunState, deck: &[Card]) -> Ro
 /// offers now) added to your board as it is, each board's jokers as you'd arrange them
 /// (`Ctx::arranged`, gap 26: in a blind too, a projection), one ante and to Ante 8; yours said
 /// by where they sit
-fn growths_for(ctx: &Ctx, keys: &[&str]) -> value::Growths {
+fn growths_for(ctx: &Ctx, keys: &[&str], plays: bool) -> value::Growths {
     let (rounds, checkpoints) = value::Growths::plan(value::antes_left(ctx.run));
     let Some((bb, starts)) = growth_rounds(ctx) else { return value::Growths::none() };
     let seed = ctx.opts.seed;
     let order = ctx.arranged_order(&bb);
     let mut owned: Vec<_> = (0..bb.jokers.len()).map(|_| None).collect();
-    for (k, g) in sim::grown_over(&in_order(bb.clone(), &order), &starts, &checkpoints, value::GROWTH_CHAINS, seed).into_iter().enumerate() {
+    let (grown, plays) = sim::grown_over(&in_order(bb.clone(), &order), &starts, &checkpoints, value::GROWTH_CHAINS, seed, plays);
+    for (k, g) in grown.into_iter().enumerate() {
         owned[order[k]] = g;
     }
     let mut keys: Vec<&str> = keys.iter().copied().filter(|k| crate::engine::grows_in_rounds(k)).collect();
@@ -8150,9 +8157,9 @@ fn growths_for(ctx: &Ctx, keys: &[&str]) -> value::Growths {
         let with = ctx.arranged(with);
         // (the one added, or one alike in all but its place in the save: the same joker)
         let at = with.jokers.iter().rposition(|x| joker_order_key(x) == key)?;
-        sim::grown_over(&with, &starts, &checkpoints, value::GROWTH_CHAINS, seed).swap_remove(at).map(|g| (k.to_string(), g))
+        sim::grown_over(&with, &starts, &checkpoints, value::GROWTH_CHAINS, seed, false).0.swap_remove(at).map(|g| (k.to_string(), g))
     });
-    value::Growths { checkpoints, rounds, owned, pool: pool.into_iter().flatten().collect() }
+    value::Growths { checkpoints, rounds, owned, pool: pool.into_iter().flatten().collect(), plays }
 }
 
 /// `growths` with your jokers measured again (their growth and whether they last) on runs played
@@ -8188,7 +8195,7 @@ fn played_for(ctx: &Ctx, hand_mix: &[HandShare], growths: value::Growths, pool: 
             return growths;
         }
         bb.goals = Some(goals.clone());
-        played.owned = sim::grown_over(&bb, &starts, &growths.checkpoints, value::GROWTH_CHAINS, ctx.opts.seed);
+        (played.owned, played.plays) = sim::grown_over(&bb, &starts, &growths.checkpoints, value::GROWTH_CHAINS, ctx.opts.seed, !growths.plays.is_empty());
         if again {
             break;
         }
@@ -11177,7 +11184,7 @@ mod tests {
         let mut fresh_deck = run.full_deck();
         fresh_deck.sort_by_key(Card::order_key);
         let ctx = Ctx { run, removal_rank: Default::default(), next_bosses: Default::default(), reroll_into: Default::default(), arrange: false, orders: Default::default(), data, base: Board::from_run(run, data), specs: vec![], ahead: vec![], before: vec![], fresh_deck, opts: quick() };
-        let growths = growths.unwrap_or_else(|| growths_for(&ctx, &[]));
+        let growths = growths.unwrap_or_else(|| growths_for(&ctx, &[], false));
         let lr = value::LongRun::new(&ctx, mix, &growths, &[], [0; 4], None);
         f(&lr)
     }
@@ -11443,7 +11450,7 @@ mod tests {
         let k = checkpoints.len();
         let gone = crate::sim::JokerGrowth { key: "j_selzer".into(), start: [0.0, 1.0, 0.0], at: vec![[0.0, 1.0, 0.0]; k], gone: vec![1.0; k] };
         let green = crate::sim::JokerGrowth { key: "j_green_joker".into(), start: [0.0, 1.0, 0.0], at: vec![[20.0, 1.0, 0.0]; k], gone: vec![0.0; k] };
-        let growths = || value::Growths { checkpoints: checkpoints.clone(), rounds, owned: vec![Some(gone.clone()), Some(green.clone()), None], pool: Default::default() };
+        let growths = || value::Growths { checkpoints: checkpoints.clone(), rounds, owned: vec![Some(gone.clone()), Some(green.clone()), None], pool: Default::default(), plays: vec![] };
         let (lasts, worth, keys, greens) = with_long_run_grown(&r, &[], Some(growths()), |lr| {
             let b = lr.board_with(&Gain::default());
             (lr.lasts(0), lr.joker_worth(0), b.jokers.iter().map(|j| j.key.clone()).collect::<Vec<_>>(), mults(&b, "j_green_joker"))
@@ -11470,7 +11477,7 @@ mod tests {
         assert_eq!((rounds, checkpoints.as_slice()), (8, &[3, 8][..]));
         assert_eq!(value::Growths::plan(0.5), (2, vec![2]));
         let g = crate::sim::JokerGrowth { key: "j_ramen".into(), start: [0.0, 2.0, 0.0], at: vec![[0.0, 1.4, 0.0], [0.0, 1.0, 0.0]], gone: vec![0.0, 0.75] };
-        let growths = value::Growths { checkpoints, rounds, owned: vec![Some(g.clone())], pool: [("j_ramen".to_string(), g)].into() };
+        let growths = value::Growths { checkpoints, rounds, owned: vec![Some(g.clone())], pool: [("j_ramen".to_string(), g)].into(), plays: vec![] };
         let ramen = j("j_ramen");
         assert!((growths.pool_after(&ramen, 3).unwrap().unwrap().x_mult - 1.4).abs() < 1e-9);
         let mut bigger = ramen.clone();
@@ -11481,6 +11488,26 @@ mod tests {
         let mut find = j("j_joker");
         find.key = "stand-in".into();
         assert!(growths.owned_by_end(0, &find).is_none());
+    }
+
+    #[test]
+    fn the_projected_board_carries_the_hands_the_runs_play() {
+        // The runs play 20 Flushes and 1 Straight more by Ante 8: the projected board's counts
+        // carry them (what Supernova adds there)
+        let (flush, straight) = (crate::engine::HandType::Flush as usize, crate::engine::HandType::Straight as usize);
+        let r = shop_run(&[("j_supernova", None, None)], &[]);
+        let (rounds, checkpoints) = value::Growths::plan(value::antes_left(&r));
+        let base = Board::from_run(&r, GameData::bundled());
+        let read = |flushes: f64| {
+            let mut n = [0.0; 12];
+            (n[flush], n[straight]) = (flushes, 1.0);
+            let growths = value::Growths { plays: vec![n; checkpoints.len()], checkpoints: checkpoints.clone(), rounds, owned: vec![None], pool: Default::default() };
+            with_long_run_grown(&r, &[], Some(growths), |lr| {
+                let b = lr.board_with(&Gain::default());
+                [flush, straight].map(|h| b.levels[h].played - base.levels[h].played)
+            })
+        };
+        assert_eq!((read(20.0), read(0.0)), ([20, 1], [0, 1]));
     }
 
     #[test]
@@ -11775,7 +11802,7 @@ mod tests {
         let mut fresh_deck = r.full_deck();
         fresh_deck.sort_by_key(Card::order_key);
         let ctx = Ctx { run: &r, removal_rank: Default::default(), next_bosses: Default::default(), reroll_into: Default::default(), arrange: false, orders: Default::default(), data, base: Board::from_run(&r, data), specs: vec![], ahead: vec![], before: vec![], fresh_deck, opts: quick() };
-        let growths = growths_for(&ctx, &[]);
+        let growths = growths_for(&ctx, &[], false);
         let mix = [HandShare { hand: "Pair".into(), share: 1.0, played: 1.0, mean: 1.0 }];
         let plain = value::LongRun::new(&ctx, &mix, &growths, &[], [0; 4], None);
         let curve = value::Spending::new(&plain, &[], &[], &[], &[]).curve(&plain);
@@ -11966,7 +11993,7 @@ mod tests {
         let mut fresh_deck = multi.full_deck();
         fresh_deck.sort_by_key(Card::order_key);
         let ctx = Ctx { run: &multi, removal_rank: Default::default(), next_bosses: Default::default(), reroll_into: Default::default(), arrange: true, orders: Default::default(), data, base: Board::from_run(&multi, data), specs: vec![], ahead: vec![], before: vec![], fresh_deck, opts: quick() };
-        let growths = growths_for(&ctx, &[]);
+        let growths = growths_for(&ctx, &[], false);
         let lr = value::LongRun::new(&ctx, &mix, &growths, &[], [0; 4], None);
         assert!(lr.is_sold(0) && lr.is_let_go(1) && !lr.is_sold(1), "expected Sold + Replaced");
         assert!((lr.sold_now(0).unwrap() - 1.0).abs() < 1e-9, "sold_now(0)={}", lr.sold_now(0).unwrap());
@@ -12462,7 +12489,7 @@ mod tests {
         let mut pool = std::collections::HashMap::new();
         pool.insert("j_green_joker".to_string(), g);
         let ratios = |pool| {
-            let gr = value::Growths { checkpoints: checkpoints.clone(), rounds, owned: owned.clone(), pool };
+            let gr = value::Growths { checkpoints: checkpoints.clone(), rounds, owned: owned.clone(), pool, plays: vec![] };
             with_long_run_grown(&r, &[], Some(gr), |lr| {
                 assert!(lr.full);
                 lr.swap_ratios(&[0, 1])
@@ -14061,12 +14088,16 @@ mod tests {
         for c in data.centers.iter().filter(|c| c.set == "Joker" && scaling_key(&c.key)) {
             let j = Joker::from_key(&c.key, data).unwrap();
             let events = RunEvent::ALL.iter().any(|&ev| j.mult_from(ev) > 0.0 || j.xmult_from(ev) > 0.0);
-            let table = grow_antes(&j, 1.0).is_some() || crate::engine::grows_in_rounds(&c.key);
+            let table = grow_antes(&j, 1.0).is_some() || crate::engine::grows_in_rounds(&c.key) || crate::engine::GROWS_BY_PLAYS.contains(&c.key.as_str());
             // labelled: growth not projected, or a non-score value that says what's simulated
             let said = unprojected_growth(&c.key).is_some() || non_scoring_note(&c.key).is_some();
             assert!(!(unprojected_growth(&c.key).is_some() && non_scoring_note(&c.key).is_some()), "{}: two labels, only the first shows", c.key);
             assert!(events || table || said || in_round.contains(&c.key.as_str()), "{} grows but isn't projected or labelled", c.key);
             assert!(!(said && (events || table)), "{} is projected and labelled as not", c.key);
+        }
+        // one a play adds to, where the long run doesn't carry the plays: labelled
+        for k in crate::engine::GROWS_BY_PLAYS {
+            assert!(joker_note(k, false).is_some_and(|n| n.contains("not modelled")) && joker_note(k, true).is_none(), "{k}");
         }
     }
 

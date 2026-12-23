@@ -655,6 +655,11 @@ pub const CHANGE_IN_ROUND: &[&str] = &[
     "j_yorick",
 ];
 
+/// The jokers each play of a hand adds to for the rest of the run, by how often the hand was
+/// played (card.lua `Card:calculate_joker`: `G.GAME.hands[..].played`): Supernova, +1 Mult on that
+/// hand. Not Obelisk, which reads which hand leads: a count's mean over runs says nothing of it
+pub const GROWS_BY_PLAYS: &[&str] = &["j_supernova"];
+
 /// Things that happen between rounds that the board grows from: jokers that grow on them
 /// (`Joker::mult_from`) and the game's counters that jokers score from
 /// (`Board::after`).

@@ -44,6 +44,7 @@ What a shop's "shop options" step spends a third of the shop on
 Best play's round cap at 3,200
 Bot runs on rented Colab machines: the pilot, then a batch split between them and the main PC
 Fix-forward after 682b2bc: the hand planets go to by Ante 8 read without this ante's boss; what a price costs by Ante 8 traced (gap 12, gap 17)
+The hands' times played valued (gap 18's rest)
 
 ## Queue
 
@@ -294,32 +295,6 @@ Prompt:
 3. Prove it per CLAUDE.md step 4 (`shop_charged_invisible_full_row`; a built board with a 1/2 Invisible a round from charged), reviewer, record (gap 33's "Left" gone), commit and push.
 
 Done = no part of the advice gives a charged Invisible Joker's slot to anything but its copy, nor sells one for room it won't free once charged; Invisible's part of gap 36 (e) closed where the copy is valued. Claim it by the queue header's rule; finishing, delete your claim file.
-```
-
-## The hands' times played valued (gap 18's rest)
-
-Where: any
-
-_In play: Supernova and Obelisk look at how often you've played each hand this run. Best play doesn't count that playing a hand now changes what they give you later._
-
-Worth: Obelisk owned on 63 of the owner's 6,533 saved states (2 runs of 53, a lead of at most 1 play), Supernova on 277 (6 runs); on the main PC's bot folders, the advisor bot's own states, Obelisk on 20 (1 seed) and Supernova on 81 (5 seeds) (counted 2026-12-22); how far a pick moves: not measured (no per-play worth exists until the projection carries the counts).
-
-_Amended 2026-12-22 by "Fix-forward after 8323e45" (left to this card's claim, whose text it is): the Worth's 81 Supernova states are `bot/`'s alone; every main-PC bot folder holds 155 of the advisor bot's on 5 seeds (`bot` 81, `bot-colab-parity` 14, `bot-eslt0025` 15, `bot-timo_850_g5` 45) and 15 of an LLM run's (`tools/find_saves.py owned:j_supernova`, 2026-12-22); docs/design.md gap 18's "6,298 saved states (2 runs of 52" and "none of the bot's 5,333" want the same refresh when this card writes that text._
-
-_Amended 2026-12-22: the gap 8 card closed with nothing changed (docs/design-history.md H85), so the projection carrying the counts is this card's own first step: `project_as` copies the levels and `add_levels` keeps `played`, so every projected round starts from today's counts._
-
-_The rest of "Counts a round moves that jokers read, valued (gap 18)" (cloud, 62f19d3, 7668358), put back behind its prerequisite. Yorick's count was built; this half was measured and not built (docs/design.md gap 18, "The deck isn't counted"). The growth runs carry the hands' times played, so Obelisk's worth by Ante 8 moves with the lead its board starts from (×2.4 at none, ×3.2 plain / ×5.9 played for at 14 plays), but every projected round starts from today's counts: read through the projection, a play's +1 is a lead every projected round starts from (lead 0 to 1 moves the value of losing Obelisk by 0.29 on one state, against about 0.07-0.12 for its ×0.4 reset), which would build leads at any price; read through the growth runs, one play is within their noise and costs a growth pass per candidate. Supernova's growth isn't projected at all (gap 8). The scratch measurement: the fixtures repo's `patches/gap18-counts-lead-2026-12-03.patch`._
-
-Changes the advice (valuation: `LongRun`, the round's goals); test level 1: snapshot, the history check `BAV_HOLDS=j_obelisk,j_supernova`, `BAV_SAMPLE=0`, the shop check on the shops holding them.
-
-Prompt:
-```
-1. Read docs/design.md gap 18 ("The deck isn't counted": the hands' times played) and gap 8, `LongRun::planet` (a planet's worth through the projection), `project_as`, `add_levels`, `sim::grown_over`.
-2. First the projection carries the counts as its rounds move them (the amendment above). Diagnose with it before fixing (workflow step 2): on the owner's Obelisk and Supernova states, how far a play's count moves Best play's pick and the round's goals.
-3. Fix: a play valued by the hands' times played it leaves as a planet is by its level, read through the projection (Supernova's Mult on that hand, Obelisk's lead), not a per-joker formula.
-4. Prove it per CLAUDE.md step 4, gap 18 updated, commit with `valuation:` and push.
-
-Done = a play's hands' times played counts by Ante 8 through the projection, or the numbers recorded in gap 18 showing it isn't worth it.
 ```
 
 ## What's left of gap 6: the last hand's reach estimates at one resolution
@@ -1111,6 +1086,19 @@ _Found 2026-12-23 by "Best play's round cap at 3,200" (gap 1): the cap's extra r
 Worth: the cap at 3,200 (on 8831a43) cost the owner's 32 face-down hands 309 → 355 s (+15%, `tools/timing.py`, two runs each; GA74B7U3 a4-r11's two saves 86 → 117 s, the other 30 +7%) and The Mark's slow state (7JR7ZTZ6 a7-r22) 84 → 97 s (+15%), for 1 pick moved there (unclear) and none on that moment; the timing set's hands paid +3% (within noise), and the 6 moments of the history sample whose pick moved got a pick closer to the best (mean 0.69 points). Not measured: how many face-down hands' races run past 1,024 rounds, and what a stop there would move.
 
 What's wrong: the race spends the same rounds on near-ties whatever the hand, so the boards where a raced round costs most (face-down cards: each decision voted over draws, gap 25) pay most for the depth (gap 20's question, depth that follows the stakes). What it changes: a stop for the race past 1,024 rounds tied to what a round costs or to how far apart the moves still in can be (a heuristic, labelled), first measured on the face-down hands both sides; the history check on `BAV_HOLDS=face_down` and the full sample, the reference on the moved picks. Kept only where no pick reads worse. Test level 1.
+## What a play leaves Supernova, counted in Best play and judged by real growth
+
+Where: any (`tests/history.rs`, `advise/play.rs` `judge_chain`; then `LongRun::round_worths`, `sim::RoundGoals`)
+
+_In play: with a Supernova, playing your main hand makes it stronger for the rest of the run. Best play doesn't count that yet._
+
+Worth: Supernova owned on 277 of the owner's 6,533 saved states (6 of 53 runs; 102 of them hands) and 155 of the advisor bot's (5 seeds). As built once, it moved 21 of the 102 picks, not shown better (docs/design-history.md H92).
+
+What's wrong: every judge scores what a round leaves by the code's own By Ante 8, so it can't tell whether a play is worth what the credit says. What it changes: first the judge, a pick played on past this ante and scored on rounds won alone, both picks on the same draws; then Best play, only if that judge shows the credit right. How the antes ahead are played without shops has to be settled first (`sim::grown_over` plays them on your board as it is).
+
+The part and its tests are ready in the fixtures repo's `patches/gap18-supernova-best-play-2026-12-23.patch`; the 21 pairs in `reviews/the-hands-times-played-2026-12-23/`. The same judge would test the other jokers' credit by Ante 8 (`joker_worth`: Green Joker, Runner).
+
+Done when the 21 pairs' reading is in the docs with its noise and the part is kept or dropped by it. Drop the card if the noise over them hides anything under 2% of a won round.
 
 ## Fix-forward after b86f4db: the history judge's cause told as measured, two distinct seeds for a verdict, three numbers in H89 and H91
 
@@ -1717,6 +1705,8 @@ _Found 2026-12-01 by "Simulated player: look-ahead gated on what playing on adds
 _Amended 2026-12-03 by "Counts a round moves that jokers read, valued (gap 18)" (cloud, 62f19d3): also (e) Yorick's count by Ante 8 is linear over its turn, credited in the last turn before the run's end though no step lands there (gap 13); no saved state reaches it (Yorick owned on 12 of the owner's 6,298 saved states, 1 run)._
 
 _Amended 2026-12-22 by "Glass cards break in the simulated round" (measured, nothing changed; docs/design-history.md H86): also (f) what a play destroys or changes in the deck isn't counted: a scored Glass card breaks 1 time in 4, and Vampire strips enhancements. Glass: 5 to 7 of the owner's saved hands score one with a play as sure beside it, for about 2 points of a later blind at most, through the next boss (the largest of 13 rounds' estimates, no bound); past it, and Vampire's: not measured. Corrected 2026-12-22 (H86's correction, a decided pass on 110 of the 119 hands and `LongRun::deck_value`): 20 sure hands before the run's last boss score one (15 rounds, 10 seeds), a break costing a median 0.4% of the run's worth By Ante 8 a hand (at most 2.4%) counted for how long a Glass lasts (0.9% and 3.4% if it lasted all run); in 5 rounds Best play calls a move that scores none tied with its pick (4 of cards in sight, 1 with a face-down card), the break costing −0.2% to 3.4% there, 2 past the 1% tie margin. Glass Joker on offer (3 saved, each beside one Glass card) moves no first pick at ×1.15, first in all 3 at ×1.75, the run-average of about ×1.4 its break gives by Ante 8 not probed; one owned: none saved, none built. Corrected again 2026-12-22 (H86's second correction; the first pass's projection had no growth and no arranged jokers, its readings one block each, and a tie in the round's chance isn't Best play's): through Best play's own projection, a sure hand's break costs a median 0.4% By Ante 8 (at most 2.1%; 0.8% and 3.2% if it lasted all run), and counted in Best play's own values a move scoring none leads past the 1% tie margin in 2 of the 15 rounds where both moves end the round (LVZ4W3KB a4-r10, 7JR7ZTZ6 a7-r22, by 1.4-2% of the round's worth, all tied before); F67C37FV a7-r17 (−1.35%) and 7JR7ZTZ6's moment with The World aren't settled, the glass-free move playing on with the Glass in hand, which the stand-in doesn't charge; it leans ahead within the margin in 5 more hands. 7JR7ZTZ6's 4 saved hands are 3 moments: 1 lists a play of a card in sight beside the pick, 2 only plays of face-down cards. Glass Joker on offer at ×1.4: 8th, 2nd and 2nd, no first pick moves. One owned, added to 4 saved Glass hands (at ×1.75 the broken card kept and 3 rows a joker past their slots, so high): one break in lifts the blinds after the round (The Mark 1% → 46% on LVZ4W3KB, The Eye 63% → 93% on F67C37FV) and a round not yet won 3.3% → 30% from the hand (41EW553P a5-r12), none of which Best play counts. The step it waits on has landed (5423f8f: the simulated round values the deck it ends with), and it has to agree with `glass_presence`, which already discounts the Glass a choice adds. The step itself: a roll in the hand's pass (`Rolls::chance`), the cards destroyed carried in `Outcome` to `Board::after_hand` (Glass Joker and Caino read them), one path for every such card; the parity tier's `GLASS` group then goes._
+
+_Also (docs/design.md gap 18, "The hands' times played"): (g) Obelisk's hands played aren't carried to Ante 8 or counted for a play. Which hand leads is a threshold, so it needs the runs' own leads kept apart; their mean was tried and not kept. Worth: owned on 63 of the owner's 6,533 saved states (2 of 53 runs) and 20 of the advisor bot's (1 seed); how far a pick should move, not measured. (h) A Supernova the shop could still offer is read on today's count, and says so: by how much, not measured. (i) Best play's quick pass counts no shop ahead, so a joker's change can read far too much in this ante's blinds still ahead (`value::Ahead`; one play for Supernova +157% of the run there, +9% on the full pass): whether it misleads the other jokers' shifts, not measured._
 
 Worth: the owner's saved games hold 102 hand states with Loyalty Card or Seltzer (of 6,298 saved states; the gate change moved none of their picks, 2026-12-02), and 21 of the 134 sampled hand states hold a consumable; Ice Cream's states not counted. In `player_values` the gate is reached about 600 times in 9,000 rounds (387 open, 236 shut, every decision the same under the gate before and after). How far a pick moves by what's below: not measured; a wrong opening adds one paired 8-future test behind `paired_pick` (mostly time, an alternative can still be taken on noise), a wrong shut (a) loses the look-ahead's line.
 

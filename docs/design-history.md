@@ -1858,6 +1858,68 @@ at the end of this section with the next number.
   changes' rounds) carry this lean on one side or the other. They are not rerun. That Best play's
   Death target on LK1JWUX3 turns on the seed, with about 7% at stake, is a lead for the advice
   itself (a queue card).
+
+### H92
+
+- **Done 2026-12-23:** how often each hand was played, carried to Ante 8 for Supernova (gap 18; gap
+  8's unprojected growers less one). The game gives Supernova +1 Mult on a hand each time it's
+  played, for the rest of the run; By Ante 8 read it at today's size. Now the projection starts from
+  the counts the growth runs' rounds leave (the mean of 16 runs), where a Supernova is yours or on
+  offer; one the shop could only still offer stays on today's count and says so.
+  Best play, on the owner's 102 saved hands with a Supernova (6 runs): 7 picks moved (it reads the
+  projection for the round's goals and what a held card is worth), by H91's judge (seeds 44 and 45)
+  0 better, 0 worse, 3 tie, 3 unclear, 1 not judged (its old pick used The Moon), the same played on
+  through the blinds ahead (`BAV_JUDGE_CHAIN=8`). Those runs are on 33e552b; with 20a43c7 (the hand
+  the growth runs are played for) 6 of the 7 still move, one of them to another discard, unclear
+  too.
+  Shops and packs: 31 states with a Supernova owned or on offer (a sample: 14 of the owner's 24
+  shops offering one, from all 12 runs, 5 of 104 owning one, 4 of 35 packs, 8 of the bot's), 2 top
+  picks moved (35 lists, a pack's own and the shop's beside it), both within the shop judge's noise
+  (BAVANG01-7 a3-r5 Celestial Pack → Supernova +0.05 ± 0.04, M9T2ND47 a6-r14 The Lovers → The Devil
+  −0.004 ± 0.005). Judged on ae172c8 before Best play's part (below) was cut, which no shop value
+  reads; the 3 states whose list moved, again on the final code: the same.
+  Time (cloud VM, with Best play's part still in): hands with a Supernova 56.4 → 56.1 s (11 states,
+  quick pass), three shops with one +4% (another job ran beside two of them), the default set +1% on
+  hands and −2% on shops.
+  Tried and not kept:
+  - Best play counting what a play leaves Supernova by Ante 8 (a step of 2 plays; the fixtures
+    repo's `patches/gap18-supernova-best-play-2026-12-23.patch`). It moved 21 of the 102 picks, all
+    in 3 of the 6 runs (in the other 3 a play read nothing on the hand looked at), and they aren't
+    shown better. By H91's judge (seeds 44 and 45; the 14 before the ante's boss played on through
+    the blinds ahead, `BAV_JUDGE_CHAIN=8`): 2 better, 2 worse, 7 tie, 9 unclear, 1 not judged (its
+    old pick used The Moon). The 20 average +0.3%, and that judge counts the very worth under test:
+    without GA74B7U3 a7-r19 (+7.8% at one seed, +0.3% at the other) and QBJCMCRM a2-r6 (+2.6% and
+    +2.7%, at the boss, most of it that worth itself) the mean is −0.03%. Worse: QBJCMCRM a3-r7, a
+    Pair played for a discard (−2.3% and −2.8% played on, unclear by the usual judge; likely lost in
+    the blinds ahead, not shown, and worse as well with the part below in), and M9T2ND47 a6-r15, a
+    Pair for a Straight (−1.8% and −1.1%, and negative in every earlier reading; why isn't shown).
+    The new picks won the blind in play 0.2 points less often on average, 2.3 at most. The judge
+    before H91, at the picks' own seed, had read 5 better and 1 worse. Raw logs:
+    `reviews/the-hands-times-played-2026-12-23/`.
+  - The same in this ante's blinds still ahead
+    (`patches/gap18-supernova-plays-ahead-2026-12-23.patch`). It moved 29 picks, and the usual judge
+    read its two largest at +12% and +17% (QBJCMCRM a3-r7, The Needle ahead); played on, those two
+    were −0.2% ± 0.9% and −0.8% ± 0.7%, one more −8.0% ± 2.4% (ARQU9E56 a4-r10, the round won 82% of
+    the time for 89%) and one +13.6% ± 1.8% (V7Q6FBFM a2-r5, where the judge picks The Moon's target
+    again, so perhaps not the pick shown). The quick pass, which counts no shop ahead, read a play
+    there at +157% of the run against +9% on the full pass (state 1791826770151). Found by the
+    task-end review.
+  - The same for Obelisk, whose ×Mult depends on which hand leads
+    (`patches/gap18-obelisk-plays-2026-12-22.patch`). Runs led by different hands average to a
+    near-tie no run has: carried, 10 of its 30 saved hands moved, 1 judged better, 2 ties, 6
+    unclear, 1 not judged; a play valued read 0 to 0.34 of the run's value from one hand to the
+    next. Measured 2026-12-03 on today's counts (`patches/gap18-counts-lead-2026-12-03.patch`;
+    FHEJG3QR's Ante 3 shop, Obelisk ×1.4, Flush ahead; one state, 16 growth runs each), the main
+    hand's lead set to 0, 1, 5, 14 and 30 plays: Obelisk by Ante 8 ×2.4, ×2.5, ×2.3, ×3.2, ×3.6 on
+    the plain runs and ×1.9, ×2.4, ×2.3, ×5.9, ×8.9 on the runs played to the round's goals; the
+    value of losing it −0.10, −0.38, −0.55, −0.66, −0.70 of the run's value (played for: −0.04,
+    −0.37, −0.55, −0.80, −0.87). So its worth moves with the lead its board starts from, but one
+    play's own share is within the growth runs' noise, and each candidate play would cost a growth
+    pass. How often: owned on 63 of the owner's 6,533 saved states (2 runs of 53, a lead of at most
+    1 play) and 20 of the advisor bot's (1 seed). Reading the mean counts beside a Supernova, one on
+    offer (M9T2ND47 a6-r13) read 0.9923 of the run's value for 0.9915.
+  - A second set of growth runs played for the counts alone, for its time.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6
