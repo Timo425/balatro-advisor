@@ -264,9 +264,10 @@ What the runs have shown, each as strong as its series allows:
 Gold Stake, 100 simulations, advisor seed 42, no deadline, restart off, labelled `bench-gold-<commit>`,
 natively where set up; a series at a work budget, `--bench --budget`, is labelled
 `bench-gold-<commit>-<budget>`, its own row). One row a batch goes in the owner's vault note
-`Arvutimängud/Balatro/advisor-bot-benchmark.md` and in `README.md`'s "Benchmark" table, both added when
+`Arvutimängud/Balatro/advisor-bot-benchmark.md` and in `README.md`'s "Benchmark" section, both added when
 the batch is done; `tools/status.py --bench` prints the rows. Batches so far: 0e95d7f (2026-12-05) 0
-wins, mean ante 4.72; 8faf446 (2026-12-07) 1 win, 4.96; 56b00e3 (2026-12-09) 2 wins, 5.08.
+wins, mean ante 4.72; 8faf446 (2026-12-07) 1 win, 4.96; 56b00e3 (2026-12-09) 2 wins, 5.08;
+412d099 (2026-12-23) 4 wins, 5.76.
 
 Whether to run a new batch is decided at each direction check (the queue's header, (a)): first the
 advice commits since, by their check lines; then, where they don't settle it, `tools/botcheck.py

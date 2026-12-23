@@ -42,8 +42,9 @@ A bot (`tools/botrun.py`, see [docs/development.md](docs/development.md#the-bot)
 seeds on **Anaglyph Deck at Gold Stake**—the game's hardest stake—taking the advisor's top choice
 at every shop, pack, blind and hand, with no human overrides or restarts.
 
-As of December 2026, the bot wins **2 of 25** runs and reaches past Ante 5 in **9 of 25** (up from
-0 wins and 0 past Ante 5 in October 2026). With 25 seeds a few runs either way can be luck; for
+As of December 2026, the bot wins **4 of 25** runs and reaches past Ante 5 in **14 of 25** (up from
+0 wins and 0 past Ante 5 in October 2026; one run, cut off by the bot's own time limit, was played again
+from its start with a longer one). With 25 seeds a few runs either way can be luck; for
 context, the author wins about 1 in 7 Gold Stake runs on this deck with the advisor's help.
 
 **Speed** on a 6-core AMD Ryzen 5 5600: a first answer for a hand appears in ~5 s (full analysis

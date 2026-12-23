@@ -91,7 +91,7 @@ verdict on the advice. As of 2026-10-24 the bot:
   the pack deals a hand), a pack
   pick that goes on cards whose value names none ("no cards named"), a skip whose tag is not
   valued at all (Foil, Double, Juggle on a Small blind…), and a blind whose analysis failed: it
-  plays (an analysis past `ANALYSIS_TIMEOUT_S`, 30 minutes, 300 s until 2026-12-23, counts as failed there; anywhere else it
+  plays (an analysis past `ANALYSIS_TIMEOUT_S`, 90 minutes, 300 s until 2026-12-23, counts as failed there; anywhere else it
   ends the run, logged as "errors", as a 20-card hand at The Mark did, 2026-11-19). With
   `--deadline S` each analysis answers by about S seconds with what it has then (the advisor's
   `time_limit`: Best play's leader so far, a shop's first ranking, with its packs, rerolls and tarots not
@@ -104,7 +104,7 @@ verdict on the advice. As of 2026-10-24 the bot:
   --budget`, the advisor's `progress::BUDGETS`): a run at a budget plays the same on its seed on any
   machine and load, so runs at one budget pair before and after a change; logged as `budget`, its
   count `budget_decisions` and `time_limited`, and not compared with runs at another count or
-  none. Its process limit is 30 minutes too (`BUDGET_TIMEOUT_S`): the one thing the load still decides. Skip-or-play
+  none. Its process limit is 30 minutes (`BUDGET_TIMEOUT_S`): the one thing the load still decides. Skip-or-play
   doesn't read the tags held (gap 21). Vouchers move the money a run holds: compare runs on
   either side of 2026-11-02 knowing it, and of 2026-12-05: before, from the second round each
   shop had the round before's payout in place of its own (`cash_out`; a median $4 short at
@@ -339,8 +339,9 @@ def keep_state(screen):
 
 
 # A stop for an analysis that hangs, not a limit on slow ones: a slow one answers the same, later (300 s
-# until 2026-12-23, which cut two runs on big hands: 20 cards at The Mark, 17 with 2 face down at The Wheel)
-ANALYSIS_TIMEOUT_S = 1800
+# until 2026-12-23, which cut two runs on big hands: 20 cards at The Mark, 17 with 2 face down at The Wheel, which
+# took 23.6 minutes here and would take about 33 on Colab's 8-core machine)
+ANALYSIS_TIMEOUT_S = 5400
 # `--deadline`: each analysis answers by then with what it has (`balatro-advisor analyze
 # --deadline`), its process limit a margin above it for the steps that can't stop yet
 DEADLINE_S = None
@@ -419,7 +420,7 @@ def analyze(sims, quick=False, keep=None):
     ANALYSIS_S += took
     if VERBOSE and took > 60:
         # (what a blind select or a use before a move does isn't printed: tools/bench_split.py takes
-        # a run that prints nothing for 40 minutes for a hung one)
+        # a run that prints nothing for `STALL_S` for a hung one)
         print(f"  (a slow analysis: {took:.0f} s)")
     if out.returncode != 0:
         # (the state it failed on, for a fixture: kept whatever the screen)
@@ -2193,7 +2194,7 @@ def main():
     p.add_argument("--sims", type=int, default=100, help="advisor round simulations (fewer = faster)")
     p.add_argument("--deadline", type=float, default=None,
                    help="each analysis answers within about this many seconds with what it has then (balatro-advisor analyze --deadline); "
-                        "the run's `time_limited` lists those that did; the process limit is this plus 120 s, at least 30 minutes")
+                        "the run's `time_limited` lists those that did; the process limit is this plus 120 s, at least 90 minutes")
     p.add_argument("--budget", default=None,
                    help="in place of --deadline, each analysis answers at this work budget (balatro-advisor analyze --budget: small, "
                         "large or a number of simulated decisions), the same on any machine and load; logged as `budget`; "
