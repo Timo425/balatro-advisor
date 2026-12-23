@@ -46,6 +46,10 @@ class AgentHide(unittest.TestCase):
         for p in (REPO, home / ".t3/worktrees/balatro-advisor"):
             self.assertIn(str(p), got["hide"])
 
+    def test_every_hidden_folder_of_a_fresh_checkout_exists(self):  # a batch's worktree has no fixtures, and bwrap stops on a missing one
+        _, got = self.probe()
+        self.assertEqual([p for p in got["hide"] if p.startswith(f"{REPO}/") and not Path(p).is_dir()], [])
+
     def test_a_copy_this_machine_lacks_isnt_named(self):  # vibe_run's bwrap stops on one
         home, got = self.probe()
         self.assertEqual([p for p in got["hide"] if p.startswith(str(home))], [str(home / ".local/share/balatro-advisor")])

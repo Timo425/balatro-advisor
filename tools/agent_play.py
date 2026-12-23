@@ -27,11 +27,11 @@ import cli_session  # noqa: E402
 VIBE_RUN = Path(os.environ.get("BAV_VIBE_RUN") or "/media/timo/Storage/Proton Drive/Obsidian/Obsidian hoidla/AI/Agentic/skills/fan-out-review/vibe_run.py")
 HOME = Path.home()
 # What the agent mustn't read: earlier bot runs of the same seeds (their later shops), the owner's notes on
-# them, the saved moments in the fixtures. The agent's own state copy is bound back inside the first.
+# them, this repo (its docs, its fixtures). The agent's own state copy is bound back inside the first.
 REPO = Path(__file__).resolve().parent.parent
 HIDE = [HOME / ".local/share/balatro-advisor",
         Path("/media/timo/Storage/Proton Drive/Obsidian/Obsidian hoidla/Arvutimängud/Balatro"),
-        REPO / "tests/fixtures"]
+        REPO]
 # The same data under its other paths, those this machine has (vibe_run's bwrap stops on a missing one): the
 # main PC's mirror (tools/push-data.sh), claim.py's clone, find_saves.py's index, and a cloud session's
 # clones (tools/cloud-setup.sh `find_clone`; the fixtures there are a link to one, which hiding the link's
@@ -334,7 +334,7 @@ class Agent:
             if self.session is None or not self.session.alive():
                 try:
                     intro = self._start()
-                except self.NotStarted as e:
+                except (self.NotStarted, OSError) as e:  # OSError: the sandbox ended before Vibe answered
                     # a run the agent can't take part in isn't this experiment: stop it rather than play the advisor's picks
                     raise SystemExit(f"the agent's {self.cli} session didn't start: {e}")
                 msg = intro + "\n\n---\n\n" + text
