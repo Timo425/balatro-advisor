@@ -45,44 +45,11 @@ What each part of the depth buys: time against picks moved
 In debt, a card that costs nothing is marked as one you can't afford
 The bot's face-down draws at 2
 Skip-or-play values the edition tags: Foil, Holographic, Polychrome, Negative (gap 21)
+What's left of gap 31: the bot buys shop tarots that go on cards
 
 ## Queue
 
-## What's left of gap 31: the bot buys shop tarots that go on cards
-
-Where: local (the live-check scripts it starts from are on the main PC)
-
-_2026-12-22, d816bc2: (a) is built. The bot buys a shop's tarot or spectral that goes on cards when the advice puts it first and a consumable slot is free, holds it, and uses it in the blind Best play names it in. Proven: 41 of 4,813 kept moments differ, 36 buying such a card, 5 only no longer counting a held one as advice not followed; in the real game (`tools/livecheck.py`, new) Death, The Empress and The Hierophant were each bought and used on the cards named, in the next blind, the first and the third (docs/design-history.md, the bot bench's measurements). Left of (a): the same live check once more when "Fix-forward after 5423f8f" is on main, since that changes when Best play names a held one; then (b), (c), (d) and (e) go to the parked cards. (e), new: with the consumable slots full the bot can't buy a planet or a tarot it would use at once, where the game's "buy and use" needs no slot (button_callbacks.lua `can_buy_and_use`; BalatroBot's buy.lua refuses); held tarots now fill the slots more often. Worth: not measured, the batch's `not_followed` will say ("consumable slots are full", "needs a free consumable slot")._
-
-_Moved up by the direction check of 2026-12-22, before the batch, for its (a) alone: after Judgement and The Emperor (done, a8cc104) it is the advice the bot most often couldn't carry out: a shop tarot that goes on cards refused in 8 of 56b00e3's 25 runs (9 times) and in 9 of 8faf446's (10 times). What the refusals cost isn't known. The reason for the refusal went with 5423f8f: Best play now weighs a held one in every blind, and names it when using it is worth more than keeping it. "The card above" in the text below is that finished card. (b), (c) and (d) go back to the parked cards if (a) is done without them._
-
-_Amended 2026-12-22: the card it waited on ("Best play counts what a held tarot's use leaves for the run") is done, docs/design.md gap 4. Best play names a held tarot, The Hanged Man too, in every blind when its cards in hand are worth over 1% more by Ante 8 and at least what a later hand's would leave on average, and the round simulated after it reads no lower than without it. Not named: one whose move loses that comparison or the round's; at the win ante's boss, unless it helps win that blind; The Hanged Man beside a face-down card ("no modelled effect on this hand"). The tip says "Keep for a later hand: X" only where a later hand's cards would add over 1%, and "No good cards in this hand for: X" where this hand holds none and that isn't shown; one with cards here that Best play doesn't use, worth 1% or less later, gets no tip, so a missing tip isn't a use. (a) is done since (above). "Fix-forward after 5423f8f" (2026-12-22) moved no pick on 167 of the owner's 275 saved hands holding one (quick pass): when Best play names a use didn't change there, only what the tip says of one kept._
-
-_Still never named: Aura and those on your whole hand (gap 3)._
-
-_Seen again 2026-12-05 by the benchmark's 0e95d7f batch (`not_followed`): 5 shop tarots that go on cards refused in 3 of 25 runs ("would hold it until Best play uses it": Strength, Death, The Hanged Man, The Lovers), this card. 5 more items in 2 runs were tarots already held (Justice, The Hanged Man, The Tower) whose use the shop ranked first and Best play never named: the card above, "Best play counts what a held tarot's use leaves for the run". The rest are Judgement and The Emperor (the card "The bot makes room for Judgement and uses The Emperor")._
-
-_Found 2026-11-15 by "Tarots and spectrals with targets: the advisor names the cards (gap 31), the bot uses them" (10a7f09, d9e91cf): the advisor names a consumable's cards (`targets`, Best play's `use_targets`), and the bot picks pack tarots and spectrals on them and uses a held one when Best play says "use X first". Left: (a) the bot buys no shop tarot that goes on cards (`why_not_tarot`: "would hold it until Best play uses it (gap 2)"): a held one's own value says using it beats never using it, not that now beats later, so Best play names one only when the use helps the blind played, and the card above changes that. By tarot it differs: in 130 blind states of the owner's holding one, Best play named The Empress first in 11 of the 16 holding it, The Magician in 3 of 10, Justice in 1 of 16, The Hanged Man, The Devil and The Moon in none of 50, so a rule by tarot could lift the refusal for some before the card above is done. (b) When a use Best play names is refused, the bot plays the best listed move without a use, but Best play lists 4 next moves, and in 8 of the 26 states of the owner's where it names one, all 4 use it too ("blind: no move without X listed"). (c) A held Aura can't be given its card through BalatroBot's `use` (use.lua selects cards only for a consumable with `max_highlighted`). (d) A card in hand is matched to the deck ignoring a perma bonus (docs/design.md gap 31, "Not fixed, as small")._
-
-Worth: (a) a shop tarot that goes on cards was the advisor's top pick the bot refused in 10 of its 161 Gold Stake runs (older code; Justice 4, The Hierophant 2, The Moon, The Sun, The Magician, Strength 1 each), its effect on a run not measured; (b) only after a refused use: none in 2 bot runs and the checks by hand of 2026-11-15; (c) none of 130 blind states of the owner's holding a tarot that goes on cards (of 264, the first 13 runs by name) holds an Aura; (d) none of those 130 holds two cards alike but for a perma bonus.
-
-Background:
-```
-balatro-advisor (Rust, this folder). tools/botrun.py `why_not_tarot`, `tarot_to_use`, `play_hand` (the uses before a move, the move without a use after a refusal), `USE_CANT_SELECT`; BalatroBot's use.lua and pack.lua in the bot's BotMods; docs/design.md gaps 2 and 31 and the bot bench paragraph; Best play's 4 next moves (advise/play.rs, `alternatives`).
-```
-
-Prompt:
-```
-1. Where we are now: is the card above done (docs/design.md gap 2)? On the bot's kept shops and the owner's blind states, count how often a shop tarot that goes on cards is the top pick, and how often Best play names a held one in the blinds after.
-2. Lift `why_not_tarot`'s gap 2 refusal for what Best play now names; where a refused use leaves no move without it, have the bot get one (Best play's list, or a second analysis); a held Aura only if BalatroBot's `use` can select its card without a fork of its own.
-3. Check per CLAUDE.md "Test a card by what it changes" (tools/botcheck.py, one bot run where a shop tarot that goes on cards comes up), record in the bot bench paragraph and gap 31, commit and push.
-
-Done = the bot buys and uses the shop tarots that go on cards that the advice values, or gap 31 says why not. Claim it by the queue header's rule; finishing, delete your claim file.
-```
-
 ## Bot runs on rented Colab machines: the pilot, then a batch split between them and the main PC
-
-After: What's left of gap 31: the bot buys shop tarots that go on cards
 
 Where: local (the owner's Colab sign-in is on the main PC)
 
@@ -245,6 +212,30 @@ Done = one click on the page saves the questionable state as a fixture with the 
 ## Found along the way
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## What's left of gap 31: a held Aura, a refused use with no move without it, buying with the slots full, a use beside a tag's pack
+
+Where: any (the bot's native game for the last check: `tools/livecheck.py`)
+
+_In play: nothing on the page; the bot leaves a card the advice would have it take or use._
+
+_What is left of "What's left of gap 31: the bot buys shop tarots that go on cards" (its (a) done 2026-12-22, d816bc2; the letters are that card's). (b) When the game refuses a use Best play names, the bot plays the best listed move without a use, but Best play lists 4 next moves, and in 8 of the 26 states of the owner's where it names one, all 4 use it too ("blind: no move without X listed"). (c) A held Aura, or a shop's, can't be given its card through BalatroBot's `use` (use.lua selects cards only for a consumable with `max_highlighted`). (d) A card in hand is matched to the deck ignoring a perma bonus (docs/design.md gap 31, "Not fixed, as small"). (e) With the consumable slots full the bot can't buy a planet or a tarot it would use at once, where the game's "buy and use" needs no slot (button_callbacks.lua `can_buy_and_use`; BalatroBot's buy.lua refuses); held tarots fill the slots more often since (a). (f) A held tarot the advice would use on the hand a tag's open pack deals stays held: the game allows it there, BalatroBot's `use` only in a blind or a shop (use.lua `requires_state`)._
+
+Worth: (b) only after a refused use: none in the live checks of 2026-12-22 and 2026-12-23 or in 2 bot runs of 2026-11-15; (c) none of 130 blind states of the owner's holding a tarot that goes on cards holds an Aura; (d) none of those 130 holds two cards alike but for a perma bonus; (e) not measured: count "consumable slots are full" and "needs a free consumable slot" in `not_followed`, and `blind_cards`, in the first batch after d816bc2; (f) 6 times in the one live check that met a Charm Tag (BAVANG08 a3-r6, 3 Mega Arcana packs, The Empress held and used in the blind after): count "with a pack open" there too.
+
+Background:
+```
+balatro-advisor (Rust, this folder; the bot is Python). tools/botrun.py `take`, `why_not_tarot`, `tarot_to_use`, `play_hand` (the uses before a move, the move without a use after a refusal), `USE_CANT_SELECT`; BalatroBot's use.lua and buy.lua in the bot's BotMods; docs/design.md gap 31 and the bot bench paragraph; Best play's 4 next moves (advise/play.rs, `alternatives`).
+```
+
+Prompt:
+```
+1. Count (e) and (f) in the first batch after d816bc2 (the Worth line says where). None or a handful that cost nothing: record it in gap 31 and leave the rest parked.
+2. Otherwise let the bot buy and use at once with full slots, as the game does; (b) a move without the refused use (Best play's list, or a second analysis); (c) only if BalatroBot's `use` can select Aura's card without a fork of its own.
+3. Check per CLAUDE.md "Test a card by what it changes" (tools/botcheck.py, then tools/livecheck.py), record in the bot bench paragraph and gap 31, commit and push.
+
+Done = (e) and (f) counted and, if they matter, fixed; (b)-(d) fixed or said why not in gap 31.
+```
 
 ## What's left of gap 21: the edition tags' joker as the shop makes it, one projection for a tag's jokers
 
@@ -1736,7 +1727,7 @@ _Parked 2026-11-21 by the Windows laptop (CLAUDE.md step 2: small, on a gap the 
 
 _Found 2026-11-05 by "A card a consumable changes takes the boss's debuff again": a held The Star in a blind with one hand left, K♣ A♦ Q♦ 9♦ 7♦ 5♥ 4♠ 3♠, Joker, 640 to score (Small Blind, no boss): The Star on K♣ makes a Flush of 656, a sure win; nothing else wins. The quick pass (the live page's first) says "no target in your hand makes your run worth more now", and Best play offers no "use The Star first" move (its pick plays A♦, a 0% chance); the full pass picks K♣ 5♥ 3♠ (which makes the 656 Flush) but gives the tarot a 1% chance this blind (unexplained: not yet read whether `TarotValue::p_win` is this blind's live round there), and its Best play doesn't use The Star either. The target race picks by the Ante 8 projection, and no target is kept when it's as good as the best (register row "A consumable's targets", D8), so a set whose value is the blind it wins loses to not using it. docs/design.md gap 2 names it ("Targets that win this blind but leave a weaker deck aren't tried") and puts its general fix (the race's best sets to Best play as separate uses) after gap 4's, a simulated round that values the deck it leaves; weighing this blind's odds in the race needs neither, since the race already projects the deck each set leaves and `tarot_values` already simulates a set's odds this blind. Changes the moves tried and the valuation (`advise.rs` target race, `tarot_values`, Best play's uses); quick checks plus the history check._
 
-_Seen again 2026-11-15 by "Tarots and spectrals with targets: the advisor names the cards (gap 31), the bot uses them", on the bot's game: seed BAVSMOKE1 (Anaglyph Deck, Gold Stake), the Ante 1 Small Blind with The Star and Death added and one hand left (BalatroBot's `add` and `set`), A♦ Q♥ 10♥ 10♣ 8♥ 7♦ 6♦ 4♠, no jokers, 300 to score. The Star's own value names Q♥ 10♥ 10♣ (A♦ Q♦ 10♦ 10♦ 7♦ is then a Flush of 332, a sure win); the quick pass's Best play discards A♦ 7♦ 6♦ 4♠ without it (69.5%). The bot follows Best play there, and "What's left of gap 31" under "Found along the way" waits on this card._
+_Seen again 2026-11-15 by "Tarots and spectrals with targets: the advisor names the cards (gap 31), the bot uses them", on the bot's game: seed BAVSMOKE1 (Anaglyph Deck, Gold Stake), the Ante 1 Small Blind with The Star and Death added and one hand left (BalatroBot's `add` and `set`), A♦ Q♥ 10♥ 10♣ 8♥ 7♦ 6♦ 4♠, no jokers, 300 to score. The Star's own value names Q♥ 10♥ 10♣ (A♦ Q♦ 10♦ 10♦ 7♦ is then a Flush of 332, a sure win); the quick pass's Best play discards A♦ 7♦ 6♦ 4♠ without it (69.5%). The bot follows Best play there._
 
 Background:
 ```
@@ -1755,8 +1746,6 @@ Done = in a blind, a held tarot whose target wins it is offered as a move and va
 ## Gap 27's deck half: tarots that build toward a hand, valued by where the deck is heading
 
 Where: any (bot runs for the proof)
-
-After: What's left of gap 31: the bot buys shop tarots that go on cards
 
 _In play: one Death or Strength looks like nothing much, though a few of them together make the deck._
 

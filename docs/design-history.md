@@ -1890,8 +1890,9 @@ blinds, as one hadn't been enough, and BAVANG08's ended in a game over in its se
 it: BAVANG05 a7-r17, Death in the next blind on J♥ 2♥ [mult], J♥ becoming the second 2♥ [mult];
 BAVANG08 a3-r6, The Empress in the first blind played, on Q♠ 8♠; BAVANG18 a2-r2, The Hierophant held through two
 blinds and used in the third, on Q♦ 10♠. Three buys, so no rate: how often Best play names one in the
-blinds after isn't counted; a run's `blind_cards` says it (since 7c426a9). What
-buying them does to a run isn't measured.
+blinds after isn't counted; a run's `blind_cards` says it (since 7c426a9). On 2026-12-23 at
+412d099, with "Fix-forward after 5423f8f" in (10a1331), BAVANG05's and BAVANG08's shops gave the same buys
+and the same uses, on the same cards. What buying them does to a run isn't measured.
 
 ## Closed gaps
 
