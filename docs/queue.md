@@ -119,6 +119,29 @@ What it changes: neither the advice nor the bot's own picks; a second way to pla
 4. A way to play anyone can set up: the Vibe runner moved into the repo (`tools/`, with its sandbox: read-only, the agent's own state copy, no MCP servers, the run's earlier data hidden), no path of the owner's vault left in the code (what to hide from the agent: the advisor's data folder and the repo's fixtures, plus a setting), the model and thinking settings, and the setup in docs/development.md: Mistral Vibe installed and signed in on the person's own account (Vibe's own CLI run headless, never its key or token handed to other software), the game run natively or with a window, one command. Other agents (Claude Code, Codex, Gemini) are not in this card: the owner asks for them if wanted.
 5. The README: a short section beside "Benchmark: the advice playing on its own", what the mode is (an LLM decides between blinds, the advice plays the hands, the LLM sees the advice's reading and can test a plan), the one command and what it needs, and one small table with a row per full batch (25 seeds; no pilots, no partial batches): the advice alone, the advice with each model that ran the batch (model and thinking named), and the game view once it has run; wins, runs past Ante 5, the median hours and the allowance per run; date and commit; the owner's own rate stays the context line. The vault note keeps every batch and pilot, with what the agent overrode and why. `tools/status.py --bench` gains the agent batches' rows (its series already name the model and the view).
 
+## Every deck: the advice reads its rules, and the bot plays it
+
+Where: local (short bot runs on each deck; step 1 is the Lua and the code, and runs anywhere)
+
+_Asked for by the owner 2026-12-23, on README's benchmark picture: "i think we should have a card and modifications to play on any pack or whatever these are called"._
+
+_In play: on any of the game's 15 decks the advice counts what that deck does, or says what it leaves out._
+
+Worth: nothing on the runs saved so far, all on Anaglyph Deck: the owner's 53 whose last saves could be read (2026-12-23) and the bot's 363 valid ones. It is for other players, and for the owner on another deck: today nobody knows which decks the advice reads right.
+
+What there is: `tools/botrun.py --deck <NAME> --stake <NAME>` already starts any deck; `--bench` is fixed to Anaglyph Deck at Gold Stake. The advice works from the save, so what a deck changes at the start (cards, hands, discards, slots, money, vouchers) should come with it: not checked. Read by name or rule in the code: Plasma Deck's balance (`engine/board.rs`) and its bigger blinds (`save.rs` `ante_scaling`), Green Deck's money (`save.rs` `no_interest`; its own card, "Green Deck's no-interest rule read in the Lua"), Ghost Deck's Spectral cards in the shop (`save.rs`, `spectral_rate`). `crates/` never mentions Anaglyph Deck: the Double Tags held count in skip-or-play, the one each boss still to come gives (back.lua `Back:trigger_effect`) looks missing, on the owner's own deck.
+
+What it changes: the advice where a deck's rule is missing, and the bot only where a deck stops it. Steps:
+
+1. A table in docs/design.md, a row per deck: what it does (game.lua `P_CENTERS` `b_*`, back.lua `Back:apply_to_run` and `Back:trigger_effect`, and any other place that names a deck), and for each rule whether the advice reads it, where, or that it's missing. Look past the start of a run too: what the projected shops and later antes assume (a deck without face cards, Checkered Deck's two suits, Erratic Deck's random ranks).
+2. One bot run per deck, natively, at Gold Stake, the same seed: it starts, ends without an error, and its plays score what the advice showed. About 15 runs of 15-20 minutes: in parts of 50 minutes, or on Colab. This says the rules are read right, not how well the bot plays a deck.
+3. Fix what steps 1 and 2 find, the largest first, by docs/workflow.md; what is left shows as `not modelled` in the text and the JSON. Anaglyph Deck's coming tags first: that one also moves the benchmark.
+4. `--bench --deck <NAME>`, labelled so its rows never mix with Anaglyph Deck's in `tools/status.py --bench`, and `tools/bench_image.py` naming the deck from the rows. Whole batches on another deck are the owner's call (about 5 hours and 13 Colab units each).
+
+Not in this card: the Challenge Decks, and other stakes ("The bot at Red Deck White Stake, against balatro-engine-sim").
+
+Done = the table, a clean run on each deck, each missing rule fixed or shown as `not modelled`, and README saying which decks were checked.
+
 ## Fix-forward after 682b2bc: LongRun::walk price distortion, boss-contaminated hand_mix, oracle/probe claims, and Paint Brush disposition (gap 12, gap 17)
 
 Where: any (`docs/design.md`, `docs/design-history.md`, `docs/queue.md`, plus step-2 diagnosis/probes on `crates/core/src/advise/value.rs` and `crates/core/src/advise.rs`; no production advice change until step-2 checks warrant one)
