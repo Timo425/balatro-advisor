@@ -2425,7 +2425,7 @@ fn score_detected_with_meta<R: Rolls + ?Sized>(
 }
 
 /// Zero-allocation fast scoring path returning only the scalar fields needed by simulation search
-/// (`best_play_among`, `mean_score`, `play_reach`, `burn_scores`, `typical_hands_detail`).
+/// (`best_play_among`, `mean_score`, `play_reach`, `burn_scores`).
 /// Uses the exact same `score_arranged_core` / `score_detected_with_meta` rules as `score_detected`.
 pub(crate) fn score_eval_with_meta<R: Rolls + ?Sized>(
     b: &Board,

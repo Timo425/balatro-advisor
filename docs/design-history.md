@@ -1920,6 +1920,75 @@ at the end of this section with the next number.
     offer (M9T2ND47 a6-r13) read 0.9923 of the run's value for 0.9915.
   - A second set of growth runs played for the counts alone, for its time.
 
+### H93
+
+- **Done 2026-12-23** (the queue card "Typical hands moved on by the engine's own after-hand
+  step"; follows ba61986): the typical hand's rounds are moved on by `Board::after_hand`, the step
+  the simulated rounds take, instead of a copy of part of it, and each deal's play is the best on
+  the board as it then stands. Counted since: what a round's hands grow, wear down or use up
+  (Green Joker, Ride the Bus, Obelisk, Vampire, Ice Cream, Seltzer), Space Joker's levels, the
+  money, and Loyalty Card's turn. A round starts from your jokers' numbers as they are now
+  ("scaling jokers keep their current value in the blinds ahead"), but for the run's hands played,
+  which the game never resets (state_events.lua, `G.GAME.hands_played`): each round starts one
+  further on than the last one did, so over six rounds every hand of a round meets every turn of
+  Loyalty Card once. Before, every deal had the save's count, so all paid ×4 or none. (Counting h
+  on each round, as rounds played to the end would, puts the ×4 at the same places of every round
+  where h and 6 share a factor: at 4 hands, beside Acrobat, it read +67% or +33% by the count now.)
+
+  **Measured** by a scratch probe (the fixtures repo's `patches/typical-hands-probe-2026-12-23.patch`
+  on 69f3636, its rows and scripts in `reviews/typical-hands-2026-12-23/`): each joker's factor on
+  the score (the board without it over the board with it for one you own; with it over without for
+  one the shops offer), from the typical hand (300 deals, the mean of seeds 42, 1 and 2) against
+  simulated rounds at a target no board reaches, so every hand is played (600 rounds for owned
+  jokers, 150 for the pool's), Loyalty Card's count taken the same way in both. The error is the
+  mean of |log(typical / simulated)|; ± is one standard error by fixture (68 distinct joker sets on
+  the 80 fixtures: ± 0.0042 where the owned gain says 0.0039). Three samples: the jokers owned on every
+  fixture; every pool joker on 12 shops of different seeds, picked by name; and
+  34 pool jokers, mostly those a round's hands touch, on the 55 shop, pack and blind-select fixtures
+  (the 12 shops among them: 367 rows are in both, so the last two aren't independent).
+
+  | Version | 348 owned | 1,686 offered, every joker, 12 shops | 1,709 offered, 34 jokers, 55 fixtures |
+  |---|---|---|---|
+  | before: part of the step, the play as at a first hand | 0.115 | 0.064 | 0.083 |
+  | the engine's step, the play as at a first hand | 0.106 | 0.059 | 0.071 |
+  | **the engine's step, the play at its own hand (kept)** | 0.107 | 0.059 | 0.071 |
+  | that, the held cards kept, the hand filled from the round's pile | 0.138 | 0.067 | 0.082 |
+  | that, a short play topped up as the simulated player's (`with_fillers`) | 0.104 | 0.059 | 0.068 |
+
+  *The gain:* −0.0073 ± 0.0039 owned, −0.0048 ± 0.0009 and −0.0121 ± 0.0015 offered; without
+  Loyalty Card −0.0012 ± 0.0021, −0.0027 ± 0.0009 and −0.0031 ± 0.0014. Loyalty
+  Card is 84%, 44% and 75% of it (0.545 → 0.014 on 4 owned, 0.358 → 0.063 on 53 offered). Closer too: Ice Cream (0.207 → 0.068
+  on 6 owned, 0.140 → 0.105 on 51 offered) and, offered, Obelisk (0.119 → 0.064), Space Joker
+  (0.045 → 0.027) and Vampire (0.034 → 0.018).
+  *Further off:* offered, Ride the Bus (0.022 → 0.049 on 53: ×1.10 where the rounds say ×1.04; the
+  4 owned closer, 0.296 → 0.198) and Square Joker (0.023 → 0.053 on 52; 0.204 → 0.247 on 6 owned);
+  Card Sharp (0.073 → 0.095 on 46; 0.067 → 0.089 on 12 owned); owned, Green Joker (0.147 → 0.180 on
+  16; offered closer) and Obelisk (0.092 → 0.232 on its one row). Card Sharp's is the play chosen at
+  its own hand (below). Green Joker's is likely the discards, which take 1 Mult each in the rounds
+  and none here. The others' causes are open; with a short play topped up Square Joker reads closer.
+  *The card's own case* (FHEJG3QR a3-r4, fixture drunkard_obelisk_sell_screen) is mostly still there:
+  Card Sharp's share reads 29%, 27% before, where the rounds say 33%; Obelisk's 26%, 14% before,
+  where they say 5%.
+  *The play at its own hand* reads slightly further off than the play as at a first hand (+0.0010 ±
+  0.0005 owned, +0.0004 ± 0.0005 and +0.0012 ± 0.0004 offered, with Loyalty Card's count taken one
+  way in both; the table's kept row also has the count's new turn), Card Sharp most (0.089 against 0.060
+  owned, 0.095 against 0.071 offered: ×1.72 where the rounds say ×1.65 and the first hand's play
+  ×1.62). Card Sharp had no lean before (a signed error of +0.005 owned, 0.000 and −0.028 offered;
+  the card's "reads low" was one board's) and leans high now (+0.09 and +0.04 offered; owned, its
+  share reads 42.6% on average, 40.4% before, where the rounds say 41.1%). Kept against that by choice, not by the measure: no player picks a hand as if
+  Card Sharp's ×3 weren't there. That the first hand's play offsets something else the deals leave
+  out, the discards for one, is a guess.
+  *Not kept: the held cards,* which the card asked for. Kept alone they read worse.
+  With a short play topped up the evidence is mixed: −0.0031 ± 0.0037 owned, −0.0002 ± 0.0019 on
+  every joker of the 12 shops, −0.0027 ± 0.0016 on the 34 jokers; some jokers closer (Half, Square,
+  Juggler), some further off (Erosion, Raised Fist, Blackboard). Fresh deals stay because every board
+  compared then sees the same hands; the luck of the deals is up to a third more without that (a
+  seed's spread 0.012 against 0.009 owned, 0.015 against 0.013 on the 12 shops, 0.024 against 0.021 on
+  the 34 jokers; at the pool screen's 100 deals not measured). Worth another look only with discards.
+  *What is left of the error:* on the boards with a Burglar, where neither side discards, it is
+  0.050 (26 jokers) against 0.112 on the others, so much of it looks like the discards (suggestive: 4
+  fixtures). A typical hand that discards is a simulated round, which the page has beside it.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6

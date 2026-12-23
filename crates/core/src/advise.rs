@@ -4613,7 +4613,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
 /// added where they apply
 const HEURISTICS: [&str; 9] = [
         "Blind odds use a simple play/discard policy, not perfect play.",
-        "The typical hand (each joker's share, a joker's score gain): the best play on fresh deals of your full deck, each deal a hand of a round dealt in turn, with the hands before it in that round counted (the hand types played: Card Sharp pays on a type the round played already, Supernova and Obelisk read the counts; the hands left: Acrobat and Dusk on its last; the cards left to draw: Blue Joker); its mean is a hand's, so a joker that adds hands moves it only through those. Heuristic: each play chosen as at a round's first hand, every round played to its last hand, the hands before not keeping their held cards; not modelled: what the hands before grow or wear down (Green Joker, Ice Cream), Loyalty Card's count of hands played.",
+        "The typical hand (each joker's share, a joker's score gain): the best play on fresh deals of your full deck, each deal a hand of a round dealt in turn, played on what the hands before it in that round leave (the hand types played: Card Sharp, Supernova; jokers grown, worn down or used up: Green Joker, Obelisk, Ice Cream; the hands left: Acrobat, Dusk; the money; the cards left to draw: Blue Joker), each round starting from your jokers as they are now (Loyalty Card's turn taken as likely at any hand, whatever its count is now); its mean is a hand's, so a joker that adds hands moves it only through what those hands leave. Heuristic: no card discarded, every round played to its last hand, the hands before not keeping their held cards. Not modelled: anything a discard does (to a joker: Green Joker, Ramen, Castle, Yorick, Hit the Road; what it levels or pays: Burnt Joker, Faceless Joker) and what a hand does to its cards (Hiker, Midas Mask, Vampire's stripped cards, a Glass card broken).",
         "Card order within a play: +Mult cards first, Glass/Polychrome last.",
         "Every board is valued with its jokers as you'd arrange them (yours, the one each option leaves, and every board projected to Ante 8); where a joker you buy goes is the order advice once you have it. The order: the one worth most on 64 fixed deals of this run's round (each deal's play chosen with the jokers whose place can change a score sorted by what they are, so the same jokers however they're listed are one board, but beside a Ceremonial Dagger; at the round's first hand and its last, its rolls' floor and ceiling, averaged), times the hands the blind's start gives it (a Blueprint copying Burglar); every order of those jokers up to 6 of them, swaps of two past that from two fixed starts, equal orders with the ×Mult jokers last; the order advice searched again from the order as they sit (equal orders keep it), on each deal's play chosen in it, and keeping the order below a 0.5% gain; Ceremonial Dagger and the joker to its right held where they sit, its eat not modelled (heuristic: not the discards a copy takes or its money at the round's end). In a blind too (not under Amber Acorn, whose jokers are face down), and every hand scored, in the simulated rounds, Best play and the order search, is scored with the jokers in the order worth most for that hand, of the order valued and that order with a Blueprint or Brainstorm set beside each joker it can copy (by the hand's chips, a chance joker's rolls at their floor and ceiling averaged, chosen on what you see before playing: a face-down card taken as doing nothing, under The Hook without its discard and kept only where the hand with it scores no less; heuristic: one copy moved at a time, kept only with no lower floor, no less money and the jokers' own changes as on the row; your discards, the blind's start and the round's end play on the row as it rests (The Hook's discard on the order set for the hand); orders of equal worth go to the one worth most as the jokers rest, and where your order's hands score as much, a better resting place is named by its gain as the jokers rest).",
         "Scaling jokers keep their current value in the blinds ahead. By Ante 8, the ones a round changes grow or fade as the simulated player's rounds at this ante's plain blind sizes leave them (yours by a player that plays to the round's goals, their worths from a projection that keeps them, Yorick's count by its progress toward its next ×Mult, linear over its turn: heuristic; a shop joker's by a player that plays only to win); the rest by a table.",
@@ -15514,6 +15514,18 @@ mod tests {
         let a = analyze(&r, GameData::bundled(), None, &quick());
         let sharp = a.jokers.iter().find(|j| j.key == "j_card_sharp").expect("owned");
         assert!(sharp.score_share > 0.1, "{}", sharp.score_share);
+    }
+
+    #[test]
+    fn loyalty_cards_share_doesnt_hang_on_its_count_now() {
+        // card.lua: ×4 on every 6th hand of the run, so about a third of the score beside a Joker
+        // (1 − 1/1.5) over the rounds ahead; 5 hands played, the next hand its turn, isn't every
+        // hand's ×4 (0.75)
+        let mut r = shop_run(&[("j_joker", None, None), ("j_loyalty_card", None, None)], &[]);
+        r.hands_played = 5;
+        let a = analyze(&r, GameData::bundled(), None, &quick());
+        let share = a.jokers.iter().find(|j| j.key == "j_loyalty_card").expect("owned").score_share;
+        assert!((share - 1.0 / 3.0).abs() < 0.1, "{share}");
     }
 
     #[test]

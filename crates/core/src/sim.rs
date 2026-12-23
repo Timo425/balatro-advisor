@@ -5941,20 +5941,22 @@ pub fn typical_hands(b: &Board, deck: &[Card], hand_size: usize, samples: usize,
 
 /// Like `typical_hands`, with the hand type each deal's best play was. The deals stand for the
 /// hands of rounds the board `b` starts (`b.hands_left` hands, each played): deal i is hand
-/// i mod h of its round, scored with some of what the hands before it in that round leave, as
-/// the game counts it (`Board::after_hand`, engine/score.rs `make_pass`): its hand types'
-/// `played_this_round` and `played`, the hands left (the round's final hand at the last), the
-/// cards drawn to replace those played (`deck_remaining`). So Card Sharp (×Mult on a hand type
-/// already played this round) pays as often as the deals repeat a type, Acrobat and Dusk on a
-/// round's last hand, Supernova and Obelisk on the counts the round's hands leave, Blue Joker on
-/// the cards left to draw; a board none of whose jokers reads them scores each deal as a round's
-/// first hand. The mean is a hand's: a joker that adds hands moves it only through these. Each
-/// deal's play is the best at a round's first hand (not chosen again at a later one), dealt
-/// fresh from the full deck (the hand before's held cards not kept); the discards are the
-/// board's at every hand (`advise` `Ctx::typical_n` scores them kept and burnt); the round is
-/// played to its last hand, however soon it would be won. Not counted: the rest of what
-/// `after_hand` moves, what the hands before grow or wear down (Green Joker, Ice Cream) and the
-/// run's hands played (`hands_played`, Loyalty Card's turn).
+/// i mod h of its round, its play the best on the board the hands before it in that round leave
+/// (`Board::after_hand`, the game's own step: the hand types played, Card Sharp, Supernova; the
+/// jokers grown, worn down or used up, Green Joker, Ice Cream; the hands left, Acrobat; the money),
+/// the cards played replaced from the pile (`deck_remaining`, Blue Joker). A round starts from `b`
+/// again, its jokers' numbers as they are now, but for the run's hands played (Loyalty Card's turn),
+/// which the game never resets (state_events.lua: `G.GAME.hands_played`): each round's one on from
+/// the last one's start, so over six rounds each hand of a round meets every turn once, whatever
+/// the count is now and however many hands a round has (real rounds end after more or fewer hands;
+/// h on each round would put the ×4 at the same places of every round where h and 6 share a
+/// factor). A board on which a hand leaves nothing the next one reads scores each deal as a round's
+/// first hand. The mean is a hand's: a joker that adds hands moves it only through what its hands
+/// leave. Each deal is dealt fresh from the full deck, so every board compared sees the same cards:
+/// the hand before's held cards aren't kept (what keeping them reads: docs/design-history.md H93).
+/// Not counted: discards (the board's at every hand; `advise` `Ctx::typical_n` scores them kept and
+/// burnt) and anything they do, what a hand does to its cards (Hiker, Midas Mask, Vampire's stripped
+/// cards, Glass broken); the round is played to its last hand, however soon it would be won.
 pub fn typical_hands_detail(b: &Board, deck: &[Card], hand_size: usize, samples: usize, seed: u64) -> Vec<(f64, HandType)> {
     // Separate streams: deals must be identical across the boards being compared, and a
     // joker that adds a random roll (Lucky card, Bloodstone…) must not shift later deals.
@@ -5963,33 +5965,29 @@ pub fn typical_hands_detail(b: &Board, deck: &[Card], hand_size: usize, samples:
     let mut d = deck.to_vec();
     let mut b = b.clone();
     b.deck_remaining = (deck.len().saturating_sub(hand_size)) as i64;
-    let meta = score::BoardMeta::of(&b);
-    let hands = b.hands_left.max(1) as usize;
-    // the round's hand in play: `b` at its first, the counts of the hands before it after
+    let hands = b.hands_left.max(1);
+    b.hands_left = hands;
+    // the round's hand in play: `b` at its first, what the hands before it leave after
     let mut at = b.clone();
-    (0..samples)
-        .filter_map(|i| {
-            if i % hands == 0 {
-                at.clone_from(&b);
-            }
-            at.hands_left = (hands - i % hands) as i64;
-            shuffle(&mut d, &mut rng);
-            let hand = &d[..hand_size.min(d.len())];
-            best_play(&b, hand).map(|p| {
-                let played: Vec<Card> = p.cards.iter().map(|&i| hand[i]).collect();
-                let held: Vec<Card> = (0..hand.len()).filter(|i| !p.cards.contains(i)).map(|i| hand[i]).collect();
-                let info = hand::detect(&played, meta.flags);
-                let s = score::score_eval_with_meta(&at, &meta, &played, &held, info, &mut rolls).score;
-                // what the hand leaves the next of the round: its type played (engine/score.rs
-                // `make_pass`, at `info.hand`, which the score was taken at), its cards replaced
-                let l = &mut at.levels[info.hand as usize];
-                l.played_this_round += 1;
-                l.played += 1;
-                at.deck_remaining = (at.deck_remaining - played.len() as i64).max(0);
-                (s, p.hand)
-            })
-        })
-        .collect()
+    let mut rounds = 0;
+    let mut out = Vec::with_capacity(samples);
+    for i in 0..samples {
+        if i > 0 && at.hands_left == 0 {
+            rounds += 1;
+            at.clone_from(&b);
+            at.hands_played = b.hands_played + rounds;
+        }
+        shuffle(&mut d, &mut rng);
+        let hand = &d[..hand_size.min(d.len())];
+        let Some(p) = best_play(&at, hand) else { continue };
+        let played: Vec<Card> = p.cards.iter().map(|&i| hand[i]).collect();
+        let held: Vec<Card> = (0..hand.len()).filter(|i| !p.cards.contains(i)).map(|i| hand[i]).collect();
+        let o = score::score(&at, &played, &held, &mut rolls, false);
+        out.push((o.score, p.hand));
+        let _ = at.after_hand(&o);
+        at.deck_remaining = (at.deck_remaining - played.len() as i64).max(0);
+    }
+    out
 }
 
 /// Rounds `range` one by one, each drawing the same cards as round i of `round_odds`.
@@ -9124,6 +9122,60 @@ mod tests {
         assert_eq!(mean(&typical(&["j_joker", "j_card_sharp"], 1)), mean(&typical(&["j_joker"], 1)), "a round of one hand never plays a type again");
         let acrobat = mean(&typical(&["j_joker", "j_acrobat"], 4)) / plain;
         assert!((acrobat - 1.5).abs() < 0.25, "Acrobat's ×3 on the last of 4 hands: {acrobat}");
+    }
+
+    #[test]
+    fn a_typical_round_moves_on_as_the_engine_steps_it() {
+        // What a hand leaves reaches the round's next ones (`Board::after_hand`), and the next
+        // round starts from the jokers as they are now, but for the run's hands played
+        let deck = standard_deck();
+        let on = |b: &Board| typical_hands(b, &deck, 8, 48, 5);
+        let mut b = sample_board(&["j_joker"]);
+        b.hands_left = 4;
+        let plain = on(&b);
+        // card.lua: Green Joker's Mult grows by 1 before each hand scores: +1, +2, +3, +4 in each
+        // round, scored as a Joker holding that much would
+        let mut green = b.clone();
+        green.jokers[0] = Joker::from_key("j_green_joker", crate::data::GameData::bundled()).unwrap();
+        let by_hand: Vec<Vec<f64>> = (1..=4)
+            .map(|m| {
+                let mut b = b.clone();
+                b.jokers[0].mult = m as f64;
+                on(&b)
+            })
+            .collect();
+        let grown: Vec<f64> = (0..48).map(|i| by_hand[i % 4][i]).collect();
+        assert_eq!(on(&green), grown, "Green Joker grown by the round's hands before, from its Mult now again each round");
+        // Ice Cream (−5 Chips a hand, gone at none) with 5 Chips left: on each round's first hand
+        // alone, then used up until the next round
+        let mut ice = b.clone();
+        ice.jokers.push(Joker::from_key("j_ice_cream", crate::data::GameData::bundled()).unwrap());
+        ice.jokers[1].extra.chips = 5.0;
+        let ice = on(&ice);
+        assert!((0..48).all(|i| if i % 4 == 0 { ice[i] > plain[i] } else { ice[i] == plain[i] }), "{ice:?} against {plain:?}");
+        // each hand's play is the best on the board as it then stands: with Card Sharp some later
+        // hands play a type the round has played, where the first hand's best was another
+        let types = |b: &Board| typical_hands_detail(b, &deck, 8, 48, 5).into_iter().map(|x| x.1).collect::<Vec<HandType>>();
+        let mut sharp = b.clone();
+        sharp.jokers.push(Joker::from_key("j_card_sharp", crate::data::GameData::bundled()).unwrap());
+        let (plain_types, sharp_types) = (types(&b), types(&sharp));
+        let moved: Vec<usize> = (0..48).filter(|&i| sharp_types[i] != plain_types[i]).collect();
+        assert!(!moved.is_empty(), "no play chosen for Card Sharp's repeat");
+        assert!(moved.iter().all(|&i| sharp_types[i - i % 4..i].contains(&sharp_types[i])), "{moved:?}");
+        // Loyalty Card's ×4 (every 6th hand of the run) comes as often at each hand of a round,
+        // whatever its count is now and however many hands the round has: over 12 rounds, twice at
+        // each (4 hands taken one round after another would put it on the 2nd and 4th alone)
+        for (hands, played) in [(4, 0), (4, 1), (4, 5), (3, 2), (5, 0), (6, 3), (7, 4)] {
+            let mut b = b.clone();
+            (b.hands_left, b.hands_played) = (hands, played);
+            let deals = 12 * hands as usize;
+            let plain = typical_hands(&b, &deck, 8, deals, 5);
+            b.jokers.push(Joker::from_key("j_loyalty_card", crate::data::GameData::bundled()).unwrap());
+            let with = typical_hands(&b, &deck, 8, deals, 5);
+            let mut at_hand = vec![0; hands as usize];
+            (0..deals).filter(|&i| with[i] > plain[i]).for_each(|i| at_hand[i % hands as usize] += 1);
+            assert_eq!(at_hand, vec![2; hands as usize], "{hands} hands a round, {played} played");
+        }
     }
 
     #[test]
