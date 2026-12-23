@@ -190,7 +190,7 @@ Where: local (short bot runs on each deck; step 1 is the Lua and the code, and r
 
 After: Anaglyph Deck: the rest of what its tags do (gap 21, gap 39 (a5))
 
-_The owner's order, 2026-12-23: this place in the queue is fine, but Anaglyph Deck's own gaps come first ("if we dilute it to all kinds of decks [...] im much less likely to notice such gaps later"): the three cards above, and "What's left of gap 21"._
+_The owner, 2026-12-23: its place isn't pinned. The next direction check is free to move it by what it is worth in play, but Anaglyph Deck's own gaps stay ahead of it wherever it goes ("if we dilute it to all kinds of decks [...] im much less likely to notice such gaps later"): the three cards above, and "What's left of gap 21"._
 
 _Asked for by the owner 2026-12-23, on README's benchmark picture: "i think we should have a card and modifications to play on any pack or whatever these are called"._
 
