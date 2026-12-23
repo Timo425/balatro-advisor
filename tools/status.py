@@ -517,12 +517,15 @@ def bot(args):
         behind = int(behind) if behind else None
         last = max(r["time"] for r in rs)
         decks = collections.Counter(f"{r['deck']}/{r['stake']}" for r in rs)
-        antes = sorted(r["ante"] for r in rs)
+        # each run's ante beside its minutes (`ante/minutes`, by ante): what a run's length buys
+        # (queue card "What each part of the depth buys"; `?` where a run logged no minutes)
+        antes = " ".join(f"{r['ante']}/{round(r['minutes']) if r.get('minutes') is not None else '?'}"
+                         for r in sorted(rs, key=lambda r: (r["ante"], r.get("minutes") or 0)))
         reach = sorted(r["ante2_reach"] for r in rs if r.get("ante2_reach") is not None)
         missed = collections.Counter(m.split(":", 1)[0] + ":" + " ".join(m.split(":", 1)[1].split()[:2]) if ":" in m else m
                                      for r in rs for m in r.get("not_followed") or [])
         print(f"{machine + ': ' if several else ''}{base}{' (modified checkout)' if c.endswith('+') else ''}{f' [{label}]' if label else ''} ({behind if behind is not None else '?'} commits behind HEAD, last run {day(last)}){stale(days=age_days(last), commits=behind, args=args)}: "
-              f"{len(rs)} runs ({', '.join(f'{k} x{n}' for k, n in decks.items())}), antes {antes}, "
+              f"{len(rs)} runs ({', '.join(f'{k} x{n}' for k, n in decks.items())}), ante/minutes {antes}, "
               f"wins {sum(1 for r in rs if r.get('won'))}, restarts {sum(1 for r in rs if r.get('restarted'))}"
               + (f", ante2_reach median {reach[len(reach) // 2]:.2f}" if reach else ""))
         if missed:

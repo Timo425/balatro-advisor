@@ -1490,6 +1490,109 @@ at the end of this section with the next number.
   Left: gap 4's "Left" (waiting read low, close calls that turn on the seed; the queue's "What's
   left of gap 4"), and the bot's shop tarots (the queue's "What's left of gap 31").
 
+### H89
+
+- **Measured 2026-12-23** (on 68fcaa5, the cloud VM, 4 vCPUs, `hostname` vm; the queue card "What
+  each part of the depth buys"): what each budget of the depth costs in time and moves in picks,
+  each turned down (three also up) alone. Nothing in the advice changed. The budgets were turned
+  by a measurement patch (`BAV_DEPTH=<name>=<value>`, read once; unset, the analyses on the timing
+  set came out the same as 68fcaa5's, field for field): the fixtures repo's
+  `patches/depth-knobs-2026-12-23.patch`, with the raw runs in `reviews/depth-table-2026-12-23/`.
+  Where it was measured: the timing set (one run a row: a row that touches nothing there moved by up to
+  ±4% on hands and ±1.5% on shops; `tools/timing.py`, two runs a state with the builds taking turns, on the
+  rows marked ‡); the history check's 129 in-blind states of its 350 sample (Best play's quick
+  pass); 48 of the 144 judge shops (every third line of `shop_judge_states.txt`: 144 took about
+  45 minutes a run here). Every moved pick was judged: `history_judge` run at the row's own depth,
+  because it judges only where its own pick is "after's"; `shop_judge` at the default depth (it
+  plays both options on, no own pick). The history judge plays on with the analysis' own goals
+  and policy, which a row's depth moves, so it leans to the side whose depth it runs at (below):
+  the rows that move what it plays on with (By Ante 8's rounds, the look-ahead, the growth runs,
+  the deck changes' rounds) were judged a second time mirrored, before = the row and after = the
+  base at the default depth, which puts that lean on the base's side. The round cap doesn't move
+  the judge's own play (it plays three times the fixed cap); the face-down draws do in part (its
+  oracle's own decisions keep 4 draws, the futures it plays use the row's), which leans it to the
+  row's side.
+  A face-down card was in 4 of the 129 in-blind states only, so the face-down draws have rows of their own on 32
+  of the owner's face-down hands, 2 a seed from 16 seeds (`tools/find_saves.py face_down
+  --screen selecting_hand --copy-to`).
+
+  **What noise alone moves (the yardstick).** The analysis' seed changed (42 → 43), nothing
+  else: 57 of 129 Best play picks move (the judge counts 58: 8 better, 0 worse, 26 tie, 19
+  unclear, 5 it can't judge). The same pairs judged the other way round (seed 42's picks against seed 43's,
+  at seed 42) read 4 better, 3 worse, 25 tie, 23 unclear: seed 42's picks better on 4. Most
+  moves are between moves of the same value. Every pair the seed-43 judge found better (7)
+  reverses at seed 42 (+7.5%, +1.8% and +3.2% for seed 43's picks read +1.0%, +0.1% and +5.9% for
+  seed 42's, far past their standard errors); of the mirror's 3 worse, 2 agree in sign; over the
+  51 pairs judged both ways, each judge favours its own side on 32 and the other on 16. The judge
+  leans to the side whose depth it runs at (measured); that it is its play-on goals and policy is
+  a hypothesis, and pairs picked by one reading's verdict also regress to the mean. A turned-down budget keeps every random stream, so it moves fewer picks than a
+  new seed however much it changes their value: the 57 is how far a different draw alone moves
+  the picks, not what a cut may move. In the shops, 4
+  of 48 top options move (1 worse, 2 even, 1 a Standard Pack the judge can't play) and 18 of 48
+  lists of the top three change.
+
+  **Where a shop's time goes** (the five timing shops, 82 s): the shop options step 33% (`shop_options`:
+  the packs, tarots, planets, vouchers and the reroll; no budget turned here reaches most of it), By Ante 8 21%, the pool's
+  screen 11%, saves 10%, the step logged as "outlook" 9% (skip-or-play's work and the outlook), the pool's refine 8%. A hand's quick pass
+  (22 s): Best play 52%, the growth played for 14%, the step logged as "shop options" (the held consumables' values) 14%.
+
+  | Budget (register) | Turned to | Time (timing set) | Best play picks moved (judged) | Shop tops moved (judged) |
+  |---|---|---|---|---|
+  | none (another seed) | seed 43 | — | 57 of 129 (8 better, 0 worse; mirrored: seed 42's 4 better, 3 worse) | 4 of 48 (1 worse); 18 top-3 lists |
+  | By Ante 8: rounds a projected board (48) ‡ | 24 | hands −5%, shops −7% | 8 (5 tie, 3 unclear; mirrored 6 tie, 2 unclear) | 0; 3 top-3 lists |
+  | the pool's screen (`screen_sims` 60) ‡ | 30 | shops −7% | not run † | 2 (both even); 4 lists |
+  | the pool's refine (`rescue_top` 12) ‡ | 6 | shops −3% | not run † | 0; 2 lists |
+  | the three above together ‡ | half each | hands −4%, shops −16% | not run | not run |
+  | the money's walks (2000) | 1000 | shops −1.4% (within noise) | not run † | 0; 8 lists |
+  | deck changes' rounds (300) | 150 | shops −1.3% (within noise) | 10 (11 with targets): 4 better, 3 tie, 1 unclear, 3 can't judge; mirrored 3 better for the base, 2 tie, 3 unclear, 3 can't: not settled § | 0; 2 lists |
+  | growth runs (`GROWTH_CHAINS` 16) | 8 | within noise | 4 (3 tie, 1 can't judge; mirrored 3 tie, 1 unclear) | 0; 0 lists |
+  | look-ahead futures (8) ‡ | 4 | hands −5%, shops 0 | 5 (3 tie, 2 unclear; mirrored the same) | 0; 0 lists (the shops' values move in the fifth digit) |
+  | look-ahead futures (8) | 16 | hands +12% | 6 (1 worse −1.1%, 1 tie, 4 unclear; mirrored 1 tie, 5 unclear, that one +0.8% ± 0.4 for the base) | — |
+  | Best play's round cap (`compare::MAX` 1,600) ‡ | 800 | hands −3% | 13 (1 worse −4.4%, 4 tie, 8 unclear) | not reached |
+  | Best play's round cap | 3,200 | hands within noise | 8 (1 better +3.0% ± 1.2, 1 tie, 6 unclear; that pick also +3.1% ± 1.2 against the base's at the default depth, in the seed's mirror) | — |
+  | face-down draws (`UNSEEN_DRAWS` 4) | 2 | the slow state 89 → 52 s; the 32 face-down hands 313 → 146 s | 11 of 32 (1 worse −12.2% ± 4.1, 5 tie, 5 unclear) | — |
+  | face-down draws | 8 | the slow state 89 → 235 s; the 32 hands 313 → 709 s | 8 of 32 (4 tie, 4 unclear, from −0.05% to +2.1%) | — |
+
+  ‡: `tools/timing.py` (each state twice, the builds in turns); the rest one run each. The shop
+  check's own times agree (screen −9.4%, refine −7.1%, By Ante 8 −7.3%) but moved −1.2% and −1.7%
+  on rows that change nothing there. One run at look-ahead 4 timed the shops +35%: its picks and
+  lists came out the same as the base's, and the VM was replaced minutes later, so that time is
+  the VM's, not the row's. "Not reached": the quick pass in a blind doesn't run that budget. †:
+  no history run; the five timing hands came out identical, but they hold no consumable, and the
+  pool's screen rounds also screen held tarots (`TarotBudget`), so a blind with one may move. §:
+  on three pairs where a Death's target moved (LK1JWUX3 a6-r14, MXW8ATQD a3-r6, IBGHV1IW a2-r4)
+  each judge rates its own side's pick better, +8.1% against +8.6%, +2.7% against +11.5%, +1.8%
+  against +3.7%: the judge re-chooses the target by its own deck values, and its lean is largest
+  there (a queue card).
+
+  **What it argues for** (cut nothing here; the queue's follow-ups). Costs much, nothing judged
+  worse either way round: By Ante 8's rounds, the pool's screen and refine, together 16% of a
+  shop and 4% of a hand (timing.py); the screen and refine are work before a shop's first ranking
+  that no deadline can stop. Their history picks were judged for By Ante 8's rounds only, the
+  three together not at all, and the 48 shops hold no open pack. The look-ahead at 4 the same
+  way: 5% of a hand, 5 picks moved, none judged worse either way round. Small for what they'd
+  save: the walks, the deck changes' rounds and the growth runs (within the timing's noise), and
+  the deck changes' rounds move Best play's held-tarot picks (10 of 129) where the judge can't
+  settle them. Kept as they are: Best play's round cap (half: 3% of a hand, one pick judged
+  worse, as gap 1 found on 2026-11-14) and the face-down draws (half: the biggest saving here,
+  half the time on face-down hands, one pick judged 12% worse, by a judge that leans to the row's
+  side if anything; the owner's "go all out" keeps the page at 4, the bot could take 2: a card).
+  More depth: look-ahead 16 (+12% of a hand) moved one pick worse and none better; 8 face-down
+  draws (+127%) none shown better; the cap at 3,200 moved one pick better (+3.0%, also seen from
+  the other side) at no time measurable on the timing set and +2% on the history check's run:
+  the one sign that more depth there pays, on one state (a new seed at 1,600 picks the same move,
+  so it may be a noisy race at 1,600 as much as depth). Depth that follows the stakes: the
+  face-down draws already stop once the draws left can't outvote the ones made (`unseen_done`),
+  and Best play's race stops near-ties at the cap only (gap 1); a race stopped once every move
+  still in is within a margin wasn't tried for the pool's screen and refine or By Ante 8 (gap
+  20's question), nor rounds spent where a round's chance is in the middle. Not reachable by any
+  budget turned here: the shop options step, a third of a shop.
+  Not measured: rounds per board (`sims`, H2: 300 → 100 saved 13%), Best play's search budget
+  (gap 1), the swap and target races' budgets, the saves step, the second valuation where money
+  past the cap keeps or lets go other jokers (`same_fates`, amended onto the card on 2026-12-22,
+  after these runs' base); a full 144-shop check of any row;
+  the bot's play at any setting.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6
