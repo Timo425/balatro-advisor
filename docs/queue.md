@@ -39,6 +39,7 @@ Older checks and finished steps: [queue-history.md](queue-history.md). Words lik
 Finished since the last direction check:
 The history judge leans to the depth it runs at
 What a shop's "shop options" step spends a third of the shop on
+Best play's round cap at 3,200
 
 ## Queue
 
@@ -989,6 +990,18 @@ Done = one click on the page saves the questionable state as a fixture with the 
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
 
+## Best play's rounds past 1,024 where no pick parts: the face-down hands' and The Mark's time
+
+Where: any (the owner's face-down hands, `tools/timing.py`, the history check on them)
+
+_In play: a hand with face-down cards gets its advice about a sixth sooner, the pick the same._
+
+_Found 2026-12-23 by "Best play's round cap at 3,200" (gap 1): the cap's extra rounds cost most where they moved nothing._
+
+Worth: the cap at 3,200 (on 8831a43) cost the owner's 32 face-down hands 309 → 355 s (+15%, `tools/timing.py`, two runs each; GA74B7U3 a4-r11's two saves 86 → 117 s, the other 30 +7%) and The Mark's slow state (7JR7ZTZ6 a7-r22) 84 → 97 s (+15%), for 1 pick moved there (unclear) and none on that moment; the timing set's hands paid +3% (within noise), and the 6 moments of the history sample whose pick moved got a pick closer to the best (mean 0.69 points). Not measured: how many face-down hands' races run past 1,024 rounds, and what a stop there would move.
+
+What's wrong: the race spends the same rounds on near-ties whatever the hand, so the boards where a raced round costs most (face-down cards: each decision voted over draws, gap 25) pay most for the depth (gap 20's question, depth that follows the stakes). What it changes: a stop for the race past 1,024 rounds tied to what a round costs or to how far apart the moves still in can be (a heuristic, labelled), first measured on the face-down hands both sides; the history check on `BAV_HOLDS=face_down` and the full sample, the reference on the moved picks. Kept only where no pick reads worse. Test level 1.
+
 ## The history judge plays each pick's own consumable target
 
 Where: any (`tests/history.rs`, `tests/history_picks.rs`, the judge's path in `advise/play.rs` and the tarot values it reads; no game needed)
@@ -1044,20 +1057,6 @@ _Amended 2026-12-23 by "The history judge leans to the depth it runs at" (H91): 
 Worth: By Ante 8's rounds, the pool's screen and its refine at half together, the timing set's five shops 81.9 → 68.5 s (−16%) and its five hands −4% (`tools/timing.py` on the cloud VM); alone, By Ante 8's 48 rounds a projected board → 24 hands −5% and shops −7%, the pool's screen 60 → 30 rounds shops −7%, its refine 12 → 6 shops −3%, the look-ahead's 8 futures → 4 hands −5% and shops 0. Picks: 0, 2, 0 and 0 of 48 shops' top options moved (the 2 even by the shop judge); By Ante 8's rounds moved 8 of 129 Best play picks (5 tie, 3 unclear; judged mirrored 6 tie, 2 unclear), the look-ahead 5 (3 tie, 2 unclear, the same mirrored). The screen and refine are work before a shop's first ranking that no deadline stops (gap 20). Not measured: the 144 shops, shops beside an open pack (the 144 hold none), the screen and refine on Best play (its rounds also screen held tarots, `TarotBudget`), the four together on picks, the bot's runs.
 
 What's wrong: those budgets were set by hand (the register) and pay for nothing the checks can see. What it changes: `value.rs` `long_stats_more`'s 48, `Options::default`'s `screen_sims` and `rescue_top`, `sim.rs` `LOOKAHEAD_ROLLOUTS`, each as a register value; the shop check on all 144 judge shops and on saved shops with an open pack (`BAV_SHOP_STATES`), and the history check on the full sample with them together, every moved pick judged twice, as the check runs and mirrored (before = the new code, after = the old: the history judge leans to the depth it runs at, H89); timing old against new. A pick judged worse either way keeps that budget where it is. Test level 1.
-
-## Best play's round cap at 3,200
-
-Where: any (the history check, `search_against_reference`, timing old against new)
-
-_In play: Best play picks more often the move that's really best where two moves are close, a hand no slower that the checks could see._
-
-_Found 2026-12-23 by "What each part of the depth buys" (docs/design-history.md H89, on 68fcaa5): the one budget where more depth moved a pick better._
-
-_Amended 2026-12-23 by "The history judge leans to the depth it runs at" (H91): M9T2ND47 a1-r2's +3.0% and +3.1% below were read by judges at a pick's own seed, which lean to that pick through the values; the new judge (both picks named, seeds 44 and 45) should read it again before it counts._
-
-Worth: the cap 1,600 → 3,200 moved 8 of 129 Best play picks: 1 better (M9T2ND47 a1-r2, +3.0% ± 1.2, and +3.1% ± 1.2 for that move against the base's at the default depth), 1 tie, 6 unclear; the timing set's hands within noise, the history check's run +2% (1046 → 1069 s, one run). One state: not shown that it repeats, and a new seed at 1,600 picks the same move (a noisy race may explain it as well). Halving it cost a pick (−4.4%, gap 1, 2026-11-14 too).
-
-What's wrong: the cap is a register value set by hand, and the one better pick says it stops some races short. What it changes: `compare::MAX` at 3,200 (and the stream offsets that follow it, `play.rs`); the reference search (`search_against_reference`, workflow step 4) on the fixtures and the history check, judged by how close each pick is to the best; timing on the timing set and `--slow`. Kept only if the picks move closer to the reference at a time the owner's "go all out" pays (owner-view 2026-12-07). Test level 1.
 
 ## A blind's quick pass works out the odds of planets you don't hold
 
