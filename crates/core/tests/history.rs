@@ -20,7 +20,9 @@
 //! seeds alike (the queue's "The history judge plays each pick's own consumable target"). It runs on the
 //! code given; for a change to the valuation or the simulated player, whose verdicts half judge
 //! themselves, a verdict that decides the change can be read on the base's code too (a
-//! `git worktree`, the same two picks files). A pick made at a limit (`BAV_DEADLINE`) goes in `BAV_PICKS_BEFORE`, judged
+//! `git worktree`, the same two picks files). Optional on purpose: where the change values something
+//! the base gives no worth (keeping a tarot, 5423f8f), the base's judge can disagree only for lack of the
+//! fix, so its WORSE is a reason to look, not a verdict. A pick made at a limit (`BAV_DEADLINE`) goes in `BAV_PICKS_BEFORE`, judged
 //! against waiting. Slow (a quick pass a seed a moved pick); prints. Run on the change:
 //! `BAV_PICKS_BEFORE=/tmp/before BAV_PICKS_AFTER=/tmp/after cargo test --release --test
 //! history -- --ignored history_judge --nocapture` (the same `BAV_SAMPLE`/`BAV_ONLY`/`BAV_HOLDS`

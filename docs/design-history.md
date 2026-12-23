@@ -1851,8 +1851,8 @@ at the end of this section with the next number.
     judges itself. A verdict that decides such a change can be read on the base's code too.
   - The target stays the judge's own choice at each seed, not the pick's (a queue card). On these
     pairs 14 of 58 use a consumable first, and none of them gets a verdict.
-  - Whether a verdict that decides a change to the valuation or the simulated player must also be
-    read on the base's code is the workflow's call, not made here.
+  - Reading a self-judged verdict on the base's code too stays optional (the owner, 2026-12-24; why:
+    `crates/core/tests/history.rs`'s header).
 
   Open: H89's earlier mirrored judges (By Ante 8's rounds, the look-ahead, the growth runs, the deck
   changes' rounds) carry this lean on one side or the other. They are not rerun. That Best play's
