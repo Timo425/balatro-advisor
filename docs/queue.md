@@ -1011,6 +1011,28 @@ Done = one click on the page saves the questionable state as a fixture with the 
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
 
+## Fix-forward after f25c77d: a saved shop a check can't find never counts as checked, and four small things on the walk of money past the cap (gap 17)
+
+Where: any (`crates/core/tests/shop_picks.rs`, `shop_playon.rs`; items 2 to 5 `crates/core/src/advise/value.rs`)
+
+_In play: nothing the player would notice today. It keeps the shop check, which says whether a change of the shop advice was better, from passing shops it never opened._
+
+_Parked 2026-12-23 by the outside review of f25c77d (Astra high, Neon xhigh; reports: `~/.local/share/balatro-advisor/reviews/2026-12-23-2130-f25c77d-money-past-the-cap-*.md`; what was run for it: the fixtures' `reviews/2026-12-23-f25c77d-outside-review-evidence/`). What f25c77d set out to fix holds. Items 2 to 5 change `Spending` and `LongRun::ends`: not beside "A joker's sale as a board step". Item 1 shares its files with the shop judge cards._
+
+Worth: item 1 any shop check on a list that mixes the owner's saves with the bot's, on every machine; in the fixtures' `reviews/` only f25c77d's picks have such rows. Items 2 to 5 small: of 9,418 saved shops and packs (2,800 the owner's, 6,618 the bots'; 2026-12-23) 887 hold more than the interest line + $30. Of those, 199 have a Perishable joker that wears off before Ante 8 (131 the owner's on 10 runs, 68 the bots' on 8; Eternal and Negative ones left out, and jokers used up without the sticker not counted), item 2; 9 have a Popcorn or Ice Cream with exactly 3 rounds left on the sticker (the bots', on 2 runs), item 3 at most; 1 a rental already worn off (Q815VJET a4-r7), item 4. Item 2 tried on 11 shops: 1 option each on 2 of them, by up to 1.3% of its By Ante 8, no order changed. Item 5 tried on 13: under 0.001%.
+
+What's wrong (lines at f25c77d; 1 read off the task's own files, 2 and 5 tried in a scratch build, 3 and 4 read in the code):
+1. `shop_picks.rs` looks for a listed state in one folder (`resolve`, :58: `BAV_HISTORY`, else the owner's history) and writes the one it can't find as a row, "not found on this machine" (:434); one it can't load the same. `shop_playon.rs` then counts that row, there on both sides, as a state in both (`both`, :1911). f25c77d's list held 74 of the owner's shops and 7 of the bot's: the 7 were never analysed, and its message and gap 17 count them. Look in the bot's shops folder too, leave such rows out of the count, and name them in the check's last line.
+2. An option that buys over a joker that runs out hands that joker's rent, money and sale to the one it buys (`Spending::rerolls`, `left.pop()`, :2873), so they stop when a find replaces the new joker: a weak buy sheds the sold rental's rent sooner than a strong one. That the new joker carries them is a labelled heuristic (gap 17); this effect of it isn't named. `trial.patch` (`pop`) runs them on their own clock.
+3. `LongRun::ends` (:941) takes the smaller of (rounds, gone), and `false` sorts first: a joker used up in the same round its sticker runs out is read as worn off and paid its sale, where the game destroys it that round with nothing to sell (card.lua `Card:calculate_joker`).
+4. A rental already worn off (0 rounds left) is charged one more round's rent, $3, before the walk sells it: the check for it comes after the first cash-out (:4668-4694).
+5. A find's loss counts ×0.6 after the best find like its gain, so beside a good find a joker below ×1 can be replaced by a weaker one for a small gain. `trial.patch` (`neg`) counts a loss in full, one line. Gap 17's "each find after the best counts ×0.6, so needs more" is true only from ×1 up.
+6. Texts in gap 17. (a) "86" shops on the final code: 75 have their picks or their verdict on file, 7 were never run, 4 (the evidence's `y.txt`) have none. The 7 have since been run on f25c77d~1 and f25c77d, with three saves the card had named (545MMUWQ a7-r19, two of FIPKWV7K a5-r13): no first option moved on those 10; say that. (b) "past the cap": of the 74 owner's shops 49 were above the line, 4 on it, 21 below. (c) After the reroll the judge holds Blue Joker after the first shop in 3 of 24 trials, at some point in 4. (d) A charged Invisible Joker that is Perishable is named in the long run's note as one a find may replace, though the walk leaves it out: 1 saved shop holds a Perishable Invisible Joker, below the line.
+
+Test level 1: item 1 a unit test with a listed state that isn't there; for 2 to 5 `cargo test` with a test for each one changed, clippy, the snapshot with every move explained, and the shop check on the 199 states (a sample of each run). An item whose code isn't worth it is said in gap 17 instead.
+
+Done = item 1 fixed, 2 to 5 fixed or written down as known, gap 17's texts right; committed and pushed.
+
 ## Best play's rounds past 1,024 where no pick parts: the face-down hands' and The Mark's time
 
 Where: any (the owner's face-down hands, `tools/timing.py`, the history check on them)
