@@ -49,7 +49,7 @@ FONT = {  # 5 x 7, a row per string
 def last_batch():
     """The last benchmark batch with every seed played, as the benchmark is defined (no budget, skips on)."""
     rows = [r for r in status.bench_rows(status.bot_runs()[0])
-            if not r["budget"] and not r["never_skip"] and r["seeds"] == len(status.BENCH_SEEDS)]
+            if not r["budget"] and not r["never_skip"] and not r["agent"] and r["seeds"] == len(status.BENCH_SEEDS)]
     return rows[-1]
 
 

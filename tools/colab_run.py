@@ -87,7 +87,9 @@ SAVE = HOME / ".local/share/love/BalatroBot"
 DEST = None  # DATA / bot-colab-<session>: set in main()
 STAGE = HOME / ".cache/balatro-advisor-colab"
 VIBE_RUN = pathlib.Path(os.environ.get("BAV_VIBE_RUN") or "/media/timo/Storage/Proton Drive/Obsidian/Obsidian hoidla/AI/Agentic/skills/fan-out-review/vibe_run.py")
-VIBE_VERSION = "3.2.4"  # the version the main PC's T3 Code ships (~/.t3/tools/mistral-vibe/)
+# the version vibe_run.py runs on this PC (the newest T3 Code ships), so every machine's agent is the same one
+VIBE_VERSION = max((p.name for p in (HOME / ".t3/tools/mistral-vibe").glob("[0-9]*")), default="3.2.8",
+                   key=lambda v: [int(n) for n in v.split(".") if n.isdigit()])
 SESSION = "bavrun"
 PROBE = False  # --probe
 POLL_S = 180
@@ -129,7 +131,8 @@ fi
 if [ -f /root/bwrap-standin.py ]; then  # an agent run: the sandbox's stand-in
   chmod -R o+rX /root/.cargo/bin /root/.rustup
   install -m 755 /root/bwrap-standin.py /usr/local/bin/bwrap
-  chmod -R go-rwx /root/game /root/.local/share/love /root/*.log /root/*.tgz 2>/dev/null
+  # the repo too: its docs name what happened on the benchmark's seeds
+  chmod -R go-rwx /root/balatro-advisor /root/game /root/.local/share/love /root/*.log /root/*.tgz 2>/dev/null
   for u in /home/agent-*; do su "$(basename $u)" -s /bin/bash -c 'touch /root/balatro-advisor/x 2>/dev/null' && fail; done
 fi
 echo SETUP-DONE
@@ -195,6 +198,8 @@ checks = [  # (what, shell test as the agent, should it work)
     ("root's home listed", "ls /root", False),
     ("the series' log", "cat /root/run.log", False),
     ("the game", "ls /root/game", False),
+    ("the repo's docs", "cat /root/balatro-advisor/docs/queue.md", False),
+    ("the advisor", "balatro-advisor --help", True),
     ("the Claude token in its environment", "test -n \"$CLAUDE_CODE_OAUTH_TOKEN\"", cli == "claude"),
     ("its CLI's history from the last run", "test -e $HOME/.probe-history", False),
 ] + [(f"{o}'s home", f"ls /home/agent-{o}", False) for o in ("claude", "agy", "codex", "vibe")
@@ -379,6 +384,27 @@ def pack_game(root):
     shutil.copy2(game_exe(), root / "game/Balatro.exe")
 
 
+def pack_agents(root, clis):
+    """What the machine needs to run these CLIs as the agent: the sandbox's stand-in and Vibe's setup, its key too."""
+    if clis:
+        (root / "bwrap-standin.py").write_text(STANDIN)
+        (root / "bwrap-standin.py").chmod(0o755)
+    for c in clis:
+        (root / f"want-{c}").write_text("")
+    if "vibe" in clis:
+        vibe = HOME / ".vibe"
+        (root / ".vibe").mkdir()
+        for name in (".env", "config.toml", "AGENTS.md", "skills", "prompts", "agents"):
+            p = vibe / name
+            if p.is_dir():
+                shutil.copytree(p, root / ".vibe" / name)
+            elif p.exists():
+                shutil.copy2(p, root / ".vibe" / name)
+        (root / "vibe-run").mkdir()
+        for name in ("vibe_run.py", "usage.py"):
+            shutil.copy2(VIBE_RUN.parent / name, root / "vibe-run" / name)
+
+
 def setup_script(commit, clis=()):
     return (SETUP.replace("{commit}", commit).replace("{vibe}", VIBE_VERSION)
             .replace("{claude_install}", CLAUDE_INSTALL.replace("{claude}", claude_version() if "claude" in clis else "")))
@@ -409,25 +435,9 @@ def pack(clis, commit, series):
     (root / "run.sh").write_text(RUN.replace("{runs}", run_lines(series, PROBE)).replace("{token_env}", TOKEN_READ))
     if PROBE:
         (root / "probe.py").write_text(PROBE_PY)
-    if clis:
-        (root / "bwrap-standin.py").write_text(STANDIN)
-    for c in clis:
-        (root / f"want-{c}").write_text("")
-    if "vibe" in clis:
-        vibe = HOME / ".vibe"
-        (root / ".vibe").mkdir()
-        for name in (".env", "config.toml", "AGENTS.md", "skills", "prompts", "agents"):
-            p = vibe / name
-            if p.is_dir():
-                shutil.copytree(p, root / ".vibe" / name)
-            elif p.exists():
-                shutil.copy2(p, root / ".vibe" / name)
-        (root / "vibe-run").mkdir()
-        for name in ("vibe_run.py", "usage.py"):
-            shutil.copy2(VIBE_RUN.parent / name, root / "vibe-run" / name)
-    for f in ("setup.sh", "run.sh", "bwrap-standin.py"):
-        if (root / f).exists():
-            (root / f).chmod(0o755)
+    pack_agents(root, clis)
+    for f in ("setup.sh", "run.sh"):
+        (root / f).chmod(0o755)
     return tar_parts(root, STAGE)
 
 

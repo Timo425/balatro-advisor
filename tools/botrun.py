@@ -2019,10 +2019,15 @@ def bench_settings(args, p):
     if any(s not in BENCH_SEEDS for s in seeds):
         p.error(f"--bench plays only {BENCH_SEEDS[0]}-{BENCH_SEEDS[-1][-2:]}")
     args.seeds = ",".join(seeds or BENCH_SEEDS)
-    args.repeat, args.deck, args.stake, args.sims, args.strategy = 1, "ANAGLYPH", "GOLD", 100, "advisor"
+    args.repeat, args.deck, args.stake, args.sims = 1, "ANAGLYPH", "GOLD", 100
     args.advisor_seed, args.deadline, args.restart_below = 42, None, 0.0
     # (a budget is the one setting it takes: its series apart, by label)
     args.label = f"bench-gold-{c}" + (f"-{args.budget}" if args.budget else "") + ("-noskip" if args.never_skip else "")
+    if args.strategy == "agent":  # an LLM's batch, a series of its own
+        if args.budget or args.never_skip or args.resume:
+            p.error("--bench --strategy agent takes no --budget, --never-skip or --resume")
+        import agent_play
+        args.label = agent_play.bench_label(c, args.agent_model, args.agent_thinking, args.agent_view, args.agent_cli)
 
 
 def bench_done(label):
@@ -2161,6 +2166,8 @@ def one_run(args, n, seed=None):
     result = {
         "strategy": args.strategy, "deck": args.deck, "stake": args.stake, "seed": seed,
         "won": won(gs), "ante": best_ante, "restarted": restarted,
+        # a benchmark seed the game crashed on is played again from its start: this run is no result
+        **({"void": f"the game crashed: {crashed}"} if crashed and args.bench else {}),
         "ended": "game crashed" if crashed else "won" if won(gs) else "game over" if gs["state"] == "GAME_OVER" else "errors" if not restarted else "restart",
         "errors": sum(1 for l in log if l.startswith("error")), "shop_money": shop_money, "ante2_reach": ante2_reach, "skips": skips, "never_skip": args.never_skip, "label": args.label, "advisor_seed": ADVISOR_SEED, "sims": args.sims, "commit": commit(), "game": GAME,
         "not_followed": NOT_FOLLOWED[:],

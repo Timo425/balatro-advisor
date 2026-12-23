@@ -41,6 +41,11 @@ class AgentHide(unittest.TestCase):
         for p in want:
             self.assertTrue(any(h == p or h in p.parents for h in hidden), f"an agent can read {p}")
 
+    def test_every_checkout_of_this_repo_is_hidden(self):  # its docs name what happened on the benchmark's seeds
+        home, got = self.probe([".t3/worktrees/balatro-advisor/one"])
+        for p in (REPO, home / ".t3/worktrees/balatro-advisor"):
+            self.assertIn(str(p), got["hide"])
+
     def test_a_copy_this_machine_lacks_isnt_named(self):  # vibe_run's bwrap stops on one
         home, got = self.probe()
         self.assertEqual([p for p in got["hide"] if p.startswith(str(home))], [str(home / ".local/share/balatro-advisor")])

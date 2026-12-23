@@ -4,6 +4,7 @@
     tools/bench_split.py                          # BAVANG01-25 at origin/main's commit (`botrun --bench`)
     tools/bench_split.py --commit 56b00e3 --seeds BAVANG09,BAVANG10
     tools/bench_split.py --pilot BAVANG15,BAVANG01  # every machine plays every seed; the runs compared move by move
+    tools/bench_split.py --agent-model mistral-5-0-nano   # the batch an LLM plays over the advice (Mistral Vibe)
     tools/bench_split.py --status                 # each split's seeds and machines, nothing started
     tools/bench_split.py --stop-machines          # finished runs home, then every machine of a split stopped
 
@@ -23,6 +24,12 @@ The same on every machine: one commit (a worktree here, ../balatro-advisor-bench
 clone there), one packed game and bot profile, and before a machine gets a seed it analyses CHECKS saved
 moments of an old batch, whose answers must equal this PC's (`check`). A machine that differs is stopped.
 `--pilot` checks the game's side too.
+
+An LLM's batch (`--agent-model`, `--agent-thinking`: botrun's `--strategy agent` through Mistral Vibe on the
+owner's sign-in) is a series of its own (`agent_play.bench_label`). Its runs aren't the same twice, so its pilot
+checks that every machine plays, not that the runs match. A run the game crashed on is void and played again from
+its start; one with many fallbacks (the advice's pick, where the model gave none) is told as it comes home. The
+pack for the machines holds the Vibe key, so it goes when the batch is done.
 
 This PC plays one thing at a time: a seed starts here only while no other chat plays or tests (`busy`); until
 then the machines go on alone.
@@ -49,6 +56,7 @@ import tarfile
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import agent_play  # noqa: E402
 import colab_run as cr  # noqa: E402
 
 REPO, DATA = cr.REPO, cr.DATA
@@ -90,6 +98,7 @@ unset BAV_GAME
 id=$1; shift
 echo $$ > {split}/$id.pid
 cd {repo}
+{before}
 {nice} python3 tools/botrun.py --game native "$@" > {split}/$id.log 2>&1
 echo $? > {split}/$id.exit
 """
@@ -245,10 +254,10 @@ class Split:
         with open(self.dir / "split.log", "a") as f:
             f.write(line + "\n")
 
-    def begin(self, label, commit, tasks, args, pilot, colab):
+    def begin(self, label, commit, tasks, args, pilot, colab, agent=None):
         self.dir.mkdir(parents=True, exist_ok=True)
         self.s = {"label": label, "commit": commit, "args": args, "pilot": pilot, "colab": colab, "rented": 0,
-                  "units": 0.0, "machines": {}, "since": {},
+                  "units": 0.0, "machines": {}, "since": {}, "agent": agent,
                   # a task: a seed (on the slot named, for a pilot), waiting -> playing -> done | failed
                   "tasks": [{"seed": s, "slot": slot, "state": "waiting", "tries": 0} for s, slot in tasks]}
         self.save()
@@ -283,7 +292,9 @@ class Split:
         t.update(state="done", ante=r["ante"], won=r["won"], minutes=r["minutes"], folder=str(folder))
         self.save()
         slow = [l for l in r["log"] if "timed out" in l]
+        g = r.get("agent")
         self.say(f"{t['where']}: {t['seed']} home, " + ("WON" if r["won"] else f"Ante {r['ante']}") + f", {r['minutes']} min"
+                 + (f", {g['decisions']} decisions, {g['overrides']} its own, {g['fallbacks']} FALLBACKS"[:None if g["fallbacks"] else -13] if g else "")
                  + (f"; ENDED ON ERRORS: {[l for l in r['log'] if l.startswith('error')][-1:]}" if r["ended"] == "errors" else "")
                  + (f"; {len(slow)} ANALYSES TIMED OUT, which the machine's speed decides: play it again on a faster one" if slow else ""))
 
@@ -353,7 +364,7 @@ class Pc:
                 if not sp.stalled(t, log.stat().st_size if log.exists() else 0):
                     return
                 self.kill(pid)
-            r = next((r for r in read_runs(DATA / "bot/runs.jsonl")[t["lines"]:] if r["seed"] == t["seed"] and r["label"] == sp.s["label"]), None)
+            r = next((r for r in read_runs(DATA / "bot/runs.jsonl")[t["lines"]:] if r["seed"] == t["seed"] and r["label"] == sp.s["label"] and not r.get("void")), None)
             if not r:
                 return sp.back(t, "ended with no result" if ended else "stood still" if pid else "was cut off")
             sp.done(t, r, r["states"])
@@ -537,6 +548,7 @@ class Colab:
         failed: asked again at the next poll) or none (the machine holds no result)."""
         sp, m, i, seed = self.sp, self.m, t["id"], t["seed"]
         out = self.ask(f"cd /root && shopt -s nullglob; rm -f one.tgz; tar czf one.tgz $(ls -d bot-colab/runs.jsonl 2>/dev/null) bot-colab/shops/{seed} bot-colab/shops/{seed}-* "
+                       f"bot-colab/agent/{seed}.jsonl bot-colab/agent/{seed}-*.jsonl "  # an LLM's decisions
                        f"split/{i}.log 2>/dev/null; echo SHA $(sha256sum < one.tgz)", timeout=300)
         sha = next((l.split()[1] for l in (out or "").splitlines() if l.startswith("SHA ")), None)
         got = STAGE / "home" / m["session"]
@@ -557,7 +569,7 @@ class Colab:
             tar.extractall(got, filter="data")
         if (got / f"split/{i}.log").is_file():
             shutil.copy2(got / f"split/{i}.log", sp.dir / f"{i}.log")
-        r = next((r for r in reversed(read_runs(got / "bot-colab/runs.jsonl")) if r["seed"] == seed and r["label"] == sp.s["label"]), None)
+        r = next((r for r in reversed(read_runs(got / "bot-colab/runs.jsonl")) if r["seed"] == seed and r["label"] == sp.s["label"] and not r.get("void")), None)
         if not r:
             return "none"
         self.dest().mkdir(parents=True, exist_ok=True)
@@ -620,28 +632,32 @@ def checks_from(runs, n=CHECKS):
 def prepare(sp):
     """This PC's side, the pack every machine gets and this PC's answers to the checks."""
     Pc(sp).build()
-    s, stage = sp.s, STAGE / sp.s["label"]
+    s, stage, clis = sp.s, STAGE / sp.s["label"], ("vibe",) if sp.s.get("agent") else ()
     s["short"] = git("rev-parse", "--short", "HEAD", cwd=WORKTREE)
-    (sp.dir / "play.sh").write_text(PLAY.replace("{split}", shlex.quote(str(sp.dir))).replace("{repo}", shlex.quote(str(WORKTREE))).replace("{nice}", "nice -n 19")
+    (sp.dir / "play.sh").write_text(PLAY.replace("{split}", shlex.quote(str(sp.dir))).replace("{repo}", shlex.quote(str(WORKTREE))).replace("{nice}", "nice -n 19").replace("{before}", "")
                                     .replace("{env}", f"PATH={shlex.quote(str(ADVISOR.parent))}:$PATH BAV_BOT_DIR={shlex.quote(str(DATA / 'bot'))}"))
     if s.get("checks") and (stage / "rest.tgz").is_file() and (stage / "game.tgz").is_file():
         return sp.save()
     wait_quiet(sp, "the pack (a copy of the bot's profile)")
     shutil.rmtree(stage, ignore_errors=True)
+    stage.mkdir(parents=True)
+    stage.chmod(0o700)  # an agent's pack holds its key
     root = stage / "root"
     (root / "check").mkdir(parents=True)
     (root / "split").mkdir()
     (root / "split/contact").write_text("")
     cr.pack_game(root)
+    cr.pack_agents(root, clis)
     for name, jkr in checks_from(all_runs()):
         shutil.copy2(jkr, root / "check" / f"{name}.jkr")
     (root / "check.py").write_text(CHECK_PY.replace("{timing}", " ".join(sorted(TIMING))))
     (root / "lifeline.py").write_text(LIFELINE.replace("{lonely}", str(LONELY_S)))
     short = f"git -C /root/balatro-advisor config core.abbrev {len(s['short'])}\n"
-    (root / "setup.sh").write_text(cr.setup_script(s["commit"]).replace(
+    (root / "setup.sh").write_text(cr.setup_script(s["commit"], clis).replace(
         "echo SETUP-DONE", short + "BALATRO_EXE=/root/game/Balatro.exe python3 /root/check.py /root/.cargo/bin/balatro-advisor /root/check || fail\necho SETUP-DONE"))
     (root / "play.sh").write_text(PLAY.replace("{split}", "/root/split").replace("{repo}", "/root/balatro-advisor").replace("{nice}", "")
-                                  .replace("{env}", "PATH=/root/.cargo/bin:/root/.local/bin:$PATH BALATRO_EXE=/root/game/Balatro.exe BAV_BOT_DIR=/root/bot-colab"))
+                                  .replace("{before}", "chmod 700 /root/split; " + cr.BETWEEN.replace("{cli}", clis[0]).replace("{history}", "/nonexistent-none") if clis else "")
+                                  .replace("{env}", "PATH=/root/.cargo/bin:/root/.local/bin:$PATH BALATRO_EXE=/root/game/Balatro.exe BAV_BOT_DIR=/root/bot-colab BAV_VIBE_RUN=/root/vibe-run/vibe_run.py"))
     for f in ("setup.sh", "play.sh"):
         (root / f).chmod(0o755)
     cr.tar_parts(root, stage)
@@ -659,7 +675,9 @@ def finish(sp):
     done = [t for t in s["tasks"] if t["state"] == "done"]
     sp.say(f"finished: {len(done)} of {len(s['tasks'])} runs, {sum(t['won'] for t in done)} won, about {s['units']:.1f} units"
            + "".join(f"; {t['seed']} FAILED" for t in s["tasks"] if t["state"] == "failed"))
-    if s["pilot"]:
+    if s.get("agent"):
+        shutil.rmtree(STAGE / s["label"], ignore_errors=True)
+    elif s["pilot"]:
         for seed in dict.fromkeys(t["seed"] for t in s["tasks"]):
             sides = {t["slot"]: (t, json.loads((sp.dir / f"{t['id']}.json").read_text())) for t in done if t["seed"] == seed}
             if "pc" not in sides:
@@ -691,6 +709,8 @@ def main():
     p.add_argument("--pilot", metavar="SEEDS", help="every machine plays all of these, then the runs are compared")
     p.add_argument("--colab", default="auto", help="v5e, cpu or auto (v5e, else cpu), or one for each machine: v5e,cpu; none: this PC alone")
     p.add_argument("--max-units", type=float, default=40, help="hand a Colab machine no seed past this many units (default %(default)s)")
+    p.add_argument("--agent-model", metavar="MODEL", help="an LLM plays, choosing over the advice: its Vibe model id")
+    p.add_argument("--agent-thinking", default="high", choices=["low", "medium", "high", "xhigh", "max"])
     p.add_argument("--status", action="store_true")
     p.add_argument("--stop-machines", action="store_true")
     a = p.parse_args()
@@ -727,7 +747,8 @@ def main():
         print(cr.colab("sessions")[1])
         return
     git("fetch", "-q", "origin")
-    cut = [sp for sp in known if sp.s["pilot"] == bool(a.pilot) and any(t["state"] in ("waiting", "playing") for t in sp.s["tasks"])]
+    agent = [a.agent_model, a.agent_thinking] if a.agent_model else None
+    cut = [sp for sp in known if sp.s["pilot"] == bool(a.pilot) and sp.s.get("agent") == agent and any(t["state"] in ("waiting", "playing") for t in sp.s["tasks"])]
     if cut and not a.commit:  # main may have moved since: a cut split goes on at its own commit
         a.commit = cut[-1].s["commit"]
     commit = git("rev-parse", (a.commit or "origin/main") + "^{commit}")
@@ -738,7 +759,9 @@ def main():
         p.error("--colab: v5e, cpu, auto or none, one or two of them")
     short = git("rev-parse", "--short", commit)
     pilot = [s for s in (a.pilot or "").split(",") if s]
-    label = f"split-pilot-{short}" if pilot else f"bench-gold-{short}"
+    label = agent_play.bench_label(short, *agent) if agent else f"bench-gold-{short}"
+    if pilot:
+        label = "split-pilot-" + (label.removeprefix("llm-gold-") if agent else short)
     slots = ["pc"] + [s for s, k in zip(SLOTS[1:], kinds) if k != "none"]
     seeds = pilot or [s for s in a.seeds.split(",") if s]
     if set(seeds) - set(SEEDS):
@@ -753,7 +776,9 @@ def main():
             logged = {r["seed"] for r in all_runs() if r.get("label") == label and not r.get("void")}
             tasks = [(s, None) for s in order if s not in logged]
             args = ["--bench", "-v"]
-        sp.begin(label, commit, tasks, args, bool(pilot), dict(zip(SLOTS[1:], kinds)))
+        if agent:
+            args += ["--strategy", "agent", "--agent-model", agent[0], "--agent-thinking", agent[1]]
+        sp.begin(label, commit, tasks, args, bool(pilot), dict(zip(SLOTS[1:], kinds)), agent)
         sp.say(f"{label}: {len(tasks)} runs, in order {', '.join(dict.fromkeys(s for s, _ in tasks))}")
     else:
         sp.say(f"{label}: resumed, {sp.left()} left to hand out")

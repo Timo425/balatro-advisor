@@ -21,6 +21,9 @@ reading adds to an agent that is given only its list of moves. The advisor still
 import json, os, re, shutil, sys, time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cli_session  # noqa: E402
+
 VIBE_RUN = Path(os.environ.get("BAV_VIBE_RUN") or "/media/timo/Storage/Proton Drive/Obsidian/Obsidian hoidla/AI/Agentic/skills/fan-out-review/vibe_run.py")
 HOME = Path.home()
 # What the agent mustn't read: earlier bot runs of the same seeds (their later shops), the owner's notes on
@@ -40,6 +43,11 @@ HIDE += [p for p in dict.fromkeys(
      (REPO / "tests/fixtures/private").resolve()]
     + [d / n for d in (REPO.parent, HOME, Path("/workspace"), Path("/home/user"))
        for n in ("balatro-advisor-fixtures", "balatro-advisor-data")]) if p.is_dir()]
+# This repo itself and its other checkouts: the docs and tools name what happened on the benchmark's seeds (5 Flash
+# found its way into a worktree in its first run, 2026-12-18). The advisor the agent runs is bound back (`_start`).
+# With them what else names those seeds: the tools' caches and Colab's logs, Vibe's own, the vault's second copy.
+HIDE += [p for d in (REPO.parent, HOME / ".t3/worktrees", HOME / ".cache") for p in sorted(d.glob("balatro-*")) if p.is_dir() and p not in HIDE]
+HIDE += [p for p in (HOME / ".config/colab-cli", HOME / ".vibe/logs", REPO.parent / "obsidian-vault") if p.is_dir()]
 # The game view also has no advisor to run: the installed one and every build of it in the repos.
 HIDE_ADVISOR = [HOME / ".cargo/bin", REPO.parent]
 
@@ -244,6 +252,12 @@ def blind(a, b):
             f"{pct(s['skip_next'])}, long run ×{s['skip_long']:.3f}), ±{s.get('error', 0):.3f}: {s['verdict']}. {s.get('tag', '')}")
 
 
+def bench_label(commit, model, thinking, view="advisor", cli="vibe"):
+    """The label of a benchmark batch an LLM plays (`botrun --bench --strategy agent`): not the bot's
+    `bench-gold-`, so nothing that reads the bot's batches takes one for the bot's."""
+    return f"llm-gold-{commit}-{model}-{thinking}" + (f"-{cli}" if cli != "vibe" else "") + ("-game" if view == "game" else "")
+
+
 class Agent:
     def __init__(self, model, thinking, deck, stake, out_dir, state_file, numbers=True, cli="vibe"):
         if cli == "vibe":
@@ -251,8 +265,6 @@ class Agent:
             from vibe_run import Session, NotStarted  # noqa: E402 (the vault's runner, found at run time)
         else:  # another vendor's CLI (tools/cli_session.py), the same sandbox and contract
             import functools
-            sys.path.insert(0, str(Path(__file__).resolve().parent))
-            import cli_session
             Session, NotStarted = functools.partial(cli_session.Session, cli), cli_session.NotStarted
         self.Session, self.NotStarted, self.cli = Session, NotStarted, cli
         self.model, self.thinking, self.deck, self.stake, self.numbers = model, thinking, deck, stake, numbers
@@ -293,8 +305,13 @@ class Agent:
 
     def _start(self):
         (HOME / ".cache/balatro-advisor-find-saves.json").unlink(missing_ok=True)  # find_saves' index before its folder
+        read = [self.state_dir]
+        if self.numbers and (advisor := shutil.which("balatro-advisor")):  # in a hidden checkout when a batch plays its own build
+            read.append(Path(advisor).resolve().parent)
+        # the owner's notes and every earlier chat: cli_session hides them itself, from the same list
+        chats = [p for p in cli_session.HIDE_ALL if p.is_dir() and cli_session.VAULT not in p.resolve().parents] if self.cli == "vibe" else []
         self.session = self.Session(self.model, self.thinking, self.run_dir / f"{self.cli}{self.restarts or ''}",
-                                    read=[self.state_dir], hide=HIDE + ([] if self.numbers else HIDE_ADVISOR),
+                                    read=read, hide=HIDE + chats + ([] if self.numbers else HIDE_ADVISOR),
                                     user_instructions=False).start()
         intro = (GUIDE if self.numbers else GUIDE_GAME).format(deck=self.deck.title(), stake=self.stake.title(), state=self.state_dir)
         if self.moves:

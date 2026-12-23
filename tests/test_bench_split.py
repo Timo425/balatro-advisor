@@ -56,6 +56,38 @@ class Same(unittest.TestCase):
         self.assertNotEqual(bs.from_one(gs(37, 45)), bs.from_one(gs(187, 179)))
 
 
+class Agents(unittest.TestCase):
+    """An LLM's batch: its label, apart from the bot's, and its pack for a machine."""
+
+    def test_botruns_label_is_the_splits_and_no_reader_of_the_bots_batches_takes_it(self):
+        import argparse
+        import botrun
+        import status
+        args = argparse.Namespace(seeds="BAVANG02", strategy="agent", budget=None, never_skip=False, resume=None,
+                                  agent_model="nano", agent_thinking="high", agent_view="advisor", agent_cli="vibe")
+        with mock.patch.object(botrun, "commit", lambda: "abc1234"):
+            botrun.bench_settings(args, argparse.ArgumentParser())
+        self.assertEqual((args.label, args.strategy), (bs.agent_play.bench_label("abc1234", "nano", "high"), "agent"))
+        runs = batch("bench-gold-a", {}, 1, ante=3) + batch(args.label, {"BAVANG03": 900}, 2, ante=8, agent={"model": "nano", "thinking": "high"})
+        self.assertEqual(bs.longest_first(["BAVANG01", "BAVANG03"], runs), ["BAVANG01", "BAVANG03"])
+        rows = status.bench_rows([{**r, "_machine": "x"} for r in runs])
+        self.assertEqual([(r["mean_ante"], r["agent"]) for r in rows], [(3, ""), (8, "nano high")])
+
+    def test_a_run_the_game_crashed_on_is_handed_out_again(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(bs, "DATA", Path(d)), mock.patch("builtins.print"), \
+                mock.patch.object(bs, "busy", lambda: "another chat"):
+            (Path(d) / "bot").mkdir()
+            sp = bs.Split("t")
+            sp.begin("t", "c" * 40, [("BAVANG01", None)], [], False, {}, ["nano", "high"])
+            t = sp.waiting("pc")
+            t["lines"] = 0
+            sp.give("pc", t, "this PC")
+            (Path(d) / "bot/runs.jsonl").write_text(json.dumps({"seed": "BAVANG01", "label": "t", "void": "the game crashed: x"}) + "\n")
+            (sp.dir / f"{t['id']}.exit").write_text("0")
+            bs.Pc(sp).step()
+            self.assertEqual((t["state"], t["tries"]), ("waiting", 1))
+
+
 class Machines(unittest.TestCase):
     """Colab's side with the Colab CLI stood in for: `self.alive` is what it lists, `self.answer` what a machine prints."""
 

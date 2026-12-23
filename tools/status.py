@@ -430,6 +430,7 @@ def bot_runs():
 # skips"); "The bot"'s last row is the last with neither, the benchmark as defined.
 # The two series before that command, by their labels, read the same way.
 BENCH_PREFIX = "bench-gold-"
+BENCH_LLM = "llm-gold-"  # a batch an LLM plays over the advice (agent_play.bench_label): rows of their own
 BENCH_EARLIER = ("6dd28fa owner-vs-bot", "reroll-caps-after")
 BENCH_SEEDS = [f"BAVANG{i:02d}" for i in range(1, 26)]
 
@@ -441,7 +442,7 @@ def bench_rows(runs):
     series = collections.defaultdict(dict)
     for r in sorted((r for r in runs if not r.get("void")), key=lambda r: r["time"]):
         label = r.get("label") or ""
-        if (label.startswith(BENCH_PREFIX) or label in BENCH_EARLIER) and r.get("seed") in BENCH_SEEDS:
+        if (label.startswith((BENCH_PREFIX, BENCH_LLM)) or label in BENCH_EARLIER) and r.get("seed") in BENCH_SEEDS:
             series[label][r["seed"]] = r
     rows = []
     for label, by_seed in series.items():
@@ -453,6 +454,8 @@ def bench_rows(runs):
             "label": label, "date": day(max(r["time"] for r in rs)), "commit": ", ".join(commits),
             "budget": ", ".join(sorted({str(r["budget"]) for r in rs if r.get("budget")})),
             "never_skip": any(r.get("never_skip") for r in rs),
+            "agent": ", ".join(sorted({f"{r['agent'].get('model')} {r['agent'].get('thinking')}" + (" game view" if r["agent"].get("view") == "game" else "")
+                                       for r in rs if r.get("agent")})),
             "seeds": len(rs), "wins": sum(1 for r in rs if r.get("won")),
             "mean_ante": sum(r["ante"] for r in rs) / len(rs), "antes": sorted(r["ante"] for r in rs),
             "money": {a: (m[len(m) // 2] if len(m) % 2 else (m[len(m) // 2 - 1] + m[len(m) // 2]) / 2) if m else None
@@ -467,7 +470,7 @@ def bench_rows(runs):
 def bench_line(row):
     money = "/".join("-" if v is None else f"${v:g}" for v in row["money"].values())
     nf = f"{row['not_followed'][0]} x{row['not_followed'][1]}" if row["not_followed"] else "none"
-    commit = row["commit"] + (f" at {row['budget']}" if row["budget"] else "") + (" no skips" if row["never_skip"] else "")
+    commit = row["commit"] + (f" at {row['budget']}" if row["budget"] else "") + (" no skips" if row["never_skip"] else "") + (f", {row['agent']} choosing" if row["agent"] else "")
     return (f"{row['date']} | {commit} | {row['wins']} of {row['seeds']} | {row['mean_ante']:.2f} | "
             f"{' '.join(map(str, row['antes']))} | {money} | {nf} | {row['hours']:.1f}")
 
@@ -487,7 +490,7 @@ def bot(args):
     if not files:
         print(f"not available here (no {DATA / 'bot/runs.jsonl'})")
         return
-    rows = [row for row in bench_rows(runs) if not row["budget"] and not row["never_skip"]]
+    rows = [row for row in bench_rows(runs) if not row["budget"] and not row["never_skip"] and not row["agent"]]
     if rows:
         last = rows[-1]
         base = last["commit"].split(",")[0].rstrip("+")
