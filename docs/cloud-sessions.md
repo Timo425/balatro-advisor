@@ -63,9 +63,10 @@ run data a cloud card waits on) runs it itself before the owner starts one.
 
   Include the cloud family, reviews done, missing families, exact revisions of both repos,
   intent, raw evidence paths and author usage. For Claude Code, sum the newest `*.jsonl` in
-  `~/.claude/projects/<the checkout's folder>/` plus its `subagents/`, excluding the independent
-  review. Count each message ID once. Give the model, input, cache_read, cache_write_5m,
-  cache_write_1h and output, or say the transcript was unavailable.
+  `~/.claude/projects/<the checkout's folder>/` plus its `subagents/`: the author's work as one sum, each
+  independent reviewer's own transcript as another. Count each message ID once. For each sum give
+  the model, input, cache_read, cache_write_5m, cache_write_1h and output, or say the transcript
+  was unavailable.
   The local host can fill a missing seat. Request only missing solo leads unless the owner
   asks for a fresh three-provider comparison. Give prior report paths for reconciliation
   after independent findings. The local host verifies findings, avoids duplicating active or parked cards
