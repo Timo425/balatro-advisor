@@ -138,7 +138,9 @@ def read_runs(path):
 
 
 def all_runs():
-    return [r for f in [DATA / "bot/runs.jsonl", *sorted(DATA.glob("bot-*/runs.jsonl"))] for r in read_runs(f)]
+    """Every machine's runs, each `states` the folder here (a Colab run's record names its path there)."""
+    return [{**r, "states": str(f.parent / "shops" / pathlib.PurePosixPath(r.get("states") or "none").name)}
+            for f in [DATA / "bot/runs.jsonl", *sorted(DATA.glob("bot-*/runs.jsonl"))] for r in read_runs(f)]
 
 
 def longest_first(seeds, runs):

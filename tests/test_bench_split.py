@@ -26,6 +26,14 @@ class Order(unittest.TestCase):
                          ["BAVANG09", "BAVANG14", "BAVANG03", "BAVANG20"])
 
 
+class Folders(unittest.TestCase):
+    def test_a_colab_runs_saved_moments_are_looked_for_here(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(bs, "DATA", Path(d)):
+            (Path(d) / "bot-colab-x").mkdir()
+            (Path(d) / "bot-colab-x/runs.jsonl").write_text(json.dumps({"seed": "BAVANG02", "states": "/root/bot-colab/shops/BAVANG02-2"}) + "\n")
+            self.assertEqual([r["states"] for r in bs.all_runs()], [f"{d}/bot-colab-x/shops/BAVANG02-2"])
+
+
 class Busy(unittest.TestCase):
     def test_another_chats_heavy_work_is_seen_and_the_rest_is_not(self):
         love = str(bs.cr.NATIVE / "love/bin/love")

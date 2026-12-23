@@ -61,7 +61,9 @@ setup isn't packaged in this repo.
 experiment the owner asked for): one Mistral Vibe conversation a run decides blinds, shops and packs
 from the advisor's options, with `balatro-advisor whatif` to test a plan, while the advisor still plays
 every hand. `--agent-view game` shows the agent only what the game shows, its moves in a neutral order and no advisor to run, to measure what the advice's reading adds. Each decision, with the advisor's own pick beside it, goes to `bot/agent/<seed>.jsonl`;
-the run's `agent` field in runs.jsonl counts its overrides and fallbacks. Mistral Vibe needs the owner's
+the run's `agent` field in runs.jsonl counts its overrides and fallbacks. Whichever CLI plays, it can't open
+this repo, its other checkouts, saved runs, the owner's notes or earlier chats (`HIDE`, `cli_session.HIDE_ALL`):
+they name what happened on the benchmark's seeds. The internet stays open to it: the CLIs need it. Mistral Vibe needs the owner's
 setup and the vault's `vibe_run.py` (`BAV_VIBE_RUN`): the main PC, or a Colab machine it sets up
 (`tools/colab_run.py`). `--agent-cli claude` runs Claude Code in its place (`tools/cli_session.py`), on
 both of those and in a Claude Code cloud session, on the session's own sign-in (`tools/cloud-setup.sh`
@@ -82,7 +84,9 @@ Profile 3 is put back afterwards; the game takes one bot at a time, so it stops 
 `tools/bench_split.py` plays the benchmark batch on the main PC and two rented Colab machines at once: one list
 of seeds, the longest first, each machine taking the next when it is free, each run home as it ends and a lost
 one handed out again. `--pilot BAVANG15` plays a seed on every machine and compares the runs move by move;
-`--status` shows where a batch stands; the same command resumes a cut one. It works from a worktree of the
+`--status` shows where a batch stands; the same command resumes a cut one. `--agent-model
+mistral-5-0-nano` has an LLM choose over the advice instead of the bot, a batch of its own (`llm-gold-...`)
+that never counts as the bot's. It works from a worktree of the
 batch's commit, never from the shared checkout. `tools/colab_run.py` is the single rented machine under it.
 
 ## Finding saved games
