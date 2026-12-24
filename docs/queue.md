@@ -985,6 +985,32 @@ Test level 1: a unit test for each, the snapshot with every move explained, the 
 
 Done = 1 to 5 fixed, 6 and 7 fixed or named in gap 23 (d); committed and pushed.
 
+## Fix-forward after 0ed5f85: a Negative's copy at half its price, and the places that still give a charged Invisible Joker's slot away (gap 33)
+
+Where: any (`crates/core/src/engine/joker.rs` `Joker::copied`; `crates/core/tests/shop_playon.rs` `Judge::sell`, `Held::spec`; `crates/core/src/advise.rs` the style outlook's `add_to`; `crates/core/src/advise/value.rs` `Spending::rerolls`, `money_walks`, `open_slots`, `per_dollar`, `LongRun::copy_of`)
+
+_In play: with an Invisible Joker you hold, the style outlook can name it as the joker a find replaces, and the money's walk can trade it away at the shop where it's charged, though by then its sale frees no slot._
+
+Not beside the shop judge cards (item 1 changes `shop_playon.rs`) nor "An Invisible Joker on offer is worth the copy it becomes" (item 5's `copy_of`, the walk's copy). Re-judging F67C37FV a3-r6's Greedy Joker waits for that card's judge, which charges one as it plays on. Reports: `~/.local/share/balatro-advisor/reviews/2026-12-24-1535-0ed5f85-invisible-joker-copy-*.md`.
+
+Worth: an Invisible Joker is held on 1 of the owner's 53 seeds (36 states, F67C37FV), 1 of the bot's (2 states) and one LLM run (`tools/find_saves.py owned:j_invisible`). Each item below needs a rarer board on top of that: a Negative to copy, a full row of Eternals, To the Moon. How far a pick moves: not measured.
+
+What's wrong (lines at 0ed5f85):
+1. A Negative's copy sells for half its price, not $1: common_events.lua `copy_card` calls `Card:set_seal`, which runs `Card:set_cost` (card.lua). So a $4 joker's copy sells for $2. Wrong in `Joker::copied` (engine/joker.rs:572), in the judge's `sell` (shop_playon.rs:451) and in the engine test that expects $1 (engine/tests.rs:874). The judge's scored board also differs from its money: `Held::spec` names the copy by its key alone, and whatif's `from_owned_or_new` clones the owned joker. So the copy is scored with the Negative edition and sell value back, and with the first joker of that key's numbers.
+2. The style outlook (`add_to`, advise.rs:9400) puts a find in place of the joker `removal_rank` ranks lowest, using today's room. So it can replace a 1/2 Invisible Joker that the next shop will see charged. Use `makes_room(ctx, i, first_shop(run).max(1))`, as `weakest_swappable` does.
+3. The money's walk loses the charge deadline twice:
+   (a) `Spending::rerolls` (value.rs:3104) builds the joker it adds without the `AddedJoker`'s `locks`. Past the cap, a bought Invisible Joker can then be replaced after it's charged.
+   (b) The walk that leaves a paid-for shop untouched (`money_walks`, `Shops { dropped + 1 }`) counts that blind as skipped. `played` is then one round short for `locks` (and `ends`).
+4. Selling a charged Negative Invisible Joker from a full row leaves 6 jokers in 5 slots (right, as the game does). The walk's `open_slots` (value.rs:4780) clamps that to no free slot and then trades one joker for another. The game refuses that buy (button_callbacks.lua `G.FUNCS.check_for_buy_space`). Likewise, on a full row where every place is locked, `per_dollar`'s `swap` is `None` (value.rs:4847), and the find is measured as if it had a free slot.
+5. `LongRun::copy_of` (value.rs:1017) lets a joker the option sells now be the copy, when the projection would let it go anyway; its comment says so. Gap 33's "the long run asks which are left" overstates this. Either pick from the jokers left, or label it as the heuristic it is.
+6. Tests: skip-or-play's `first_shop(run).max(1)` (advise.rs:3973) has no test that goes through that call. Nothing tests a hand in play, or `sold_now` outside a shop.
+
+Also seen, not 0ed5f85's: Oops! All 6s works from the save's `probability_normal`. No joker added or removed changes it (bought, sold, or copied by Invisible Joker), so its "simulated" note holds only for one already held.
+
+Test level 1: a unit test each, and the snapshot with every move explained.
+
+Done = 1 to 4 and 6 fixed, 5 fixed or labelled in gap 33; committed and pushed.
+
 ## Fix-forward after f25c77d: a saved shop a check can't find never counts as checked, and four small things on the walk of money past the cap (gap 17)
 
 Where: any (`crates/core/tests/shop_picks.rs`, `shop_playon.rs`; items 2 to 5 `crates/core/src/advise/value.rs`)
