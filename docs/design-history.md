@@ -2301,43 +2301,55 @@ at the end of this section with the next number.
 
 - **Measured 2026-12-24, nothing built** (gap 13 (b); on 69fb3b5, a cloud VM): should what you buy at
   Antes 5 and 6 be read for the chance against Ante 8's boss, in place of a stronger board by Ante 8?
-  It would seldom change the pick: today's square root already weighs strength about as that chance does
-  on a middling board.
+  It would seldom change the pick, because By Ante 8 seldom decides it at these antes, however it is
+  weighed: left out altogether it moves the pick in 7 of the 72 shops below, weighed at a power of 1.25
+  in place of the square root's 0.5 in 4, at 2 or 3 in 7.
   **What the simulation knows of the five final bosses:** Verdant Leaf's rule and Violet Vessel's 6×
-  target. Crimson Heart, Cerulean Bell and Amber Acorn are plain 2× targets there (gap 15), so "the
-  boss" is mostly a target. With the projection's rounds played against the five (18 of the shops
-  below) no top pick moved; By Ante 8 moved 0.2% in the median.
-  **The projection is far below what boards reach.** In the 28 runs of ours that reached an Ante 8 shop
-  (22 seeds, the owner's and the bot's, on many commits), the board of the last one scores 3.6× what
-  the projection said at Ante 5 (the middle shop) and 2.6× at Ante 6 (the first), one standard
-  deviation a further ×2.4 and ×2.1 either way. Against the boss's 400,000 the raw projection would read
-  most runs as lost.
-  The ranking reads only ratios of it, so it isn't biased by this as such.
-  **The pick:** 72 shops of Antes 5 and 6 (42 seeds: the owner's runs and the 412d099 batch, one shop
-  an ante each; `--budget small`, seed 42), each option's By Ante 8 turned into its chance against the
-  five bosses, the shortfall above put right and its spread counted. The option with the highest rank:
+  target. What Crimson Heart, Cerulean Bell and Amber Acorn do isn't simulated (gap 15): they are
+  about a plain 2× target there. With Verdant Leaf's rule played in 1 projected round in 5 (18 of the
+  shops, all Ante 5) no top pick moved; By Ante 8 moved 0.2% in the median, 3% at the 90th percentile.
+  That reading can't show the targets; the table has them.
+  **The projection is far below what boards reach.** 30 saved runs have an Ante 8 shop; without an
+  LLM's and one with no Ante 5 or 6 shop saved, 28 (22 seeds, the owner's and the bot's, on many
+  commits). The board of the last such shop scores 3.6× what the projection said at Ante 5 (the middle
+  shop) and 2.6× at Ante 6 (the first), one standard deviation a further ×2.3 and ×2.1 either way.
+  Against the boss's 400,000 the raw projection falls short in 64 of the 72 shops. The ranking reads
+  only its ratios, so the level alone doesn't tilt it.
+  **The pick:** 72 shops of Antes 5 and 6 (43 and 29; 42 seeds: the owner's runs and the 412d099 batch,
+  one shop an ante each; `--budget small`, seed 42), each option's By Ante 8 turned into its chance
+  against the five bosses, the shortfall above put right and its spread counted. The option with the
+  highest rank moves:
 
-  | the chance takes the place of | moves in | by over 3% on the new measure |
+  | the chance takes the place of | in | by over 3% on the new measure |
   |---|---|---|
   | By Ante 8 alone, under the square root | 3 of 72 | 0 |
   | By Ante 8 alone, outside the root | 7 | 2 |
   | By Ante 8 and the next ante's strength | 6 | 2 |
 
-  The two: 2BTAA2XK Ante 5, Hologram over Hanging Chad though Chad gets past the next boss 66% against
-  47%; GA74B7U3 Ante 5, Gros Michel over Abstract Joker, a tie today. Which pick is better isn't
-  measured: the shop judge stops at the next ante's boss.
-  **At most:** if the new measure were exactly right, its picks would be worth 0.4% of the chance to win
-  a shop (4.4 in 1,000 of that chance, not points), 0.1-1.8% with the correction moved by its own
-  uncertainty (over 3% in 1 to 5 shops). Without the correction 8 of 72 move, 6 by over 3%, on a level known to be wrong.
-  On weak boards the chance would weigh strength more than the square root does (a power of 1.25 in the
-  median shop, 0.5 today), on strong ones less: that is where the moves come from.
-  **What it can't show:** the correction is of runs that got there, fitted on seeds that are partly the
-  same as the shops'; the joker sold, a tarot's targets and what the projection lets go were chosen as
-  today; packs' and rerolls' averages were turned into a chance as one number; the final bosses' unsimulated rules could
-  separate jokers more than their targets do; money past the run's end (gap 13's other half) wasn't touched.
-  **For the page:** the owner asked how strong their board is for Ante 8's boss. Between those 28 runs
-  the projection at Ante 5 says something of the board at Ante 8 (correlation 0.51), more at Ante 6 (0.65)
-  and Ante 7 (0.86).
+  The two: 2BTAA2XK Ante 5, Hologram over Hanging Chad, which gives up 66% for 47% at the next ante's
+  boss; and GA74B7U3 Ante 5, Gros Michel over Abstract Joker, a tie today, where Gros Michel's ×1.19
+  leaves out that he breaks 1 round in 6 (the queue's "Gros Michel's break in the long run"). Which
+  pick is better isn't measured: the shop judge stops at the next ante's boss.
+  **What it could be worth:** by its own reading the last row's picks gain 0.4% of the chance to win a
+  shop on average (of that chance, not points); 0.1-1.8%, over 3% in 1 to 4 shops, with the
+  correction's level or spread moved alone (±0.35 in ln, ×0.7 and ×1.3), 4.2% with both moved the way
+  that moves most. With the level not put right 9 move, 7 by over 3%, 3.7% on average. An estimate, not a bound.
+  The chance weighs strength more than the square root does on most boards (a power of 1.25 in the
+  median shop, where the chance reads 30%), and less on strong ones (the two meet at about 70%).
+  **What it can't show:**
+  - Two clear moves in 72 fit a true rate of roughly 1 to 10%.
+  - The correction is of runs that got to Ante 8 and is used on every shop, which reads the chance
+    high and makes moves fewer; it is fitted partly on the same seeds, and is one factor for all,
+    where the weaker projections caught up more.
+  - The joker sold, a tarot's targets and what the projection lets go were chosen as today; packs' and
+    rerolls' averages were turned into a chance as one number.
+  - The final bosses' rules that aren't simulated could part jokers more than their targets do.
+  - Skip-or-play, on the same measure, wasn't looked at, nor money past the run's end (the queue's
+    "What's left of gap 13 (b)").
+
+  **For the page:** the owner asked how strong their board is for Ante 8's boss. Between those runs the
+  projection and the board at Ante 8 go together somewhat from Ante 5 (correlation 0.51, the middle
+  shop), more from the first shops of Ante 6 (0.65) and Ante 7 (0.86).
   Scripts, the scratch diff and the outputs: the fixtures repo's `patches/gap13-final-boss-2026-12-24*`.
 
 ## The parity tier's first run

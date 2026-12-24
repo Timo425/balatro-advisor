@@ -1797,6 +1797,25 @@ Prompt:
 Done = the bot rerolls the boss when the advice says to. Claim it by the queue header's rule; finishing, delete your claim file.
 ```
 
+## What's left of gap 13 (b): money past the run's end in shops and skips, and the owner's "win conditions"
+
+Where: any (the owner's and the bot's saved shops and blind selects)
+
+Worth: not measured. (a) is every shop and skip near the end, most at Antes 7-8; (b) has one example, BAVANG15's Double Tag on an Orbital Full House.
+
+What's wrong (docs/design.md gap 13; docs/design-history.md H100):
+(a) By Ante 8 counts money, rerolls and packs as if the run went on past Ante 8's boss: skips read low and spending high for a board that already beats the bosses ahead. The fixture `skip_or_play_double_tags_kept_economy_plays` waits on it. Best play's half is "Gap 13's horizon at the win ante's boss".
+(b) The owner, 2026-12-05: "every game has like 'win conditions' [...] maybe the advisor should be more aware of win conditions? [...] or if not win conditions, strong jumps in ante 8 boss chances". Turning By Ante 8 into the chance against Ante 8's boss moves few picks at Antes 5-6 (H100); whether the projection sees such a jump at all (a combination that multiplies, not one joker's gain) wasn't looked at.
+
+Prompt:
+```
+1. Diagnose (a) first: on saved shops and blind selects at Antes 7-8, how often the top pick or the verdict moves when money left after Ante 8's boss counts nothing. H100's scripts show how an option's rank is read again without a new analysis.
+2. (b): on BAVANG15's Orbital and Double Tag states, what By Ante 8 reads for the jump against what the run's later board scored.
+3. Build only what step 1 or 2 shows moving picks; prove it per docs/workflow.md step 4.
+
+Done = (a) and (b) measured, and built or closed with the numbers.
+```
+
 ## What's left of gap 13 (a): boss rerolls past the first, in a blind, and the Boss Tag
 
 _Found 2026-11-22 by "Boss rerolls valued and advised (Director's Cut, Retcon)…", which valued one reroll a boss on the money's walk and put a keep-or-reroll line on the boss at the blind select (docs/design.md gap 13 (a)). Left: (a) Retcon's rerolls past the first (one counted); (b) this ante's reroll and the next ante's paid from one walk's money (each walk pays its own $10); (c) in a blind, the boss's chance ahead (`value::Ahead`, what Best play's growth and money are worth) read without a reroll you hold; (d) the bosses' fits a reroll is read on are out of the ranking's error (gap 7), and at the win ante the $10's long-run worth still counts (gap 13's general fix); (e) the Boss Tag's skip is "not valued" though it is a free reroll of this ante's boss (tag.lua `tag_boss`, the same `G.FUNCS.reroll_boss`): skip-or-play could read it on `Scores::with_reroll`; (f) a reroll of this ante's boss draws one more (`bosses_used`), narrowing the next ante's pool, and a pool of one least-drawn boss rerolls into the next tier: neither valued; (g) a find whose simulated gain is beating the boss itself (Chicot, Luchador) read as score with the reroll counted on top (an over-count); (h) Credit Card's debt: the game allows the $10 against `dollars - bankrupt_at`, the advice only at $10 held. The full list: docs/design.md gap 13 (a), "Still left of (a)". Changes valuation (skip-or-play, `Ahead`)._
