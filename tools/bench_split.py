@@ -566,6 +566,10 @@ class Colab:
         sp.say(f"{self.where}: rented, session {m['session']}; setting it up")
         cr.send_parts(m["session"], [STAGE / s["label"] / "game.tgz", STAGE / s["label"] / "rest.tgz"])
         cr.start_setup(m["session"])
+        self.lifeline()  # this PC can fall asleep during the setup too
+
+    def lifeline(self):
+        self.ask("(setsid nohup python3 /root/lifeline.py > /root/lifeline.log 2>&1 < /dev/null &)")
 
     def drop(self, why, stop=True):
         """The machine given back; its run, if one was on it, handed out again."""
@@ -650,7 +654,7 @@ class Colab:
             m["phase"] = "ready"
             sp.save()
             sp.say(f"{self.where}: ready after {(time.time() - m['rented']) / 60:.0f} min, its {len(theirs)} check answers the same as this PC's")
-            self.ask("(setsid nohup python3 /root/lifeline.py > /root/lifeline.log 2>&1 < /dev/null &)")
+            self.lifeline()  # again, should the first not have reached it: two do no harm
         elif "SETUP-FAILED" in out:
             sp.say((self.ask("grep -v '^+' /root/setup.log | tail -15") or "")[-1500:])
             sp.refuse(self.slot)

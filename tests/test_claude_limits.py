@@ -211,6 +211,16 @@ class Batch(Case):
         self.assertEqual((sp.s["tasks"][0]["state"], sp.s["machines"]["a"]), ("failed", None))
         self.assertFalse((bs.STAGE / "home/s").exists())
 
+    def test_a_machine_can_give_itself_back_from_its_setup_on(self):
+        sp = self.split(info())
+        sp.s["machines"]["a"] = {"session": "s", "kind": "cpu", "phase": "asked", "asked": NOW, "pid": 0}
+        calls = []
+        with mock.patch.object(bs.cr, "send_parts"), mock.patch.object(bs.cr, "start_setup", lambda s: calls.append("setup")), \
+                mock.patch.object(bs.cr, "sh", lambda s, script, *a: calls.append(script) or "step-done"):
+            bs.Colab(sp, "a", 40).asked({"s"})
+        self.assertEqual(calls[0], "setup")
+        self.assertRegex(calls[1], r"^touch /root/split/contact.*\n.*lifeline\.py")  # the packed file's own time is old
+
     def test_each_run_on_a_machine_gets_the_batchs_own_plan(self):
         sp = self.split(info())
         sp.s["machines"]["a"] = {"session": "s", "kind": "cpu", "phase": "ready", "rented": NOW}
