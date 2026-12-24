@@ -93,6 +93,10 @@ reached (allowance, network), the seeds wait 15 minutes at a time and the batch 
 home; the same command goes on, failed seeds included. It works from a worktree of the
 batch's commit, never from the shared checkout. `tools/colab_run.py` is the single rented machine under it.
 
+`tools/money_ledger.py --bench bench-gold-<commit>` says where the bot's money comes from and goes against
+the owner's runs, kind by kind, up to its first shop of each ante; with `--against <label>` against another
+batch, with a seed or `--run <folder>` one run round by round. It reads saves only (half a minute a batch).
+
 ## Before sides already run
 
 `tools/kept.py get <commit> snapshot <new folder>` copies a check's output at that commit from a run

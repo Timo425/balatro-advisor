@@ -42,6 +42,7 @@ What's left of gap 21: the edition tags' joker as the shop makes it, one project
 Gap 27's deck half: tarots that build toward a hand, valued by where the deck is heading
 The bot buys both jokers of a pair
 By Ante 8 against the final bosses: the long run sees the boss the board must beat to win
+The bot's money by ante on today's code: a ledger of what comes in and goes out
 
 ## Queue
 
@@ -429,25 +430,6 @@ What it changes: no decision until step 3 (step 1 changes notes, labels and docs
 
 Test level 3, after step 2's level-1 screen. Done = the matched decisions, exclusions, per-seed outcomes and their uncertainty written in gap 27, and the charge kept, eased or reverted only as far as they support; otherwise marked provisional with the open comparison named.
 
-## The bot's money by ante on today's code: a ledger of what comes in and goes out
-
-Where: any (the batch's runs, in the data repo)
-
-_Moved up 2026-12-24 by the direction check: 9 of the 412d099 batch's 21 lost runs met their last blind at 3% or less, so the board was too weak well before it; where the money went is the first thing to read, and that batch (`tools/status.py --bench`) is the data, so it needs no runs of its own._
-
-Worth: not measured. The bot's money at a round's first shop was $10/$13/$19 at Antes 2-4 against the owner's $17/$25/$27 at 2bd251f (2026-10-30, 126 commits ago); on the owner's shops today's advice takes something about as often as the owner and its joker buys below the interest line are right by the shop judge (docs/design.md gap 40, closed 2026-11-22), so whatever gap is left would be in the bot's own boards, skips and spending amounts, which a first-pick comparison can't see. One pointer: A7LD1T91 at 3328b3a, $10 → $0 at Ante 2 buying only Hanging Chad (about $6 more on rerolls or packs), 6 of 9 blinds played at Antes 2-4, next-round income $1-13 against the owner's $8-34. Bot money before 1c91aa0 (2026-12-05) is short: from the second round each shop had the round before's payout in place of its own, a median $4 short at Antes 2-6 in the 0e95d7f batch (this round's total less round 1's), so part of the gap above, how much not measured (the runs diverge after the first short shop).
-
-_Found 2026-11-22 by "Money held on boards without rentals" and its fan-out review: the card's step 2 asked for a money ledger for both sides, round by round to Ante 4 (in: blind rewards, interest, hand money, tags, sales; out: each joker, pack, reroll, voucher, rent, money lost to a buy sold again); built only as money at each shop's start and end (scratch `ledger.py`, not kept), on three bot runs 15-19 commits old. A tools measurement; needs bot runs on today's code._
-
-Prompt:
-```
-1. Read docs/design.md gap 40 and the bot bench paragraph; tools/botrun.py's log lines (each shop line has the money and options; actions follow).
-2. A ledger script (tools/, kept): per round to Ante 4, money in by source and out by kind, for a bot run's saved screens (bot/shops/<run>/) and an owner run's history, side by side for one seed (tools/compare_runs.py may hold most of it).
-3. Bot runs on today's code sized to the question (CLAUDE.md level 3: the seeds where the money gap showed), then the ledger: where the bot's money goes against the owner's, by kind. Say which part is skips (docs/design.md's benchmark paragraph, the 56b00e3 skip measurement: `--never-skip` pairs), which is spending, which is a weaker board's income.
-
-Done = the bot's money gap on today's code, measured and split by cause, or shown gone. Claim it by the queue header's rule; finishing, delete your claim file.
-```
-
 ## A joker made or picked for free read at the price a shop asks for it (Judgement, Wraith, Buffoon packs, the joker tags)
 
 Where: any (the snapshot, `shop_picks` and the shop judge on saved states)
@@ -745,7 +727,7 @@ _In play: Crystal Ball's extra slot counts only for Blue Seal planets, not for a
 
 _Left 2026-12-21 when "Paint Brush's hand size reads as nearly nothing" was measured and closed with nothing changed (docs/design-history.md H84: the hand size is counted, its price takes most of it back, and against the best other option the shop judge reads it 2 better, 2 worse, 6 within). Whether that price is read right is the card "A price's interest read along the money's path"._
 
-Worth: not measured. The owner rated gap 12 high (docs/owner-view.md). Crystal Ball is on sale in 93 of the owner's saved shop states (15 seeds) and 222 of the advisor bot's here (9 seeds), Paint Brush or Palette in 54 (13 seeds) and 118 (5 seeds), Antimatter in none of what it read (tools/find_saves.py, 2026-12-21, `offered:<key> --screen shop`; 2026-12-21's counts leave out the other machines' and Colab's bot folders, and it names recorded bot runs whose saves are gone). Wasteful: the owner bought it in 3 of the 7 run-antes they could afford it in, the advice first in none of its 16 states (2026-12-10).
+Worth: not measured. The owner rated gap 12 high (docs/owner-view.md). Crystal Ball is on sale in 93 of the owner's saved shop states (15 seeds) and 222 of the advisor bot's here (9 seeds), Paint Brush or Palette in 54 (13 seeds) and 118 (5 seeds), Antimatter in none of what it read (tools/find_saves.py, 2026-12-21, `offered:<key> --screen shop`; 2026-12-21's counts leave out the other machines' and Colab's bot folders, and it names recorded bot runs whose saves are gone). Wasteful: the owner bought it in 3 of the 7 run-antes they could afford it in, the advice first in none of its 16 states (2026-12-10). Vouchers as a whole (docs/design-history.md H101): entering a shop with $20 or more, the owner buys one in 30 of 62 with one on offer, the bot in 4 of 31, and of the 36 the owner bought at Antes 1-3 the advice puts 11 clear of leaving and most of the rest within 10%; which side is right isn't measured.
 
 What's wrong: docs/design.md gap 12. By part: a consumable slot's worth besides Blue Seals; a joker slot's worth by Ante 8 (it needs the shops ahead); vouchers to come; a tarot aimed on sampled hands of `run.hand_size` (`sample_hands`), without a hand size bought in the same shop (the card "Sampled hands that aren't the round's" finished 2026-12-22 at ba61986 with no shared source: every site still reads `RunState::hand_size`; left for this card: a size bought in the same shop, and at a blind select the next round's own (`Board::at_blind_set`: the Juggle Tags held, The Manacle coming), which the sampled hands don't take and the output doesn't name: 2 owner states on 1 seed and 10 bot states on 4 hold a Juggle Tag at a blind select); a pack's hand drawn at `run.hand_size` without it (named 2026-12-10, not checked); projected rounds with no target, so a discard more (Wasteful) is worth about nothing and Blue Seals are never kept in hand; a consumable held costs no Blue Seal planets; joker growth and DNA's opening hand read today's round, not the changed one; the economy vouchers valued by their own blocks. Changes valuation. Level 1: measure each part's most first (docs/workflow.md step 2), Crystal Ball first as the commonest; then the shop check on the shops offering it. Open: whether Paint Brush pays past the next ante's boss. The advice's own ×1.075 of mean score by Ante 8 (H84) can't rule it out: it leaves out what a card more does to the chance at a score you reach half the time (up 25 points there), a hand size's use to later packs, held cards and Palette, it was read with the main hand H90 has since corrected and with the price H90 traced and left open, and the shop judge stops at the next boss (1RVL49LQ: every option there reads the same). Read it again once the price card ("A price's interest read along the money's path") is done, then decide on whole runs (level 3).
 
@@ -2228,6 +2210,39 @@ Worth: how far it moves a pick, not measured. One is on offer on 3 of the owner'
 What's wrong: one you hold is valued as the copy it's sold for (docs/design.md gap 33, H95); one on offer, in a pack or in the pool reads by Ante 8 as a joker that does nothing (`LongRun::grown_by_end`) or its resale (`held_for`).
 
 What it changes (valuation): the same measure for both (`LongRun::copies_by_end`'s average; `value::CopyMade` on the money's walk), with its rounds in the slot doing nothing counted. The judge first: `shop_playon.rs` doesn't charge one as it plays on (`Held::copies`), so it can't yet say what buying or keeping one is worth. With it, where the same code does them, gap 33's "Left" (the copy under Verdant Leaf and in `whatif --sell`; the walk's copy averaged over the jokers an option leaves). Test level 1. Done = one on offer and one held read alike, its moved picks judged.
+
+## A Hermit in an open pack passed for a level or a card: is $20 now worth less than the advice's pick?
+
+Where: any
+
+_In play: with $28-30 at Ante 3 and a Hermit in the pack (+$20), the advice picks Justice or The Star._
+
+Worth: at 412d099 the bot's packs showed a Hermit 6 times before Ante 4 and it took 2, giving up $52 ($2.6 a run; it enters Ante 4 about $12 short of the owner, cause open: docs/design-history.md H101). Today's advice (69fb3b5) still passes all four; at 56b00e3 the bot took 5 of 7, and on the owner's 7 the advice takes 6 (the owner all 7). Whether the picks are wrong isn't judged.
+
+What's wrong: maybe nothing. First why The Hermit doesn't even beat skipping the pack on BAVANG07 a3-r6 at $30, though its next-ante strength is above Justice's (1.05 against 1.02). Then judge the four picks (`BAV_PLAYON` in crates/core/tests/shop_playon.rs plays an open pack: `tarot:<key>:0`, `skip`) and fix, if they're wrong, by docs/workflow.md. That judge stops at the next ante's boss, so a pick it can't settle waits for gap 17's step 3. The states, in balatro-advisor-data: `bot-colab-split-412d099-a3/shops/BAVANG07/a3-r6-026-pack.jkr`, `bot/shops/BAVANG19-6/a3-r6-030-pack.jkr`, `bot-colab-split-412d099-b2/shops/BAVANG13/a2-r2-007-pack.jkr`, `bot/shops/BAVANG09-6/a3-r7-022-pack.jkr`.
+
+Done = the four picks shown right, or the Hermit's value in a pack fixed, or the ones the judge can't settle named here to wait on gap 17.
+
+## Spending at $10-19 or saving past $20: what the money left earns past the next ante's boss
+
+Where: any
+
+After: "What's left of gap 17: the shop judge plays an option with the rest of its shop, and past the next ante's boss" (its step 3)
+
+_In play: with $10-19 the advice spends in 59 of the owner's 70 such shops at Antes 2-3, where the owner left with all the money in 29._
+
+Worth: 29% of the bot's shops before Ante 4 are entered with $10-19 (412d099, the 20 runs that reached it). It spends $6.7 there against the owner's $3.3 and enters the next shop with $14.7 against $21.2 (docs/design-history.md H101). How much of its $12 less by Ante 4 comes from this, and whether it costs wins, isn't measured.
+
+What's wrong: maybe nothing. The shop judge found such joker buys right, but it stops at the next ante's boss (docs/design.md gap 40).
+
+Prompt:
+```
+1. docs/design.md gaps 40 and 17, H101, and the fixtures repo's reviews/money-ledger-2026-12-24/README.md (mid.json names the owner's states, recheck.txt lists the bot's shops).
+2. The judge at its longer horizon on those shops where the advice buys first and the owner left with the money, and on the bot's own such shops: the advice's buy against leaving.
+3. If leaving wins somewhere: what the advice misses there (the interest, the packs money buys later, the odds), then the fix by docs/workflow.md. If the horizon can't tell them apart: paired bot runs with a scratch switch that keeps $20 at Antes 2-3 unless the next boss is in doubt, sized first by what a pair of runs can show.
+
+Done = the advice's spending at $10-19 shown right, or fixed; or what it would take to tell, written in gap 40.
+```
 
 ## Later: overrides, the choices the saves don't show yet
 

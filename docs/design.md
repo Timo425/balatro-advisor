@@ -248,7 +248,7 @@ its conclusion here:
 What the runs have shown, each as strong as its series allows:
 
 - *Rent, not prices, emptied the bot's money* (2026-10-29/30, gaps 16 and 17): with the walk paying
-  rent, shops below $0 fell 47 → 14. On rental-free boards it still held less than the owner (gap 40); where a board's
+  rent, shops below $0 fell 47 → 14. It still holds less than the owner, why is open (gap 40); where a board's
   rent already outruns its income, one more rental still reads as free (gap 16).
 - *Rerolling as often as advised, not at most twice a shop, gained nothing a series could tell*
   (2026-11-01/02): the extra money went to shops already in trouble, which led to H53.
@@ -552,6 +552,9 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
     - [H16](design-history.md#h16) 2026-10-24 (gap 17): over-buying on the owner's runs: not shown,
       and reopened when the bot's rent turned up (H26).
   - *Shop ranking, skip-or-play and packs:*
+    - [H101](design-history.md#h101) 2026-12-24 (gap 40): the bot is about $12 poorer than the owner by
+      Ante 4; measured by kind, the cause open (candidates: Hermits passed, boards with a rental, fewer
+      blinds played, spending at $10-19). Nothing built.
     - [H100](design-history.md#h100) 2026-12-24 (gap 13): By Ante 8 read as the chance against the
       final bosses would move the pick in 6 of 72 shops at Antes 5-6, 2 by over 3% on the new
       measure: By Ante 8 seldom decides there. Nothing built.
@@ -5900,10 +5903,12 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    fixture `shop_gluttonous_spent_below_interest` (Gluttonous Joker at $14, a rental held; the
    owner: "I'd rather save the economy"): the advice +0.042 over leaving (1.028 against 0.986),
    the judge a wash to the next ante's boss (−0.006 ± 0.004 holding the cap, +0.008 ± 0.015
-   spending; it charged no rent then, on both sides: it does since 2026-11-28, not run on this fixture since), so its `pending_expect` waits on gap 17. Not
-   measured: the bot's money by ante on today's code and where it goes (the queue card "The bot's
-   money by ante on today's code: a ledger of what comes in and goes out"); one pointer, A7LD1T91
-   at 3328b3a (rental-free): $10 → $0, $9 → $1, $9 → $1 at Antes 2-3 in shops where leaving got
-   through this ante 0.77, 0.51 and 0.07, 6 of the 9 blinds played there, and next-round income
-   $1-13 against the owner's $8-34 on the same seed. Not judged: the 18 shops where the owner
-   spent and the advice kept the money.
+   spending; it charged no rent then, on both sides: it does since 2026-11-28, not run on this fixture since), so its `pending_expect` waits on gap 17. Not judged: the 18 shops where the owner
+   spent and the advice kept the money. Where the bot's money goes was measured 2026-12-24
+   ([H101](design-history.md#h101), `tools/money_ledger.py`): entering Ante 4 it holds $20.2 against
+   the owner's $32.0 (412d099's batch, all boards, ±9.6), most of it less income (how much
+   leans on two of the owner's runs). The cause is open; candidates are Hermits its packs showed and it
+   passed, boards with a rental, fewer blinds played, and spending at $10-19, where it spends about twice
+   what the owner does. Whether saving there
+   wins more lies past the next ante's boss, where the judge above stops (the queue's
+   "Spending at $10-19 or saving past $20"; the Hermits have a card too).
