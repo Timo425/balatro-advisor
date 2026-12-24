@@ -44,6 +44,7 @@ The bot buys both jokers of a pair
 By Ante 8 against the final bosses: the long run sees the boss the board must beat to win
 The bot's money by ante on today's code: a ledger of what comes in and goes out
 A joker made or picked for free read at the price a shop asks for it: measured, nothing built
+What's left of gap 16: rent and debt in the long run's money model, and the money cards held
 
 ## Queue
 
@@ -453,49 +454,6 @@ Prompt:
 3. Prove it per CLAUDE.md step 4, reviewer, record (gap 10), commit and push. Amend this card with what's left.
 
 Done = (a) measured and acted on; the rest left here or closed.
-```
-
-## What's left of gap 16: rent and debt in the long run's money model, and the money cards held
-
-Where: any (its bot runs on rent-heavy seeds; the rest any)
-
-_Moved up 2026-12-23 by the direction check: step 2 first, a measurement: are the bot's rental buys wrong ones? 3 of 8faf446's 25 runs and 7 of 0e95d7f's ended below $0, every one holding rentals. No code until it says so._
-
-_Seen again 2026-12-05 by the owner's BAVANG15 run: at The Arm with two rentals, the owner sold one during the blind to save its $3 ("whether the advisor should consider such a move too"); Best play's only sale is Verdant Leaf's (`play.rs` `leaf_sales`), so a sale for rent before a round's end isn't tried. Their question on a Negative perishable rental: the game charges rent at every round's end, perished or not (card.lua `Card:calculate_rental` checks no perish); whether the long run charges it past the perish: not checked._
-
-_Seen again 2026-12-07 by the benchmark's 8faf446 batch, the first with each round's money on time (botrun 1c91aa0): 3 of 25 runs ended below $0 (-$3 to -$9: BAVANG03, 08, 21), each holding 1-2 rentals; shops below $0 16 → 11, in 5 runs._
-
-_Seen again 2026-12-05 by the benchmark's 0e95d7f batch: 7 of 25 runs ended below $0 (-$1 to -$17), every one holding 1-3 rentals (0b4af1a: 5, -$1 to -$61); shops below $0 18 → 16._
-
-_Found 2026-11-20 by "The long run's finds paid for with money: rent and debt cost jokers, not only planets (gap 16)", which measured and built nothing it could prove (docs/design.md gap 16, its last paragraph). The bot's non-eternal rentals rank first on the next ante's strength, not on the sell-later floor (9 of the 65 rentals first in the 127 shops where it bought one were the floor's ×1.00), though it keeps them longer than the floor's ante (74 of 182 held 4+ rounds, 96 to the run's end). Left: the sell-later floor's hold (`held_for`: an ante, 3 rounds) against the bot's measured hold (a median of 4 rounds; whether the 9 floor-first rentals were the ones kept longer not measured); (a) the walk never sells a joker to stop its rent; (b) the walk's finds carry no stickers; (d) the let-go choices are made once on your board, not on each option's money (also the way a debt is paid back); (e) the finds stop at none, so past a debt more rent costs nothing; (f) the jokers' money counted past 2 standard errors; (h) whole finds; and the leftover's three reads: (i) money past the line valued at two rates (the walk's spare difference at `levels_per_ante`'s $20 a level, an option's price above the line on `spendable`): reading the spare on `spendable`, summed or each ante from its own money, made rent and prices below the line cheaper (a $1 Mad Joker rental at $7 ×0.61 → ×0.75, rank near leaving's), so the fix is the price on the walk's rate or one curve for both, which rate is right not measured; (ii) an end debt counts as $0: read linearly, it moved nothing where it was written for (the eternal Jolly Joker rental at −$23, BAVANG06 a4-r9, a lost board, stays ×1.33; the other 8 debt boards at ×1.00 not tried), since the planets a debt costs stop at the main hand's level 1: it needs (d); (iii) `saved`'s room read on your board's levels, not the option's (sound, moved none of the states tried)._
-
-Worth: (a)-(f) reach at most 5 of the 38 distinct bot shops with a rental first, each only by cutting its long value by 30% or more ((e) none); (i)-(iii) together moved 5 top picks on 99 rental shops (2 distinct shops: leaving → a Buffoon Pack at $2, selling Scary Face → leaving at $3), 3 fixture decisions (a tie leader, leaving listed first over Gluttonous Joker, a swap at 0.977), and 10 of the owner's 134 in-blind picks (8 ties, 2 unclear leaning better). Whether the bot's rental buys first on the next ante's strength are wrong buys: not measured (a third of its joker buys are $1 rentals against the owner's 14%). The floor's hold: on a count of rentals ranked first (9 of 65), not of distinct shops.
-
-_Money cards held: amended 2026-11-24 by "Money consumables used at their best moment: The Hermit held for a richer shop, Temperance for grown sell values" with what it left out, each named in gap 16:_
-- _(a) Of two money cards you hold, only the one worth more held is held in the walks. A shop's card bought to hold leaves yours out of its walks._
-- _(b) A held Temperance pays on your board's sell values, not on those of the board an option leaves: a sale's sell value is counted twice, a buy's is missing._
-- _(c) Where a card pays most is read on a walk keeping your jokers as they are (`hold_plan`'s `Start::board`), not on the options' walks, which may sell yours._
-- _(d) Skip-or-play counts a held one as used either way._
-- _(e) The shop judge (`tests/shop_playon.rs`) uses a money card at once, so it can't judge a hold._
-- _(f) Using The Hermit before a round's cash-out, for the interest, isn't modelled._
-- _(g) The Fool copying a money card takes its pay counted on the money before the Fool's price (`shop_options`' price rule reads only `Pays::of` the card itself): a Fool at $3 with $3 reads a copied Hermit as +$3 when it pays $0. `TarotValue` carrying what it pays (`Pays`), copied by The Fool, would let one test decide everywhere._
-
-_(a)-(g) change `advise.rs` `hold_plan`, `money_card_pays` and skip-or-play's money; level 1, plus (e) for a proof past the next ante's boss. Worth: of the owner's 2,026 shop states, a money card is held in 8, never two at once; the owner used each one they held in the shop they got it in (11 of 11), so holding is unmeasured on their play; how often (b), (d) or (g) come up: not counted._
-
-Changes valuation (`advise/value.rs`'s long run, `advise.rs` `shop_measure`); a rental's cost lies past the next ante's boss, where the snapshot tools and the shop judge stop, so the measure is the owner's choices in like spots, then bot runs on the rent-heavy seeds.
-
-Background:
-```
-balatro-advisor (Rust, this folder): docs/design.md gap 16 (its last two paragraphs), gap 17 ("Left"), the register rows "The finds by Ante 8 bought with the run's money" and "What the money's walk leaves at the end"; `value.rs` `LongRun::walk`, `fill_split`, `levels_per_ante`, `spendable`, `held_for`, `fates`; `advise.rs` `shop_measure`.
-```
-
-Prompt:
-```
-1. Where we are now: `git log --oneline -15 origin/main`, `tools/status.py`, gap 16's last two paragraphs.
-2. Measure first whether the bot's rental buys first on the next ante's strength are wrong: the owner's choices in like spots (their history and `overrides` with a $1 rental on offer, Antes 1-3: how often they take it, against how often the advisor ranks it first there), then bot runs on the rent-heavy seeds if the owner's spots are too few. Only if they are wrong buys, find which stage overvalues them (the sell-later floor's hold among the suspects).
-3. Then, by what step 2 shows: (i) one rate for money past the line (measure which on the owner's history: planet and pack buys against the money above the line, the bot's only for spots the owner never reaches); (d) the let-go choices made on each option's money, which (ii) and (e) need.
-
-Done = a rental first in the bot's shops is first because it helps the run, shown on the owner's choices or the bot's runs; and each of the money cards' (a)-(g) fixed where it comes up, or recorded in gap 16 with its count.
 ```
 
 ## What's left of gap 7
@@ -1037,6 +995,22 @@ Changes tools and the checks' log, no advice. Test level 1: `tests/test_kept.py`
 
 Done = 1, 2 and 5 fixed, 3 and 4 fixed or named in kept.py's docstring, 6 said; committed and pushed.
 
+## What's left of gap 16: rentals that fade, and small reads of rent and money cards
+
+Where: any
+
+_In play: the page likes a $1 perishable, Popcorn or Ice Cream rental the owner would leave._
+
+Worth: (1) at Antes 1-3 the advice puts 15 of the 37 fading rentals on offer in the owner's shops first, the owner bought 2; 10 of the bot's 16 rentals first there fade, all bought (docs/design-history.md H103). What a wrong one costs a run isn't measured: to the next ante's boss the shop judge has the ones turned down about even with leaving. (2)-(3) are small: at most 5 of 38 bot shops with a rental first, each only by cutting its long value by 30% or more, and 5 first picks on 99 rental shops, 2 of them different. (4): a money card is held in 8 of 2,104 owner shop states and 34 of 6,653 bot ones. (5): not measured.
+
+1. Why fading rentals rank first. Gap 28 (its parked card) accounts for 4 of the 12 tested. For the others read what each stage gives them: the next ante's strength counts in full for a joker gone soon after; the rent and the joker's short life in By Ante 8 (`by_stickers`, `held_for`); a held one that runs out costs the long run no rent (`owned_rent`). The same joker with and without its rental sticker on H103's states shows what the rent takes off its rank. Change the stage only if the evidence singles one out.
+2. The money's walk: it never sells a joker to stop its rent; which jokers it lets go is decided once on your board, not on each option's money; its finds carry no stickers and are bought whole; the jokers' money counts only past 2 standard errors; once a board can buy no find, more rent costs nothing; the plan of selling a joker later holds it one ante, where the bot held its rentals a median of 4 rounds.
+3. Money past the interest line is valued at two rates, a debt at the end counts as $0, and `saved` reads its room on your board's levels: tried 2026-11-20 as local fixes, not kept (docs/design.md gap 16 has the numbers).
+4. A held Hermit or Temperance: a shop's bought to hold leaves yours out of its walks (never seen); Temperance pays on your board's sell values, not the option's (1 owner state, 9 bot states on 3 seeds); where a card pays most is read on a walk that keeps your jokers, not on the options' walks (at most the 8 and 34); skip-or-play counts a held one as used either way (0 owner selects, 11 bot ones on 4 seeds); The Fool copying a money card takes its pay before the Fool's price (never seen). Not counted: the shop judge uses one at once, so it can't judge a hold; The Hermit used before a cash-out isn't modelled.
+5. A rental sold in a blind to save its $3, the owner's own move at The Arm ("whether the advisor should consider such a move too", 2026-12-05): Best play's only sale is Verdant Leaf's (`play.rs` `leaf_sales`). Count first how often a rental isn't needed for the winning hand.
+
+Done = (1)'s stage named and fixed, or its cause recorded as open with what was ruled out; the rest only where one is shown to move a pick that matters.
+
 ## Fix-forward after f25c77d: a saved shop a check can't find never counts as checked, and four small things on the walk of money past the cap (gap 17)
 
 Where: any (`crates/core/tests/shop_picks.rs`, `shop_playon.rs`; items 2 to 5 `crates/core/src/advise/value.rs`)
@@ -1480,7 +1454,9 @@ Where: any
 
 _Parked 2026-12-04 on the owner's word ("park it"), from its place under gap 17's pair in the queue, after the chained shop judge read the diagnostic's six moved picks about even (above)._
 
-Worth: the shop's top pick moves outside a tie on about 1.5% of the owner's shops (about 3% counting ties), all at Antes 1-4, toward a grower bought early; judged chained on those six picks: better on 2, worse on 2, summing -0.05 ± 0.12 (docs/design.md gap 28). Comes back up when a judge shows the moved picks better (first: "The shop judge's policy reads a held joker as the rounds left it", above), or when bot runs lose to a fader or a grower misread at Antes 1-4.
+Worth: growers and what a round itself uses up (Green Joker, Ice Cream): the shop's top pick moves outside a tie on about 1.5% of the owner's shops, all at Antes 1-4, and the judge has six such picks about even (docs/design.md gap 28). What a round's end takes (Popcorn's Mult, a perishable's rounds), left out of that count: the first pick changed in 10 of the 36 of the owner's shop states at Antes 1-3 with such a joker first, and the judge leans to the new picks, +1.00 ± 0.33 in all, half of it from one shop, none clearly worse (docs/design-history.md H103).
+
+Comes back up when a judge shows the moved picks better, or when bot runs lose to a fader or a grower misread at Antes 1-4. Whether H103 meets that for the round's end alone is the next direction check's or the owner's call. That slice can be built first, by itself: each joker a round's end shrinks or debuffs (`whatif::round_end` lists them) read at the bosses ahead as it will be by then. A start is `patches/gap16-rentals-2026-12-24/fade-scratch.patch` in the fixtures repo, with its limits in the README there.
 
 _Amended 2026-12-03 (cloud session; measured, docs/design.md gap 28, the fixtures repo's `patches/gap28-chained-diag-2026-12-03.patch` and `gap28-pick-diag-2026-12-03.patch`): your board's chance through this ante, each blind alone and multiplied against the same blinds chained (`sim::chained_through`), is off by more than 0.05 in roughly 11% of the owner's shops (18% at the next ante's boss), every one a board with a joker a round fades or grows (up to +0.57: a Green Joker board's boss shown at 38% that the chained blinds get through 95% of the time). With each option's survival shifted by its own board's chained difference, the shop's top pick moves outside a tie on about 1.5% of the owner's shops (about 3% counting ties), all at Antes 1-4 and one way, toward a grower bought early (Green Joker, Supernova) and away from Ice Cream; the owner, asked whether wrong odds matter where the pick doesn't move: "only if picks move". Not judged yet: the shop judge has this gap itself (the card above). For the fix: the shop's survival and the next ante's boss on each option's board's chained runs (the pick diagnostic did it as a shift; `save_lift` already runs `sim::chained_through` per option board), then the shown odds; The Pillar's blinds with the cards played left out until gap 15's parked card steers the simulated player there (M9T2ND47's Ante 2 boss 0.94 alone, 0.52 chained, 0.91 with the owner's own Small played); the chain skips the round-end steps (Popcorn, Gros Michel, a perishable's rounds); `Ahead` is now built at the blind select (gap 39, aad3a4a), not in the shop._
 
