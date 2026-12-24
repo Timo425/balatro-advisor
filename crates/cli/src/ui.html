@@ -498,8 +498,9 @@ function render(d) {
     const inPack = a.screen.endsWith("Pack");
     const isPick = (o) => o.label.startsWith("pick ") || o.kind === "skip";
     const picks = a.options.filter(isPick);
-    // (a card you hold, by its label; with no pick to list, as on the shop's own screen, it's among the options)
-    const isHeld = (l) => inPack && picks.length > 0 && l.endsWith(" (you have it)");
+    // (a card you hold, by its label; with no pick to list, as on the shop's own screen, one worth using is among the options)
+    const mine = (l) => l.endsWith(" (you have it)");
+    const isHeld = (l) => inPack && picks.length > 0 && mine(l);
     // Leaving waits for the full ranking while options are still to come: it can't be undone, and
     // the pending ones (the reroll, the packs) are what spends the money it keeps, so a first
     // ranking puts it on top far more often than the finished one does
@@ -509,8 +510,10 @@ function render(d) {
     const holdLeave = pending.some(pendingOf.shop) && a.options.some((o) => o.kind === "leave");
     // (holding what you hold waits so too, while a card of yours is still to come)
     const hold = a.options.find((o) => o.kind === "hold");
-    const holdWaits = hold && pending.some(isHeld);
-    const heldRows = a.options.filter((o) => (o.kind === "hold" && !holdWaits) || isHeld(o.label));
+    const holdWaits = hold && pending.some(mine);
+    // (with no pack open: those listed after the shop's options, not worth using now; holding alone says nothing)
+    const after = a.options.slice(a.options.findLastIndex((o) => o.kind !== "hold" && !mine(o.label)) + 1);
+    const heldRows = a.options.filter((o) => (o.kind === "hold" && !holdWaits) || isHeld(o.label) || hold && !(inPack && picks.length) && after.includes(o) && o.kind !== "hold");
     const shopRows = a.options.filter((o) => !isPick(o) && o.kind !== "hold" && !heldRows.includes(o) && !(holdLeave && o.kind === "leave"));
     const waitRow = (label) => `<tr class="wait"><td class="name">${label}</td><td colspan="5"></td></tr>`;
     const pendingRows = (of) => pending.filter(pendingOf[of]).map((l) => waitRow(`⏳ <b>${esc(l)}</b>`)).join("");
@@ -525,19 +528,24 @@ function render(d) {
       if (heldRows.length || pending.some(isHeld)) sections[handDealt ? "unshift" : "push"]([`Cards you hold${handDealt ? " <small>use before you pick</small>" : ""}`, heldRows, pendingRows("held") + (holdWaits ? waitRow(`⏳ <b>${esc(hold.label)}</b>`) : "")]);
       if (shopRows.length || pending.some(pendingOf.shop) || holdLeave) sections.push([`Then in the shop`, shopRows, pendingRows("shop") + leaveRow]);
     } else {
-      sections.push([`Your options vs ${esc(roundName(r))} ${small}`, shopRows, pendingRows("shop") + leaveRow]);
+      const atBlind = a.screen === "BlindSelect";
+      if (!atBlind) sections.push([`Your options vs ${esc(roundName(r))} ${small}`, shopRows, pendingRows("shop") + leaveRow]);
+      if (heldRows.some((o) => o.kind !== "hold")) sections.push([`Cards you hold${atBlind ? ` vs ${esc(roundName(r))} ${small}` : ""}`, heldRows, atBlind ? pendingRows("shop") : ""]);
     }
     // (no ticks on a first ranking: "as if bought" works from the finished analysis)
     // A tie is with the option above in the full ranking: shown only when that one is the row above here too
     const tiedAbove = (rows, i) => rows[i].tied && i > 0 && a.options.indexOf(rows[i]) === a.options.indexOf(rows[i - 1]) + 1;
     // (core's `boss_score`: only where it changes your score against the next ante's boss)
     const next = a.rounds.find((r) => r.horizon), SCORES = /(^| · )scores (\d+)% of [^·]*'s boss/;
-    const noteOf = (o) => o.note.replace(SCORES, "").replace(/^ · /, "");
+    // (a card you hold not found better used isn't told to be used; what holding leaves out is in its tooltip)
+    const idle = (o) => mine(o.label) && !o.waits && o.beats_keep === false;
+    const uncounted = (o) => o.kind === "hold" && /^no later use counted/.test(o.note);
+    const noteOf = (o) => uncounted(o) ? "" : (idle(o) ? o.note.replace("use it before the blind", "no clear gain") : o.note).replace(SCORES, "").replace(/^ · /, "");
     for (const [title, rows, waiting] of sections) {
       // (a column the same in every row says nothing: a pack's picks are free)
       const costs = rows.some((o) => o.cost), lefts = rows.some((o) => o.money_after !== rows[0].money_after), scores = next && rows.some((o) => SCORES.test(o.note));
     right += `<section><h2>${title}</h2><table><tr><th></th>${costs ? `<th class="num">Cost</th>` : ""}${lefts ? `<th class="num">Left</th>` : ""}<th class="num">Win chance <span class="was">now ${pct(r.p_win)}</span></th>${scores ? `<th class="num" title="${esc(NEXT_BOSS(next))}">Score vs ${esc(next.label)} <span class="was">now ${pct(next.reach)}</span></th>` : ""}${STRENGTH}</tr>` +
-      rows.map((o, i) => `<tr${o.unaffordable ? ' class="broke" ' : ""}><td class="name"${o.desc ? ` title="${esc(o.desc)}"` : ""}>${o.kind === "joker" ? '<span class="muted">🃏</span> ' : ""}${!first && plannable(o) ? `<input type="checkbox" class="plan" data-plan="${esc(o.label)}" title="Show the advice as if you bought it"> ` : ""}${tiedAbove(rows, i) ? `<span class="muted" title="Too close to call with the row above">≈</span> ` : ""}<b>${esc(card(inPack ? o.label.replace(/^pick /, "") : o.label))}</b>${o.kind === "joker" && noGold.has(o.key) ? ' <span class="star" title="No Gold sticker yet">★</span>' : ""}${o.key ? styleTags(a, o.key) : ""}${o.unaffordable ? ' <span class="down">can\'t afford</span>' : ""} <span class="muted">${say(noteOf(o), o.then)}</span>${o.key ? growthLine(a, o.key) : ""}</td>${costs ? `<td class="num">$${o.cost}</td>` : ""}
+      rows.map((o, i) => `<tr${o.unaffordable ? ' class="broke" ' : ""}><td class="name"${o.desc || uncounted(o) ? ` title="${esc(o.desc || "Using it later isn't counted in these numbers")}"` : ""}>${o.kind === "joker" ? '<span class="muted">🃏</span> ' : ""}${!first && plannable(o) ? `<input type="checkbox" class="plan" data-plan="${esc(o.label)}" title="Show the advice as if you bought it"> ` : ""}${tiedAbove(rows, i) ? `<span class="muted" title="Too close to call with the row above">≈</span> ` : ""}<b>${esc(card(inPack ? o.label.replace(/^pick /, "") : o.label))}</b>${o.kind === "joker" && noGold.has(o.key) ? ' <span class="star" title="No Gold sticker yet">★</span>' : ""}${o.key ? styleTags(a, o.key) : ""}${o.unaffordable ? ' <span class="down">can\'t afford</span>' : ""} <span class="muted">${say(noteOf(o), o.then)}</span>${o.key ? growthLine(a, o.key) : ""}</td>${costs ? `<td class="num">$${o.cost}</td>` : ""}
         ${lefts ? `<td class="num"><span class="${o.interest_after < o.interest_now ? "down" : o.interest_after > o.interest_now || o.money_gain ? "up" : "muted"}">$${Math.round(o.money_after)}${o.interest_after !== o.interest_now ? ` <span title="Change in the interest you earn each round">(${o.interest_after < o.interest_now ? "−" : "+"}$${Math.abs(o.interest_after - o.interest_now)} interest)</span>` : ""}</span></td>` : ""}
         ${becomes(r.p_win, o.p_win)}
         ${!scores ? "" : SCORES.test(o.note) ? becomes(next.reach, o.note.match(SCORES)[2] / 100) : o.kind === "joker" && !o.then || ["leave", "hold", "skip"].includes(o.kind) || isPick(o) && o.kind === "tarot" ? becomes(next.reach, next.reach) : `<td class="num flat" title="Not worked out for this one">?</td>`}

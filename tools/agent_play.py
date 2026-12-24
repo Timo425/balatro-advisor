@@ -237,8 +237,10 @@ def options(a):
     # the moves carry numbers
     pack = [o for o in opts if takes_the_pack(o)]
     rest = [o for o in opts if not takes_the_pack(o)]
-    lines = [f"- {option(o, keep)}" for o in pack or rest]
     held = [o for o in rest if o["kind"] == "hold" or o["label"].endswith("(you have it)")]
+    # (a card you hold is told from holding it on the shop's own list too)
+    hold = next((o["label"] for o in held if o["kind"] == "hold"), keep)
+    lines = [f"- {option(o, hold if o in held else keep)}" for o in pack or rest]
     shop = [o for o in rest if o not in held]
     for what, of in (("The cards you hold", held), ("The shop once the pack closes", shop)):
         if pack and of:

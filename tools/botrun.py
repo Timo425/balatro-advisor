@@ -950,7 +950,7 @@ def play_cards(bp, gs, log):
 
 def worth(o, a):
     """The advisor ranks every option against keeping the money ("next round" / "skip the
-    pack"). Worth taking: ranked above that and clear of it by more than the ranking's noise
+    pack"; a card you hold since 2026-12-24 against holding it). Worth taking: ranked above that and clear of it by more than the ranking's noise
     (the advisor's `beats_keep` on each option; from an older build, which has none, each
     option's `rank` above keeping the money's by more than `tie` of the top's, the advisor's
     `shop_tie`). The same test however hopeless the round: the advisor's ranking has no other
@@ -1015,7 +1015,7 @@ def shop(sims, log):
             # the agent's move among those the bot can try (leaving first): not a tarot the bot won't take
             # (`why_not_tarot`, the bot's limit, not the agent's), and one a step refuses isn't offered again
             choices = [o for o in a.get("options", []) if not o.get("unaffordable") and not o["label"].startswith("pick ")
-                       and o["kind"] != "leave" and (o["kind"], o.get("key"), o.get("sell_index"), o.get("sell_key")) not in failed
+                       and o["kind"] not in ("leave", "hold") and (o["kind"], o.get("key"), o.get("sell_index"), o.get("sell_key")) not in failed
                        and not (o["kind"] == "tarot" and why_not_tarot(o, gs))]
             if not AGENT.numbers:
                 choices.sort(key=neutral)  # the game view: the advisor's order would be its ranking
@@ -1253,7 +1253,7 @@ def take(o, a, gs, sims, log, force=False):
                 log.append(f"buy {o['label']} to use in a blind")
                 return "tarot"
             # a money card bought to hold (`hold`: The Hermit, Temperance where a shop ahead pays
-            # more): kept, and used where its "(you have it)" option clears leaving
+            # more): kept, and used where its "(you have it)" option clears holding it
             if o.get("hold"):
                 log.append(f"buy {o['label']}")
                 return "tarot"

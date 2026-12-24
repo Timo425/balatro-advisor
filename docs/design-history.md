@@ -2552,6 +2552,45 @@ at the end of this section with the next number.
   whichever plan is used). The patches, scripts and raw analyses: the
   fixtures repo's `patches/gros-michel-2026-12-24/`.
 
+### H105
+
+- **Done 2026-12-24** (gap 32; part (c) of the queue card "What's left of gap 32"; a cloud VM, base
+  602081d): a card you hold is told from holding it in the shop and at a blind select, as beside an
+  open pack since 2026-12-22; before, from leaving the shop, and at a blind select from nothing.
+  *How often it was wrong.* The bots' stored advice (each run's own build; the test folders, the
+  `nano` run and the LLM's BAVANG02-11 left out): a card that goes on cards in hand, which a shop
+  and a blind select deal none for, was the first option on 49 of 406 shop screens holding a card
+  (22 rounds, 11 seeds) and 45 of 108 blind selects (39 rounds, 12 seeds). The card's earlier count, 6 of
+  about 2,730 screens, doesn't say how it was made. A usable card worth nothing by Ante 8 led 3 of the 406.
+  *What moved.* 60 saved states with a card held, drawn over the seeds of the owner's and the bot's runs (30
+  each; one a round and screen), both orders from one analysis: the first option on 15 of 48 shops, 14 of them a card
+  that can't be used there giving way to the shop's own first (the 15th: "The margin"), and on 11 of 12 blind selects to holding
+  (10 such cards, and Uranus at −0.1%). Nothing in the 14 for the
+  judge: you couldn't do the old first, and the bot already passed over it. A card worth nothing leading a shop (BAVANG24-14 a7-r20's Mars,
+  the case the card was written on) came up in none of the 48.
+  *The margin.* The shop's 3% between using and holding held a Venus
+  2.7% better used, 3 standard errors on the rounds (BAVANG09-10 a7-r17): a free gain never taken.
+  So a planet is told by a blind's 1%. Tried for every card that costs no joker, 1% had the advice use The
+  Magician and The Lovers on the hand of the two packs below where keeping them is better; at 3% it holds
+  them. At 3% The Emperor on FIPKWV7K a7-r18, 2.6% better used on a board with 0.4%, gives way to a Jumbo
+  Standard Pack: the one card worth using that lost its place, not judged. How often a planet flips by
+  seed at 1% isn't measured.
+  *Counted and left.* From the saved packs' states and, where a bot's run kept it, its advice then (its
+  own build): a Buffoon pack with one free slot and a shop joker you can pay for, 39 of 724 distinct
+  packs; on the 17 with advice (13 different situations) the shop's joker ranked above every pick once (BAVANG11 a2-r3,
+  Luchador 1.07, the pick an eternal Cloud 9 at 1.03). A pick that changes your money beside an item
+  you can't pay for: 22 packs, on the 18 with advice none of those items above the leading pick. What
+  a pick and the shop after it are worth together was valued on none. Picking a joker only to sell it:
+  of 299 Buffoon packs with advice (147 with a free slot) the skip led on 5 that offer a joker you
+  could sell, worth its $1-4.
+  A held card that goes on cards, beside a pack that deals a hand: 80 distinct saved packs in 24 runs
+  hold one. For 22 such cards on 20 of them (13 of the owner's packs, 7 of the bot's), its best use on
+  that hand against its best on 4 later hands (`LongRun::use_or_keep`, as in a blind; a scratch build,
+  60 simulations a board): of the 14 with a target
+  worth it on that hand, keeping was told better on 2 (BLZMQ7NJ a5-r12's The Magician by 14% By Ante 8,
+  7JR7ZTZ6 a3-r7's The Lovers by 3%), using on 1 (Q84UC3NR a5-r13's The World, 7%), the other 11 not told
+  apart. The advice holds both, as a tie. Queued.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6

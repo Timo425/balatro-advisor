@@ -48,6 +48,7 @@ What's left of gap 16: rent and debt in the long run's money model, and the mone
 The shop judge commits full-row Judgement/Wraith/Soul sales instead of peeking
 Fix-forward after 240471b: the shop judge's last illegal uses, and two comparisons that aren't choices (gap 32)
 Gros Michel's break in the long run, and the Cavendish it lets into the shops: measured, nothing built
+What's left of gap 32: a card you hold told from holding it, in the shop and at a blind select
 
 ## Queue
 
@@ -345,35 +346,6 @@ Prompt:
 4. Prove it with CLAUDE.md step 4, the reviewer, update gap 6 and the register, commit with the `simulated player:` prefix and push.
 
 Done = path A's measure of what the odds move recorded in gap 6, with the leads fixed or recorded as not worth it, or path B's verdict (the cause, or not enough evidence); and one resolution for the last hand's reach estimates and enhanced_1h3d's −0.3 closed, or measured and recorded there as not worth it.
-```
-
-## What's left of gap 32
-
-Where: any (the owner's and the bot's saved shops, packs and blind selects)
-
-_Moved up 2026-12-23 by the direction check: the owner's highest-rated gap, and since d816bc2 the bot buys and holds shop tarots, so a held card is weighed wrongly more often. (c) first, then (g), then (a)._
-
-_Found 2026-11-14 by "An open pack's "skip" loses its ties when skipping keeps nothing (gap 32)" (d2f5ef7): an open pack's skip no longer wins its ties: the pack's picks worth more by value go above it, the best estimate leading where skipping keeps nothing. Left, in docs/design.md gap 32's "Not done": the owner's addition, a joker picked from a Buffoon pack only to sell it at once (a free slot, not eternal), isn't an option of its own, so a pick whose kept value is below the skip (a rental's $3 a round, a joker that hurts the board) is ranked by keeping it, never by its sale. Also left: an eternal pick takes a free slot for good, which skipping keeps, yet goes above the skip on a tie when worth more by value (`rank_options` doesn't see an option's stickers; none of the 28 picks the tie rule lifted above the skip in 39 sampled packs is eternal, while 58 of the owner's 102 Buffoon packs hold an eternal); a pick that sells a joker whose value isn't simulated (Cartomancer) to make room goes above the skip on a tie when worth more, though skipping keeps that joker, unmeasured, which D8 would keep (fixture burglar_banner_no_discards: Jolly Joker for Cartomancer, its first option unmoved; none of the 28 lifted picks in the 39 states); a pick valued below the skip by noise alone where a pick can't lower a score (a planet's level) still lists the skip first, a valuation question (0 of 9 sampled Planet packs); and, both unseen in the owner's states, a pack's copy of a tarot you hold shares the held one's target search, which keeps "no target" on a tie (0 of 347 Tarot and Spectral pack states), and a shop joker of the same kind as a pack's is labelled a pick (`from_pack` by key, 0 of 102 Buffoon pack states). Changes the open pack's options (`analyze_as_given`, the "pick" options of a Buffoon pack) and the noise stage's place for them; level 1._
-
-_Amended 2026-12-22 by "An open pack's screen: a shop item ranked among the pack's picks" (9f586b8) and the fix-forward after 295eb3a: the picks, the cards you hold and the shop behind the pack are three lists, each against doing nothing there; a held card has a table of its own on the page (above the picks where a hand is dealt); a tag's pack and a shop bought empty are told apart. Left, the most worth first: (c), (g), (a). (a) what stands beside the pack is valued on your board and money without the pick, so a joker picked into your last free slot isn't weighed against the shop's joker that wants it (the shop is ranked again once the pack closes, but the pick is made by then), and a pick that changes your money (The Hermit, Temperance and Immolate paying, Wraith taking it all) doesn't change what the shop's rows can afford. Worth: 4 of the owner's 459 saved open packs (3 of 49 seeds) are a Buffoon pack with one free slot and a joker in the shop you can pay for, how far the pick moves there not measured; the task's review counted 13 such screens on the bot's and LLM runs (each run's own build), and 5 where The Hermit led with a shop item marked unaffordable (4 of the bot's, 1 of the owner's); Temperance, Immolate and Wraith not counted. (b) selling a joker is an option only once the pack closes; not measured. (c) on the shop's own screen a held card is still told from leaving the shop, not from holding it, so one worth nothing reads as worth the rest of the shop, and there the bot acts on it (`tools/botrun.py` `take` uses a held card that clears leaving; beside a pack it never uses one): BAVANG24-14 a7-r20-093's Mars, ×1.00 by Ante 8, is the first option of the whole shop, its survival in the ranking the reroll's own (0.1007, leaving 0.0267), and BAVANG09-10 a7-r17-105's Venus clears leaving (0.1420 against 0.1342), half of that by staying (the task's review read holding there at 0.1382, and Venus not clear of it). At a blind select a held card stands alone, with nothing to tell it from (BAVANG14-7 a5-r12-045's Judgement). 565 saved shop screens of 7,676 hold a card and, by the review's count, 145 blind selects; how often a first option moves not measured (the review's rough read of the bot's stored advice: 8 of 231 held cards worth nothing clear leaving, in 2 runs; using a free planet costs little). (d) the shop judge plays a joker bought into a full row with a sale of its own choosing where the option names none, and a perishable joker on offer as one that doesn't perish. (e) a held Planet X, Ceres or Eris before its hand was played has no row and isn't said not modelled (`offered_planets`; no saved screen holds one). (f) the bot neither uses a held card before a pack's pick nor writes it to `not_followed` (the item on it in "Fix-forward after a8cc104" is reworded). (g) "hold X" is worth never using the card (its row says so; a Hermit or Temperance is held to a shop ahead): a card that goes on cards isn't weighed as used now against its best on a later hand, as a blind weighs it (`KEEP_NOTE`), so the lean is to use it now; not measured. Also: docs/design.md gap 17 still says shop_picks writes a joker from an open pack as not judged (true until 9f586b8; the section was another chat's claim then)._
-
-Worth: in 9 sampled Buffoon pack states of the owner's (of 102; the other 93 not counted), one pick in a free slot is clearly below the skip (Banner, a rental: sells for $1), and there the first option, Blue Joker, is found better anyway: 0 first options moved. A sale's money is $1-4 for most pack jokers, inside the floor's own noise; how often a pick is clearly below the skip on the bot's boards (full rows, rentals) is not measured.
-
-Background:
-```
-balatro-advisor (Rust, this folder): docs/design.md gap 32 ("Not done"), the valuation row's sale and the register "Shop ranking"; advise.rs the Buffoon pack's offers ("Shop jokers (and an open Buffoon pack)"), `rank_options`, and a Mega pack's second pick, already valued as at least taken and sold ("A Mega pack's second pick is worth at least its sell value"); tools/botrun.py `open_pack`, `sell_joker`; advise/value.rs `sell_value`, `floor_for`. card.lua `Card:set_cost` (sell value), `Card:can_sell_card`.
-```
-
-Prompt:
-```
-1. Read gap 32 and the code above. On the owner's Buffoon pack states (and the bot's, `BAV_HISTORY` at its shops folder), count the picks in a free slot that are clearly below the skip, by what sinks them (rental, a joker that hurts the board, a debuff).
-2. If any first option or tie would move, add "pick X and sell it" as a pack option (its value the skip's board plus the sale's money, `sell_value`), only where the slot is free and the joker can be sold (not eternal), valued as the Mega pack's second pick already is; otherwise record the count in gap 32, leave this option out and go on to step 3, worth more than it. The bot follows the new option only once `open_pack` takes it and sells (else its `not_followed` names it: an After: card for the bot).
-3. (c) of the amendment: what keeps you where you are is told from staying, whatever the screen (`Stay::In`, no price). Capture its two shop saves and the blind select as fixtures; on the saved shop screens and blind selects with a held card, count those where the held card clears leaving but not a "hold" row valued as staying (what the open pack's list has since the fix-forward), and how often it's the first option; give both screens the row, and the bot's `take` with it. Seen 2026-12-23 in the bots' stored advice, as each run's own build ranked it: of about 2,730 shop screens, 29 list a held card that can only be used in a blind; it clears leaving on 12 (5 runs) and is the shop's first option on 6 (3 runs), so the page's top line is something you can't do there (BAVANG18-10 a4-r11-041: Justice 0.247 over leaving's 0.066).
-   (g): on those and the saved Tarot packs, value holding a card that goes on cards as the blind does (its best on the hands to come), where a first option moves.
-4. (a): on the saved Buffoon packs with one free slot and a joker you can pay for behind them, and those where the pick changes your money, value the pick with the shop's best buy after it, and the shop's rows after the pick that leads; keep it only where a first option moves. (b) and (d) only if 3 or 4 meets them.
-5. Prove it per CLAUDE.md step 4, reviewer, record (gap 32), commit and push.
-
-Done = a Buffoon pack pick whose sale beats keeping it shows as "pick and sell", or gap 32 says why it never moves a pick; (a), (c) and (g) fixed or their counts in gap 32.
 ```
 
 ## Does keeping a slot open repay the survival it costs? The eternal slot's charge over whole runs (gap 27)
@@ -845,6 +817,29 @@ Cloud sessions have it since 2026-12-24 (`Timo425/balatro-game`'s `native-bot.ta
 2. The Windows laptop's `BotMods` the same way, when the bot next plays there.
 
 Done = `tools/livecheck.py ~/.local/share/balatro-advisor/bot/shops/BAVANG23-8/a4-r6-027-shop.jkr` buys the Negative Photograph with 5 of 5 slots full.
+
+## What's left of gap 32
+
+Where: any (the owner's and the bot's saved packs and blind selects)
+
+Worth: small, by what has been counted (docs/design.md gap 32 "Left", docs/design-history.md H105).
+
+- (a) Holding is charged nothing for the consumable slot it keeps full, and a full slot stops the bot buying a planet or a tarot: it now keeps a planet worth nothing that it used before. 75 of its 406 stored shop screens with a card hold two or more; what a freed slot is worth there isn't measured.
+- (b) A held card that goes on cards, beside an open pack that deals a hand, is told from never using it, where a blind weighs it against its best on a later hand (`LongRun::use_or_keep`, `kept_decks`). 80 distinct saved packs in 24 runs hold one; of 14 such cards with a target worth it, keeping was better on 2, by 3% and 14% by Ante 8, using on 1, and the advice holds the 2 only because they fall inside its 3% margin. Only the page shows it: the bot uses no held card beside a pack.
+- (c) The shop judge plays no "hold X" with no pack open (`shop_picks.rs` `judge_option`), so a blind select's move from using a card to holding it isn't judged.
+- (d) Picking a joker from a Buffoon pack only to sell it isn't an option: it would lead on 5 of the bots' 299 packs, for the $1-4 of the sale. The bot would need to follow it too (`open_pack`).
+- (e) The judge plays a joker bought into a full row with a sale of its own choosing where the option names none, and a perishable joker on offer as one that doesn't perish.
+- (f) A held Planet X, Ceres or Eris before its hand was played has no row and isn't said not modelled (no saved screen holds one).
+
+Prompt:
+```
+1. (a): on the bot's stored shops where a held card isn't worth using and the slots are full, count those where a planet or tarot on offer ranks above leaving, and what it adds. Charge holding for the slot, or give a planet worth nothing its use, only where a first option moves.
+2. (b): beside a Tarot or Spectral pack, value holding as the blind does; on the 80 packs, keep it only where the held cards' first row moves.
+3. (c) to (f) only where 1 or 2 meets them.
+4. Prove it by docs/workflow.md, reviewer, record (gap 32), commit and push.
+
+Done = (a) and (b) fixed, or their counts in gap 32 with why not.
+```
 
 ## What's left of gap 31: a held Aura, a refused use with no move without it, buying with the slots full, a use beside a tag's pack
 
