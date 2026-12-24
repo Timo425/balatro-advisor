@@ -45,6 +45,8 @@ run data a cloud card waits on) runs it itself before the owner starts one.
   checkout), and on an older base the checks' test files copied in (`history_picks.rs`,
   `shop_picks.rs`, `common/`). The final report says how long the checks took and what stopped
   one, so this section can be corrected.
+- **Before sides are shared** (docs/workflow.md step 4): try `tools/kept.py get` before building a
+  worktree of the base (a full snapshot is about an hour here).
 - **Review reports go to the fixtures repo**, not `~/.local/share/balatro-advisor/reviews/`
   (it stays on the VM): `tests/fixtures/private/reviews/<YYYY-MM-DD-HHMM>-<the card's claim
   slug>.md`, the path given to the independent review as its report path, pushed in the same

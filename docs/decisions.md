@@ -490,6 +490,14 @@ fail the test rather than move a file. Revisit if a snapshot diff shows a differ
 change explains: run `snapshot` on the change with and without `BAV_SNAPSHOT_FIRST=1` to tell
 the profile from the first ranking.
 
+**Amended 2026-12-24: the before side can be another chat's run.** `snapshot`, `history_picks` and
+`shop_picks` "for the before side (release, in a worktree or before the edit)" are run only for what
+`tools/kept.py get` doesn't give: a finished run's output, kept in the fixtures repo by the code it
+ran on and each item's own input, on the same kind of machine, Rust version and game. Why: a full snapshot is about an hour a
+side on a cloud VM and sessions share their base; the bytes were the same on every Linux machine
+compared (docs/design-history.md H96). Revisit if a snapshot diff against a kept before shows a
+difference no code change explains: run that fixture on the base here and compare.
+
 Approved by the owner 2026-10-09; the limits amended with D17, approved 2026-10-23; the 2026-11-03
 amendment approved 2026-11-03; the 2026-11-14 amendment approved 2026-11-11 (D21's amendment, "ok
 with all 3"); the 2026-11-29 amendment asked for by the owner

@@ -51,6 +51,12 @@ decides or values things follows these steps, in order:
      --release --test replay -- --ignored snapshot` before; after, the `cargo test` above run with
      `BAV_SNAPSHOT_DIR=/tmp/after` writes the same files (D12); `diff -r`. A pure restructuring
      leaves it unchanged; a behaviour change explains every difference.
+   - **A before side may already exist:** pull the fixtures, then `tools/kept.py get <base> snapshot
+     /tmp/before` copies what another chat ran on the same code and names what is still to run
+     (`shop_picks` too, `--for` your list of states; for `history_picks` run `get` again `--for`
+     your after side's picks, which shows what is missing). A before side you do run, `tools/kept.py keep` and push
+     as soon as it's done: chats working beside you start from the same base. Your after sides
+     the same way once their code is committed and pushed.
    - History check: `tests/history_picks.rs` before (in a `git worktree` of the base commit, started
      while you work) and after, then
      `history_judge` in `tests/history.rs` (each moved pick against the old one, the oracle playing

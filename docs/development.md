@@ -89,6 +89,12 @@ mistral-5-0-nano` has an LLM choose over the advice instead of the bot, a batch 
 that never counts as the bot's. It works from a worktree of the
 batch's commit, never from the shared checkout. `tools/colab_run.py` is the single rented machine under it.
 
+## Before sides already run
+
+`tools/kept.py get <commit> snapshot <new folder>` copies a check's output at that commit from a run
+some machine already did, and names what is still to run; `keep` adds yours, `list` shows what there
+is (docs/workflow.md step 4). The copies are in the fixtures repo's `kept/`, dropped from the tree after 3 days.
+
 ## Finding saved games
 
 `tools/find_saves.py` finds the saves that hold a situation: `tools/find_saves.py bl_hook

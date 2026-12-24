@@ -2049,6 +2049,41 @@ at the end of this section with the next number.
   and the main phase, the row's own included, 23%. These leads are on the queue's "Simulated rounds
   faster with the same answers".
 
+### H96
+
+- **Done 2026-12-24** (the queue card "A check's before-side reused when its code was already run"):
+  `tools/kept.py` keeps a finished snapshot, history picks or shop picks run in the fixtures repo
+  (`kept/`) and gives it to the next chat whose base holds the same code (D12). Raw outputs and
+  scripts: the fixtures' `reviews/kept-before-2026-12-24/`.
+
+  **Do machines write the same bytes?** In all 38 comparisons made, each against this cloud VM (Xeon
+  at 2.30 GHz, glibc 2.39, Rust 1.97.0): 8 fixtures' snapshots at 69f3636 (5 hands in a blind, one
+  of them with face-down cards, and 3 shops) from another card's cloud VM, byte for byte; and 30
+  saved moments of the 412d099 batch (22 shops, 8 blind selects), 10 each from the main PC and two
+  Colab machines, at 100 simulations, every field but the timings and the joker pool's table, which
+  the bot doesn't keep. The other machines' processors and Rust versions aren't on record. Not compared:
+  a hand in a blind or the pool's table between the main PC and a cloud VM (hands between the main PC and
+  Colab were, as whole runs played the same: 43ab4fb), an open pack, another Rust version, Windows.
+  So nothing is given to another kind of machine or Rust version.
+  *What does differ:* the snapshot shows the jokers' texts from the player's Balatro.exe
+  (`describe::texts`), so with no game there, or another version, its `desc` fields change (151 on
+  one shop, found by the review); a pack records the game and is given only where it's the same.
+
+  **How often is a before run again?** On the main PC, 7-22 December, the hours run on code a
+  finished run there already had: 2.7 of 62 for the snapshot and the replay fixtures, 2.7 of 20 for
+  the history picks, 6.6 of 40 for the shop picks. These are ceilings: some of those runs were on
+  other states. Between machines it isn't logged, but four commits of 23 December (412d099, b86f4db,
+  63af0f1, 20a43c7) each name a snapshot against the one base 8831a43. A full side is about an hour
+  on a cloud VM by estimate (8 of the 87 fixtures took 380 s).
+
+  **Its cost:** about 1 MB a full snapshot (by estimate: those 8 are 91 KB) in the fixtures repo,
+  whose history keeps it after the 3 days a pack stays in the tree. If that grows too fast, the packs
+  belong in the data repo, which is one commit pushed over the last.
+
+  **Not covered:** a commit that changes the code but no advice has a key of its own, so its own
+  after side has to be kept. Whether a run read the files as they are now is told by their times, so
+  after a rebase that rewrote a test file or a fixture `keep` refuses or leaves it out, and says so.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6
