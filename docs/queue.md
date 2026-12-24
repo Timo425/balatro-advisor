@@ -46,6 +46,7 @@ Bot runs on rented Colab machines: the pilot, then a batch split between them an
 Fix-forward after 682b2bc: the hand planets go to by Ante 8 read without this ante's boss; what a price costs by Ante 8 traced (gap 12, gap 17)
 The hands' times played valued (gap 18's rest)
 Typical hands moved on by the engine's own after-hand step
+Copy-joker boards' analysis time: score a copy's moves only where they can change the hand
 
 ## Queue
 
@@ -113,8 +114,6 @@ Done = the saved huge hands answer within 30 s with their loss measured, and eve
 
 Where: any (the timing set; the last timing on timo-PC)
 
-After: Copy-joker boards' analysis time: score a copy's moves only where they can change the hand
-
 _Placed near the top 2026-12-23 on the owner's word, below the card above. It changes `engine/score.rs` and `sim.rs` all through: start it when the cards claimed there have landed, and not beside the card above._
 
 _In play: every answer sooner, on the page and in the bot, none of them different._
@@ -124,6 +123,8 @@ Who: Opus 5.6, working from Neon's plan (the owner, 2026-12-24: "see how it does
 Worth: nearly all of an analysis is simulated rounds (98.7-99.8% of the CPU on 6 profiled states), so a cut there shortens every hand, shop and batch about as much. The profile of 2026-12-19 on 738e4ef estimates 2.8-4.5x on the standard timing states and 4-8x on a slow hand with face-down cards with every output the same; those are estimates, no part of it is built. Before it, the Neon card's cuts gave a measured 2.35x on shops and 1.93x on hands (09d9fbf).
 
 What it changes: speed only. The plan is `~/.local/share/balatro-advisor/experiments/rollout-floor/738e4ef/report.md` section 6 (timo-PC; elsewhere profile anew), in three stages, each its own commit: (A) work repeated for nothing (a board cloned for every discarded card, The Hook's pairs, `leaf_choice`'s cache key); (B) a `Board` that is cheap to clone, and no small allocations inside a decision (4.25 billion on the face-down hand); (C) fewer scorings where a joker reads the held cards (Blackboard, Raised Fist, Shoot the Moon), kicker rules beyond the one there is.
+
+_Landed 2026-12-24 by the copy-joker card (docs/design-history.md H94), of A and C: The Hook's pairs that leave the same cards read scored once (also Blackboard, Raised Fist, Shoot the Moon under it), a copy joker's moves listed once a row, `leaf_choice`'s deals shared by a start's rounds (not its cache key). Left there, none measured: a copy joker's target skipped where it can't change the hand (its move also shifts the other jokers' places and its own edition), its best target remembered per hand type and cards held, the order search trying a copy in every slot though each hand moves it anyway, and its tie-break scored one order at a time. On an ordinary Blueprint hand the moves' cards are 18% of the instructions and the main phase 23%, the row's own included. Time with the fixtures repo's `reviews/copy-board-speed-2026-12-23/four.py` (four builds at once, a second copy of the base as control: on the cloud VM equal runs one after the other differ by 10-20%), a 10-joker row among the boards: the copy card's first version ran it slower with fewer instructions._
 
 Prompt:
 ```
@@ -257,24 +258,6 @@ What it changes: the advice where a deck's rule is missing, and the bot only whe
 Not in this card: the Challenge Decks, and other stakes ("The bot at Red Deck White Stake, against balatro-engine-sim").
 
 Done = the table, a clean run on each deck, each missing rule fixed or shown as `not modelled`, and README saying which decks were checked.
-
-## Copy-joker boards' analysis time: score a copy's moves only where they can change the hand
-
-Where: any (the timing set and the copy boards' saved states; no game needed)
-
-_Moved up 2026-12-22 by the direction check, as the card for the Opus 5.6 speed trial the owner has planned. Only cuts that leave every output bit for bit the same, so it waits on no running claim (re-prove on the base it lands on); a cut that would move values becomes its own card. The scoring code it touches is `engine/score.rs`, where Gap 24's claim holds only Marble Joker's Stone._
-
-_Found 2026-12-13 by "The jokers' order chosen per moment" (gap 37), which scores every hand on a board with Blueprint or Brainstorm once more for each joker the copy could copy (`engine::score`'s `copy_arrangements`), on your board and on every board an option adds a copy joker to (a shop's, a pack's, the pool's Blueprint and Brainstorm). Recorded for its own optimisation card on the owner's word, not tuned in gap 37's._
-
-At the end leave a file in the fixtures' `reviews/owed/` though no advice changes: an outside review scores this beside Neon's speed work (the owner, 2026-12-24).
-
-Worth: the time on copy boards, timed old against new side by side on timo-PC (2026-12-14, against 34ff652, load 2.5-25): a hand in a blind 192.3 → 360.8 s (+88%), a shop 83.8 → 204.0 s (+143%); on boards without one (the default set) +1% a hand in a blind and +7% a shop (156.6 of the 165 s budget), but I6XKKH65 a4-r8 +14% and BLZMQ7NJ a4-r10 +20% (shops without a copy joker, slower on every run: the pool's Blueprint and Brainstorm boards, scored with the copy moves and, on an order search's exact tie, again as the jokers rest; which part not measured). Copy boards are 271 of the owner's 6,535 saved states (2 of 53 runs) and 521 of the bot's 11,118 (24 of 281 runs). The slowest seen: 2BTAA2XK a7-r19 (Big Blind, Ante 7) 9 min 3 s against 4 min 38 s on the base; the shop judge on a bot's Ante 8 copy shop (BAVANG09-9 a8-r21) about 100 minutes an option at 12 trials a policy. No pick is meant to move: a cut that leaves every value bit for bit (the snapshot unchanged) costs only the timing and the snapshot.
-
-Evidence added 2026-12-20. On 738e4ef, 2BTAA2XK a7-r20 hand 1791720787745 took 148 s unrestricted. A separate instrumented pass attributed about 397 million of 421 million board clones to `press_with`. After resolving the one-held-order issue under The Hook, test sharing discard effects only where card identity cannot matter. Use `tools/timing.py --states tools/timing-hook.txt` with both builds. At cd57f13 a **different** r20 hand (1791720764286) took 302 s and the r19 shop 291 s (665d931). These are separate examples, not evidence of a doubling.
-
-Independent experiment: P6TPNC3T a8-r21 (Blueprint and Verdant Leaf, `--states tools/timing-leaf.txt`) took 57.8 s at 738e4ef. About 58% of sampled active stacks included `leaf_choice`. Test whether the fixed deals can be reused across changing hands while preserving the ordered cards, board effects, random draws, tie rules and floating-point addition order. Keep the sale policy and bot execution unchanged. For each experiment, verify unchanged depth and outputs on the affected cases and ordinary states. Neither the sample share nor the clone count establishes a speedup.
-
-What it changes: the copy moves scored only where one can change the hand: a target the copy can't copy (the game's `blueprint_compat`, `data/game.json`) or one that gave the hand nothing on the row's own pass (no chips, mult, xmult, money or growth: the engine's trace of what each joker did) skipped; a copy's best target per hand type and cards held cached for the round where nothing the targets read has changed; the order search's orders sharing one scoring of each copy target. Measured first (a scratch counter: the share of a copy board's time in the copy moves, and how many targets each cut leaves), then cut only where the values stay bit for bit, or where a cut that moves values is judged by the history and shop checks on the copy boards (`BAV_HOLDS=j_blueprint,j_brainstorm`, the shop list gap 37 used). Test level 1: the snapshot, the timing (`tools/timing.py --states` on gap 37's copy list), and the checks only if values move. Leads from the outside review of 2026-12-14, not measured: the order search's tie-break scores each tied order as the jokers rest one at a time inside `best_of` (not in parallel), and it permutes a copy joker over every slot though `eval` moves it for each hand anyway.
 
 ## A joker's sale as a board step: Invisible Joker's copy in the row, its charge grown (gap 33's "Left", gap 36 (e))
 
