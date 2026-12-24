@@ -93,8 +93,8 @@ button, select { font: inherit; max-width: 100%; }
 .chart .override-pin.cluster { stroke-width: 1.5; }
 .chart .override-pin.fallback { fill: var(--bad); }
 .chart .override-count { fill: #09101f; font-size: 7px; font-weight: 700; pointer-events: none; }
-.chart .ante-grid { stroke: #42516b; stroke-width: 1; opacity: 0.24; stroke-dasharray: 2 5; }
-.chart .ante-grid-label { font-size: 8px; opacity: 0.65; }
+.chart .ante-grid { stroke: #42516b; stroke-width: 1; opacity: 0.6; stroke-dasharray: 2 5; }
+.chart .ante-grid-label { fill: #c3cfdf; font-size: 12px; font-weight: 600; }
 .chart .point-hit { fill: transparent; stroke: none; pointer-events: all; cursor: help; }
 .chart .empty-message { fill: var(--muted); font-size: 12px; }
 .ante-progress { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0; margin-top: 6px; margin-right: var(--plot-right, 16px); margin-left: var(--plot-left, 50px); }
@@ -109,7 +109,7 @@ button, select { font: inherit; max-width: 100%; }
 .ante-third.died { background: var(--bad); }
 .ante-third.won { background: var(--good); }
 .ante-progress.won .ante-third.done, .ante-progress.won .ante-third.skipped { background: var(--good); opacity: 0.45; }
-.ante-number { display: block; margin-top: 2px; color: var(--muted); font-size: 7px; line-height: 8px; text-align: center; opacity: 0.75; }
+.ante-number { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; line-height: 11px; text-align: center; }
 .bot-tick { position: absolute; z-index: 2; top: 0; width: 7px; height: 8px; margin-left: -3px; cursor: help; }
 .bot-tick::after { content: ""; position: absolute; left: 3px; top: 0; width: 1px; height: 6px; background: var(--text); opacity: 0.6; }
 .bot-tick.edge-start { margin-left: 0; }
