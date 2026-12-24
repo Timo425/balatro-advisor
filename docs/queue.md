@@ -46,29 +46,13 @@ Bot runs on rented Colab machines: the pilot, then a batch split between them an
 Fix-forward after 682b2bc: the hand planets go to by Ante 8 read without this ante's boss; what a price costs by Ante 8 traced (gap 12, gap 17)
 The hands' times played valued (gap 18's rest)
 Typical hands moved on by the engine's own after-hand step
+The live page says less: every text cut to what the player acts on
 Copy-joker boards' analysis time: score a copy's moves only where they can change the hand
 A joker's sale as a board step: Invisible Joker's copy in the row, its charge grown (gap 33's "Left", gap 36 (e))
 A check's before-side reused when its code was already run
 By Ante 8's rounds, the joker pool's screen and refine and the look-ahead at half, where no pick is judged worse
 
 ## Queue
-
-## The live page says less: every text cut to what the player acts on
-
-Where: any (`crates/cli/src/ui.html` and the texts in `crates/core`; `tools/page_shot.py` draws the page)
-
-_In play: a glance tells you what to do. The page no longer explains itself where you didn't ask._
-
-Worth: moves no pick; the owner reads it on every hand and shop, and asked for it (2026-12-24). After the last rewrite two readers who had never seen the page still failed 22 of 86 and 17 of 62 texts (the fixtures' `reviews/2026-12-22-0745-live-page-texts-read-cold-after.md`, which lists them; `2026-12-22-0620-…` is the round before).
-
-The measure is the owner's own example: "analysing… step 14 of 19, 8 s (a newer state from the game stops it)" becomes "Analysing…". Cut first, reword only what stays. A moving mark can show it's still working; it needs no words.
-
-1. Draw the 13 screens of that file and count the words each shows.
-2. For each text ask what the player would do differently for having read it. Nothing: delete it. Something, but only when they wonder why: the tooltip, in one sentence. Something now: the fewest words, in the game's own terms. Aim to halve the words; say where that would cost a decision.
-3. What the advice doesn't know stays visible (CLAUDE.md), as a word or a mark with the reason in its tooltip. Don't move the clutter into the tooltips: they get shorter too.
-4. Two readers who haven't seen the page read the new pictures cold, as in that file. Fewer texts fail than before, and nobody misses something that was cut.
-
-Test level 1: the snapshot differs only in texts. Done = pushed, with the word counts and each screen before and after as pictures in the fixtures' `reviews/`, for the owner to look at.
 
 ## The docs and this queue, much shorter, in ordinary words
 
@@ -1214,7 +1198,8 @@ Worth: moves no pick. (a)(1) is on every hand played; (a)(2) only at Verdant Lea
 
 What's left:
 (a) BAVANG15's items that need the core to say something new, not a text: (1) Best play doesn't say whether the hand wins the blind or is still short ("that would help a lot here"): the page isn't given the chips scored so far; (2) at Verdant Leaf only the sale shows, not that keeping every joker was raced and lost (`play.rs` `leaf_sales`); (3) the Orbital Tag's line says "the hand named on the tag": the save has it (tag.lua `Tag:set_ability`, `G.GAME.orbital_choices`), the state doesn't read it.
-(b) What the options' order follows: a reader of LK1JWUX3 a3-r5 (2026-11-23) saw a Standard Pack at ×1.08 6th, under leaving at ×1.00, with every win chance at 100%, and couldn't tell why; it isn't diagnosed (the tie order, the next ante's strength or the money spent). The subtitle now says "best overall first", the measure in its tooltip.
+(b) What the options' order follows. The table's win chance is your board against the boss as each row leaves it; the ranking counts what the shops ahead still buy (`survive`). On BAVANG15's Ante 2 shop a reroll shows 73% and Ante 8 score +10%, below "next round" at 46% and ±0%, marked too close to call: by the ranking's own chance they are 62.4% and 62.6% (785070b). Both readers of the shops stumbled on it (the fixtures' `reviews/2026-12-24-live-page-says-less/`). To try: show the ranking's chance in that column. A Standard Pack at ×1.08 6th, under leaving at ×1.00, with every win chance at 100% (LK1JWUX3 a3-r5, 2026-11-23) isn't diagnosed.
+(c) "Left" leaves out what the joker sold for its room pays when a joker is bought (`money_after` counts only a sale a tarot needs, `committed_sale`): a Certificate at $1 with Green Joker's $2 sale shows $51 of $52, not $53. Whether the ranking misses it too: not looked at.
 Changes what the page says, not what the advice picks: level 1.
 
 ## The calibration log counts a blind as lost when the page sees another run

@@ -61,7 +61,6 @@
   .stack { display: grid; gap: 10px; min-width: 0; }
   .jokers { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 8px; }
   .joker { background: var(--panel2); border-radius: 8px; padding: 8px; border-top: 3px solid var(--common); position: relative; }
-  .joker .slot { position: absolute; top: 5px; right: 7px; color: var(--muted); font-size: 11px; }
   .joker .jn { font-weight: 700; padding-right: 14px; }
   .joker .big { font-size: 20px; font-weight: 800; margin-top: 3px; }
   .lbl { font-size: 11px; color: var(--muted); }
@@ -93,6 +92,7 @@
   .outlook td { padding: 3px 6px; }
   details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
   details summary b { color: var(--text); }
+  .was { font-weight: 400; opacity: .75; }
   footer { color: var(--muted); font-size: 11px; }
   .empty { color: var(--muted); padding: 24px; text-align: center; }
   [title] { cursor: help; }
@@ -104,8 +104,6 @@
   <span class="chip" id="h-deck"></span>
   <span class="chip" id="h-ante"></span>
   <span class="chip" id="h-money"></span>
-  <span class="chip" id="h-screen"></span>
-  <span class="caveat" id="h-caveat"></span>
   <span class="status"><span class="dot" id="dot"></span><span id="status">connecting…</span></span>
 </header>
 <main id="main"><div class="empty">Waiting for the first analysis…</div></main>
@@ -127,55 +125,74 @@ const roundName = (r) => r.label === "Boss" ? r.blind : r.label.replace("Next: "
 const nowRounds = (a) => a.rounds.filter((r) => !r.horizon);
 const STAKES = ["", "White", "Red", "Green", "Black", "Blue", "Purple", "Orange", "Gold"];
 
-// Style tags: which play style a joker belongs to; highlighted when that style is among
-// the outlook's top 2 (it builds toward a combo with room to grow). No tag = generic booster.
+// The styles worth building: the ones whose best jokers leave you better than now (none past the
+// run's last ante)
+function stylesAhead(a) {
+  const o = a.outlook, ante = o ? Number((o.target_label.match(/\d+/) || [0])[0]) : 0;
+  return o && roundsAhead(a).length && !(a.ante <= 8 && ante > 8) ? o.styles.filter((st) => st.add.length && st.reach - o.now_reach >= NOISE) : [];
+}
+
+// A joker's tag: a style at the top of "Styles to build" it belongs to
 function styleTags(a, key) {
-  const top = (a.outlook ? a.outlook.styles.slice(0, 2) : []).map((s) => s.name);
-  return (a.style_groups || []).filter(([, keys]) => keys.includes(key)).map(([name]) => {
-    const hot = top.includes(name);
-    return ` <span class="tag${hot ? " hot" : ""}" title="${hot ? "Builds toward one of your best styles in the outlook" : "Belongs to this style"}">${esc(name)}</span>`;
-  }).join("");
+  const top = stylesAhead(a).slice(0, 2).map((s) => s.name);
+  return (a.style_groups || []).filter(([name, keys]) => top.includes(name) && keys.includes(key))
+    .map(([name]) => ` <span class="tag hot" title="One of your best styles to build">${esc(name)}</span>`).join("");
+}
+
+// The long run's factor ("×1.17") as the change in score it is
+function longTxt(m) {
+  if (m == null) return '<span class="flat" title="Not modelled: no estimate of what it does for your score">?</span>';
+  const cls = Math.abs(m - 1) < 0.08 ? "flat" : m > 1 ? "up" : "down", d = Math.round((m - 1) * 100);
+  return `<span class="${cls}">${d > 0 ? "+" : d < 0 ? "−" : "±"}${Math.abs(d)}%</span>`;
 }
 
 // "↗ grows / ↘ fades" line for jokers whose value changes over time
-// "×1.25" vs a typical late find; ~×1.0 fades out
-function longTxt(m) {
-  if (m == null) return '<span class="flat">–</span>';
-  const cls = Math.abs(m - 1) < 0.08 ? "flat" : m > 1 ? "up" : "down";
-  return `<span class="${cls}">×${m.toFixed(2)}</span>`;
-}
-
 function growthLine(a, key) {
   const c = (a.pool || []).find((p) => p.key === key);
   const g = c && c.growth;
-  if (!g) return "";
+  if (!g || g.assumption.startsWith("no change")) return "";
   const hz = a.rounds.findIndex((r) => r.horizon);
   const now = hz >= 0 ? c.reach[hz] : null;
   const d = now != null ? g.reach - now : 0;
   const cls = Math.abs(d) < NOISE ? "flat" : d > 0 ? "up" : "down";
-  return `<div class="lbl" title="${esc(`Projection under a simple assumption; an estimate.${now != null ? ` Score against ${a.rounds[hz].label}'s boss with it: ${pct(now)} now, ${pct(g.reach)} then.` : ""}`)}">${g.fades ? "↘" : "↗"} ${esc(g.assumption)}${now != null ? ` · then scores <span class="${cls}">${pct(g.reach)}</span> of ${esc(a.rounds[hz].label)}'s boss` : ""}</div>`;
+  return `<div class="lbl"${now != null ? ` title="${esc(`Then scores ${pct(g.reach)} of ${a.rounds[hz].label}'s boss. An estimate.`)}"` : ""}><span class="${cls}">${g.fades ? "↘" : "↗"}</span> ${esc(g.assumption)}</div>`;
 }
 
 // The By Ante 8 column's header, the same in every table
-const STRENGTH = "Board strength<br>by Ante 8";
+const STRENGTH = `<th class="num" title="How much more or less your board scores by Ante 8 for taking this. An estimate.">Ante 8 score <span class="was">vs now</span></th>`;
+const NEXT_BOSS = (r) => `Your score as a share of what ${r.label}'s boss needs: not a win chance`;
 
-// A tarot's target note (`tarot_values`): cards as good to use it on read as a choice
-const tiedCards = (note) => note.replace(/ \(the cards worth most to your run(?:; can't be told apart from: ([^)]*))?\)/, (_, t) => t ? ` (as good: ${t.split(", ").join(" or ")})` : "");
+// A card as the page names it: "10♠ <Gold seal>" is a 10♠ Gold Seal, "7♦ [steel]" a 7♦ Steel
+const card = (text) => text.replace(/<(\w+) seal>/g, "$1 Seal").replace(/\[(\w)(\w*)\]/g, (_, c, rest) => c.toUpperCase() + rest);
 
-function candTable(a, list, withFind, odds) {
-  const shown = roundsAhead(a);
-  return `<table class="dense"><tr><th>Joker</th><th>Action</th><th class="num">$</th>${shown.map((i) => a.rounds[i]).map((r) => `<th class="num" ${r.horizon ? `title="${esc(`Your average score as a share of what ${r.label}'s boss needs (its target alone): not a win chance`)}"` : ""}>${esc(r.horizon ? "Score vs " + r.label : roundName(r))}</th>`).join("")}<th class="num" title="Change in a typical hand's score: your best play on a fresh deal, averaged over a round's hands">Hand</th><th class="num" title="${esc(a.long_assumptions || "")}">${STRENGTH}</th>${withFind ? '<th class="num" title="Chance a given shop shows it, before rerolls">Shop</th>' : ""}</tr>` +
-    list.map((c) => `<tr${odds && odds.val(c) >= odds.t ? ' class="hit"' : ""}>
-      <td class="name" ${c.desc || c.note ? `title="${esc([c.desc, c.note].filter(Boolean).join("\n"))}"` : ""}><span class="rar-${c.rarity}">●</span> <b>${esc(c.name)}</b>${c.precise === false ? ' <span class="muted" title="Quicker, rougher estimate">~</span>' : ""}${styleTags(a, c.key)} ${edTag(c.edition)}${growthLine(a, c.key)}${c.missing_gold ? ' <span class="star" title="No Gold sticker yet">★</span>' : ""}</td>
-      <td class="muted">${esc(c.action.replace("replace ", "sell "))}</td>
+// A note as the page says it: "not valued" (the bot reads it) can be taken for "worthless"
+// (a pair's "or sell" is instead of both its sales, so it stays apart)
+const say = (note, pair) => {
+  const text = card(note).replace(/ \(not valued\)/, " · no advice on it").replace("not valued", "no advice on it");
+  return esc(pair ? text : text.replace(/(sell [^·]+?) for it · or sell /, "$1 or ").replace(" for it", ""));
+};
+
+// Best play's tip on face-down cards (`FACE_DOWN_TIP`): the page marks its number with ~ instead
+const ROUGH = /(^|\. )Face-down cards: rough/;
+
+// One number for a choice: what it becomes, grey where it stays as it is now
+function becomes(now, then, rough) {
+  const d = then - now;
+  return `<td class="num" title="now ${pct(now)}${rough ? ". A rougher estimate" : ""}">${rough ? "~" : ""}<span class="${Math.abs(d) < NOISE ? "flat" : d > 0 ? "up" : "down"}">${pct(Math.abs(d) < NOISE ? now : then)}</span></td>`;
+}
+
+function candTable(a, list, odds) {
+  // the round asked for, and the next ante's boss
+  const shown = roundsAhead(a).filter((i) => i === odds.round || a.rounds[i].horizon);
+  const now = (r) => r.horizon ? r.reach : r.p_win;
+  const sale = (c) => c.action.startsWith("replace ") ? c.action.replace("replace ", "sell ") : "";
+  const one = list.length > 1 && sale(list[0]) && list.every((c) => sale(c) === sale(list[0])) ? sale(list[0]) : "";
+  return `<table class="dense"><tr><th>Joker${one ? ` <span class="was">(${esc(one)})</span>` : ""}</th><th class="num">$</th>${shown.map((i) => a.rounds[i]).map((r) => `<th class="num" title="${esc(r.horizon ? NEXT_BOSS(r) : "Your win chance with it")}">${esc(r.horizon ? `Score vs ${r.label}` : roundName(r))} <span class="was">now ${pct(now(r))}</span></th>`).join("")}${STRENGTH}</tr>` +
+    list.map((c) => `<tr${odds.helps(c) ? ' class="hit"' : ""}>
+      <td class="name" title="${esc([c.desc, c.note, c.per_shop != null ? `${pct(c.per_shop)} of shops show it` : ""].filter(Boolean).join("\n"))}"><span class="rar-${c.rarity}">●</span> <b>${esc(c.name)}</b>${styleTags(a, c.key)} ${edTag(c.edition)}${c.missing_gold ? ' <span class="star" title="No Gold sticker yet">★</span>' : ""}${!one && sale(c) ? ` <span class="muted">${esc(sale(c))}</span>` : ""}${growthLine(a, c.key)}</td>
       <td class="num">${c.cost}</td>
-      ${shown.map((i) => { const p = c.p_win[i]; if (a.rounds[i].horizon) { const r = Math.min(c.reach[i], 9), was = Math.min(c.reach[i] - c.reach_delta[i], 9);
-          return `<td class="num" title="Share of the ${esc(a.rounds[i].label)} boss target you reach on average: now ${pct(was)}, with it ${pct(r)}"><span class="muted">${pct(was)}</span><span class="arr">→</span><span class="${c.reach_delta[i] > NOISE ? "up" : c.reach_delta[i] < -NOISE ? "down" : "flat"}">${pct(r)}</span></td>`; }
-        const was = p - c.p_win_delta[i], d = c.p_win_delta[i];
-        const cls = Math.abs(d) < NOISE ? "flat" : d > 0 ? "up" : "down";
-        return `<td class="num" title="now ${pct(was)}, with it ${pct(p)}"><span class="muted">${pct(was)}</span><span class="arr">→</span><span class="${cls}">${pct(p)}</span></td>`; }).join("")}
-      <td class="num">${gainTxt(c.score_gain)}</td><td class="num" title="${esc(a.long_assumptions || "")}">${longTxt(c.long_mult)}</td>
-      ${withFind ? `<td class="num muted">${c.per_shop != null ? pct(c.per_shop) : ""}</td>` : ""}
+      ${shown.map((i) => a.rounds[i].horizon ? becomes(Math.min(c.reach[i] - c.reach_delta[i], 9), Math.min(c.reach[i], 9), c.precise === false) : becomes(c.p_win[i] - c.p_win_delta[i], c.p_win[i], c.precise === false)).join("")}
+      <td class="num">${longTxt(c.long_mult)}</td>
     </tr>`).join("") + `</table>`;
 }
 
@@ -184,8 +201,8 @@ function digTable(a, odds) {
   const sorted = [...a.pool].sort((x, y) => odds.val(y) - odds.val(x) || y.score_gain - x.score_gain);
   const open = localStorage.getItem("allOpen") === "1";
   const rows = open ? sorted : sorted.slice(0, 9);
-  const more = `<div class="more"><a href="#" onclick="try{localStorage.setItem('allOpen','${open ? "0" : "1"}')}catch(e){};render(last);return false">${open ? "show fewer" : `show all ${sorted.length}`}</a> <span class="muted">· rows marked ~ use a quicker, rougher estimate</span></div>`;
-  return `<div class="${open ? "scroll" : ""}">${candTable(a, rows, true, odds)}</div>${more}`;
+  const more = `<div class="more"><a href="#" onclick="try{localStorage.setItem('allOpen','${open ? "0" : "1"}')}catch(e){};render(last);return false">${open ? "show fewer" : `show all ${sorted.length}`}</a></div>`;
+  return `<div class="${open ? "scroll" : ""}">${candTable(a, rows, odds)}</div>${more}`;
 }
 
 // The game's suit colours (globals.lua G.C.SO_1 / SO_2 for "high contrast cards").
@@ -205,198 +222,199 @@ const roundsAhead = (a) => a.rounds.map((r, i) => i).filter((i) => !a.rounds[i].
 function rescueOdds(a) {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem("dig") || "{}"); } catch (e) {}
-  // (in the ante's boss blind only the next ante's boss is ahead: read by the score against it)
-  const ahead = roundsAhead(a), chances = ahead.filter((i) => !a.rounds[i].horizon);
-  const nowIdx = chances.length ? chances : ahead;
-  const boss = a.rounds.findIndex((r) => r.label === "Boss");
-  const round = nowIdx.includes(saved.round) ? saved.round : (boss >= 0 ? boss : nowIdx[nowIdx.length - 1] ?? 0);
-  const t = saved.t ?? 0.7;
+  // until you pick one: this ante's boss, or the next ante's (read by the score against it) once
+  // this one is nearly safe or past; at 70%, or at a step above what you have now where that's more
+  const ahead = roundsAhead(a), boss = ahead.find((i) => a.rounds[i].label === "Boss"), next = ahead.find((i) => a.rounds[i].horizon);
+  const nowAt = (i) => a.rounds[i] ? (a.rounds[i].horizon ? a.rounds[i].reach : a.rounds[i].p_win) : 0;
+  const first = boss != null && (nowAt(boss) < 0.9 || next == null) ? boss : next ?? ahead[ahead.length - 1] ?? 0;
+  const round = ahead.includes(saved.round) ? saved.round : first;
+  const t = saved.t ?? Math.min(1, Math.max(0.7, Math.ceil((nowAt(round) + NOISE) * 20) / 20));
   const horizon = !!(a.rounds[round] && a.rounds[round].horizon);
   const val = (p) => (horizon ? p.reach : p.p_win)[round] ?? 0;
   const so = a.shop_odds;
-  const good = a.pool.filter((p) => val(p) >= t);
+  // (one that leaves you no better than now isn't worth finding, however high that is)
+  const helps = (p) => val(p) >= t && val(p) - nowAt(round) >= NOISE;
+  const good = a.pool.filter(helps);
   const g = [0, 1, 2, 3].map((r) => so.pool_by_rarity[r] ? good.filter((p) => p.rarity_n === r).length / so.pool_by_rarity[r] : 0);
   const perJoker = [1, 2, 3].reduce((s, r) => s + so.rarity_weight[r] * g[r], 0);
   const perCard = so.joker_share * perJoker;
   return {
-    round, t, good, g, val, horizon, choices: nowIdx,
+    round, t, good, helps, g, val, horizon, choices: ahead,
     shop: (k) => 1 - Math.pow(1 - perCard, so.slots * (k + 1)),
     rerollCost: (k) => Array.from({ length: k }, (_, i) => so.reroll_cost + i).reduce((s, x) => s + x, 0),
     buffoon: (n) => 1 - Math.pow(1 - perJoker, n),
   };
 }
 
-// What a skip tag is worth, in the same currency as the dig panel where it is about jokers.
+// What a skip tag gives, in a few words; a joker tag's with its chance to reach the dig line's target.
 function tagInfo(tag, a, o, copies = 1) {
-  const name = roundName(a.rounds[o.round]), at = Math.round(o.t * 100) + "%";
-  // (none from a pass that screens no pool: a blind's quick pass, a shop's first ranking)
-  const good = (p) => a.pool && a.pool.length ? `<b>${pct(p)}</b> chance of a joker that gets ${esc(name)} to ${at}` : `its chance of a joker that gets ${esc(name)} to ${at} comes with the full analysis`;
+  const good = (p) => a.pool && a.pool.length ? ` · ${pct(p)} it ${o.horizon ? `scores ${Math.round(o.t * 100)}%+ of ${a.rounds[o.round].label}'s boss` : `wins ${Math.round(o.t * 100)}%+ vs ${roundName(a.rounds[o.round])}`}` : "";
+  const packs = (name) => copies > 1 ? `${copies} ${name}s` : name;
   switch (tag.key) {
-    case "tag_rare": return { text: "free Rare joker in the next shop · " + good(o.g[3]), why: "Chance the free Rare is one of the jokers that reach your target" };
-    case "tag_uncommon": return { text: "free Uncommon joker in the next shop · " + good(o.g[2]), why: "Chance the free Uncommon is one of the jokers that reach your target" };
-    case "tag_buffoon": return { text: "Mega Buffoon pack (4 jokers, pick 2) · " + good(o.buffoon(4)), why: "Chance at least one of the 4 reaches your target" };
-    case "tag_top_up": return { text: "2 free Common jokers · " + good(1 - Math.pow(1 - o.g[1], 2)), why: "Needs free joker slots" };
-    case "tag_polychrome": return { text: "next shop joker becomes Polychrome (×1.5 mult) and free", why: "Value depends on which joker the next shop shows" };
-    case "tag_holo": return { text: "next shop joker becomes Holographic (+10 mult) and free", why: "" };
-    case "tag_foil": return { text: "next shop joker becomes Foil (+50 chips) and free", why: "" };
-    case "tag_negative": return { text: "next shop joker becomes Negative (+1 slot) and free", why: "" };
-    case "tag_economy": return { text: `doubles your money (max +$40): +$${Math.min(40, Math.max(0, a.dollars))} now`, why: "Applied immediately on skip" };
-    case "tag_investment": return { text: "+$25 after the next boss", why: "" };
-    case "tag_d_six": return { text: "rerolls start at $0 in the next shop", why: "" };
-    case "tag_coupon": return { text: "next shop's cards and packs are free", why: "" };
-    case "tag_juggle": return { text: "+3 hand size next round", why: "" };
-    case "tag_orbital": return { text: `+${3 * copies} levels${copies > 1 ? " in all" : ""} to the hand named on the tag`, why: "" };
-    case "tag_double": return { text: "copies the next tag you take", why: "" };
-    case "tag_boss": return { text: "rerolls the boss blind", why: "" };
-    case "tag_voucher": return { text: "adds a voucher to the next shop", why: "" };
-    case "tag_handy": return { text: `+$1 per hand played this run`, why: "" };
-    case "tag_garbage": return { text: `+$1 per unused discard this run`, why: "" };
-    case "tag_skip": return { text: `+$5 per blind skipped this run`, why: "" };
-    case "tag_charm": return { text: "free Mega Arcana pack", why: "" };
-    case "tag_meteor": return { text: "free Mega Celestial pack", why: "" };
-    case "tag_ethereal": return { text: "free Spectral pack", why: "" };
-    case "tag_standard": return { text: "free Mega Standard pack", why: "" };
-    default: return { text: "", why: "" };
+    case "tag_rare": return "free Rare joker" + good(o.g[3]);
+    case "tag_uncommon": return "free Uncommon joker" + good(o.g[2]);
+    case "tag_buffoon": return packs("Mega Buffoon Pack") + good(o.buffoon(4));
+    case "tag_top_up": return "2 Common jokers" + good(1 - Math.pow(1 - o.g[1], 2));
+    case "tag_polychrome": return "next shop joker free, Polychrome";
+    case "tag_holo": return "next shop joker free, Holographic";
+    case "tag_foil": return "next shop joker free, Foil";
+    case "tag_negative": return "next shop joker free, Negative";
+    case "tag_economy": return `+$${Math.min(40, Math.max(0, a.dollars))}`;
+    case "tag_investment": return "+$25 after the boss";
+    case "tag_d_six": return "free first reroll";
+    case "tag_coupon": return "next shop free";
+    case "tag_juggle": return "+3 hand size next round";
+    case "tag_orbital": return `+${3 * copies} levels to its hand`;
+    case "tag_double": return "copies the next tag";
+    case "tag_boss": return "rerolls the boss";
+    case "tag_voucher": return "one more voucher";
+    case "tag_handy": return "$1 per hand played";
+    case "tag_garbage": return "$1 per unused discard";
+    case "tag_skip": return "$5 per blind skipped";
+    case "tag_charm": return packs("Mega Arcana Pack");
+    case "tag_meteor": return packs("Mega Celestial Pack");
+    case "tag_ethereal": return packs("Spectral Pack");
+    case "tag_standard": return packs("Mega Standard Pack");
+    default: return "";
   }
 }
 
-// Skip or play: the advice first, then what the tag gives. What it rests on is in the tooltip,
-// with a joker that grows from the skip (its part of the skip's By Ante 8 factor,
-// `SkipCompare::grows`) and the Double Tags playing keeps. A tag line with no advice says why.
+// Skip or play: the advice, then what the tag gives. Why is in the tooltip: both sides' numbers,
+// a joker that grows from the skip (`SkipCompare::grows`), the Double Tags playing keeps.
 function skipBox(bl, tag, a, d, onOffer) {
   const s = bl.skip, n = s ? s.copies : 1, doubles = `${n - 1} Double Tag${n > 2 ? "s" : ""}`;
-  const gives = s && s.valued && s.tag.startsWith("+") ? s.tag.split(" · ")[0].replace(/ \(.*$/, "") : null;
-  const tagLine = `Skip tag: <span${tag.why ? ` title="${esc(tag.why)}"` : ""}><b>${esc(bl.skip_tag.name)}</b>${n > 1 ? ` <b title="${esc(`Your ${doubles} ${n > 2 ? "each copy" : "copies"} the next tag you take: skipping takes this one ${n} times`)}">×${n}</b> with your ${doubles}` : ""}: ${gives ? esc(gives) : tag.text}</span>`;
+  const gives = s && s.valued && s.tag.startsWith("+") ? s.tag.split(" · ")[0].replace(/ \(.*$/, "").replace(/ now$/, "") + (n > 1 ? " in all" : "") : tag;
+  const tagLine = `<b>${esc(bl.skip_tag.name)}</b>${n > 1 ? ` <b title="${esc(`Your ${doubles} copy it`)}">×${n}</b>` : ""}: ${esc(gives)}`;
   if (!s) {
-    const why = !onOffer ? "skip or play: advice once it's next" : d.partial || d.first ? "⏳ skip or play: still working out" : a.screen.endsWith("Pack") ? "skip or play: advice once the pack is closed" : "no advice on skipping here";
-    return `<div class="skip">${tagLine}<div class="muted">${why}</div></div>`;
+    const when = !onOffer ? "once it's next" : d.partial || d.first ? "⏳" : /Pack$/.test(a.screen) ? "after the pack" : "no advice";
+    return `<div class="skip muted"><div>Skip or play: ${when}</div>${tagLine}</div>`;
   }
-  const verdict = { play: "Play it", skip: "Skip it", close: "Close call: play or skip" }[s.verdict] || "No advice: tag's effect not modelled";
-  const kept = n > 1 && s.valued && Math.abs(s.kept - 1) >= 0.005 ? `Playing's ×${s.play_long.toFixed(2)} includes ×${s.kept.toFixed(2)} for keeping your ${doubles} for the next tag you skip for: how often you skipped in your saved runs, the tag valued as if taken now, from your money after this round.` : "";
-  const side = (name, now, next, long) => `${name}: ${pct(now)} through this ante, ${pct(next)} against the next ante's boss, ×${long.toFixed(2)} strength by Ante 8.`;
+  const verdict = { play: "Play it", skip: "Skip it", close: "Play or skip: as good" }[s.verdict] || "No advice: tag not modelled";
+  const side = (name, now, next, long) => `${name}: ${pct(now)} through this ante, ${pct(next)} against the next boss, ×${long.toFixed(2)} by Ante 8.`;
   const tip = [
     side("Play", s.play_survive, s.play_next, s.play_long),
     side("Skip", s.skip_survive, s.skip_next, s.skip_long),
-    s.valued ? "" : "Skip counts only what skipping costs.",
-    s.grows || "", kept,
-    `Worked out with your $${a.dollars} now, before you spend any of it.`,
-    `Chance to get through this ante (playing: the blind on offer, then the Big Blind if it's still ahead, and the boss; skipping: the Big Blind if it's still ahead, and the boss) × chance against the next ante's boss (shops before each counted, one fewer if you skip) × √(By Ante 8 × strength at the next ante's boss), as the shop ranks its options: the strength is what each side's money finds in the shops before that boss and, skipping, what Meteor's planets or a joker skipping grows add there${s.skip_strength != null ? ` (skipping's, those included: ${pct(s.skip_strength)} of playing's)` : ""}. Skip counts the tag as ${s.tag}${s.valued ? "" : " (not valued)"}. Where it says no advice, the tag isn't valued, so no verdict whatever the numbers. Close call: no clear pick, as tied shop options: neither side ahead by more than two standard errors of what their simulated rounds' and shops' luck may move them, 1.5% of the larger added in squares (so 3% of the larger at least). A chance under 3 wins in its simulated rounds (1% at 300) counts as that much, on either side, this ante and the next, so where both sides' chances this ante are that low, the next ante and By Ante 8 decide. An estimate.`,
+    s.valued ? "" : "The tag itself isn't counted.", s.grows || "",
+    n > 1 && s.valued && Math.abs(s.kept - 1) >= 0.005 ? `Playing keeps your ${doubles}: ×${s.kept.toFixed(2)} of its By Ante 8.` : "",
+    "An estimate, from the money you have now.",
   ].filter(Boolean).join("\n");
   return `<div class="skip"><div class="verdict" title="${esc(tip)}">${bl.state === "Upcoming" && s.verdict !== "not modelled" ? "After this shop: " : ""}<b>${verdict}</b></div>${tagLine}</div>`;
 }
 
-// Reroll the boss or keep it: the advice alone, its numbers in the tooltip
+// Reroll the boss or keep it, once it's the boss's turn: the advice alone, its numbers in the tooltip
 function rerollBox(bl, hz) {
   const r = bl.reroll;
-  const verdict = { keep: `keep ${bl.name}`, reroll: `reroll ${bl.name}`, close: "close call", later: "wait until the boss is next" }[r.verdict] || r.verdict;
+  const verdict = { keep: "Keep this boss", reroll: "Reroll this boss ($10)", close: "Keep or reroll: as good" }[r.verdict];
+  if (!verdict) return "";
   const tip = [
-    `Keep: ${pct(r.keep)} against ${bl.name}. Reroll: ${pct(r.rerolled)} on average against the ${r.bosses} it can become.`,
-    hz ? `Next ante's boss ${pct(r.keep_next)} → ${pct(r.rerolled_next)}.` : "",
-    `$10 less: strength by Ante 8 ×${(r.rerolled_long / r.keep_long).toFixed(2)}.`,
-    `Director's Cut or Retcon: Reroll Boss for $10 draws one of the ${r.bosses} bosses the game can give this ante, each as likely (not the one shown while another has been drawn fewer times). Compared by the chance against this boss (keep) or on average against the ones it can become (reroll) × the chance against the next ante's boss with the shops before it ($10 less once rerolled) × By Ante 8 with the $10 spent (keep ${pct(r.keep_value)}, reroll ${pct(r.reroll_value)}). Your jokers as they are. Before the boss's own blind select there's no verdict: the reroll can wait for it, after the shops before it, and these numbers are as if you rerolled now. Close call: within 3%, or rerolling ahead by less than its chances' simulated luck. An estimate.${r.note ? " " + r.note + "." : ""}`,
+    `Keep: ${pct(r.keep)}. Reroll: ${pct(r.rerolled)} on average against the ${r.bosses} it can become.`,
+    hz ? `Next ante's boss: ${pct(r.keep_next)}, or ${pct(r.rerolled_next)} with $10 less.` : "",
+    `An estimate.${r.note ? " " + r.note + "." : ""}`,
   ].filter(Boolean).join("\n");
-  return `<div class="skip" title="${esc(tip)}">Reroll Boss ($10): <b>${esc(verdict)}</b></div>`;
+  return `<div class="skip" title="${esc(tip)}"><b>${verdict}</b></div>`;
 }
 
 let last = null;
 // "Let it finish": the pass running goes on past its time limit (`/api/more`)
-const MORE = `<a href="#" data-more style="color:var(--gold)" title="Work it out with no time limit (a newer state from the game still stops it)">let it finish</a>`;
+const MORE = `<a href="#" data-more style="color:var(--gold)" title="No time limit for this one">let it finish</a>`;
 
 function render(d) {
   last = d;
   if (d.status === "no_run") {
-    $("#main").innerHTML = `<section><div class="empty">No run in progress (${esc(d.message)}).<br>Start or continue a run and this updates by itself.</div></section>` + goldSection(d.gold);
+    $("#main").innerHTML = `<section><div class="empty">No run in progress (${esc(d.message)}).<br>Start or continue a run.</div></section>` + goldSection(d.gold);
     return;
   }
   if (d.status === "error") {
-    $("#main").innerHTML = `<section><div class="empty">Couldn't analyse this moment: ${esc(d.message)}.<br>It tries again on the next save.</div></section>`;
+    $("#main").innerHTML = `<section><div class="empty">Couldn't analyse this: ${esc(d.message)}.</div></section>`;
     return;
   }
   if (d.status !== "ok") return;
   const a = d.analysis;
   const noGold = new Set(((d.gold && d.gold.missing) || []).map((j) => j.key));
   $("#h-deck").innerHTML = `<b>${esc(a.deck)}</b>`;
-  $("#h-ante").innerHTML = `Ante <b>${a.ante}</b> · <b>${STAKES[a.stake] || a.stake}</b>`;
+  $("#h-ante").innerHTML = `Ante <b>${a.ante}</b> · <b>${STAKES[a.stake] || a.stake} Stake</b>`;
   $("#h-money").innerHTML = `<b>$${a.dollars}</b>`;
-  $("#h-screen").innerHTML = esc(a.screen.replace(/([a-z])([A-Z])/g, "$1 $2"));
-  $("#h-caveat").innerHTML = a.caveats.length && !a.live ? "⚠ snapshot" : "";
-  $("#h-caveat").title = a.caveats.join("\n");
+  stale = !a.live;
+  caveats = a.live ? "" : a.caveats.join("\n");
 
   // Top: the ante's three blinds, their rewards and skip tags
   const odds = rescueOdds(a);
   const hz = a.rounds.find((r) => r.horizon);
-  // the blind a skip is worked out for: the first still to come
   const onOffer = a.blinds.find((bl) => bl.p_win != null);
   let html = `<section style="padding:8px"><div class="rounds">` + a.blinds.map((bl) => {
     const done = bl.p_win == null;
-    const p = bl.p_win ?? 0;
+    // (in the blind being played, Best play's own chance, its move made: one number for one question)
+    const played = bl.state === "Current" && a.best_play && a.best_play.p_win != null;
+    // (hidden cards make this blind's numbers rougher: core's tip, said as a mark)
+    const rough = played && ROUGH.test(a.best_play.tip || "");
+    const p = (played ? a.best_play.p_win : bl.p_win) ?? 0;
     // the blind in progress is the round labelled "This blind"
     const round = a.rounds.find((r) => !r.horizon && (bl.state === "Current" ? r.in_progress : !r.in_progress && (r.label === "Boss" ? bl.slot === "Boss" : r.label.endsWith(bl.slot))));
     const tag = bl.skip_tag ? tagInfo(bl.skip_tag, a, odds, bl.skip ? bl.skip.copies : 1) : null;
-    return `<div class="round${done ? " done" : ""}" ${round && round.unmodelled ? `title="${esc(round.unmodelled)}"` : ""}>
-      <div class="pct" style="color:${done ? "var(--muted)" : color(p)}">${done ? (bl.state === "Skipped" ? '<span class="skipped">Skipped</span>' : "✓") : pct(p)}</div>
-      <div class="name">${esc(bl.slot)}${bl.slot === "Boss" ? " · " + esc(bl.name) : ""}${round && round.unmodelled ? ' <span class="caveat">⚠</span>' : ""}${bl.effect ? `<div class="effect">${esc(bl.effect)}</div>` : ""}</div>
-      ${!done && bl.p_with_bones != null && bl.p_with_bones - p > 0.005 ? `<div class="sub" title="Mr. Bones saves one lost round if you reach 25% of the blind, then he's gone">(with Mr. Bones' save: ${pct(bl.p_with_bones)})</div>` : ""}
-      <div class="sub">${bl.state === "Current" ? `<b>in progress</b> · ${a.best_play && a.best_play.p_win != null ? `<span title="This % is the simulated player playing on from your hand and draw pile. Best play's % is with its move made first, so it's the closer one for this hand.">rough: go by Best play</span> · ` : ""}` : ""}${num(bl.target)} chips · reward ${bl.reward ? "$" + bl.reward : "none"} + $${a.shop_odds.money_per_hand}/hand left + interest</div>
+    const why = rough ? "Rough: what your face-down cards are is drawn from what they could be" : round && round.unmodelled ? round.unmodelled.charAt(0).toUpperCase() + round.unmodelled.slice(1) : "";
+    return `<div class="round${done ? " done" : ""}"${why ? ` title="${esc(why)}"` : ""}>
+      <div class="pct" style="color:${done ? "var(--muted)" : color(p)}">${done ? (bl.state === "Skipped" ? '<span class="skipped">Skipped</span>' : "✓") : (round && round.unmodelled || rough ? "~" : "") + pct(p)}</div>
+      <div class="name">${esc(bl.slot)}${bl.slot === "Boss" ? " · " + esc(bl.name) : ""}${bl.effect ? `<div class="effect">${esc(bl.effect)}</div>` : bl.slot === "Boss" && bl.state === "Current" ? `<div class="sub">its rule is off now</div>` : ""}</div>
+      ${!done && bl.p_with_bones != null && bl.p_with_bones - p > 0.005 ? `<div class="sub" >${pct(bl.p_with_bones)} with Mr. Bones</div>` : ""}
+      ${done ? "" : `<div class="sub" title="Plus $${a.shop_odds.money_per_hand} per hand left and interest">${num(bl.target)} chips · ${bl.reward ? "$" + bl.reward : "no reward"}</div>`}
       ${tag && !done && bl.state !== "Current" ? skipBox(bl, tag, a, d, bl === onOffer) : ""}
       ${bl.reroll ? rerollBox(bl, hz) : ""}
       ${!done ? `<div class="bar"><i style="width:${p * 100}%;background:${color(p)}"></i></div>` : ""}
     </div>`;
   }).join("") + `</div>` +
-    (hz ? `<div class="lbl" style="margin-top:6px" title="${esc(`Your current jokers against next ante's boss, ${hz.blind}, each as likely: the score you reach on average, as a share of a plain boss's target (twice the ante's base chips), without new jokers${hz.unmodelled ? ". Every boss counts; these are played with their target alone (" + hz.unmodelled + ")" : ""}`)}">Next ante with these jokers: you score <b style="color:${color(hz.reach)}">${pct(Math.min(hz.reach, 1))}</b> of what ${esc(hz.label)}'s boss needs (${num(hz.target)})</div>` : "") +
+    (hz ? `<div class="lbl" style="margin-top:6px" title="${esc(`On average, with the jokers you have, against any boss it can be.${hz.unmodelled ? "\nSome of their rules aren't simulated." : ""}`)}">A round scores <b style="color:${color(hz.reach)}">${pct(Math.min(hz.reach, 9))}</b> of what ${esc(hz.label)}'s boss needs (${num(hz.target)})</div>` : "") +
     `</section>`;
 
   // Left: jokers, hand mix, best play
-  let left = `<section><h2>Your jokers ${a.jokers.length}/${a.joker_slots} <small>share of best-hand score · win chance now → without it</small></h2>`;
+  let left = `<section><h2>Your jokers ${a.jokers.length}/${a.joker_slots}${a.jokers.length ? " <small>win chance without each</small>" : ""}</h2>`;
   if (!a.jokers.length) left += `<div class="muted">No jokers yet.</div>`;
   else {
-    left += `<div class="jokers">` + a.jokers.map((j, i) => {
-      const scoring = j.roles.some((r) => ["scoring", "retrigger", "rule"].includes(r)) || Math.abs(j.score_share) > 0.005;
-      // Win chance now → without this joker, per round of this ante
+    const onlyOne = a.rounds.filter((r) => !r.horizon).length === 1;
+    left += `<div class="jokers">` + a.jokers.map((j) => {
+      // the win chance without this joker, in each round of this ante it matters in
       const sold = j.p_win_if_removed.map((d, k) => {
         const r = a.rounds[k];
-        if (r.horizon) return "";
-        const cls = Math.abs(d) < NOISE ? "flat" : d < 0 ? "down" : "up";
-        return `${esc(roundName(r))} <span class="muted">${pct(r.p_win)}</span><span class="arr">→</span><span class="${cls}">${pct(Math.max(0, r.p_win + d))}</span>`;
+        if (r.horizon || Math.abs(d) < NOISE) return "";
+        return `${onlyOne ? "" : esc(roundName(r)) + " "}<b title="now ${pct(r.p_win)}">${pct(Math.max(0, r.p_win + d))}</b>`;
       }).filter(Boolean).join(" · ");
-      return `<div class="joker" style="border-top-color:${rarColor[j.rarity] || "var(--line)"}" ${j.desc || j.note ? `title="${esc([j.desc, j.note].filter(Boolean).join("\n"))}"` : ""}>
-        <span class="slot">${i + 1}</span>
+      const tags = [j.edition, j.eternal ? "eternal" : "", j.rental ? "rental" : ""].filter(Boolean).join(", ");
+      return `<div class="joker" style="border-top-color:${rarColor[j.rarity] || "var(--line)"}" title="${esc([j.desc, j.note, tags, `${Math.round(j.score_share * 100)}% of a typical hand's score is lost without it`].filter(Boolean).join("\n"))}">
         <div class="jn">${esc(j.name)}${j.missing_gold ? ' <span class="star" title="No Gold sticker yet">★</span>' : ""}</div>
-        <div class="tags">${edTag(j.edition)}${j.roles.map((r) => `<span class="tag">${r}</span>`).join("")}${j.eternal ? '<span class="tag">eternal</span>' : ""}${j.perishable != null ? `<span class="tag" style="color:var(--warn)" title="Debuffed after this many more rounds">perishable ${j.perishable}</span>` : ""}${j.rental ? '<span class="tag" style="color:var(--warn)" title="Costs $3 at the end of every round">rental $3</span>' : ""}${j.debuff ? '<span class="tag" style="color:var(--bad)">debuffed</span>' : ""}</div>
-        ${scoring ? `<div class="big">${Math.round(j.score_share * 100)}%</div>` : `<div class="big muted" title="No direct score">—</div>`}
-        <div class="lbl">without it: ${sold}</div>
+        <div class="tags">${j.perishable != null ? `<span class="tag" style="color:var(--warn)" title="Debuffed after this many more rounds">perishable ${j.perishable}</span>` : ""}${j.debuff ? '<span class="tag" style="color:var(--bad)">debuffed</span>' : ""}</div>
+        <div class="lbl" title="Your win chance without it">${sold || "no change"}</div>
       </div>`;
     }).join("") + `</div>`;
     // (Best play's own order for this hand, gap 37: the order here is the one between hands)
-    const perHand = a.best_play && a.best_play.jokers && a.best_play.jokers.length && !(a.order && a.order.order.join("\n") === a.best_play.jokers.join("\n")) ? ` <span class="muted" title="Best play scores its play with a different order for this hand only: set it before playing (Best play's “Before playing, set jokers”), then back to your order now">· this hand: see Best play</span>` : "";
+    const perHand = a.best_play && a.best_play.jokers && a.best_play.jokers.length && !(a.order && a.order.order.join("\n") === a.best_play.jokers.join("\n")) ? ` <span class="muted">· this hand: see Best play</span>` : "";
     if (a.order && !a.order.is_current) {
       // (gap 37: the gain as the jokers rest, where moving a copy joker before each hand scores
       // your order's hands as much)
       const copies = [...new Set(a.order.order.filter((n) => n === "Blueprint" || n === "Brainstorm"))];
-      const rest = a.order.as_they_rest ? ` <span class="muted" title="If you move ${esc(copies.join(" and ") || "your copy joker")} before each hand to copy the joker best for that hand, your order scores as much; left where it sits between hands, this order scores this much more">if ${esc(copies.join(" and ") || "your copy joker")} ${copies.length > 1 ? "aren't" : "isn't"} moved each hand</span>` : "";
+      const rest = a.order.as_they_rest ? ` <span class="muted">unless you move ${esc(copies.join(" and ") || "your copy joker")} each hand</span>` : "";
       left += `<div class="order">Better order: <b>${a.order.order.map(esc).join(" → ")}</b> <span class="up">+${Math.round(a.order.gain * 100)}%</span>${rest}${perHand}</div>`;
     } else if (a.order) {
-      left += `<div class="order muted"><span class="up">✓</span> ${perHand ? "Your order now is best between hands" : "Order is already the best found."}${perHand}</div>`;
+      left += `<div class="order muted"><span class="up">✓</span> Best order${perHand}</div>`;
     }
   }
   if (a.hand_mix && a.hand_mix.length) {
-    left += `<div style="margin-top:8px"><div class="lbl" title="From simulated ${esc(roundName(nowRounds(a)[nowRounds(a).length - 1]))} rounds; junk hands played to dig are left out${a.run_hand && a.run_hand !== a.hand_mix[0].hand ? `. By Ante 8 your planets are counted on ${esc(a.run_hand)}, which scores most without this boss's rule` : ""}">Hands that score your points</div><table class="mix">` +
-      a.hand_mix.slice(0, 4).map((h) => `<tr><td>${esc(h.hand)}</td><td class="num" style="width:44px">${pct(h.share)}</td><td style="width:38%"><div class="bar"><i style="width:${h.share * 100}%;background:var(--chips)"></i></div></td><td class="num muted">avg ${num(h.mean)}</td></tr>`).join("") + `</table></div>`;
+    left += `<div style="margin-top:8px"><div class="lbl">Hands that score your points</div><table class="mix">` +
+      a.hand_mix.slice(0, 3).map((h) => `<tr title="${num(h.mean)} on average"><td>${esc(h.hand)}</td><td class="num" style="width:44px">${pct(h.share)}</td><td style="width:38%"><div class="bar"><i style="width:${h.share * 100}%;background:var(--chips)"></i></div></td></tr>`).join("") + `</table></div>`;
   }
   left += `</section>`;
-  if (a.outlook && a.outlook.styles.length) {
+  const styles = stylesAhead(a);
+  if (styles.length) {
     const o = a.outlook;
     const openAll = localStorage.getItem("styleAll") === "1";
-    const rows = openAll ? o.styles : o.styles.slice(0, 4);
-    left += `<section><h2>Style outlook <small>your board + the 2 best jokers of each style · score against the ${esc(o.target_label)} (${num(o.target)}) · estimate</small></h2><table class="outlook">` +
+    const rows = openAll ? styles : styles.slice(0, 4);
+    left += `<section><h2>Styles to build <small title="${esc(`Your score with its two best jokers, as a share of what the ${o.target_label} needs (${num(o.target)}): not a win chance. An estimate.`)}">score vs ${esc(o.target_label)} with the jokers below · now ${pct(o.now_reach)}</small></h2><table class="outlook">` +
       rows.map((st) => {
         const adds = st.add.map(([n, p, c]) => `<span title="${pct(p)} of shops show it · $${c}">${esc(n)}</span>`).join(" + ");
         return `<tr>
-        <td class="name"><b>${esc(st.name)}</b>${st.points_now > 0.005 ? ` <span class="muted">· ${pct(st.points_now)} of your points</span>` : ""}
-          <div class="lbl">+ ${adds}${st.replaces.length ? ` <span title="Sold to make room">(sell ${st.replaces.map(esc).join(", ")})</span>` : ""}</div></td>
-        <td class="num" style="width:96px"><span class="muted">${pct(o.now_reach)}</span><span class="arr">→</span><b style="color:${color(Math.min(st.reach, 1))}">${pct(st.reach)}</b></td>
+        <td class="name"><b>${esc(st.name)}</b>
+          <div class="lbl">+ ${adds}${st.replaces.length ? ` <span>· sell ${st.replaces.map(esc).join(", ")}</span>` : ""}</div></td>
+        <td class="num"><b class="up">${pct(st.reach)}</b></td>
       </tr>`;
-      }).join("") + `</table><div class="more"><a href="#" onclick="try{localStorage.setItem('styleAll','${openAll ? "0" : "1"}')}catch(e){};render(last);return false">${openAll ? "show fewer" : `all ${o.styles.length} styles`}</a> <span class="muted">· hover a joker for its shop odds</span></div></section>`;
+      }).join("") + `</table>${styles.length > 4 ? `<div class="more"><a href="#" onclick="try{localStorage.setItem('styleAll','${openAll ? "0" : "1"}')}catch(e){};render(last);return false">${openAll ? "show fewer" : `all ${styles.length} styles`}</a></div>` : ""}</section>`;
   }
   if (a.best_play) {
     const bp = a.best_play;
@@ -406,29 +424,25 @@ function render(d) {
     const cardsHtml = (cs) => cs.map((c) => c.startsWith(down)
       ? `<span class="card facedown" title="${esc(c)}">?<small>${esc(c.slice(down.length))}</small></span>`
       : `<span class="card" style="color:${suitColour(c)}">${esc(c)}</span>`).join("");
-    // Planets from Blue Seals and what the round leaves the jokers that grow or fade in it: counted
-    // in the ranking, small, so said in the win chance's tooltip
-    // What the round leaves the jokers that grow or fade in it (Square Joker, Green Joker, Ice Cream…)
     const growers = (bp.grows || []).map((g) => g[0]).join(", ");
     const also = (o) => [
-      o.planets > 0.05 ? `${o.planets.toFixed(1)} planets on average from Blue Seals held at the end of the round` : "",
-      Math.abs(o.grown || 0) >= 0.0005 ? `what this round's hands and discards leave ${growers || "your jokers"}: ${o.grown > 0 ? "+" : "−"}${pct(Math.abs(o.grown))} of a won round, by what it adds by Ante 8 and to this ante's blinds still ahead, on average over the simulated rounds (a lost one counts nothing)` : "",
-      Math.abs(o.deck_left || 0) >= 0.0005 ? `what the tarots and spectrals used this round leave your deck: ${o.deck_left > 0 ? "+" : "−"}${pct(Math.abs(o.deck_left))} of a won round, by what it's worth by Ante 8 against keeping them for a later hand, on average` : "",
+      o.planets > 0.05 ? "Blue Seal planets" : "",
+      Math.abs(o.grown || 0) >= 0.0005 ? `what it leaves ${growers || "your jokers"}` : "",
+      Math.abs(o.deck_left || 0) >= 0.0005 ? "what it leaves your deck" : "",
     ].filter(Boolean);
-    const winTip = (o) => `Your chance to beat this blind if you make this move now, from simulated rounds.${also(o).length ? ` The ranking also counts ${also(o).join("; ")}.` : ""}`;
-    const what = (o) => (o.action === "discard" ? "<b>discard</b>" : `<b>${esc(o.hand)}</b>${o.score_range ? ` · ${o.score_range[0] === o.score_range[1] ? num(o.score_range[0]) : `${num(o.score_range[0])}–${num(o.score_range[1])}`}` : o.blind ? "" : ` · ${num(o.score)}`}${o.dig ? ` <span class="muted" title="These don't score: sent along to draw new cards (a free discard)">· ${o.dig} card${o.dig > 1 ? "s" : ""} only to redraw</span>` : ""}`);
+    const winTip = (o) => `Your chance to beat this blind with this move, from simulated rounds.${ROUGH.test(bp.tip || "") ? " Rough: what your face-down cards are is drawn from what they could be." : ""}${also(o).length ? ` Also counted: ${also(o).join(", ")}.` : ""}`;
+    const what = (o) => (o.action === "discard" ? "" : `<b>${esc(o.hand)}</b>${o.score_range ? ` · ${o.score_range[0] === o.score_range[1] ? num(o.score_range[0]) : `${num(o.score_range[0])}–${num(o.score_range[1])}`}` : o.blind ? "" : ` · ${num(o.score)}`}${o.dig ? ` <span class="muted" title="Played along only to draw new cards">· ${o.dig} extra, just to redraw</span>` : ""}`);
     // the cards a consumable used first goes on (the ones its value chose); where their order
     // matters (Death), which becomes which
     const useOn = (t) => !t || !t.cards || !t.cards.length ? "" : t.ordered && t.cards.length === 2
-      ? `: <span title="Select both: the left card becomes a copy of the right one, so put ${esc(t.cards[1])} to the right of ${esc(t.cards[0])} first">${cardsHtml([t.cards[0]])} becomes ${cardsHtml([t.cards[1]])}</span>`
+      ? `: <span title="Put ${esc(t.cards[1])} to the right of ${esc(t.cards[0])} first">${cardsHtml([t.cards[0]])} becomes ${cardsHtml([t.cards[1]])}</span>`
       : ` on ${cardsHtml(t.cards)}`;
     // a joker to sell first (Verdant Leaf: a sale lifts its debuffs), then a consumable to use
-    const sellFirst = (o, cap) => o.sell_first ? `<b title="Verdant Leaf debuffs every card until you sell a joker: this move's cards, score and win chance are after the sale">${cap ? "S" : "s"}ell ${esc(o.sell_first)}</b>, then ` : "";
+    const sellFirst = (o, cap) => o.sell_first ? `<b>${cap ? "S" : "s"}ell ${esc(o.sell_first)}</b>, then ` : "";
     const useFirst = (o) => sellFirst(o) + (o.use_first ? `<b>use ${esc(o.use_first)}</b>${useOn(o.use_targets)}, then ` : "");
-    const thenTxt = (o) => o.then ? ` <span class="muted" title="In the simulated rounds after this discard, the hand most often played next">→ then usually <b>${esc(o.then[0])}</b> ~${num(o.then[1])} (${pct(o.then[2])} of rounds)</span>` : "";
-    const tieTxt = (o) => o.tie ? ' <span class="flat" title="As good as the best move, as far as the simulation can tell">≈ as good</span>' : "";
-    // Why a move ranks where it does: its difference from the best in win chance, planets, money
-    // and what the jokers that grow in the round are left with
+    const thenTxt = (o) => o.then ? ` <span class="muted" title="${esc(`In ${pct(o.then[2])} of simulated rounds, for about ${num(o.then[1])}`)}">→ then usually <b>${esc(o.then[0])}</b></span>` : "";
+    const tieTxt = (o) => o.tie ? ' <span class="flat">≈ as good</span>' : "";
+    // Why a move ranks where it does: its difference from the best
     const whyTxt = (o) => {
       const d = [];
       const dp = o.p_win - bp.p_win;
@@ -442,17 +456,18 @@ function render(d) {
       if (Math.abs(dg) >= 0.0005) d.push(`${dg > 0 ? "better" : "worse"} for your growing jokers`);
       const dd = (o.deck_left || 0) - (bp.deck_left || 0);
       if (Math.abs(dd) >= 0.0005) d.push(`${dd > 0 ? "better" : "worse"} for your deck`);
-      return d.length ? ` <span class="muted" title="${esc([Math.abs(dpl) >= 0.01 ? `${Math.abs(dpl).toFixed(2)} planets` : "", Math.abs(dg) >= 0.0005 ? `${growers || "your jokers"} together ${pct(Math.abs(dg))}` : "", Math.abs(dd) >= 0.0005 ? `your deck ${pct(Math.abs(dd))}` : ""].filter(Boolean).map((x) => x + ". ").join(""))}Difference from the best move: win chance, planets from Blue Seals held at the end, money (hands left over and what the round pays), and what the round leaves the jokers that grow in it and your deck (a share of a won round)">(${d.join(", ")})</span>` : "";
+      return d.length ? ` <span class="muted">(${d.join(", ")})</span>` : "";
     };
     const alts = (bp.alternatives || []).map((o) => `<tr><td>${useFirst(o)}${o.action === "discard" ? "discard " : ""}${cardsHtml(o.cards)}${thenTxt(o)}</td><td class="num muted">${o.action === "play" ? esc(o.hand) : ""}</td><td class="num"><span title="${esc(winTip(o))}">${pct(o.p_win)}</span>${tieTxt(o)}${whyTxt(o)}</td></tr>`).join("");
-    left += `<section><h2>Best play now <small>${bp.p_win != null ? "each move for this hand simulated through the rest of the round, until the best is clear · heuristic play after it" : ""} · <span title="How the game sorts by suit (and breaks rank ties)">suit order ♠ ♥ ♣ ♦</span></small></h2>
-      <div class="play">${sellFirst(bp, true)}${bp.use_first ? `<b>${bp.sell_first ? "use" : "Use"} ${esc(bp.use_first)}</b>${useOn(bp.use_targets)}, then ` : ""}${bp.action === "discard" ? "<b>discard</b> " : ""}${cardsHtml(bp.cards)}<span style="margin-left:6px">${what(bp)}${bp.p_win != null ? ` · <b style="color:${color(bp.p_win)}">${pct(bp.p_win)}</b> <span title="${esc(winTip(bp))}">to win with this move</span>` : ""}${thenTxt(bp)}${bp.ties ? ` <span class="muted" title="Other moves the simulation can't tell apart from this one">· ${bp.ties} other move${bp.ties > 1 ? "s" : ""} just as good (below)</span>` : ""}</span></div>
-      ${bp.arrange && bp.arrange.length ? `<div class="order" style="margin-top:6px" title="The game plays the selected cards in the order they sit in your hand, and scores the cards kept left to right; this order scores more than the hand as it sits (counted in the score and win chance)">Arrange your hand, left to right: ${cardsHtml(bp.arrange.slice(0, bp.cards.length))} <span class="muted">(play these)</span> ${cardsHtml(bp.arrange.slice(bp.cards.length))}</div>` : ""}
-      ${bp.jokers && bp.jokers.length ? `<div class="order" style="margin-top:6px" title="The game scores your jokers left to right as they sit, and you can move them for free before playing. This order scores this play more than your row as it sits (counted in the score and win chance): a Blueprint or Brainstorm next to what it should copy for this hand, or your jokers as you'd arrange them. For this hand only: the order under your jokers is the one for between hands">Before playing, set jokers: <b>${bp.jokers.map(esc).join(" → ")}</b></div>` : ""}
-      ${bp.worth_drawing && bp.worth_drawing.length ? [...new Set(bp.worth_drawing.map((w) => w[1]))].map((by) => { const ws = bp.worth_drawing.filter((w) => w[1] === by); return `<div class="muted" style="margin-top:6px" title="${esc(`Each worth more by Ante 8 with ${by} on it than anything in your hand, or kept for later: ${ws.map(([c, , g]) => `${c} +${pct(g)}`).join(", ")}`)}">Better for ${esc(by)}, still in your draw pile: ${ws.map(([c]) => cardsHtml([c])).join(" ")}</div>`; }).join("") : ""}
-      ${bp.time_limit ? `<div class="order" style="margin-top:6px" title="${esc(`Best play ${bp.time_limit}. The full analysis goes on simulating until the best move is clear, and replaces this when it finishes (unless your next move comes first).`)}">⏱ Best so far${d.partial ? " · still checking" : ""}</div>` : ""}
-      ${bp.tip ? `<div class="order" style="margin-top:8px" title="${esc((a.heuristics || []).filter((h) => h.startsWith("Face-down cards")).join("\n"))}">💡 ${esc(bp.tip)}</div>` : ""}
-      ${alts ? `<details style="margin-top:6px"><summary class="muted">other moves for this hand</summary><table class="mix">${alts}</table></details>` : ""}</section>`;
+    const tip = (bp.tip || "").replace(ROUGH, "").replace(/^\. /, "");
+    left = `<section><h2>Best play</h2>
+      <div class="play">${sellFirst(bp, true)}${bp.use_first ? `<b>${bp.sell_first ? "use" : "Use"} ${esc(bp.use_first)}</b>${useOn(bp.use_targets)}, then ` : ""}${bp.action === "discard" ? "<b>Discard</b> " : ""}${cardsHtml(bp.cards)}<span style="margin-left:6px">${what(bp)}${bp.p_win != null ? `${bp.action === "discard" ? "" : " · "}<b style="color:${color(bp.p_win)}">${ROUGH.test(bp.tip || "") ? "~" : ""}${pct(bp.p_win)}</b> <span title="${esc(winTip(bp))}">to win</span>` : ""}${thenTxt(bp)}</span></div>
+      ${bp.arrange && bp.arrange.length ? `<div class="order" style="margin-top:6px">Arrange your hand: ${cardsHtml(bp.arrange.slice(0, bp.cards.length))} <span class="muted">|</span> ${cardsHtml(bp.arrange.slice(bp.cards.length))}</div>` : ""}
+      ${bp.jokers && bp.jokers.length ? `<div class="order" style="margin-top:6px" title="For this hand only">Set jokers first: <b>${bp.jokers.map(esc).join(" → ")}</b></div>` : ""}
+      ${bp.worth_drawing && bp.worth_drawing.length ? [...new Set(bp.worth_drawing.map((w) => w[1]))].map((by) => { const ws = bp.worth_drawing.filter((w) => w[1] === by); return `<div class="muted" style="margin-top:6px">Keep ${esc(by)} for: ${ws.map(([c]) => cardsHtml([c])).join(" ")}</div>`; }).join("") : ""}
+      ${bp.time_limit ? `<div class="order" style="margin-top:6px">⏱ Best so far${d.partial ? " · still checking" : ""}</div>` : ""}
+      ${tip ? `<div class="order" style="margin-top:8px">💡 ${esc(tip)}</div>` : ""}
+      ${alts ? `<details style="margin-top:6px"><summary class="muted">Other moves${bp.ties ? ` · ${bp.ties} as good` : ""}</summary><table class="mix">${alts}</table></details>` : ""}</section>` + left;
   }
 
   // Right: shop, dig list
@@ -461,15 +476,15 @@ function render(d) {
   // said once, its details in the tooltip
   const tl = a.time_limit;
   if (tl && !tl.first_ranking && !(a.best_play && a.best_play.time_limit) && tl.stopped.length) {
-    right += `<section style="padding:7px 12px"><div class="order" title="${esc([`Answered at the ${Math.round(tl.secs)} s time limit with the best so far where these were still deciding; the full analysis replaces it when it finishes.`, ...tl.stopped].join("\n"))}">⏱ Some choices: best so far${d.partial ? " · still checking" : ""}</div></section>`;
+    right += `<section style="padding:7px 12px"><div class="order" title="${esc(tl.stopped.join("\n"))}">⏱ Best so far${d.partial ? " · still checking" : ""}</div></section>`;
   }
   currentPlan = (d.plan && d.plan.items) || [];
   if (d.plan) {
-    right += `<section class="planbar"><h2>As if bought <small>the whole page is the advice with these already bought · <a href="#" data-plan-clear>back to the real state</a></small></h2>` +
-      d.plan.notes.map((n, i) => `<div>✓ ${esc(n)} <a href="#" data-unplan="${esc(d.plan.items[i] || "")}" title="Remove from the plan">×</a></div>`).join("") + `</section>`;
+    right += `<section class="planbar"><h2>As if bought <small><a href="#" data-plan-clear>back to your real shop</a></small></h2>` +
+      d.plan.notes.map((n, i) => `<div>✓ ${esc(n)} <a href="#" data-unplan="${esc(d.plan.items[i] || "")}" title="Remove">×</a></div>`).join("") + `</section>`;
   }
   if (a.order_tips && a.order_tips.length) {
-    right += `<section><h2>Order tips <small>doing one thing before another</small></h2>${a.order_tips.map((t) => `<div class="order">💡 ${esc(t)}</div>`).join("")}</section>`;
+    right += `<section><h2>Tips</h2>${a.order_tips.map((t) => `<div class="order">💡 ${esc(t)}</div>`).join("")}</section>`;
   }
   // A shop's first ranking (shown while the full analysis works out the rest): the options whose
   // numbers are final already, ranked among themselves; `a.pending` names the ones still to come,
@@ -496,78 +511,67 @@ function render(d) {
     const holdWaits = hold && pending.some(isHeld);
     const heldRows = a.options.filter((o) => (o.kind === "hold" && !holdWaits) || isHeld(o.label));
     const shopRows = a.options.filter((o) => !isPick(o) && o.kind !== "hold" && !heldRows.includes(o) && !(holdLeave && o.kind === "leave"));
-    const waitRow = (label, why, tip) => `<tr class="wait"${tip ? ` title="${tip}"` : ""}><td class="name">${label} <span class="muted">${why}</span></td><td colspan="4"></td></tr>`;
-    const pendingRows = (of) => pending.filter(pendingOf[of]).map((l) => waitRow(`⏳ <b>${esc(l)}</b>`, "still working out")).join("");
-    const leaveRow = holdLeave ? waitRow("⏳ <b>next round</b>", "waits until the rest is ranked", "Leaving the shop can't be undone, and until the reroll and packs are ranked it can look better than it is") : "";
-    const chance = `win chance × strength by Ante 8 (win chance now ${pct(r.p_win)})`;
-    const small = (tip) => `<small title="${esc(tip)}">${first ? "best so far · still checking" : "best overall first · ≈ as good as the row above"}</small>`;
-    // (what a first ranking's rows are, and the ones to come)
-    const firstNote = first ? "A first ranking: these rows' numbers are final, and " + (pending.length ? "the ⏳ rows still being worked out may end up anywhere among them. " : "the full list comes in a few seconds. ") : "";
+    const waitRow = (label) => `<tr class="wait"><td class="name">${label}</td><td colspan="5"></td></tr>`;
+    const pendingRows = (of) => pending.filter(pendingOf[of]).map((l) => waitRow(`⏳ <b>${esc(l)}</b>`)).join("");
+    const leaveRow = holdLeave ? waitRow("⏳ <b>next round</b>") : "";
+    const small = `<small title="Ranked by win chance and strength by Ante 8">${first ? "best so far · still checking" : `best first${a.options.some((o) => o.tied) ? " · ≈ too close to call" : ""}`}</small>`;
     const sections = [];
     if (inPack && picks.length) {
-      sections.push([`Pick from the pack vs ${esc(roundName(r))} ${small(`${firstNote}Ranked by ${chance} after each pick. Money isn't turned into win chance. An estimate.`)}`,
+      sections.push([`Pick from the pack vs ${esc(roundName(r))} ${small}`,
         picks, pendingRows("pick")]);
       // (above the picks where a hand is dealt: what's used on it is used before the last pick)
       const handDealt = ["TarotPack", "SpectralPack"].includes(a.screen);
-      if (heldRows.length || pending.some(isHeld)) sections[handDealt ? "unshift" : "push"]([`Cards you hold ${handDealt ? `<small title="Your last pick closes the pack and the hand dealt with it goes: use a card that goes on cards in hand first. Valued without the pack's pick. An estimate.">use before you pick, or hold` : `<small title="Each against holding it as if never used (a money card: held for a later shop). One that goes on cards in hand can't be used here: it waits for a blind. Valued without the pack's pick. An estimate.">what using each is worth`}${first ? " · still checking" : ""}</small>`, heldRows, pendingRows("held") + (holdWaits ? waitRow(`⏳ <b>${esc(hold.label)}</b>`, "waits until the rest is ranked") : "")]);
-      if (shopRows.length || pending.some(pendingOf.shop) || holdLeave) sections.push([`Then in the shop <small>after you close the pack${first ? " · still checking" : ""}</small>`, shopRows, pendingRows("shop") + leaveRow]);
+      if (heldRows.length || pending.some(isHeld)) sections[handDealt ? "unshift" : "push"]([`Cards you hold${handDealt ? " <small>use before you pick</small>" : ""}`, heldRows, pendingRows("held") + (holdWaits ? waitRow(`⏳ <b>${esc(hold.label)}</b>`) : "")]);
+      if (shopRows.length || pending.some(pendingOf.shop) || holdLeave) sections.push([`Then in the shop`, shopRows, pendingRows("shop") + leaveRow]);
     } else {
-      sections.push([`Your options vs ${esc(roundName(r))} ${small(`${firstNote}Everything you can buy now, ranked by ${chance}, next ante's boss counted too. ≈: too close to the row above to tell. Packs and rerolls are averages over what they can show. An estimate.`)}`, shopRows, pendingRows("shop") + leaveRow]);
+      sections.push([`Your options vs ${esc(roundName(r))} ${small}`, shopRows, pendingRows("shop") + leaveRow]);
     }
     // (no ticks on a first ranking: "as if bought" works from the finished analysis)
     // A tie is with the option above in the full ranking: shown only when that one is the row above here too
     const tiedAbove = (rows, i) => rows[i].tied && i > 0 && a.options.indexOf(rows[i]) === a.options.indexOf(rows[i - 1]) + 1;
-    // How a tie is ordered, said for the table it's in: the pack's picks against skipping, or the shop's
-    // options against leaving (rank_options)
-    const tieTip = (rows) => "Tied with the row above: too close to tell which is better. " + (rows.some((o) => o.kind === "skip")
-      ? "Within a tie, skip the pack goes below the picks with a slightly higher estimate (win chance × By Ante 8) and no less money left, since skipping keeps nothing (no money, no card), and above the other picks."
-      : rows.some((o) => o.kind === "hold") ? "In a tie, holding is listed first: you can still use the card later (counted only for a money card held for a later shop)."
-      : "In a tie, next round is listed first: it keeps your money.");
+    // (core's `boss_score`: only where it changes your score against the next ante's boss)
+    const next = a.rounds.find((r) => r.horizon), SCORES = /(^| · )scores (\d+)% of [^·]*'s boss/;
+    const noteOf = (o) => o.note.replace(SCORES, "").replace(/^ · /, "");
     for (const [title, rows, waiting] of sections) {
-    right += `<section><h2>${title}</h2><table><tr><th></th><th class="num">Cost</th><th class="num" title="Money you'd have left, and the interest it earns per round">Left · interest</th><th class="num">Win chance</th><th class="num" title="${esc(a.long_assumptions || "")}">${STRENGTH}</th></tr>` +
-      rows.map((o, i) => `<tr${o.unaffordable ? ' class="broke" title="You can\'t afford this right now"' : ""}><td class="name"${o.desc ? ` title="${esc(o.desc)}"` : ""}>${o.kind === "joker" ? '<span class="muted">🃏</span> ' : ""}${!first && plannable(o) ? `<input type="checkbox" class="plan" data-plan="${esc(o.label)}" title="As if bought: show all the advice with this bought (about 7s)"> ` : ""}${tiedAbove(rows, i) ? `<span class="muted" title="${tieTip(rows)}">≈</span> ` : ""}<b>${esc(o.label)}</b>${o.kind === "joker" && noGold.has(o.key) ? ' <span class="star" title="No Gold sticker yet">★</span>' : ""}${o.key ? styleTags(a, o.key) : ""}${o.unaffordable ? ' <span class="down">can\'t afford</span>' : ""} <span class="muted">${esc(tiedCards(o.note))}</span>${o.key ? growthLine(a, o.key) : ""}</td><td class="num">$${o.cost}</td>
-        <td class="num" title="Money left after this, and the interest it earns at the round's end: $1 for each whole $5 of it, $2 with a To the Moon ($1 more for each), counting up to $25 ($50 with Seed Money, $100 with Money Tree); in brackets, the change from the interest you'd earn now; the blind's reward not counted"><span class="${o.interest_after < o.interest_now ? "down" : o.interest_after > o.interest_now || o.money_gain ? "up" : "muted"}">$${Math.round(o.money_after)} · int $${o.interest_after}${o.interest_after < o.interest_now ? ` (−$${o.interest_now - o.interest_after})` : o.interest_after > o.interest_now ? ` (+$${o.interest_after - o.interest_now})` : ""}</span></td>
-        <td class="num"><span class="muted">${pct(r.p_win)}</span><span class="arr">→</span>${Math.abs(o.p_win - r.p_win) < NOISE ? `<span class="flat" title="Within simulation noise">±0</span>` : `<span class="${o.p_win > r.p_win ? "up" : "down"}">${pct(o.p_win)}</span>`}</td>
-        <td class="num" title="${esc(a.long_assumptions || "")}">${longTxt(o.long_mult)}</td></tr>`).join("") + waiting + `</table></section>`;
+      // (a column the same in every row says nothing: a pack's picks are free)
+      const costs = rows.some((o) => o.cost), lefts = rows.some((o) => o.money_after !== rows[0].money_after), scores = next && rows.some((o) => SCORES.test(o.note));
+    right += `<section><h2>${title}</h2><table><tr><th></th>${costs ? `<th class="num">Cost</th>` : ""}${lefts ? `<th class="num">Left</th>` : ""}<th class="num">Win chance <span class="was">now ${pct(r.p_win)}</span></th>${scores ? `<th class="num" title="${esc(NEXT_BOSS(next))}">Score vs ${esc(next.label)} <span class="was">now ${pct(next.reach)}</span></th>` : ""}${STRENGTH}</tr>` +
+      rows.map((o, i) => `<tr${o.unaffordable ? ' class="broke" ' : ""}><td class="name"${o.desc ? ` title="${esc(o.desc)}"` : ""}>${o.kind === "joker" ? '<span class="muted">🃏</span> ' : ""}${!first && plannable(o) ? `<input type="checkbox" class="plan" data-plan="${esc(o.label)}" title="Show the advice as if you bought it"> ` : ""}${tiedAbove(rows, i) ? `<span class="muted" title="Too close to call with the row above">≈</span> ` : ""}<b>${esc(card(inPack ? o.label.replace(/^pick /, "") : o.label))}</b>${o.kind === "joker" && noGold.has(o.key) ? ' <span class="star" title="No Gold sticker yet">★</span>' : ""}${o.key ? styleTags(a, o.key) : ""}${o.unaffordable ? ' <span class="down">can\'t afford</span>' : ""} <span class="muted">${say(noteOf(o), o.then)}</span>${o.key ? growthLine(a, o.key) : ""}</td>${costs ? `<td class="num">$${o.cost}</td>` : ""}
+        ${lefts ? `<td class="num"><span class="${o.interest_after < o.interest_now ? "down" : o.interest_after > o.interest_now || o.money_gain ? "up" : "muted"}">$${Math.round(o.money_after)}${o.interest_after !== o.interest_now ? ` <span title="Change in the interest you earn each round">(${o.interest_after < o.interest_now ? "−" : "+"}$${Math.abs(o.interest_after - o.interest_now)} interest)</span>` : ""}</span></td>` : ""}
+        ${becomes(r.p_win, o.p_win)}
+        ${!scores ? "" : SCORES.test(o.note) ? becomes(next.reach, o.note.match(SCORES)[2] / 100) : o.kind === "joker" && !o.then || ["leave", "hold", "skip"].includes(o.kind) || isPick(o) && o.kind === "tarot" ? becomes(next.reach, next.reach) : `<td class="num flat" title="Not worked out for this one">?</td>`}
+        <td class="num">${longTxt(o.long_mult)}</td></tr>`).join("") + waiting + `</table></section>`;
     }
   }
   const roundOpts = odds.choices.map((i) => `<option value="${i}" ${i === odds.round ? "selected" : ""}>${esc(a.rounds[i].horizon ? a.rounds[i].label + "'s boss" : roundName(a.rounds[i]))}</option>`).join("");
-  const DIG = "Worth finding in the shop";
+  const DIG = "Worth finding";
   let tab = "jokers";
   try { tab = localStorage.getItem("digTab") || "jokers"; } catch (e) {}
   const tabs = `<span class="tabs">${["jokers", "tarots"].map((t) => `<a href="#" class="${t === tab ? "on" : ""}" onclick="try{localStorage.setItem('digTab','${t}')}catch(e){};render(last);return false">${t === "jokers" ? "Jokers" : "Tarots"}</a>`).join("")}</span>`;
-  if (!odds.choices.length) {
-    right += `<section><h2>${DIG}</h2><div class="empty">Last blind of the run: no shop after it</div></section>`;
-  } else if (d.partial) {
-    // the blind's quick pass: the dig list and the outlook come with the full analysis
-    right += `<section><h2>${DIG}</h2><div class="empty">Coming with the full analysis (the shop pool, every tarot and the style outlook), shown when it finishes.${first || (a.best_play && a.best_play.time_limit) ? "" : " Best play seldom changes then, and only between moves about equal."}</div></section>`;
+  // (nothing in the run's last blind, with no shop after it, nor before the pool is screened)
+  if (!odds.choices.length || d.partial) {
   } else if (tab === "tarots") {
     const hz = a.rounds.find((r) => r.horizon), now = a.rounds[a.options_round];
     // (the blind being played is left out: its shop comes after it)
     // (at the win ante there's no next ante: ranked by this round's chance, no reach column)
     const tr = [...(a.tarots || [])].sort((x, y) => hz ? y.reach - x.reach : y.p_win - x.p_win);
-    right += `<section><h2>${DIG} ${tabs} <small>every tarot, used the way you sensibly would · ranked by ${hz ? "your score against " + esc(hz.label) + "'s boss" : "the chance at " + esc(roundName(a.rounds[a.options_round]))}</small></h2>
-      <table><tr><th>Tarot</th><th>What it does here</th>${hz ? `<th class="num" title="${esc(`Your average score as a share of what ${hz.label}'s boss needs (its target alone): not a win chance`)}">Score vs ${esc(hz.label)}</th>` : ""}${now.in_progress ? "" : `<th class="num">${esc(roundName(now))}</th>`}<th class="num">Shop</th></tr>` +
+    right += `<section><h2>${DIG} ${tabs} <small>if you hold cards that suit them</small></h2>
+      <table><tr><th>Tarot</th><th></th>${hz ? `<th class="num" title="${esc(NEXT_BOSS(hz))}">Score vs ${esc(hz.label)} <span class="was">now ${pct(hz.reach)}</span></th>` : ""}${now.in_progress ? "" : `<th class="num">${esc(roundName(now))} <span class="was">now ${pct(now.p_win)}</span></th>`}</tr>` +
       tr.map((t) => {
-        const d = t.reach - t.reach_now, dp = t.p_win - a.rounds[a.options_round].p_win;
-        return `<tr><td class="name"><b>${esc(t.name)}</b></td><td class="muted">${esc(t.note)}</td>
-          ${hz ? `<td class="num"><span class="muted">${pct(t.reach_now)}</span><span class="arr">→</span>${Math.abs(d) < NOISE ? '<span class="flat" title="Within simulation noise">±0</span>' : `<span class="${d > 0 ? "up" : "down"}">${pct(t.reach)}</span>`}</td>` : ""}
-          ${now.in_progress ? "" : `<td class="num">${Math.abs(dp) < NOISE ? '<span class="flat" title="Within simulation noise">±0</span>' : `<span class="${dp > 0 ? "up" : "down"}">${pct(t.p_win)}</span>`}</td>`}
-          <td class="num muted">${pct(t.per_shop)}</td></tr>`;
-      }).join("") + `</table><div class="more muted">Card-changing tarots only work on cards in your hand (during a blind or in an opened pack), so these assume you hold suitable ones.</div></section>`;
+        return `<tr title="${pct(t.per_shop)} of shops show it"><td class="name"><b>${esc(t.name)}</b></td><td class="name muted">${say(t.note)}</td>${hz ? becomes(t.reach_now, t.reach) : ""}${now.in_progress ? "" : becomes(now.p_win, t.p_win)}</tr>`;
+      }).join("") + `</table></section>`;
   } else {
-    right += `<section><h2>${DIG} ${tabs} <small>${odds.horizon ? "score" : "win chance"} now → with it · still in the shop pool · ★ no Gold sticker${a.gold && a.gold.this_run_counts ? " (this run can earn it)" : ""}</small></h2>
-    <div class="dig">I need <select id="dig-round">${roundOpts}</select> at <input id="dig-t" type="range" min="30" max="100" step="5" value="${Math.round(odds.t * 100)}"> <b>${Math.round(odds.t * 100)}%</b>${odds.horizon ? " of its score" : ""} ·
-      <span title="${odds.good.map((g) => esc(g.name)).join(", ")}"><b>${odds.good.length}</b> jokers get you there</span> ·
-      ${a.screen === "Shop"
-        ? `chance to see one: ${[1, 2, 3].filter((k) => odds.rerollCost(k) <= a.dollars).map((k) => `${k} reroll${k > 1 ? "s" : ""} ($${odds.rerollCost(k)}) <b>${pct(odds.shop(k - 1))}</b>`).join(" · ")} <span class="muted" title="A reroll redraws only the card slots, not packs or vouchers">(each redraws ${a.shop_odds.slots} cards)</span>`
-        : `chance to see one in the shop after this blind: <b>${pct(odds.shop(0))}</b> · +1 reroll <b>${pct(odds.shop(1))}</b> · +3 rerolls <b>${pct(odds.shop(3))}</b>`}</div>
+    right += `<section><h2>${DIG} ${tabs}</h2>
+    <div class="dig"><span title="${odds.good.map((g) => esc(g.name)).join(", ")}"><b>${odds.good.length || "No"}</b> joker${odds.good.length > 1 ? "s" : ""}</span> ${odds.horizon ? "score" : "win"}${odds.good.length > 1 ? "" : "s"} <input id="dig-t" type="range" min="30" max="100" step="5" value="${Math.round(odds.t * 100)}"> <b>${Math.round(odds.t * 100)}%${odds.t < 1 || odds.horizon ? "+" : ""}</b> ${odds.horizon ? "of" : "vs"} <select id="dig-round">${roundOpts}</select>${odds.good.length && (a.screen !== "Shop" || odds.rerollCost(1) <= a.dollars) ? " · chance to see one: " : ""}
+      ${!odds.good.length ? "" : a.screen === "Shop"
+        ? `${[1, 2, 3].filter((k) => odds.rerollCost(k) <= a.dollars).map((k) => `${k} reroll${k > 1 ? "s" : ""} ($${odds.rerollCost(k)}) <b>${pct(odds.shop(k - 1))}</b>`).join(" · ")}`
+        : `next shop <b>${pct(odds.shop(0))}</b> · 1 reroll <b>${pct(odds.shop(1))}</b> · 3 rerolls <b>${pct(odds.shop(3))}</b>`}</div>
     ${digTable(a, odds)}</section>`;
   }
 
   html += `<div class="cols"><div class="stack">${left}</div><div class="stack">${right}</div></div>`;
   html += goldSection(d.gold);
-  html += `<footer title="${esc(a.heuristics.join("\n"))}">Heuristic play/discard policy · analysed in ${a.elapsed_ms} ms · save ${a.save_age_secs ?? "?"} s old</footer>`;
+  html += `<footer title="Win chances come from simulated rounds with a simple player. balatro-advisor state --json lists every assumption and what isn't modelled.">All numbers are estimates · ~ rougher · ? not known · grey: no real change</footer>`;
   $("#main").innerHTML = html;
 }
 
@@ -579,7 +583,7 @@ const plannable = (o) => ["voucher", "joker", "tarot", "planet"].includes(o.kind
 function setPlan(list) {
   currentPlan = list;
   $("#dot").className = "dot busy";
-  $("#status").textContent = "analysing…";
+  $("#status").textContent = "Analysing…";
   fetch("/api/plan", { method: "POST", body: JSON.stringify(list) }).catch(() => {});
 }
 document.addEventListener("change", (e) => {
@@ -598,7 +602,7 @@ function goldSection(g) {
   const byR = {};
   g.missing.forEach((j) => (byR[j.rarity] ||= []).push(j));
   const open = localStorage.getItem("goldOpen") === "1" ? " open" : "";
-  return `<section style="padding:7px 12px"><details${open} ontoggle="try{localStorage.setItem('goldOpen', this.open ? '1' : '0')}catch(e){}"><summary>Gold Stake stickers <b>${g.have_gold}/${g.total}</b> · ${g.missing.length} missing${g.tally_in_file != null && g.tally_in_file !== g.tally_computed ? ' · <span class="down">tally mismatch, format may have changed</span>' : ""}</summary>` +
+  return `<section style="padding:7px 12px"><details${open} ontoggle="try{localStorage.setItem('goldOpen', this.open ? '1' : '0')}catch(e){}"><summary>Gold Stake stickers <b>${g.have_gold}/${g.total}</b>${g.tally_in_file != null && g.tally_in_file !== g.tally_computed ? ' · <span class="down">count may be off</span>' : ""}</summary>` +
     ["Common", "Uncommon", "Rare", "Legendary"].filter((r) => byR[r]).map((r) =>
       `<div style="margin:4px 0"><span class="rar-${r}"><b>${r}</b></span> <span class="muted">${byR[r].map((j) => esc(j.name)).join(", ")}</span></div>`).join("") +
     `</details></section>`;
@@ -614,7 +618,7 @@ document.addEventListener("input", (e) => {
   if (last) render(last);
 });
 
-let version = -1, lastStatus = "";
+let version = -1, lastStatus = "", caveats = "", stale = false;
 async function poll() {
   try {
     const r = await fetch("/api/analysis", { cache: "no-store" });
@@ -628,21 +632,18 @@ async function poll() {
     const gameUp = seen != null && seen < 6;
     $("#dot").className = "dot" + (j.busy ? " busy" : gameUp ? "" : " off");
     const run = j.running;
-    const took = run ? (run.secs < 60 ? `${run.secs} s` : `${Math.floor(run.secs / 60)} min`) : "";
-    // with a time limit, when the pass answers, and the link that lets it run on; past it, a step
-    // that can't stop yet is still running
-    const by = run && run.deadline != null ? (run.secs < run.deadline ? ` · best so far at ${run.deadline} s, or ${MORE}` : ` · over the ${run.deadline} s limit, finishing a step`) : "";
-    const status = j.busy ? (run && run.secs >= 5 ? `analysing… step ${Math.min(run.steps + 1, run.of)} of ${run.of}, ${took}${by || " (a newer state from the game stops it)"}` : "analysing…")
-      : gameUp ? "live from the game"
-      : seen != null ? `game not running (last seen ${seen < 120 ? seen + " s" : Math.round(seen / 60) + " min"} ago)`
-      : "reading checkpoint saves (live mod not active)";
+    // (a pass with a time limit answers by itself with its best so far: the link lets it run on)
+    const status = j.busy ? `Analysing…${run && run.deadline != null && run.secs >= 5 && run.secs < run.deadline ? ` ${MORE}` : ""}`
+      : gameUp && !stale ? "Live"
+      : seen != null && !stale ? "Game not running"
+      : `<span title="${esc(["Read from the game's last save, not live.", caveats].filter(Boolean).join("\n"))}">⚠ As of your last save</span>`;
     // (rewritten only when it changes, so the link isn't replaced under the pointer)
     if (status !== lastStatus) { lastStatus = status; $("#status").innerHTML = status; }
     const hc = j.high_contrast !== false;
     if (j.version !== version || hc !== highContrast) { version = j.version; highContrast = hc; render(j.data); }
   } catch (e) {
     $("#dot").className = "dot busy";
-    $("#status").textContent = "advisor not running";
+    $("#status").textContent = "Advisor not running";
   }
   setTimeout(poll, 800);
 }

@@ -12,7 +12,7 @@ Chrome: $BAV_CHROME, else chrome-for-testing, google-chrome, chromium or chromiu
 else Chrome where Windows installs it. The advisor runs at the lowest priority (nice -n 19, on
 Windows its idle class).
 Prints the PNG paths (first.png when a first ranking was made, full.png, running.png: the
-page while a pass with a time limit runs, its status line saying when it answers, and quick.png:
+page while a pass with a time limit runs, its status line offering to let it finish, and quick.png:
 a blind's quick pass answered while the full pass runs on, what a time limit's answer looks
 like). `--wait` (default 300 s) bounds the wait for the full analysis; past it, what was caught
 is still drawn."""
@@ -60,7 +60,7 @@ try:
             continue
         w = json.loads(raw)
         b = w.get("data") or {}
-        # with a time limit, the page while a pass runs (its status line says when it answers)
+        # with a time limit, the page while a pass runs (its status line offers to let it finish)
         run = w.get("running") or {}
         if w.get("busy") and run.get("deadline") is not None and run.get("secs", 0) >= 5 and "running" not in bodies:
             bodies["running"] = raw

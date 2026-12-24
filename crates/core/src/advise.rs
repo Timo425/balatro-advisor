@@ -226,7 +226,7 @@ pub struct Candidate {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Growth {
-    /// e.g. "+6 Mult after 1 ante (2 skipped packs)"
+    /// e.g. "gains 6 Mult in 3 rounds"
     pub assumption: String,
     /// Next-ante reach at the grown size (compare with `reach` at today's size).
     pub reach: f64,
@@ -927,6 +927,19 @@ pub struct Targets {
 }
 
 impl ShopOption {
+    /// A few words added to its note; the reason for them goes to `because`
+    fn say(&mut self, words: &str) {
+        let words = words.trim_start_matches(" · ");
+        if !words.is_empty() {
+            self.note = if self.note.is_empty() { words.to_string() } else { format!("{} · {words}", self.note) };
+        }
+    }
+
+    /// A reason added to what its tooltip says (`desc`): the note stays short enough to read mid-game
+    fn because(&mut self, why: &str) {
+        self.desc = Some(self.desc.take().map_or(why.to_string(), |d| format!("{d}\n{why}")));
+    }
+
     /// The joker of yours (its place in the row) sold first so this option's Judgement, Wraith or
     /// The Soul has a free slot to make its joker in (`RowCreateSale`; The Fool copying one: sold
     /// when the copy is used). Told by the card's effect, not by the jokers its board loses: Hex
@@ -985,7 +998,7 @@ impl TarotValue {
 pub struct BlindView {
     pub slot: String,
     pub name: String,
-    /// What the boss does.
+    /// What the boss does; none once it's disabled
     #[serde(skip_serializing_if = "Option::is_none")]
     pub effect: Option<String>,
     pub state: String,
@@ -1176,31 +1189,31 @@ fn economy_key(k: &str) -> bool {
 /// A short label for jokers whose value isn't a score number.
 fn non_scoring_note(key: &str) -> Option<&'static str> {
     Some(match key {
-        "j_mr_bones" => "Survival: saves a lost round once if you scored at least 25% of the blind, then destroys itself (counted in win chances, not in scores)",
+        "j_mr_bones" => "saves one lost round",
         "j_juggler" | "j_troubadour" | "j_turtle_bean" | "j_merry_andy" | "j_drunkard" | "j_burglar" => {
-            "Changes hand size / hands / discards: simulated"
+            "counted: its hand size, hands or discards"
         }
         "j_golden" | "j_rocket" | "j_cloud_9" | "j_satellite" | "j_delayed_grat" => {
-            "Economy: money at the end of a round won, measured on this ante's plain blinds and counted as income (Rocket's raises at the bosses ahead counted; Cloud 9's 9s and Satellite's planets as they are now)"
+            "money each round, counted"
         }
-        "j_to_the_moon" => "Economy: $1 more interest per $5 held at each round's end",
-        "j_egg" => "Economy: its sell value grows each round, counted as income",
-        "j_gift" => "Economy: grows every card's sell value (not modelled)",
-        "j_credit_card" => "Economy: lets you go to -$20",
-        "j_chaos" => "Utility: 1 free reroll per shop",
-        "j_ring_master" => "Utility: duplicate jokers can appear",
-        "j_oops" => "Doubles every probability: simulated",
-        "j_dna" => "Deck-fixing: each round a copy of the card in your opening hand worth most to your run (the target search; your first hand a single card); copies and their Blue Seal planets projected to Ante 8",
-        "j_marble" => "Deck-fixing: a Stone card into your deck as each blind is set: simulated in the rounds ahead; the deck it builds over the run not projected",
+        "j_to_the_moon" => "more interest, counted",
+        "j_egg" => "sell value grows each round, counted",
+        "j_gift" => "not modelled: the sell value it adds",
+        "j_credit_card" => "lets you go to -$20",
+        "j_chaos" => "1 free reroll per shop",
+        "j_ring_master" => "duplicate jokers can appear",
+        "j_oops" => "doubles every chance",
+        "j_dna" => "counts a copy of your best card each round",
+        "j_marble" => "not modelled past the rounds ahead: its Stone cards",
         "j_sixth_sense" | "j_certificate" | "j_vampire" | "j_midas_mask" => {
-            "Deck-fixing: changes your cards over time (only this hand's effect is simulated)"
+            "not modelled: the cards it adds or changes"
         }
-        "j_riff_raff" => "Utility: 2 Common jokers as each blind is set while slots are free: simulated in the rounds ahead (drawn from the pool; not in the typical hand); their value over the run not projected",
+        "j_riff_raff" => "not modelled past the rounds ahead: its jokers",
         "j_8_ball" | "j_superposition" | "j_seance" | "j_vagabond" | "j_hallucination" | "j_cartomancer" | "j_astronomer" | "j_perkeo"
-        | "j_invisible" | "j_diet_cola" => "Utility: makes cards/jokers, value not simulated",
-        "j_burnt" => "Levels the hand of each round's first discard: simulated in this round's play; levels over the run not projected",
-        "j_chicot" => "Utility: disables each boss as its blind is set: simulated",
-        "j_luchador" => "Utility: disables the boss when sold (not simulated)",
+        | "j_invisible" | "j_diet_cola" => "not modelled: what it makes",
+        "j_burnt" => "not modelled past this round: its levels",
+        "j_chicot" => "disables each boss",
+        "j_luchador" => "not modelled: disabling the boss when sold",
         _ => return None,
     })
 }
@@ -1226,7 +1239,7 @@ fn unprojected_growth(key: &str) -> Option<&'static str> {
 /// `LongRun::counts_plays`, without which a joker that reads it stands at today's count).
 fn joker_note(key: &str, plays: bool) -> Option<String> {
     let still = (!plays && crate::engine::GROWS_BY_PLAYS.contains(&key)).then_some("grows each time a hand type is played again");
-    non_scoring_note(key).map(str::to_string).or_else(|| unprojected_growth(key).or(still).map(|g| format!("{g}: not modelled, valued at its size now")))
+    non_scoring_note(key).map(str::to_string).or_else(|| unprojected_growth(key).or(still).map(|g| format!("not modelled: {g}")))
 }
 
 /// A round to simulate, before joker-specific adjustments.
@@ -2152,7 +2165,8 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             BlindView {
                 slot: bl.slot.clone(),
                 name: bl.name.clone(),
-                effect: boss_effect(&bl.key).map(str::to_string),
+                // (a rule switched off since, Verdant Leaf's by a sale, holds nothing any more)
+                effect: boss_effect(&bl.key).filter(|_| !(bl.state == "Current" && run.blind_in_play().is_some_and(|b| b.disabled))).map(str::to_string),
                 state: bl.state.clone(),
                 target: bl.target,
                 p_win: odds.as_ref().map(|o| o.0),
@@ -2461,7 +2475,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                     let p_seen = 1.0 - (1.0 - per_shop).powf((3.0 * antes_left - 1.0).max(0.0));
                     let sold = c.sell_index;
                     let m = lr.ratio(lr.long_of(&cav, sold, cost(data, "j_cavendish"), false), sold);
-                    let note = format!("if it breaks ({:.0}% in its {r} rounds), Cavendish (×3 Mult) joins the shop pool: {:.0}% you'd see it by Ante 8 (no rerolls counted), ×{m:.2} by Ante 8 with it", p_break * 100.0, p_seen * 100.0);
+                    let note = format!("if it breaks ({:.0}%), Cavendish can show up ({:.0}%, then ×{m:.2} by Ante 8)", p_break * 100.0, p_seen * 100.0);
                     (p_break * p_seen * (m - 1.0).max(0.0), note)
                 });
             // (held until it runs out, its rent paid, then a typical find in its slot: `held_for`,
@@ -2485,14 +2499,14 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
     // (a sale that gives up a Gold sticker, as a single's says it: below)
     if run.stake >= 8 {
         for p in pairs.sims.iter_mut() {
-            p.notes.extend([p.plan.1, p.plan.3].into_iter().flatten().filter(|&i| missing(&ctx.base.jokers[i].key)).map(|i| format!("★ {} has no Gold sticker yet: selling it gives that up this run", data.name(&ctx.base.jokers[i].key))));
+            p.notes.extend([p.plan.1, p.plan.3].into_iter().flatten().filter(|&i| missing(&ctx.base.jokers[i].key)).map(|i| format!("★ gives up {}'s Gold sticker", data.name(&ctx.base.jokers[i].key))));
         }
     }
     // Selling a joker that has no Gold sticker yet, on a Gold Stake run: say so (not weighed)
     if run.stake >= 8 {
         for c in shop.iter_mut() {
             if let Some(i) = c.sell_index.filter(|&i| missing(&ctx.base.jokers[i].key)) {
-                let note = format!("★ {} has no Gold sticker yet: selling it gives that up this run", data.name(&ctx.base.jokers[i].key));
+                let note = format!("★ gives up {}'s Gold sticker", data.name(&ctx.base.jokers[i].key));
                 c.note = Some(c.note.take().map_or(note.clone(), |n| format!("{n} · {note}")));
             }
         }
@@ -2748,9 +2762,9 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             }
             o.long_mult = Some(draw * price);
             if is_pack {
-                o.note.push_str(&skip_note);
+                o.say(&skip_note);
             } else if rerolls > 0.0 && lr.event(RunEvent::Reroll) > 1.0 {
-                o.note = format!("{} · {}", o.note, lr.event_note(RunEvent::Reroll));
+                o.say(&lr.event_note(RunEvent::Reroll));
             }
         }
         // Tarots: a changed deck is permanent, so it's projected like everything else; money
@@ -2848,7 +2862,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         for o in options.iter_mut().filter(|o| standard(o) && !standard_draws.is_empty()) {
             let Some((k, choose)) = o.key.as_deref().and_then(|k| pack_size(data, k)) else { continue };
             o.long_mult = Some(pack_value_by(|floor| best_of_drawn(&standard_draws, k, floor), (choose > 1).then_some(1.0), skip) * price(o.cost));
-            o.note.push_str(&skip_note);
+            o.say(&skip_note);
         }
         for o in options.iter_mut() {
             let size = o.key.as_deref().and_then(|k| pack_size(data, k));
@@ -2866,17 +2880,17 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 if !planet_long.is_empty() {
                     let second = (choose > 1).then(|| planet_long.iter().map(|v| v.max(1.0)).sum::<f64>() / planet_long.len() as f64);
                     o.long_mult = Some(pack_value(&planet_long, k, second, skip) * price(o.cost));
-                    o.note.push_str(&skip_note);
+                    o.say(&skip_note);
                 }
             } else if o.kind == "pack" && o.label.contains("Spectral") && let Some((k, choose)) = size {
                 let vals: Vec<f64> = tarot_long.iter().zip(&tarots).filter(|(_, t)| t.in_pack_pool(data, true)).map(|(v, _)| *v).collect();
                 // a Mega pack's second pick isn't counted (only skipping instead of it)
                 o.long_mult = Some(pack_value(&vals, k, (choose > 1).then_some(1.0), skip) * price(o.cost));
-                o.note.push_str(&skip_note);
+                o.say(&skip_note);
             } else if o.kind == "pack" && o.label.contains("Arcana") && let Some((k, choose)) = size {
                 let vals: Vec<f64> = tarot_long.iter().zip(&tarots).filter(|(_, t)| !t.spectral).map(|(v, _)| *v).collect();
                 o.long_mult = Some(pack_value(&vals, k, (choose > 1).then_some(1.0), skip) * price(o.cost));
-                o.note.push_str(&skip_note);
+                o.say(&skip_note);
             }
         }
         // Standard pack cards: your deck with the card added, projected to Ante 8. A consumable
@@ -2938,7 +2952,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                     let (_, name, _, ref e, _, _) = held_effects[k];
                     o.long_mult = Some(w);
                     o.note = format!(
-                        "added to your deck; {} with your {name} on it, assuming you draw it while you still hold the {name} (over using the {name} elsewhere; ×{plain:.2} as it is)",
+                        "{} if you use your {name} on it (×{plain:.2} without)",
                         crate::engine::consumable::outcomes_label(e)
                     );
                 }
@@ -2971,7 +2985,8 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 v += shows * (glow - 1.0).max(0.0);
             }
             o.long_mult = Some(v);
-            o.note = format!("editions on shop jokers {} as often · ~{:.1}% more of the jokers you'd buy (about one an ante) get one (estimate)", if step > 1.0 { "4×" } else { "2×" }, step * 4.0);
+            o.note = format!("editions on shop jokers {} as often", if step > 1.0 { "4×" } else { "2×" });
+            o.because(&format!("An estimate: about {:.1}% more of the jokers you'd buy get an edition.", step * 4.0));
         }
         // Planet Merchant / Tycoon: planets in the shop 2.4× / 8× as often (planet_rate 4 → 9.6
         // / 32). The extra planets you'd see (2 cards a shop, 3 shops an ante): each a level for
@@ -2991,7 +3006,8 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             let main: Vec<(crate::engine::HandType, f64)> = top_hand.filter(|_| share > 0.0).map(|t| vec![(t, extra * share)]).unwrap_or_default();
             let other = extra - main.iter().map(|m| m.1).sum::<f64>();
             o.long_mult = Some(lr.value(&Gain { money: -(o.cost as f64), planets: main, other_planets: other, ..Default::default() }));
-            o.note = format!("{} · about {extra:.0} more planets by Ante 8 (estimate)", o.note);
+            o.say(&format!("about {extra:.0} more by Ante 8"));
+            o.because("An estimate: that jokers turn up less often isn't counted.");
         }
         // Vouchers by what they change in the run (`plan::apply_voucher`, card.lua
         // `Card:apply_to_run`), as a `Gain` with their price (`voucher_gain`), as every option
@@ -3006,22 +3022,19 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             let seal = lr.seal_planets_for(&lr.board_with(&g), g.round(), g.consumable_slots);
             // (shown when it rounds to something)
             if format!("{seal:.1}") != "0.0" && format!("{seal:.1}") != "-0.0" {
-                o.note = format!(
-                    "{} · about {seal:.1} more Blue Seal planets by Ante 8 (estimate: {}a consumable held at round end in {:.0}% of rounds)",
-                    o.note,
-                    if g.round() != (0, 0, 0) { "3 cards seen a hand or discard; " } else { "" },
-                    value::HELD_AT_ROUND_END * 100.0
-                );
+                o.say(&format!("about {seal:.1} more Blue Seal planets by Ante 8"));
+                o.because(&format!("The Blue Seal planets are an estimate: a consumable held at round end in {:.0}% of rounds.", value::HELD_AT_ROUND_END * 100.0));
             }
             if g.consumable_slots != 0 {
-                o.note = format!("{}; room to hold more tarots and planets not modelled", o.note);
+                o.say("holding more not modelled");
             }
             if g.round() != (0, 0, 0) {
                 // projected rounds are played out with no target (`LongRun::long_spec_for`): what a
                 // hand or discard more is worth is what the simulated player makes of it there (known
                 // gap 12); its money (a hand left at cash-out, a discard that pays) is measured on
                 // this ante's plain blinds (`LongRun::money_board`)
-                o.note = format!("{}; a hand or discard more valued on rounds played out with no target (estimate: what the simulated player makes of it there), its money on this ante's plain blinds", o.note);
+                o.say("rough");
+                o.because("An estimate by Ante 8: what the simulated player makes of the extra hand or discard.");
             }
         }
         // Economy vouchers: money they're worth every ante (an estimate, labelled), plus their price
@@ -3048,7 +3061,8 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 _ => continue,
             };
             o.long_mult = Some(lr.value(&Gain { money: -(o.cost as f64), held: flow, ..Default::default() }));
-            o.note = format!("{} · worth about ${flow:.0} an ante (estimate)", o.note);
+            o.say(&format!("about ${flow:.0} an ante"));
+            o.because("An estimate of what it saves or earns.");
             extra_money.insert(o.label.clone(), flow * antes_left);
         }
         // a joker the projection has gone by Ante 8 anyway sold for a full-row joker-creating
@@ -3086,12 +3100,12 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         if !run.open_pack.is_empty() && (options.iter().any(uses_a_held_card) || first && first_later(run).iter().any(|l| l.ends_with(YOU_HAVE_IT))) {
             let label = if let [one] = &run.consumables[..] { format!("hold {}", one.name) } else { "hold them all".into() };
             // (a later use counted only for a money card, held to the shop it pays most at)
-            let rest = if run.consumables.len() > 1 { " · the rest as if never used" } else { "" };
-            let note = held_name.as_ref().map_or("as if never used".into(), |n| format!("{n} for a later shop{rest}"));
+            let rest = if run.consumables.len() > 1 { " · the rest not counted" } else { "" };
+            let note = held_name.as_ref().map_or("no later use counted".into(), |n| format!("{n}{rest}"));
             options.push(keep_money(&label, "hold", note, 1.0));
         }
         if run.screen == crate::save::Screen::Shop || !run.open_pack.is_empty() && run.shop.is_some() {
-            options.push(keep_money("next round", "leave", format!("keep your ${:.0}{}", run.dollars, held_name.as_ref().map_or(String::new(), |n| format!(" · hold {n}"))), 1.0));
+            options.push(keep_money("next round", "leave", held_name.as_ref().map_or(String::new(), |n| format!("hold {n}")), 1.0));
         }
         // Selling one of your jokers outright is an option too (every choice generated): its rounds
         // simulated without it (the contribution pass, as giving it up for a buy is; with the copy
@@ -3109,14 +3123,14 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 let money = sj.sell_value as f64;
                 let mut notes = vec![format!("sells for ${}", sj.sell_value)];
                 if sj.rental {
-                    notes.push("no more rent ($3 a round)".into());
+                    notes.push("no more rent".into());
                 }
                 if ctx.base.sale_copies(i) {
                     notes.push("puts a copy of one of your other jokers, picked at random, in its slot".into());
                 }
                 notes.extend(sale_unmodelled(&ctx, i));
                 if run.stake >= 8 && missing(&ctx.base.jokers[i].key) {
-                    notes.push(format!("★ {} has no Gold sticker yet: selling it gives that up this run", data.name(&ctx.base.jokers[i].key)));
+                    notes.push(format!("★ gives up {}'s Gold sticker", data.name(&ctx.base.jokers[i].key)));
                 }
                 // (a copy of another joker you hold named by its place)
                 let name = data.name(&ctx.base.jokers[i].key);
@@ -3145,7 +3159,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         }
         // Skipping an open pack likewise (and the jokers that grow from it grow)
         if !run.open_pack.is_empty() {
-            let note = if skip > 1.0 { lr.event_note(RunEvent::SkipPack) } else { "take nothing".to_string() };
+            let note = if skip > 1.0 { lr.event_note(RunEvent::SkipPack) } else { String::new() };
             options.push(keep_money("skip the pack", "skip", note, skip.max(1.0)));
         }
         // Survival with the shops before this ante's hardest round, and the next ante's boss with all
@@ -3628,7 +3642,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         .filter_map(|(i, c)| {
             let j = Joker::from_key(&c.key, data)?;
             // Money left after buying it is what could pay for its growth
-            let (grown, label, fades) = grow_one_ante(&j, &growths, run, &ctx.base)?;
+            let (grown, label, fades) = grow_one_ante(&j, &growths, run)?;
             Some((i, grown, label, fades))
         })
         .collect();
@@ -3686,7 +3700,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         let name = if copies > 1 { format!("{jname} (place {})", places.map_or(s, |p| p[s]) + 1) } else { jname.to_string() };
         let mut extra_notes = sale_unmodelled(&ctx, s);
         if run.stake >= 8 && missing(&ctx.base.jokers[s].key) {
-            extra_notes.push(format!("★ {jname} has no Gold sticker yet: selling it gives that up this run"));
+            extra_notes.push(format!("★ gives up {jname}'s Gold sticker"));
         }
         RowCreateSale {
             index: s,
@@ -5385,7 +5399,7 @@ fn evaluate_candidate(lr: &value::LongRun, j: Joker, cost: i64, rental: bool, ba
     tied.dedup();
     if !tied.is_empty() {
         let names: Vec<&str> = tied.iter().map(|&i| data.name(&base.jokers[i].key)).collect();
-        let note = format!("selling {} instead is as good, as far as the simulated rounds can tell", names.join(" or "));
+        let note = format!("or sell {}", names.join(" or "));
         c.note = Some(c.note.take().map_or(note.clone(), |n| format!("{n} · {note}")));
     }
     c.sell_tied = tied;
@@ -5597,10 +5611,10 @@ fn pair_options(ctx: &Ctx, lr: &value::LongRun, run: &RunState, data: &GameData,
                 notes.push(format!("{}: {n}", name(k)));
             }
             if o.rental {
-                notes.push(format!("{} rental $3/round", name(k)));
+                notes.push(format!("{} rental", name(k)));
             }
             if o.joker.eternal {
-                notes.push(format!("{} eternal: can't sell", name(k)));
+                notes.push(format!("{} eternal", name(k)));
             }
         }
         notes.extend(sold.iter().flat_map(|&i| sale_unmodelled(ctx, i)));
@@ -5608,9 +5622,9 @@ fn pair_options(ctx: &Ctx, lr: &value::LongRun, run: &RunState, data: &GameData,
         // (as a joker's swap says its tied sales: `evaluate_candidate`)
         let sets: Vec<String> = tied.iter().map(|&(_, a, _, b)| [a, b].into_iter().flatten().map(|i| data.name(&base.jokers[i].key)).collect::<Vec<_>>().join(" + ")).filter(|x| !x.is_empty()).collect();
         if !sets.is_empty() {
-            notes.push(format!("selling {} instead is as good, as far as the simulated rounds can tell", sets.join(", or ")));
+            notes.push(format!("or sell {}", sets.join(", or ")));
         }
-        notes.push("heuristic: valued as one move".into());
+        notes.push("rough: valued as one move".into());
         let desc = [first, then].iter().filter_map(|&k| shop_jokers[k].desc.as_ref().map(|d| format!("{}: {d}", name(k)))).collect::<Vec<_>>();
         ShopOption {
             then: Some(ThenBuy { key: o2.joker.key.clone(), cost: o2.cost, offer: then, sell_index: s2, sell_key: s2.and_then(|i| run.jokers.get(i)).map(|j| j.key.clone()) }),
@@ -6294,7 +6308,7 @@ fn shop_options(
     let packs = run.shop.as_ref().map(|s| s.boosters.clone()).unwrap_or_default();
     for pk in &packs {
         let Some((extra, choose)) = pack_size(data, &pk.key) else { continue };
-        let pick_note = if choose > 1 { " (you pick 2: your best 1, plus the other's sell value)" } else { "" };
+        let pick_note = if choose > 1 { "your best 1, the other sold" } else { "" };
         if pk.key.starts_with("p_celestial") && !planets.is_empty() {
             // Exact: average over every set of `extra` distinct planets of the best one in it.
             let n = planets.len();
@@ -6343,12 +6357,12 @@ fn shop_options(
                 kind: "pack".into(),
                 cost: pk.cost,
                 p_win: sum / count.max(1.0),
-                note: format!("{extra} planets, best is usually {} ({:.0}% of packs){}", planets[top].0.name, best_counts[top] as f64 * 100.0 / count.max(1.0), if choose > 1 { " (you pick 2: both used)" } else { "" }),
+                note: format!("best is usually {}", planets[top].0.name),
             });
         } else if pk.key.starts_with("p_buffoon") {
             // Jokers picked from a pack are free: no budget limit on what's inside.
             let e = expected_best(ctx, pool, round, now, extra, 1.0, f64::INFINITY, per_rarity, &mut rng);
-            out.push(ShopOption { then: None, board: BoardChange::buffoon_pick(run, pk.cost, choose), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: pk.name.clone(), kind: "pack".into(), cost: pk.cost, p_win: e, note: format!("{extra} jokers{pick_note}"), money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: 0.0, long_mult: None, key: Some(pk.key.clone()), desc: None });
+            out.push(ShopOption { then: None, board: BoardChange::buffoon_pick(run, pk.cost, choose), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: pk.name.clone(), kind: "pack".into(), cost: pk.cost, p_win: e, note: pick_note.into(), money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: 0.0, long_mult: None, key: Some(pk.key.clone()), desc: None });
         }
     }
 
@@ -6373,12 +6387,12 @@ fn shop_options(
                 money_gain: 0.0,
                 long_mult: None,
                 key: None,
-                desc: None,
+                desc: Some(format!("Counts {} new cards, and buying the best joker they show if it helps and fits the ${budget:.0} left.", slots * k)),
                 label: "reroll".to_string(),
                 kind: "reroll".into(),
                 cost: spent,
                 p_win: e,
-                note: format!("{} new cards; buy the best joker if it helps and fits the ${budget:.0} left", slots * k),
+                note: String::new(),
             });
         }
     }
@@ -6392,8 +6406,7 @@ fn shop_options(
             o.key = Some(v.key.clone());
             o.cost = v.cost;
             let retcon = v.key == "v_retcon";
-            o.note = format!("{}: {}", if retcon { "boss rerolls, $10 each" } else { "one boss reroll an ante, $10" }, o.note);
-            o.desc = o.desc.map(|d| format!("{}: {d}", if retcon { "Reroll the boss for $10, as often as you like (one reroll a boss counted)" } else { "Reroll the boss once per ante for $10" }));
+            o.desc = o.desc.map(|d| format!("{} {d}", if retcon { "Reroll the boss for $10, as often as you like (one a boss counted)." } else { "Reroll the boss once an ante, for $10." }));
             out.push(o);
         }
         for v in shop.vouchers.iter().filter(|v| !matches!(v.key.as_str(), "v_directors_cut" | "v_retcon")) {
@@ -6424,20 +6437,20 @@ fn shop_options(
                 "v_grabber" | "v_nacho_tong" => "+1 hand every round".into(),
                 "v_wasteful" | "v_recyclomancy" => "+1 discard every round".into(),
                 "v_paint_brush" | "v_palette" => "+1 hand size".into(),
-                "v_antimatter" => "+1 joker slot: add jokers instead of selling one".into(),
-                "v_seed_money" => format!("interest cap ${} → $10 per round", run.interest_cap / 5),
-                "v_money_tree" => format!("interest cap ${} → $20 per round", run.interest_cap / 5),
-                "v_overstock_norm" | "v_overstock_plus" => format!("+1 shop card slot ({} → {} per shop and reroll)", run.shop_rates.slots, run.shop_rates.slots + 1),
+                "v_antimatter" => "+1 joker slot".into(),
+                "v_seed_money" => "up to $10 interest a round".into(),
+                "v_money_tree" => "up to $20 interest a round".into(),
+                "v_overstock_norm" | "v_overstock_plus" => "+1 card in the shop".into(),
                 "v_reroll_surplus" | "v_reroll_glut" => "rerolls cost $2 less".into(),
                 "v_clearance_sale" => "everything in the shop 25% off".into(),
                 "v_liquidation" => "everything in the shop 50% off".into(),
                 "v_hieroglyph" => "−1 ante, but −1 hand every round".into(),
                 "v_petroglyph" => "−1 ante, but −1 discard every round".into(),
                 "v_crystal_ball" => "+1 consumable slot".into(),
-                "v_tarot_merchant" | "v_tarot_tycoon" => "more tarots in the shop, so fewer jokers per slot".into(),
-                "v_planet_merchant" | "v_planet_tycoon" => "more planets in the shop, so fewer jokers per slot".into(),
+                "v_tarot_merchant" | "v_tarot_tycoon" => "more tarots in the shop, fewer jokers".into(),
+                "v_planet_merchant" | "v_planet_tycoon" => "more planets in the shop, fewer jokers".into(),
                 "v_observatory" => "planets you hold give ×1.5 mult for their hand".into(),
-                "v_telescope" => "Celestial packs always contain your most played hand's planet".into(),
+                "v_telescope" => "Celestial packs always hold your most played hand's planet".into(),
                 _ => "not valued".into(),
             };
             let (p, now_rounds) = if sim { let (p, st) = ctx.odds_one(&ctx.base, &sp, ctx.opts.sims); (p, st.rounds) } else { (now, None) };
@@ -6474,17 +6487,17 @@ fn shop_options(
             let creates = matches!(crate::engine::consumable::row_effect(last), Some(crate::engine::consumable::RowEffect::Creates(_)));
             let sale_note = if creates && (run.jokers.len() as i64) >= run.joker_slots {
                 match row_sale {
-                    Some(rs) if rs.perished => format!("; to use it, sell {} first (perished: debuffed for good)", rs.name),
+                    Some(rs) if rs.perished => format!("; to use it, sell {} first (perished)", rs.name),
                     Some(rs) => format!("; to use it, sell {} first", rs.name),
-                    None => "; needs a free joker slot, and no sale frees one".into(),
+                    None => "; no free joker slot".into(),
                 }
             } else {
                 String::new()
             };
             fool.note = format!(
-                "makes {} (the last one used){}{sale_note}",
+                "copies {}{}{sale_note}",
                 data.name(last),
-                if full { "; needs a free consumable slot, so sell one first (using one would change what it copies)" } else { "; use it before another tarot or planet, or it copies that one" }
+                if full { "; sell a consumable first" } else { "; use it before another tarot or planet" }
             );
         }
     }
@@ -6537,7 +6550,7 @@ fn shop_options(
     for c in run.open_pack.iter().filter(|c| c.set == "Tarot" || c.set == "Spectral") {
         if let Some(t) = tarot_p(&c.key) {
             let (sell_index, sell_key, board) = tarot_sale(&c.key);
-            out.push(ShopOption { then: None, board, hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index, sell_key, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("pick {}", c.name), kind: "tarot".into(), cost: 0, p_win: t.p_win, note: match ctx.specs.iter().find(|x| x.horizon) { Some(x) => format!("{} · {}", t.note, boss_score(&x.label, t.reach, t.reach_now)), None => t.note.clone() }, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: t.money_gain, long_mult: None, key: Some(c.key.clone()), desc: None });
+            out.push(ShopOption { then: None, board, hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index, sell_key, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("pick {}", c.name), kind: "tarot".into(), cost: 0, p_win: t.p_win, note: match ctx.specs.iter().find(|x| x.horizon) { Some(x) => boss_score(&x.label, t.reach, t.reach_now).map_or(t.note.clone(), |b| format!("{} · {b}", t.note)), None => t.note.clone() }, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: t.money_gain, long_mult: None, key: Some(c.key.clone()), desc: None });
         }
     }
     // (one that goes on cards: used here where a hand is dealt, else said to wait for a blind; every
@@ -6561,7 +6574,7 @@ fn shop_options(
             kind: "pack".into(),
             cost: pk.cost,
             p_win: avg,
-            note: format!("{extra} spectral cards, best is usually {}", spectrals.get(top).map_or("?", |t| t.name.as_str())),
+            note: format!("best is usually {}", spectrals.get(top).map_or("?", |t| t.name.as_str())),
             money_after: 0.0,
             interest_now: 0,
             interest_after: 0,
@@ -6582,7 +6595,7 @@ fn shop_options(
             kind: "pack".into(),
             cost: pk.cost,
             p_win: avg,
-            note: format!("{extra} tarots, best is usually {}{}", arcana.get(top).map_or("?", |t| t.name.as_str()), if choose > 1 { " (you pick 2; counted as your best 1)" } else { "" }),
+            note: format!("best is usually {}{}", arcana.get(top).map_or("?", |t| t.name.as_str()), if choose > 1 { " · counts your best 1 only" } else { "" }),
             money_after: 0.0,
             interest_now: 0,
             interest_after: 0,
@@ -6597,13 +6610,13 @@ fn shop_options(
     // values (`standard_long`); this ante's rounds played as yours (one card more in your deck:
     // heuristic, `STANDARD_NOTE`)
     for pk in run.shop.as_ref().map(|s| s.boosters.clone()).unwrap_or_default().iter().filter(|p| p.key.starts_with("p_standard")) {
-        let Some((extra, choose)) = pack_size(data, &pk.key) else { continue };
+        let Some((_, choose)) = pack_size(data, &pk.key) else { continue };
         out.push(ShopOption { then: None, board: Default::default(), hold: None, offer: None, tied: false, rounds: OptionRounds { before_yours: true, ..Default::default() }, noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None,
             label: pk.name.clone(),
             kind: "pack".into(),
             cost: pk.cost,
             p_win: now,
-            note: format!("pick {choose} of {extra} playing cards{}", if choose > 1 { " (counted as your best 1)" } else { "" }),
+            note: if choose > 1 { "counts your best 1 only".into() } else { String::new() },
             money_after: 0.0,
             interest_now: 0,
             interest_after: 0,
@@ -6633,7 +6646,7 @@ fn shop_options(
             kind: "card".into(),
             cost: 0,
             p_win: p,
-            note: "added to your deck".into(),
+            note: String::new(),
             money_after: 0.0,
             interest_now: 0,
             interest_after: 0,
@@ -6656,23 +6669,25 @@ fn shop_options(
             },
             None => String::new(),
         };
-        let later = c.reach.iter().zip(&c.reach_delta).zip(&ctx.specs).find(|(_, sp)| sp.horizon).map(|((r, d), sp)| {
+        let later = c.reach.iter().zip(&c.reach_delta).zip(&ctx.specs).find(|(_, sp)| sp.horizon).and_then(|((r, d), sp)| {
             boss_score(&sp.label, *r, r - d)
         });
+        let mut desc = c.desc.clone();
         let stickers = {
             let mut v = Vec::new();
             if let Some(n) = offer.perishable {
-                v.push(format!("perishable: {n} rounds"));
+                v.push(format!("perishable {n}"));
                 // (where the money and room would pair it: `pair_sims` leaves it out)
                 if pairs.perishable.contains(&at) {
-                    v.push("not modelled: bought with another joker on screen".into());
+                    v.push("valued alone".into());
+                    desc = Some(desc.into_iter().chain(["Not modelled: a second joker bought with it.".to_string()]).collect::<Vec<_>>().join("\n"));
                 }
             }
             if offer.rental {
-                v.push("rental $3/round".into());
+                v.push("rental".into());
             }
             if offer.joker.eternal {
-                v.push("eternal: can't sell".into());
+                v.push("eternal".into());
             }
             Some(v.join(", ")).filter(|s| !s.is_empty())
         };
@@ -6696,7 +6711,7 @@ fn shop_options(
             money_gain: 0.0,
             long_mult: c.long_mult,
             key: Some(c.key.clone()),
-            desc: c.desc.clone(),
+            desc,
             next_p: ctx.specs.iter().position(|x| x.horizon).and_then(|h| c.p_win.get(h).copied()),
             next_strength: ctx.specs.iter().position(|x| x.horizon).and_then(|h| {
                 let base = base_odds.get(h).map(|o| o.1.mean / ctx.specs[h].start.target.max(1.0))?;
@@ -6902,20 +6917,20 @@ fn order_tips(run: &RunState, data: &GameData, tarots: &[TarotValue]) -> Vec<Str
             let more_paid = pays.paid(0.0, j.sell_value as f64) - pays.paid(0.0, 0.0);
             let gain = (more_paid + j.sell_value as f64 - j.cost as f64).round() as i64;
             if gain > 0 && room && run.can_pay(j.cost + temperance_price, None) {
-                tips.push(format!("Buy {} (${}) before using Temperance, then sell it back: +${gain}", j.name, j.cost));
+                tips.push(format!("Buy {}, use Temperance, then sell it back: +${gain}", j.name));
             }
         }
     }
     // Hone doubles editions on every joker created after it, packs and rerolls included
     if offered("v_hone") && run.shop.as_ref().is_some_and(|s| !s.boosters.is_empty()) {
-        tips.push("Buy Hone before opening packs or rerolling: their jokers get the doubled edition chance".into());
+        tips.push("Buy Hone before opening packs or rerolling".into());
     }
     // Immolate before The Hermit: the $20 comes first, then gets doubled
     if held("c_immolate") && have("c_hermit") {
         let before = run.dollars.clamp(0.0, 20.0);
         let after = (run.dollars + 20.0).clamp(0.0, 20.0);
         if after > before {
-            tips.push(format!("Use Immolate before The Hermit: +${:.0} more from The Hermit", after - before));
+            tips.push(format!("Use Immolate before The Hermit: +${:.0}", after - before));
         }
     }
     // The Fool copies the last tarot used: use your best one first
@@ -6925,28 +6940,17 @@ fn order_tips(run: &RunState, data: &GameData, tarots: &[TarotValue]) -> Vec<Str
         if let Some(best) = run.consumables.iter().filter(|c| c.key != "c_fool" && c.set == "Tarot").max_by(|a, b| value(&a.key).total_cmp(&value(&b.key)))
             && value(&best.key) > last + 0.02
         {
-            tips.push(format!("Use {} before The Fool, so The Fool makes another one (×{:.2} instead of ×{:.2} for {})", best.name, value(&best.key), last,
-                run.last_tarot_planet.as_deref().map_or("nothing".to_string(), name)));
-        }
-    }
-    // A voucher stays in the shop all ante: when a shop before the boss is still to come,
-    // its money can work for you there first
-    if let Some(shop) = &run.shop {
-        let shops_left_before_boss = run.blinds.iter().filter(|b| b.slot != "Boss" && matches!(b.state.as_str(), "Select" | "Upcoming")).count();
-        if shops_left_before_boss > 0 {
-            for v in &shop.vouchers {
-                tips.push(format!("{} stays in the shop all ante: you can buy it in the last shop before the boss and keep the ${} for this shop's other buys or rerolls", v.name, v.cost));
-            }
+            tips.push(format!("Use {} before The Fool, which then copies it", best.name));
         }
     }
     // Ankh copies a random joker (Hex keeps one): sell the ones you don't want first
-    for (k, what) in [("c_ankh", "copies a random joker and destroys the rest"), ("c_hex", "puts Polychrome on a random joker and destroys the rest")] {
+    for k in ["c_ankh", "c_hex"] {
         if held(k) {
-            tips.push(format!("Before {}: it {what} (eternal ones stay), so sell the jokers you don't want it to pick first", name(k)));
+            tips.push(format!("Before {}, sell the jokers you don't want it to pick", name(k)));
         }
     }
     if held("c_wheel_of_fortune") && held("c_ankh") {
-        tips.push("Use The Wheel of Fortune before Ankh: an edition it gives is kept on Ankh's copy".into());
+        tips.push("Use The Wheel of Fortune before Ankh".into());
     }
     tips
 }
@@ -7069,9 +7073,10 @@ pub fn next_boss_pool(run: &RunState, data: &GameData) -> Option<std::sync::Arc<
     (!pool.is_empty()).then(|| pool.into())
 }
 
-/// The next ante's reach in an option's note: a share of that boss's score, not a win chance
-fn boss_score(ante: &str, with: f64, now: f64) -> String {
-    format!("scores {:.0}% of {ante}'s boss (now {:.0}%)", with * 100.0, now * 100.0)
+/// The next ante's reach in an option's note: a share of that boss's score, not a win chance.
+/// None where it's yours now, within the simulation's noise (2 points)
+fn boss_score(ante: &str, with: f64, now: f64) -> Option<String> {
+    ((with - now).abs() >= 0.02).then(|| format!("scores {:.0}% of {ante}'s boss", with * 100.0))
 }
 
 /// Director's Cut / Retcon on offer: an option on your board, its price paid, whose walks
@@ -7099,32 +7104,26 @@ fn boss_reroll_option(ctx: &Ctx, run: &RunState, data: &GameData, spec: &Spec, n
         key: None,
         desc: None,
     };
-    let next = if ctx.specs.iter().any(|s| s.horizon && s.start.pool.is_some()) { "; the next ante's boss too, where your board does worse against it than against the others" } else { "" };
-    let counted = format!(" (in the ranking: used at the boss's blind select where the money left after the shops pays it{next})");
     let Some(cur) = data.blinds.iter().find(|b| b.key == spec.blind_key && !b.boss.is_null()).filter(|_| !spec.in_progress()) else {
         o.note = "for later antes".into();
-        o.desc = Some(format!("no boss left this ante to reroll{counted}"));
+        o.desc = Some("No boss left this ante to reroll.".into());
         return o;
     };
     let eligible: Vec<&crate::data::Blind> = boss_pool(run, data, run.ante);
     let into = ctx.reroll_into(spec);
     if eligible.is_empty() || into.is_empty() {
-        o.note = format!("would keep {}", cur.name);
-        o.desc = Some(format!("no other boss to reroll {} into{counted}", cur.name));
+        o.note = format!("not worth using on {}", cur.name);
+        o.desc = Some(format!("No other boss to reroll {} into.", cur.name));
         return o;
     }
     let avg = into.iter().map(|x| x.0).sum::<f64>() / into.len() as f64;
     let rough = eligible.iter().filter(|b| unmodelled_boss(&b.key).is_some()).count();
-    let rough_note = if rough > 0 { format!("; {rough} of them have effects that aren't simulated, so the reroll may look better than it is") } else { String::new() };
-    // the bosses among them whose rounds deal cards face down: the analysis' note on them
-    let turned = eligible.iter().filter(|b| crate::engine::score::turns_cards_down(&b.key)).count();
-    let rough_note = if turned > 0 { format!("{rough_note}; {turned} of them deal cards face down, decided over 4 draws of them (heuristic)") } else { rough_note };
-    let verb = if avg > now { "worth using on" } else { "keep" };
-    let unseen = if rough > 0 { format!(" · {rough} boss{} partly modelled", if rough > 1 { "es" } else { "" }) } else { String::new() };
+    let rough_note = if rough > 0 { format!(" Rough: {rough} with a rule that isn't simulated, so a reroll may look better than it is.") } else { String::new() };
+    let unseen = if rough > 0 { "probably ".to_string() } else { String::new() };
     // (as the boss's row at a blind select: within 3% is no verdict, `BossReroll`)
     let close = (avg - now).abs() <= 0.03 * avg.max(now);
-    o.note = format!("{} {}{unseen}", if close { "a close call on" } else if avg > now { "would reroll" } else { "would keep" }, cur.name);
-    o.desc = Some(format!("{verb} {} now ({:.0}% → {:.0}% on average over {} bosses it could become{rough_note}){counted}", cur.name, now * 100.0, avg * 100.0, eligible.len()));
+    o.note = format!("{unseen}{} {}", if close { "a close call against" } else if avg > now { "worth using on" } else { "not worth using on" }, cur.name);
+    o.desc = Some(format!("{:.0}% against {}, {:.0}% on average against the {} bosses it could become.{rough_note}", now * 100.0, cur.name, avg * 100.0, eligible.len()));
     o
 }
 
@@ -7322,7 +7321,7 @@ pub(crate) fn takes_the_pack(o: &ShopOption) -> bool {
 const YOU_HAVE_IT: &str = " (you have it)";
 
 /// Said on a card you hold that can't be used on this screen (`engine::consumable::needs_hand`)
-const IN_A_BLIND: &str = "not usable here, use it in a blind";
+const IN_A_BLIND: &str = "use it in a blind";
 
 /// Whether an option uses a card you hold
 fn uses_a_held_card(o: &ShopOption) -> bool {
@@ -7706,7 +7705,7 @@ fn tarot_values(
                     })
                     .collect();
                 let (p, r) = simulate(decks[0].1.clone(), None, sims);
-                TarotValue { decks, ..tv(p, r, format!("destroys a random card in hand, adds {what} (random suits and enhancements)"), true, None, 0.0) }
+                TarotValue { decks, ..tv(p, r, format!("destroys a random card in hand, adds {what}"), true, None, 0.0) }
             }
             "c_sigil" | "c_ouija" => {
                 // every card in your hand to one random suit or rank (`consumable::hand_outcomes`)
@@ -7714,7 +7713,7 @@ fn tarot_values(
                 let what = if size == 0 { "every card in your hand becomes one random suit" } else { "every card in your hand becomes one random rank" };
                 let cost = if size < 0 { format!(", −{} hand size", -size) } else { String::new() };
                 if hand_cards.len() < 2 {
-                    return tv(now, reach_now, format!("{what}{cost} (use it in a blind, with 2 cards or more in hand)"), false, None, 0.0);
+                    return tv(now, reach_now, format!("{what}{cost} · use it in a blind"), false, None, 0.0);
                 }
                 let (mut p, mut r) = (0.0, 0.0);
                 let mut decks = vec![];
@@ -7725,14 +7724,14 @@ fn tarot_values(
                     r += w * rr;
                     decks.push((w, d));
                 }
-                TarotValue { decks, round: (size, 0, 0), ..tv(p, r, format!("{what} (averaged over the {}){cost}", outcomes.len()), true, None, 0.0) }
+                TarotValue { decks, round: (size, 0, 0), ..tv(p, r, format!("{what}{cost}"), true, None, 0.0) }
             }
             "c_wraith" | "c_soul" => {
                 if !free_slot && row_sale.is_none() {
                     let msg = if (0..run.jokers.len()).any(|i| !run.jokers[i].eternal && i < ctx.base.jokers.len() && ctx.base.sale_frees_slot(i)) {
-                        "creates a joker; needs a free joker slot, so sell one first"
+                        "needs a free joker slot: sell one first"
                     } else {
-                        "creates a joker; needs a free joker slot, and no sale frees one"
+                        "no free joker slot"
                     };
                     return tv(now, reach_now, msg.into(), false, None, 0.0);
                 }
@@ -7779,7 +7778,7 @@ fn tarot_values(
                 };
                 let sale_suffix = row_sale.map_or(String::new(), |rs| {
                     let mut s = if rs.perished {
-                        format!("; needs a free joker slot: sell {} first (perished: debuffed for good)", rs.name)
+                        format!("; needs a free joker slot: sell {} first (perished)", rs.name)
                     } else {
                         format!("; needs a free joker slot: sell {} first", rs.name)
                     };
@@ -7830,7 +7829,7 @@ fn tarot_values(
                     p += pp / picks.len() as f64;
                     r += rr / picks.len() as f64;
                 }
-                let note = if t.key == "c_ankh" { "copies a random joker, destroys the others (eternal ones stay); averaged over which one" } else { "Polychrome on a random joker without an edition, destroys the others (eternal ones stay); averaged" };
+                let note = if t.key == "c_ankh" { "copies a random joker, destroys the others" } else { "Polychrome on a random joker, destroys the others" };
                 tv(p, r, note.into(), true, None, 0.0)
             }
             "c_ectoplasm" => tv(now, reach_now, "Negative on a random joker, −1 hand size (not valued)".into(), false, None, 0.0),
@@ -7848,9 +7847,9 @@ fn tarot_values(
                 "c_judgement" if run.jokers.len() as i64 >= run.joker_slots => match row_sale {
                     Some(rs) => {
                         let mut s = if rs.perished {
-                            format!("creates a random joker; needs a free joker slot: sell {} first (perished: debuffed for good)", rs.name)
+                            format!("sell {} first (perished)", rs.name)
                         } else {
-                            format!("creates a random joker; needs a free joker slot: sell {} first", rs.name)
+                            format!("sell {} first", rs.name)
                         };
                         for extra in &rs.extra_notes {
                             s.push_str(" · ");
@@ -7859,9 +7858,9 @@ fn tarot_values(
                         s
                     }
                     None if (0..run.jokers.len()).any(|i| !run.jokers[i].eternal && i < ctx.base.jokers.len() && ctx.base.sale_frees_slot(i)) => {
-                        "creates a random joker; needs a free joker slot, so sell one first".into()
+                        "needs a free joker slot: sell one first".into()
                     }
-                    None => "creates a random joker; needs a free joker slot, and no sale frees one".into(),
+                    None => "no free joker slot".into(),
                 },
                 "c_judgement" => "creates a random joker".into(),
                 "c_high_priestess" => "creates 2 random planets".into(),
@@ -7908,7 +7907,7 @@ fn tarot_values(
                     let k = plain.len() as f64;
                     let p = (1.0 - hit) * now + hit * p / k;
                     let reach = (1.0 - hit) * reach_now + hit * r / k;
-                    let note = format!("{:.0}% chance: one of your {} jokers without an edition gets Polychrome 15% / Holo 35% / Foil 50%", hit * 100.0, plain.len());
+                    let note = format!("{:.0}%: a random joker gets Foil/Holo/Polychrome", hit * 100.0);
                     return TarotValue { use_effect: None, target: None, targets: None, targets_later: false, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral: false, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: p, note, simulated: true, per_shop, reach, reach_now, money_gain: 0.0 };
                 }
                 "c_high_priestess" if !planet_p.is_empty() => best_of_subsets(planet_p, 2).0.max(now),
@@ -7995,7 +7994,7 @@ fn tarot_values(
         let (sets, best) = (&ranked, 0);
         let as_good: Vec<usize> = (1..ranked.len()).collect();
         if sets[best].is_empty() {
-            let note = if real { "no target in your hand makes your run worth more now".to_string() } else { "no target worth it in hands you'd hold".to_string() };
+            let note = if real { "no good target in your hand".to_string() } else { "no good target likely".to_string() };
             return Some(TarotValue { simulated: true, deck: Some(deck.clone()), note: format!("{what}: {note}"), ..base });
         }
         let (p, r) = odds(&sets[best]);
@@ -8012,11 +8011,21 @@ fn tarot_values(
         let mut decks: Vec<(f64, Vec<Card>)> = decks_of(&sets[best]).into_iter().map(|(_, w, d)| (w, d)).collect();
         let (d, decks) = if decks.len() == 1 { (decks.pop().map(|x| x.1), vec![]) } else { (None, decks) };
         let note = if real {
-            let others: Vec<String> = as_good.iter().take(3).map(|&i| if sets[i].is_empty() { "not using it".to_string() } else { label(&sets[i]) }).collect();
-            let ties = if others.is_empty() { String::new() } else { format!("; can't be told apart from: {}", others.join(", ")) };
-            format!("{what} on {} (the cards worth most to your run{ties})", label(&sets[best]))
+            // (Death: which card becomes which)
+            let copies = outcomes.iter().any(|&(_, e)| e == CardEffect::CopyLeftToRight);
+            let on = |v: &[usize]| match v {
+                [a, b] if copies => format!("{} → {}", card_label(*a), card_label(*b)),
+                _ => label(v),
+            };
+            let others: Vec<String> = as_good.iter().take(3).filter(|&&i| !sets[i].is_empty()).map(|&i| on(&sets[i])).collect();
+            let unused = if as_good.iter().take(3).any(|&i| sets[i].is_empty()) { " · no clear gain" } else { "" };
+            let ties = if others.is_empty() { String::new() } else { format!(" (as good: {})", others.join(" or ")) };
+            // (no better than leaving it unused: the cards it could as well go on say nothing more)
+            let ties = if unused.is_empty() { ties } else { String::new() };
+            let does = if copies { String::new() } else { format!("{what} on ") };
+            format!("{does}{}{ties}{unused}", on(&sets[best]))
         } else {
-            format!("{what}, on the cards worth most in hands you'd hold")
+            what.to_string()
         };
         // the effect and its targets, for Best play's move with it (one outcome only)
         let target = (outcomes.len() == 1).then(|| (outcomes[0].1, sets[best].clone()));
@@ -8085,7 +8094,6 @@ fn tarot_values(
             continue;
         }
         t.money_gain = g;
-        let mut how = String::new();
         if let Some(h) = hz_idx {
             // (as a share of your board's reach, with your jokers to swap in that unit, read back
             // as reach: the same walk as in reach, a joker of yours's loss its share of it)
@@ -8095,10 +8103,6 @@ fn tarot_values(
             let v = Kept::Weighted(&v);
             let (before, after) = (r * money_value(lr, pool, &v, reach_now / r, run.dollars, true, &yours.reach), r * money_value(lr, pool, &v, reach_now / r, run.dollars + g, true, &yours.reach));
             t.reach = reach_now + (after - before).max(0.0);
-            how = format!(
-                "the extra ${g:.0} adds about {:+.0} points of next-ante reach (your ${:.0} already buys you to ~{:.0}% over the coming shops; ${:.0} → ~{:.0}%)",
-                (after - before) * 100.0, run.dollars, before * 100.0, run.dollars + g, after * 100.0
-            );
         }
         // (the shop ranking's walk of the same money, `survival_with`'s: `Kept::Chances` on your
         // board's scores in its round, your jokers to swap at their chance-ratios there; its
@@ -8107,7 +8111,6 @@ fn tarot_values(
             t.p_win = (now + (money_value(lr, pool, kept, now, run.dollars + g, false, &yours.chance) - money_value(lr, pool, kept, now, run.dollars, false, &yours.chance)).max(0.0)).min(1.0);
         }
         t.simulated = true;
-        t.note = if how.is_empty() { t.note.clone() } else { format!("{} · {how}", t.note) };
     }
     // In a blind: what each one does to your hand, read off the deck it leaves (cards in hand
     // changed, copies of one added to it, or the cards you pick destroyed). Random effects and
@@ -9498,17 +9501,13 @@ fn describe(key: &str, ability: &serde_json::Value, ctx: &crate::describe::DescC
 /// A joker's size one ante (3 rounds) from now; `None` for jokers that don't grow or fade.
 /// Labelled everywhere it shows. A joker a round changes: as the simulated player's rounds left
 /// it (`value::Growths`). Growth from shop events as in the projection
-/// (`value::LongRun::fill_long`): one of each kind you'd do anyway, plus what money held buys
-/// when `board` with this joker on it spends it on that event (`value::bought_event`). Else a
-/// simple stated assumption (`grow_antes`).
-fn grow_one_ante(j: &Joker, growths: &value::Growths, run: &RunState, board: &Board) -> Option<(Joker, String, bool)> {
+/// (`value::LongRun::fill_long`): one of each kind you'd do anyway. Else a simple stated assumption
+/// (`grow_antes`).
+fn grow_one_ante(j: &Joker, growths: &value::Growths, run: &RunState) -> Option<(Joker, String, bool)> {
     let first = growths.checkpoints.first().copied().unwrap_or(0);
     if let Some(g) = growths.pool_after(j, first) {
         return Some(measured_label(j, g, first));
     }
-    let mut with = board.clone();
-    with.jokers.push(j.clone());
-    let bought = value::bought_event(&with, run);
     let mut g = j.clone();
     let mut labels = vec![];
     for ev in RunEvent::ALL {
@@ -9522,11 +9521,10 @@ fn grow_one_ante(j: &Joker, growths: &value::Growths, run: &RunState, board: &Bo
         let anyway = if ev == RunEvent::Reroll { 1.0 } else { 0.0 };
         g.grow_from(ev, anyway);
         let per_event = match ev {
-            RunEvent::SkipPack => format!("+{per} Mult for each booster pack skipped instead of opened"),
-            _ => format!("+{} Mult after 1 ante for the reroll you'd do anyway, +{per} for each more", per * anyway),
+            RunEvent::SkipPack => format!("gains {per} Mult per pack skipped"),
+            _ => format!("gains {per} Mult per reroll"),
         };
-        let money = if bought.is_some_and(|b| b.0 == ev) { "spare money buys more when By Ante 8 finds it worth more than planets" } else { "your spare money going to another joker's" };
-        labels.push(format!("{per_event} ({money})"));
+        labels.push(per_event);
     }
     if !labels.is_empty() {
         return Some((g, labels.join("; "), false));
@@ -9548,15 +9546,16 @@ fn measured_label(j: &Joker, grown: Option<Joker>, rounds: usize) -> (Joker, Str
     let label = if gone {
         "used up".to_string()
     } else {
+        let moved = |by: f64, what: &str| format!("{} {what}", if by < 0.0 { "loses" } else { "gains" });
         let mut parts = vec![];
         if (now[0] - base[0]).abs() >= 0.05 {
-            parts.push(format!("{:+.1} Mult", now[0] - base[0]));
+            parts.push(moved(now[0] - base[0], &format!("{:.1} Mult", (now[0] - base[0]).abs())));
         }
         if (now[1] - base[1]).abs() >= 0.005 {
-            parts.push(format!("{:+.2}×", now[1] - base[1]));
+            parts.push(moved(now[1] - base[1], &format!("X{:.2} Mult", (now[1] - base[1]).abs())));
         }
         if (now[2] - base[2]).abs() >= 0.5 {
-            parts.push(format!("{:+.0} Chips", now[2] - base[2]));
+            parts.push(moved(now[2] - base[2], &format!("{:.0} Chips", (now[2] - base[2]).abs())));
         }
         if parts.is_empty() {
             "no change".to_string()
@@ -9565,7 +9564,7 @@ fn measured_label(j: &Joker, grown: Option<Joker>, rounds: usize) -> (Joker, Str
         }
     };
     let fades = gone || (0..3).any(|f| now[f] < base[f] - 1e-9);
-    let label = format!("{label} after {rounds} rounds (as the simulated player plays them on your board, mean of {} runs)", value::GROWTH_CHAINS);
+    let label = format!("{label} in {rounds} rounds");
     (grown, label, fades)
 }
 
@@ -9577,23 +9576,23 @@ fn grow_antes(j: &Joker, antes: f64) -> Option<(Joker, String, bool)> {
     let (label, fades) = match j.key.as_str() {
         "j_hologram" => {
             g.x_mult += 0.25 * antes;
-            ("+×0.25 after 1 ante, if 1 card is added to your deck".to_string(), false)
+            ("gains X0.25 Mult per card added to your deck".to_string(), false)
         }
         "j_constellation" => {
             g.x_mult += 0.2 * antes;
-            ("+×0.2 after 1 ante, if you use 2 planets".to_string(), false)
+            ("gains X0.2 Mult in 1 ante, with 2 planets".to_string(), false)
         }
         "j_madness" => {
             g.x_mult += 1.0 * antes;
-            ("+×1 after 1 ante (2 small/big blinds), but destroys a joker each time".to_string(), false)
+            ("gains X1 Mult in 1 ante, destroys a joker each time".to_string(), false)
         }
         "j_campfire" => {
             g.x_mult += 0.5;
-            ("+×0.5 if you sell 2 cards before the boss (resets after it)".to_string(), false)
+            ("gains X0.5 Mult if you sell 2 cards before the boss".to_string(), false)
         }
         "j_popcorn" => {
             g.mult = (g.mult - 12.0 * antes).max(0.0);
-            (format!("fades: {} Mult after 1 ante (−4 per round)", g.mult), true)
+            (format!("loses {} Mult in 1 ante", j.mult - g.mult), true)
         }
         _ => return None,
     };
@@ -9662,9 +9661,8 @@ mod tests {
         // held, $5 above the line, no main hand: it can only go to events)
         let base = j("j_red_card");
         let r = shop_run(&[], &[]);
-        let b = Board::from_run(&r, GameData::bundled());
-        let (g, label, _) = grow_one_ante(&base, &value::Growths::none(), &r, &b).unwrap();
-        assert!(g.mult == base.mult && label.contains("+3 Mult for each booster pack skipped"), "{label}");
+        let (g, label, _) = grow_one_ante(&base, &value::Growths::none(), &r).unwrap();
+        assert!(g.mult == base.mult && label == "gains 3 Mult per pack skipped", "{label}");
         let owned = shop_run(&[("j_red_card", None, None), ("j_joker", None, None)], &[]);
         let longer = with_long_run(&owned, |lr| mults(&lr.board_with(&Gain::default()), "j_red_card")[0]);
         assert!(longer > base.mult, "{longer} by Ante 8");
@@ -10458,7 +10456,7 @@ mod tests {
         assert_eq!((o.label.as_str(), o.key.as_deref(), t.key.as_str(), o.kind.as_str()), ("Cavendish + Gros Michel", Some("j_cavendish"), "j_gros_michel", "joker"));
         assert_eq!((o.cost, o.sell_index, t.sell_index), (data.center("j_cavendish").unwrap().cost + data.center("j_gros_michel").unwrap().cost, None, None));
         assert_eq!((o.board.slots, o.board.removed.clone(), o.board.added), (-2, vec![], None), "{:?}", o.board);
-        assert!(o.rank.is_some() && o.long_mult.is_some_and(|m| m > 0.0) && o.next_p.is_some() && o.note.contains("heuristic"), "{o:?}");
+        assert!(o.rank.is_some() && o.long_mult.is_some_and(|m| m > 0.0) && o.next_p.is_some() && o.note.contains("rough"), "{o:?}");
         assert!(a.heuristics.contains(&PAIR_NOTE), "{:?}", a.heuristics);
         // the long run with both jokers above either one's alone on the same board (×3 and +15 Mult)
         let single = |k: &str| a.options.iter().find(|x| x.then.is_none() && x.key.as_deref() == Some(k)).and_then(|x| x.long_mult).unwrap();
@@ -10959,7 +10957,7 @@ mod tests {
         let c = sold_for(&[("j_credit_card", None, None), ("j_credit_card", None, None), ("j_joker", None, None)], "j_cavendish", 3200.0);
         let sold = c.sell_index.expect("a joker sold");
         assert!(sold < 2 && c.sell_tied == vec![1 - sold], "{:?} {:?}", c.sell_index, c.sell_tied);
-        assert!(c.note.as_deref().is_some_and(|n| n.contains("as good")), "{:?}", c.note);
+        assert!(c.note.as_deref().is_some_and(|n| n.contains("or sell Credit Card")), "{:?}", c.note);
     }
 
     #[test]
@@ -13445,16 +13443,10 @@ mod tests {
     #[test]
     fn a_growers_label_counts_only_what_it_does_anyway() {
         // A Flash Card for sale: after one ante it grows by the reroll you'd do anyway (that's
-        // what its next-ante reach counts); what spare money buys is left to By Ante 8. Next to
-        // your Red Card the spare money would go to Red Card's skips, and the label says so.
+        // what its next-ante reach counts); what spare money buys is left to By Ante 8.
         let r = shop_run(&[("j_red_card", None, None)], &[]);
-        let b = Board::from_run(&r, GameData::bundled());
-        let (g, label, _) = grow_one_ante(&j("j_flash"), &value::Growths::none(), &r, &b).unwrap();
-        assert_eq!(g.mult, 2.0, "{label}");
-        assert!(label.contains("another joker's"), "{label}");
-        let alone = Board::from_run(&shop_run(&[("j_joker", None, None)], &[]), GameData::bundled());
-        let (g, label, _) = grow_one_ante(&j("j_flash"), &value::Growths::none(), &r, &alone).unwrap();
-        assert!(g.mult == 2.0 && label.contains("worth more than planets"), "{label}");
+        let (g, label, _) = grow_one_ante(&j("j_flash"), &value::Growths::none(), &r).unwrap();
+        assert!(g.mult == 2.0 && label == "gains 2 Mult per reroll", "{label}");
     }
 
     #[test]
@@ -13650,8 +13642,8 @@ mod tests {
         let a = analyze(&r, GameData::bundled(), None, &quick());
         let get = |label: &str| a.options.iter().find(|o| o.label == label).unwrap_or_else(|| panic!("{label} is an option: {:?}", a.options.iter().map(|o| &o.label).collect::<Vec<_>>()));
         let (normal, jumbo, mega) = (get("Standard Pack"), get("Jumbo Standard Pack"), get("Mega Standard Pack"));
-        assert!(normal.note.starts_with("pick 1 of 3 playing cards") && jumbo.note.starts_with("pick 1 of 5 playing cards"), "{} / {}", normal.note, jumbo.note);
-        assert!(mega.note.starts_with("pick 2 of 5 playing cards (counted as your best 1)"), "{}", mega.note);
+        assert!(normal.note.is_empty() && jumbo.note.is_empty(), "{} / {}", normal.note, jumbo.note);
+        assert!(mega.note.starts_with("counts your best 1 only"), "{}", mega.note);
         let (n, j) = (normal.long_mult.expect("valued"), jumbo.long_mult.expect("valued"));
         assert!(n >= 1.0 - 1e-9 && j >= n - 1e-9, "skipping ×1.00 ≤ normal ×{n:.4} ≤ jumbo ×{j:.4}");
         assert!(a.heuristics.contains(&STANDARD_NOTE));
@@ -13682,7 +13674,7 @@ mod tests {
         r.consumables = vec![crate::save::ItemCard { key: "c_cryptid".into(), name: "Cryptid".into(), set: "Spectral".into(), cost: 4, edition: None, card: None, rental: false, eternal: false, perishable: None, ability: serde_json::Value::Null }];
         let a = analyze(&r, GameData::bundled(), None, &quick());
         let pick = a.options.iter().find(|o| o.kind == "card").expect("the pack card is an option");
-        assert!(pick.note.contains("with your Cryptid"), "{}", pick.note);
+        assert!(pick.note.contains("use your Cryptid"), "{}", pick.note);
     }
 
     fn pack_pick(card: &str, held: (&str, &str, &str)) -> ShopOption {
@@ -13700,7 +13692,7 @@ mod tests {
         // Death (exactly two cards: one becomes a copy of the other) with a Blue Seal card in
         // the pack: copied onto a card in a hand you'd hold, one more Blue Seal
         let pick = pack_pick("3S:blue", ("c_death", "Death", "Tarot"));
-        assert!(pick.note.contains("with your Death"), "{}", pick.note);
+        assert!(pick.note.contains("use your Death"), "{}", pick.note);
     }
 
     #[test]
@@ -14231,7 +14223,7 @@ mod tests {
         let ((plain, a), (rental, _)) = (pick(false), pick(true));
         assert!(plain.survive_next.unwrap() < 1.0, "survival must not saturate");
         assert!(rental.survive_next < plain.survive_next, "a rental pick {:?} vs not {:?}", rental.survive_next, plain.survive_next);
-        assert!(rental.note.contains("rental $3/round") && !plain.note.contains("rental"), "{} / {}", rental.note, plain.note);
+        assert!(rental.note.contains("rental") && !plain.note.contains("rental"), "{} / {}", rental.note, plain.note);
         // The shop's Egg beside the pack's is the shop's, not a "pick"; To Do List picked from
         // the pack pays on the hand its card names (`Joker::from_pack`) and is described by it,
         // through the whole analysis. Fails if a row reads its pack by the joker's key, or the
@@ -14260,7 +14252,7 @@ mod tests {
         let egg = |at: usize| a.options.iter().find(|o| o.kind == "joker" && o.offer == Some(at)).expect("each Egg's row");
         let (plain, rental) = (egg(0), egg(1));
         assert_eq!((plain.key.as_deref(), rental.key.as_deref()), (Some("j_egg"), Some("j_egg")));
-        assert!(rental.note.contains("rental $3/round") && !plain.note.contains("rental"), "{} / {}", rental.note, plain.note);
+        assert!(rental.note.contains("rental") && !plain.note.contains("rental"), "{} / {}", rental.note, plain.note);
     }
 
     #[test]
@@ -14658,7 +14650,7 @@ mod tests {
         let t = a.tarots.iter().find(|t| t.key == "c_aura").unwrap();
         // the pick, and the cards the race can't tell apart from it
         let pick = t.note.split(" on ").nth(1).unwrap_or("").split(" (").next().unwrap_or("");
-        let ties: Vec<&str> = t.note.split("can't be told apart from: ").nth(1).map_or(vec![], |x| x.trim_end_matches(')').split(", ").collect());
+        let ties: Vec<&str> = t.note.split("(as good: ").nth(1).and_then(|x| x.split(')').next()).map_or(vec![], |x| x.split(" or ").collect());
         let best: Vec<&str> = std::iter::once(pick).chain(ties).collect();
         assert!(!pick.is_empty() && !best.contains(&"A♠"), "{}", t.note);
         assert!(best.iter().any(|c| c.starts_with('7')), "{}", t.note);
@@ -15072,11 +15064,11 @@ mod tests {
         });
         let a = analyze(&r, GameData::bundled(), None, &quick());
         let t = a.tarots.iter().find(|t| t.key == "c_star").unwrap();
-        assert!(t.note.contains("no target"), "{}", t.note);
+        assert!(t.note.contains("no good target"), "{}", t.note);
         assert!(t.use_effect.is_none());
         // nor does the tip say to keep it: what a later hand's cards would add wasn't worked out
         // (and none is better as a Diamond), only that these don't
-        assert_eq!(a.best_play.unwrap().tip.as_deref(), Some("No good cards in this hand for: The Star"));
+        assert_eq!(a.best_play.unwrap().tip.as_deref(), Some("No good cards now for The Star"));
     }
 
     #[test]
@@ -15094,7 +15086,7 @@ mod tests {
         });
         let a = analyze(&r, GameData::bundled(), None, &Options { sims: 100, seed: 42, ..Default::default() });
         let t = a.tarots.iter().find(|t| t.key == "c_death").unwrap();
-        assert!(t.note.contains("hands you'd hold"), "{}", t.note);
+        assert!(t.targets_later, "{}", t.note);
         assert!(t.use_effect.is_none());
         // no cards of this hand named: they're chosen in the hand it's used on (gap 31)
         assert!(t.targets.is_none() && t.targets_later);
@@ -15166,7 +15158,7 @@ mod tests {
         assert!(u.apply(&b, &hand).is_some() && u.apply(&b, &hand[1..]).is_none(), "{u:?}");
         let (bp, t) = best("QS QH QC 9C 7S 5H 4D 2C", &["KS:steel KH:steel KC:steel KD:steel"; 3].join(" "));
         assert!(bp.use_first.is_none(), "{bp:?} {}", t.note);
-        assert!(bp.tip.as_ref().is_some_and(|x| x.contains("Keep for a later hand: Death")), "{bp:?} {}", t.note);
+        assert!(bp.tip.as_ref().is_some_and(|x| x.contains("Keep for later: Death")), "{bp:?} {}", t.note);
     }
 
     /// A Small Blind any play wins, `hand` in hand and `pile` to draw, one consumable held
@@ -15204,7 +15196,7 @@ mod tests {
         let (bp, t) = chariot_with_red_kings_to_draw("KH:red KC:red KD:red KH:red KC:red KD:red", false);
         assert!(t.use_effect.is_some() && t.long_mult.is_some_and(|x| x > 1.01), "{:?} {}", t.long_mult, t.note);
         assert!(bp.use_first.is_none() && bp.p_win == Some(1.0), "{bp:?}");
-        assert!(!bp.worth_drawing.is_empty() && bp.tip.as_ref().is_some_and(|x| x.contains("Keep for a later hand: The Chariot")), "{bp:?}");
+        assert!(!bp.worth_drawing.is_empty() && bp.tip.as_ref().is_some_and(|x| x.contains("Keep for later: The Chariot")), "{bp:?}");
     }
 
     #[test]
@@ -15242,8 +15234,8 @@ mod tests {
             a.best_play.unwrap().tip.unwrap_or_default()
         };
         let tip = best(true);
-        assert!(tip.contains("Not used in this look-ahead (no modelled effect on this hand): The Hanged Man") && !tip.contains("Keep"), "{tip}");
-        assert_eq!(best(false), "No good cards in this hand for: The Hanged Man");
+        assert!(tip.contains("Not modelled on this hand: The Hanged Man") && !tip.contains("Keep"), "{tip}");
+        assert_eq!(best(false), "No good cards now for The Hanged Man");
     }
 
     #[test]
@@ -15270,7 +15262,7 @@ mod tests {
         let bp = best(7);
         assert!(!bp.worth_drawing.is_empty(), "{bp:?}");
         let bp = best(8);
-        assert!(bp.worth_drawing.is_empty() && bp.deck_left == 0.0 && bp.tip.as_ref().is_none_or(|t| !t.contains("Keep") && !t.contains("Not used")), "{bp:?}");
+        assert!(bp.worth_drawing.is_empty() && bp.deck_left == 0.0 && bp.tip.as_ref().is_none_or(|t| !t.contains("Keep") && !t.contains("Not modelled")), "{bp:?}");
     }
 
     #[test]
@@ -15518,7 +15510,7 @@ mod tests {
         }
         // Ouija: valued over its 13 ranks with its −1 hand size for the rest of the run
         let ouija = a.tarots.iter().find(|t| t.key == "c_ouija").unwrap();
-        assert!(ouija.note.contains("averaged over the 13") && ouija.note.contains("−1 hand size"), "{}", ouija.note);
+        assert!(ouija.note.contains("one random rank") && ouija.note.contains("−1 hand size"), "{}", ouija.note);
         // The Emperor held with only spectrals in a blind's quick pass (no tarot valued to
         // average): at least ×1.00, as a sale makes it (it read ×0.00)
         let mut e = make("9S");
@@ -15771,7 +15763,7 @@ mod tests {
         r.shop.as_mut().unwrap().jokers[0].sell_value = 1;
         let tips = order_tips(&r, GameData::bundled(), &[]);
         assert!(tips.iter().any(|t| t.contains("Immolate before The Hermit") && t.contains("+$14")), "{tips:?}");
-        assert!(tips.iter().any(|t| t.contains("before using Temperance") && t.contains("+$1")), "{tips:?}");
+        assert!(tips.iter().any(|t| t.contains("use Temperance, then sell it back") && t.contains("+$1")), "{tips:?}");
         // nothing to say when nothing applies
         let plain = shop_run(&[("j_joker", None, None)], &[]);
         assert!(order_tips(&plain, GameData::bundled(), &[]).is_empty());
@@ -15784,7 +15776,7 @@ mod tests {
         // `Card:use_consumeable`)
         let data = GameData::bundled();
         let item = |k: &str, cost: i64| crate::save::ItemCard { key: k.into(), name: data.name(k).to_string(), set: "Tarot".into(), cost, edition: None, card: None, rental: false, eternal: false, perishable: None, ability: serde_json::Value::Null };
-        let tipped = |r: &RunState| order_tips(r, data, &[]).iter().any(|t| t.contains("before using Temperance"));
+        let tipped = |r: &RunState| order_tips(r, data, &[]).iter().any(|t| t.contains("use Temperance, then sell it back"));
         let mut r = shop_run(&[("j_joker", None, None)], &["j_joker"]);
         r.dollars = 6.0;
         r.consumables = vec![item("c_temperance", 3)];
@@ -16004,7 +15996,7 @@ mod tests {
             let o = a.options.iter().find(|o| o.label == label).unwrap_or_else(|| panic!("missing {label}"));
             assert_eq!(o.sell_index, Some(1), "{label}: {o:?}");
             assert_eq!(o.sell_key.as_deref(), Some("j_joker"), "{label}: {o:?}");
-            assert!(o.note.contains("sell Joker (place 2) first (perished: debuffed for good)"), "{label}: {}", o.note);
+            assert!(o.note.contains("sell Joker (place 2) first (perished)"), "{label}: {}", o.note);
             let expected_after = if label == "Judgement" { 9.0 } else { 12.0 };
             assert!((o.money_after - expected_after).abs() < 1e-6, "{label}: money_after={} expected {expected_after}", o.money_after);
         }
@@ -16033,7 +16025,7 @@ mod tests {
         let a_et = analyze(&et, data, None, &quick());
         let o_et = a_et.options.iter().find(|o| o.label == "Judgement").expect("Judgement option");
         assert_eq!((o_et.sell_index, o_et.sell_key.as_deref()), (None, None));
-        assert!(o_et.note.contains("no sale frees one"), "{}", o_et.note);
+        assert!(o_et.note.contains("no free joker slot"), "{}", o_et.note);
         assert_ne!(o_et.beats_keep, Some(true), "unusable Judgement must not beat leave: {o_et:?}");
 
         et.shop.as_mut().unwrap().other_cards.clear();
@@ -16066,7 +16058,7 @@ mod tests {
             let o = a_pack.options.iter().find(|o| o.label == label).unwrap_or_else(|| panic!("missing {label}"));
             assert_eq!(o.sell_index, Some(1), "{label}: {o:?}");
             assert_eq!(o.sell_key.as_deref(), Some("j_joker"), "{label}: {o:?}");
-            assert!(o.note.contains("sell Joker (place 2) first (perished: debuffed for good)"), "{label}: {}", o.note);
+            assert!(o.note.contains("sell Joker (place 2) first (perished)"), "{label}: {}", o.note);
             if label == "pick Wraith" {
                 assert!((o.money_after - 0.0).abs() < 1e-6, "Wraith wipes cash after sale: {}", o.money_after);
                 assert!(o.note.contains("($12, the sale's included)"), "Wraith note should include wiped sale ($10 + $2): {}", o.note);
@@ -16076,7 +16068,7 @@ mod tests {
         }
         let o_fool = a_pack.options.iter().find(|o| o.label == "pick The Fool").expect("pick The Fool");
         assert_eq!((o_fool.sell_index, o_fool.sell_key.as_deref()), (None, None), "Fool creates Judgement first, does not sell immediately");
-        assert!(o_fool.note.contains("to use it, sell Joker (place 2) first (perished: debuffed for good)"), "{}", o_fool.note);
+        assert!(o_fool.note.contains("to use it, sell Joker (place 2) first (perished)"), "{}", o_fool.note);
 
         // Full-row Wraith with a high-sell-value perished joker wipes that $30 sale too, so relative
         // to keeping/selling it normally (`l0`), Wraith must be strictly worse than on a $2 joker.

@@ -10,12 +10,12 @@ use super::value::{self, Gain, LongRun, Spending};
 /// range): the first simulated rounds' (`sim::hidden_hands`). A budget: it shows, it doesn't rank.
 const SHOWN_DRAWS: usize = 64;
 
-/// Best play's tip on a hand holding a face-down card, how it's worked out in the analysis'
-/// heuristics (`FACE_DOWN_NOTE`, the page's tooltip on the tip)
-pub(super) const FACE_DOWN_TIP: &str = "Face-down cards: scores with them are a range";
+/// Best play's tip on a hand holding a face-down card (the page marks its chance with ~ instead),
+/// how it's worked out in the analysis' heuristics (`FACE_DOWN_NOTE`)
+pub(super) const FACE_DOWN_TIP: &str = "Face-down cards: rough";
 
 /// `FACE_DOWN_TIP` where no round was simulated (`FACE_DOWN_FALLBACK_NOTE`)
-pub(super) const FACE_DOWN_FALLBACK_TIP: &str = "Face-down cards: picked by average score alone (heuristic)";
+pub(super) const FACE_DOWN_FALLBACK_TIP: &str = "Face-down cards: by average score alone, rough";
 
 /// The analysis' note on a hand holding a face-down card
 pub(super) const FACE_DOWN_NOTE: &str = "Face-down cards: every play and discard with them (in a hand of up to 12 cards; in a bigger one the plays and discards its structure gives on 4 draws of them and every play holding one, each play screened by its mean score over up to 128 draws, fewer the more plays there are to rank (past 28 cards all face down, or fewer face down in a bigger hand; 4 at the least), and where even 16 draws can't rank every play holding one (past 42 cards all face down) the structure's plays only: a budget) and a tarot on them is tried, valued over what they could be (which of them it goes on too), drawn anew in each simulated round from the unseen cards (the draw pile and themselves) as both sorts and the boss allow (their order among themselves included; drawn card by card, then each redrawn 16 times given the others: close to every set that fits being as likely, a budget); a play holding one shows the hands it makes (up to 3, likeliest first) and its lowest to highest score over 64 of those draws. A card a tarot flips face up while changing it counts as seen (the game shows it). After the first move the simulated player can't see them either: it decides on 4 draws of what they could be by what the sorts show then: the consumable most of them use first is used and what's next decided again on the cards it shows, else, of those using none, where they disagree and not every one has a sure win, the action the policy's own estimates of the round's points value most summed over them (heuristic: ranked in points, not by what else the round is worth, such as money or growth), else the action most of them make (the first draw's on a tie); 4 draws is a budget; a consumable held for a face-down card goes, in each of those draws, on the card that draw put in its place; the cards it draws later in the round are dealt face down where the boss turns them down (The Mark's face cards, The Wheel's 1 in 7, The Fish's draw after a hand) and decided on the same way; a play's face-up cards are arranged round a face-down card, which keeps its place and is taken as doing nothing (heuristic); a play holding one is scored in that order but still listed as your hand holds it (not yet shown)";
@@ -732,13 +732,13 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             }
             let mut tips: Vec<String> = vec![];
             if !missing.is_empty() {
-                tips.push(format!("Not used in this look-ahead (no modelled effect on this hand): {}", missing.join(", ")));
+                tips.push(format!("Not modelled on this hand: {}", missing.join(", ")));
             }
             if !keeps.is_empty() {
-                tips.push(format!("Keep for a later hand: {}", keeps.join(", ")));
+                tips.push(format!("Keep for later: {}", keeps.join(", ")));
             }
             if !no_cards.is_empty() {
-                tips.push(format!("No good cards in this hand for: {}", no_cards.join(", ")));
+                tips.push(format!("No good cards now for {}", no_cards.join(", ")));
             }
             // a joker whose sale does something in the round (a charged Invisible Joker's copy,
             // `Board::sale_copies`), sold first by a move shown: not in its value (Diet Cola's
