@@ -975,6 +975,29 @@ Prompt:
 Done = (e) and (f) counted and, if they matter, fixed; (b)-(d) fixed or said why not in gap 31.
 ```
 
+## Fix-forward after 12f6671: the joker to sell is picked before checking its sale pays, and the shop judge's Credit Card never runs out (gap 23)
+
+Where: any (`crates/core/src/advise.rs` `evaluate_candidate`, `pair_sims`, `shop_hold_plans`, `debt_notes`; `crates/core/src/plan.rs`; `crates/core/tests/shop_playon.rs`)
+
+_In play: a joker you could pay for by selling one of yours isn't greyed as "can't afford" because the advice picked another one to sell; ticking two jokers "as if bought" never shows six in five slots._
+
+Not beside the shop judge cards (items 1 and 5 change `shop_playon.rs`). Evidence, the judge's patch and the reproductions: the fixtures' `reviews/2026-12-24-12f6671-outside-review-evidence/`; reports: `~/.local/share/balatro-advisor/reviews/2026-12-24-1501-12f6671-buying-in-debt-*.md`.
+
+Worth: in the 2,106 shop saves of the owner's and 5,375 of the bot's on the main PC, counted from the screen alone. Item 2: 7 of the owner's (4 seeds) and 53 of the bot's (19 seeds) have a full row and a joker on offer that some sales pay for and others don't; how often the advice picks one that doesn't: not measured. Item 4: 324 (27 seeds) and 810 (26) can show it if you tick both. Item 1: 14 and 43, one seed each. Item 5: 43 and 69. Item 3: at most 1 and 17. Item 6: none.
+
+What's wrong (lines at 12f6671; 1 to 6 and the first half of 7 run, the rest of 7 read):
+1. The shop judge lets a Perishable Credit Card lend after its rounds run out (`Judge::debt_floor`, shop_playon.rs:483, takes the save's debuffs; `Held` has no rounds left), and a debuffed one sold still counts against a working one. With it running out, b7a6bf3's figures on 35K1TYBU a2-r2 and a2-r3 move by up to 0.24 (selling Credit Card -0.353 to -0.111; the Jumbo Buffoon Pack's "cap" +0.489 to +0.319). No sign changed; at a2-r3 Stuntman and selling Seeing Double swap places, still too close to tell apart. `judge-switches.patch` (`BAV_X1`) is the fix in small.
+2. The joker sold for a buy is raced, or forced when one has perished, without asking whether its sale pays (`evaluate_candidate`, advise.rs:5005-5014, :5151); "can't afford" is then read off that one sale (:6532). Race the sales that pay; none does: as now, "can't afford". The tied sales it names must pay too.
+3. A pair's two sales are made in one order, the dearer first (`pair_sims`' `steps`, :5248), so with Credit Card first the pair can be missing. Try both orders.
+4. `plan::apply` (plan.rs:75-101) adds a joker without checking for room when the one it was to sell is already gone: 6 jokers in 5 slots, at $30 and at -$9.
+5. The judge sells a joker on screen for half its price now, a free one for $1 (shop_playon.rs:1263); the save's `sell_value` is right (card.lua `Card:set_cost` sets it before the coupon), as `shop_sells` reads it. On the 2 shops tried the judge's chances didn't move, only the money at the boss, by up to $0.5.
+6. `shop_hold_plans` (:8982) wants cash left, so Hermit or Temperance bought on Credit Card, or free in debt, is never offered to hold. Use `can_pay`.
+7. Two "not modelled" notes stay silent: Credit Card on offer and a joker only its credit would pay for (`PAIR_NOTE` shows only with a pair made), and an open pack with the shop behind it (`debt_notes` wants `Screen::Shop`).
+
+Test level 1: a unit test for each, the snapshot with every move explained, the shop check on item 2's 60 states.
+
+Done = 1 to 5 fixed, 6 and 7 fixed or named in gap 23 (d); committed and pushed.
+
 ## Fix-forward after f25c77d: a saved shop a check can't find never counts as checked, and four small things on the walk of money past the cap (gap 17)
 
 Where: any (`crates/core/tests/shop_picks.rs`, `shop_playon.rs`; items 2 to 5 `crates/core/src/advise/value.rs`)
