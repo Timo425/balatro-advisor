@@ -31,11 +31,13 @@
 //! shop behind it a third, the last two under the state's name with `HELD` and `BESIDE` after it,
 //! each in the ranking's order with a top of its own: one is done beside the other, not instead of
 //! it (`lists`). An option of those two is written with `PICK` where the pack's pick is played, a
-//! card you hold before it (`held:c_pluto+@`; holding them, the pick alone: `@`), the shop's after
+//! card you hold before it (`held:c_pluto+@`; holding them, the pick alone: `@`; one that waits for a
+//! blind isn't judged there, `USED_LATER`), the shop's after
 //! it (`voucher:v_grabber:10` as `@+voucher:v_grabber:10`; leaving, `@+leave`), and the judge
 //! fills in the pick (`with_pick`: the same on both sides where it didn't move), so that a moved
 //! choice beside it is judged as that alone. A Mega pack's second pick isn't played. A pick into a
-//! full row is written with the sale the advice names (`sell:j_a+pick:j_b`).
+//! full row is written with the sale the advice names (`sell:j_a+pick:j_b`), and so is a card that
+//! makes a joker into one (`sell:j_a+tarot:c_judgement:3`, `sell:j_a+held:c_wraith`).
 
 #![allow(dead_code)]
 
@@ -154,7 +156,7 @@ pub const PICK: &str = "@";
 /// place in the ranking: a card or a shop's item it ranked below that was one it said not to use or
 /// buy. Not so for a tag's pack from 9f586b8 to 2026-12-22: the cards held were a list of their own
 /// after the skip there, with nothing to tell them from, so the page led with the first of them
-/// where the skip leads here. What such a list showed first is kept beside its leader: `Side`.)
+/// where the skip leads here: such a list isn't judged, `LED_UNKNOWN`.)
 pub fn lists(options: &[advise::ShopOption]) -> Vec<(&'static str, Vec<&advise::ShopOption>)> {
     if !options.iter().any(|o| o.kind == "skip") {
         return vec![("", options.iter().collect())];
@@ -190,13 +192,17 @@ pub const MONEY_HELD: &str = "a money card held for a later shop: the judge does
 /// own for doing nothing there
 pub const STAND_IN: &str = "the skip, standing in for doing nothing there";
 
-/// One side's picks for the judge: each list's leader, and apart from it what the page may have
-/// listed first instead, so that a change of what's listed isn't read as one of what you do, nor lost
-/// where you do the same. That's a list the side didn't have (`fill_unseen`), and one of cards held led
-/// by the skip with no list of the shop's beside it: a tag's pack, or a shop bought empty that the code
-/// didn't see. There the code before 9f586b8 said to use none of them, and the code from it to 9aa1710
-/// listed the first of them on top, told from nothing; the options don't say which. Any other list led
-/// by the skip or by leaving was told from it: its first row is what the code said to do.
+/// Why a list of cards held isn't judged on a side where it's led by the skip (`STAND_IN`) with no
+/// list of the shop's beside it (a tag's pack, or a shop bought empty that the code didn't see): the
+/// code before 9f586b8 said to use none of them there, the code from it to 9aa1710 showed the first
+/// of them on top, told from nothing, and the options don't say which
+pub const LED_UNKNOWN: &str = "code from before 2026-12-22, whose options don't say whether it led with holding them or with the first card";
+
+/// One side's picks for the judge: each list's leader (`LED_UNKNOWN` where nobody can say which it
+/// was; any other list led by the skip or by leaving was told from it: its first row is what the code
+/// said to do), and apart from it what the page listed there where the side had no such list
+/// (`fill_unseen`), so that a change of what's listed isn't read as one of what you do, nor lost where
+/// you do the same.
 #[derive(Clone, Debug, Default)]
 pub struct Side {
     pub top: BTreeMap<String, Row>,
@@ -206,14 +212,13 @@ pub struct Side {
 /// `picks.tsv`'s rows as a side
 pub fn side(rows: Vec<Row>) -> Side {
     let mut out = Side::default();
-    for r in rows.iter().filter(|r| r.1 <= 1) {
-        out.top.insert(r.0.clone(), r.clone());
+    for r in rows.into_iter().filter(|r| r.1 <= 1) {
+        out.top.insert(r.0.clone(), r);
     }
-    for r in rows.into_iter().filter(|r| r.1 > 1) {
-        let state = state_of(&r.0);
-        let led = r.0.ends_with(HELD) && !out.top.contains_key(&format!("{state}{BESIDE}")) && out.top.get(&r.0).is_some_and(|t| t.4.ends_with(STAND_IN));
-        if led {
-            out.shown.entry(r.0).or_insert_with(|| format!("the skip or, told from nothing, {}", r.3));
+    let shops: Vec<String> = out.top.keys().filter(|k| **k == format!("{}{BESIDE}", state_of(k))).map(|k| state_of(k).to_string()).collect();
+    for (k, top) in out.top.iter_mut().filter(|(k, t)| k.ends_with(HELD) && t.4.ends_with(STAND_IN)) {
+        if !shops.iter().any(|s| s == state_of(k)) {
+            (top.2, top.4) = ("-".into(), LED_UNKNOWN.into());
         }
     }
     out
@@ -259,8 +264,8 @@ pub fn id(r: &Row) -> String {
     }
 }
 
-/// The lists beside a pick that may show something else first on the two sides (`Side::shown`), yet
-/// have you do the same: no moved pick, and said rather than dropped
+/// The lists beside a pick that one side didn't have (`Side::shown`), where the other has you do
+/// nothing too: no moved pick, and said rather than dropped
 pub fn relisted(before: &Side, after: &Side) -> Vec<String> {
     let differs = |k: &&String| (before.shown.contains_key(*k) || after.shown.contains_key(*k)) && before.first(k) != after.first(k);
     after.top.iter().filter(|(k, new)| before.top.get(*k).is_some_and(|old| id(old) == id(new)) && differs(k)).map(|(k, _)| k.clone()).collect()
@@ -283,12 +288,50 @@ pub fn judge_option(o: &advise::ShopOption, list: &str, run: &save::RunState, da
     if !list.is_empty() && matches!(o.kind.as_str(), "hold" | "leave" | "skip") {
         return nothing_there(list, run);
     }
+    if list == HELD && o.key.as_deref().is_some_and(|k| waits_for_a_blind(k, run, data)) {
+        return Err(USED_LATER.into());
+    }
     let own = own_step(o, run, data)?;
     Ok(match list {
         HELD => format!("{own}+{PICK}"),
         BESIDE => format!("{PICK}+{own}"),
         _ => own,
     })
+}
+
+/// Why a held card that goes on cards isn't judged beside a pack that deals no hand (`judge_option`)
+pub const USED_LATER: &str = "it goes on cards, used in a blind: here the same as holding it";
+
+/// Whether a card you hold waits for a blind on this screen, which deals no hand (the shop, a Buffoon,
+/// Celestial or Standard pack) where the card needs one (card.lua `Card:can_use_consumeable`). The
+/// library's own `needs_hand` and `Screen::deals_hand`, written out for the older bases this file is
+/// copied into (`shop_playon.rs` tests that they agree)
+pub fn waits_for_a_blind(key: &str, run: &save::RunState, data: &GameData) -> bool {
+    use save::Screen::*;
+    let on_cards = data.center(key).is_some_and(|c| c.config.get("max_highlighted").is_some()) || matches!(key, "c_aura" | "c_familiar" | "c_grim" | "c_incantation" | "c_immolate" | "c_sigil" | "c_ouija");
+    on_cards && !matches!(run.screen, SelectingHand | HandPlayed | DrawToHand | PlayTarot | TarotPack | SpectralPack)
+}
+
+/// Whether two options of a shop's own list are the same to do there: leaving, and "using" a card
+/// that waits for a blind (`waits_for_a_blind`), after which you leave holding what you hold either
+/// way. Played on they differ, as the judge uses the one named and never the others, but nobody
+/// chose between them
+pub fn no_choice(a: &str, b: &str, run: &save::RunState, data: &GameData) -> bool {
+    let nothing_now = |o: &str| o == "leave" || o.strip_prefix("held:").is_some_and(|k| waits_for_a_blind(k, run, data));
+    nothing_now(a) && nothing_now(b)
+}
+
+/// The judge's sale that frees the slot a card makes its joker in (Judgement, Wraith, The Soul; The
+/// Fool copying one), as the advice names it: sold before the card is used, so before anyone sees the
+/// joker. By the board it leaves where the option has no sale of its own (The Fool's: it makes the
+/// copy first; the order changes nothing); none named (code before a8cc104): the judge picks one
+fn sale_before(o: &advise::ShopOption, k: &str, run: &save::RunState) -> Option<String> {
+    let used = if k == "c_fool" { run.last_tarot_planet.as_deref()? } else { k };
+    if !matches!(used, "c_judgement" | "c_wraith" | "c_soul") {
+        return None;
+    }
+    let i = o.sell_index.or_else(|| o.board.removed.first().copied())?;
+    sell_step(run.jokers.get(i).map(|j| j.key.as_str()), Some(i), run)
 }
 
 /// Whether the judge's joker of that key, a fresh one (`Joker::from_key`), is the card on offer:
@@ -318,8 +361,9 @@ fn own_step(o: &advise::ShopOption, run: &save::RunState, data: &GameData) -> Re
     if o.hold.is_some() {
         return Err("bought to hold for a later shop: the judge uses a card at once".into());
     }
+    let sold_first = |k: &str, step: String| sale_before(o, k, run).map_or(step.clone(), |s| format!("{s}+{step}"));
     if let Some(k) = key.filter(|_| uses_held(o)) {
-        return Ok(format!("held:{k}"));
+        return Ok(sold_first(k, format!("held:{k}")));
     }
     match (o.kind.as_str(), key) {
         ("leave", _) => Ok("leave".into()),
@@ -350,7 +394,7 @@ fn own_step(o: &advise::ShopOption, run: &save::RunState, data: &GameData) -> Re
             let hand = data.center(k).and_then(|c| c.config.get("hand_type")?.as_str().map(str::to_string)).ok_or_else(|| format!("{k}: no hand"))?;
             Ok(format!("planet:{hand}:{}", o.cost))
         }
-        ("tarot", Some(k)) => Ok(format!("tarot:{k}:{}", o.cost)),
+        ("tarot", Some(k)) => Ok(sold_first(k, format!("tarot:{k}:{}", o.cost))),
         ("voucher", Some(k)) if judged_voucher(run, k, data).is_some() => Ok(format!("voucher:{k}:{}", o.cost)),
         ("voucher", Some(k)) => Err(format!("{k}: a voucher the judge doesn't play")),
         ("pack", Some(k)) => {
@@ -566,10 +610,10 @@ fn the_judge_plays_the_shop_behind_an_open_pack_after_its_pick() {
     assert!(lists(&bare)[1..].iter().all(|l| l.1.is_empty()));
 }
 
-/// What a list beside the pack showed first is kept apart from what the judge plays for it: code
-/// with no option for doing nothing there (the skip stands in, `lists`) and code that didn't list it
-/// at all (`fill_unseen`) are told from one that says to hold or to leave, and a money card held is
-/// no hold the judge plays on either
+/// What a list beside the pack showed first is kept apart from what the judge plays for it: code whose
+/// options don't say what it led with isn't judged there, code that didn't list it at all
+/// (`fill_unseen`) is told from one that says to hold or to leave, and a money card held is no hold the
+/// judge plays on either
 #[test]
 fn what_a_list_showed_is_kept_apart_from_what_is_played() {
     if module_path!().contains("::") {
@@ -586,14 +630,14 @@ fn what_a_list_showed_is_kept_apart_from_what_is_played() {
     };
     let held = format!("S/a.jkr{HELD}");
     let (now, window) = (of(&[]), of(&["hold"]));
-    assert_eq!((window.top[&held].2.as_str(), window.top[&held].4.as_str()), ("@", STAND_IN));
+    // (the older code's options don't say which it led with: nothing to judge, on either side of a move)
+    assert_eq!((window.top[&held].2.as_str(), window.top[&held].4.as_str()), ("-", LED_UNKNOWN));
+    assert!(id(&window.top[&held]) != id(&now.top[&held]) && relisted(&window, &now).is_empty() && relisted(&window, &window).is_empty());
     // (a money card among them: not judged, and still said)
     let money = |of: &str| rows_of("S/a.jkr", &a.options.iter().filter(|o| takes_the_pack(o) || uses_held(o) || o.kind == of).cloned().collect::<Vec<_>>(), &with_a_money_card(run), data, 3);
     let (skips, holds) = (money("skip").into_iter().find(|r| r.0 == held && r.4.ends_with(STAND_IN)).unwrap(), money("hold").into_iter().find(|r| r.0 == held && r.2 == "-").unwrap());
     assert!(skips.2 == "-" && skips.4.starts_with(MONEY_HELD) && id(&skips) == id(&holds) && skips.3 != holds.3, "{skips:?} {holds:?}");
-    let first = window.first(&held).to_string();
-    assert_eq!(first, "the skip or, told from nothing, Pluto (you have it)");
-    assert!(now.shown.is_empty() && now.top.contains_key(&held));
+    assert!(now.shown.is_empty() && now.top[&held].2 != "-");
     // with the shop's list beside it, a list led by the skip or by leaving was told from it: that is
     // what the code said to do, and all there is to say (`leave` in the held cards' list, 9f586b8)
     for without in [&["hold"][..], &["hold", "leave"][..]] {
@@ -602,12 +646,6 @@ fn what_a_list_showed_is_kept_apart_from_what_is_played() {
         let told = side(rows_of("S/a.jkr", &o, run, data, 3));
         assert_eq!((told.top[&held].2.as_str(), told.shown.len()), ("@", 0), "{without:?}: {told:?}");
     }
-    // the same done, another card first: said, not moved and not dropped
-    let hold = Side { top: [(held.clone(), (held.clone(), 1, "@".into(), "hold them all".into(), String::new()))].into(), ..Default::default() };
-    assert_eq!((relisted(&window, &hold), relisted(&hold, &hold).len()), (vec![held.clone()], 0));
-    // a card used on one side: a move, not a change of what's listed
-    let uses = Side { top: [(held.clone(), (held.clone(), 1, "held:c_mars+@".into(), "Mars (you have it)".into(), String::new()))].into(), ..Default::default() };
-    assert!(relisted(&window, &uses).is_empty() && id(&window.top[&held]) != id(&uses.top[&held]));
 
     // a list on one side only: doing nothing there on the other, listed as nothing
     let bare = |lists: &[&str]| Side { top: ["", HELD, BESIDE].iter().filter(|l| l.is_empty() || lists.contains(l)).map(|l| format!("S/a.jkr{l}")).map(|k| (k.clone(), (k, 1, if lists == [BESIDE] { "@+leave".into() } else { "@".into() }, "next round".into(), String::new()))).collect(), ..Default::default() };
@@ -632,6 +670,26 @@ fn what_a_list_showed_is_kept_apart_from_what_is_played() {
     assert_eq!((before.top[&held].2.as_str(), before.top[&held].4.as_str()), ("-", "gone"));
 }
 
+/// A held card that goes on cards has no option of its own beside a pack that deals no hand: used in a
+/// blind, here it's held like the rest
+#[test]
+fn a_held_card_that_waits_is_no_choice_beside_a_pack() {
+    if module_path!().contains("::") {
+        return;
+    }
+    let data = GameData::bundled();
+    let (run, a) = pack_beside_a_shop();
+    let mut o = a.options.iter().find(|o| uses_held(o)).unwrap().clone();
+    let mut held = |run: &save::RunState, key: &str| {
+        (o.kind, o.key) = ("tarot".into(), Some(key.into()));
+        judge_option(&o, HELD, run, data)
+    };
+    let mut dealt = run.clone();
+    dealt.screen = save::Screen::SpectralPack;
+    assert_eq!((held(run, "c_magician"), held(run, "c_immolate")), (Err(USED_LATER.into()), Err(USED_LATER.into())));
+    assert_eq!((held(&dealt, "c_magician"), held(run, "c_hermit")), (Ok("held:c_magician+@".into()), Ok("held:c_hermit+@".into())));
+}
+
 /// The judge plays the sale the advice makes room with, not one of its own choosing, and says so
 /// where it can't play what's on offer: a To Do List with a hand of its own, a card bought to hold
 #[test]
@@ -649,6 +707,14 @@ fn a_pick_keeps_its_sale_and_whats_not_played_is_said() {
     v["jokers"] = serde_json::json!([owned("j_joker"), owned("j_stencil"), owned("j_joker")]);
     let run: save::RunState = serde_json::from_value(v).unwrap();
     let mut o = advise::analyze(&run, data, None, &advise::Options { sims: 4, ..Default::default() }).options.into_iter().find(|o| o.kind == "skip").unwrap();
+    // (The Fool names no sale of its own: the joker its copy's board sells)
+    let fool = |last: &str, removed: Vec<usize>| {
+        let run = save::RunState { last_tarot_planet: Some(last.into()), ..run.clone() };
+        let mut f = o.clone();
+        (f.kind, f.label, f.key, f.board.removed) = ("tarot".into(), "The Fool".into(), Some("c_fool".into()), removed);
+        judge_option(&f, "", &run, data).unwrap()
+    };
+    assert_eq!((fool("c_judgement", vec![1]).as_str(), fool("c_judgement", vec![]).as_str(), fool("c_mars", vec![]).as_str()), ("sell:j_stencil+tarot:c_fool:0", "tarot:c_fool:0", "tarot:c_fool:0"));
     let mut step = |kind: &str, label: &str, key: &str, sale: Option<(usize, &str)>| {
         (o.kind, o.label, o.key) = (kind.into(), label.into(), Some(key.into()));
         (o.sell_index, o.sell_key) = (sale.map(|s| s.0), sale.map(|s| s.1.to_string()));
@@ -658,6 +724,11 @@ fn a_pick_keeps_its_sale_and_whats_not_played_is_said() {
     assert_eq!(step("joker", "pick Blueprint", "j_blueprint", Some((2, "j_joker"))).unwrap(), "sell:j_joker:3+pick:j_blueprint");
     assert_eq!(step("joker", "pick Blueprint", "j_blueprint", None).unwrap(), "pick:j_blueprint");
     assert_eq!(step("joker", "pick Throwback", "j_throwback", None).unwrap(), "pick:j_throwback");
+    // a card that makes a joker: its sale first, on the shop's screen, from the pack and held; none
+    // named (a free slot, older code) none written; one that destroys jokers names none
+    assert_eq!(step("tarot", "Judgement", "c_judgement", Some((1, "j_stencil"))).unwrap(), "sell:j_stencil+tarot:c_judgement:0");
+    assert_eq!(step("tarot", "Judgement (you have it)", "c_judgement", Some((2, "j_joker"))).unwrap(), "sell:j_joker:3+held:c_judgement");
+    assert_eq!(step("tarot", "pick Wraith", "c_wraith", None).unwrap(), "tarot:c_wraith:0");
     assert!(step("joker", "pick Loyalty Card", "j_loyalty_card", None).unwrap_err().contains("fresh one"));
     assert!(step("joker", "pick To Do List", "j_todo_list", None).unwrap_err().contains("fresh one"));
 }

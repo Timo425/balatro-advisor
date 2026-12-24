@@ -1396,7 +1396,11 @@ const EMPEROR_NOTE: &str = "creates 2 random tarots";
 /// How many tarots The Emperor makes (card.lua `Card:use_consumeable`: `min(2, card_limit -
 /// #cards)`): one you hold leaves its own slot first (button_callbacks.lua `G.FUNCS.use_card`),
 /// one from the shop or a pack takes none of yours. The Fool copying it the same: its copy sits
-/// where The Fool did, or in a free slot it then leaves
+/// where The Fool did, or in a free slot it then leaves. A held Negative one the same: its slot goes
+/// with it only when it has dissolved, after its tarots are made (`G.FUNCS.use_card` queues
+/// `Card:use_consumeable`'s events before `Card:start_dissolve`; `Card:remove_from_deck`). Only a
+/// Negative Fool's copy finds it gone (one tarot fewer than this says; no Negative consumable was held
+/// in the 10,055 shop and pack states saved by 2026-12-23)
 fn emperor_makes(run: &RunState, held: bool) -> usize {
     let free = (run.consumable_slots - run.consumables.len() as i64).max(0);
     (free + held as i64).min(2) as usize
@@ -7849,6 +7853,8 @@ fn tarot_values(
             per_shop: if t.hidden { 0.0 } else { spectral_per_shop }, reach, reach_now, money_gain: gain,
         };
         let mut rng = crate::engine::Rng::new(ctx.opts.seed ^ 0x5bec ^ t.order as u64);
+        // (card.lua `Card:can_use_consumeable`: `#G.hand.cards > 1`)
+        let needs_two = |what: &str| tv(now, reach_now, format!("{what} · needs 2 cards in hand"), false, None, 0.0);
         // The cards in hand; with none on screen, a random hand's worth (not the whole deck)
         let hand_cards: Vec<usize> = if from_hand {
             (0..deck.len()).filter(|&i| in_hand[i]).collect()
@@ -7873,7 +7879,7 @@ fn tarot_values(
         let draws: &[Vec<(usize, usize)>] = if from_hand { &down_draws } else { &[] };
         let draw_at = |o: usize| draws.get(o % draws.len().max(1)).map_or(&[][..], |x| &x[..]);
         let destroy_random = |d: &mut Vec<Card>, k: usize, o: usize, rng: &mut crate::engine::Rng| {
-            let mut from: Vec<usize> = if hand_cards.is_empty() { (0..d.len()).collect() } else { drawn_targets(&hand_cards, draw_at(o)) };
+            let mut from: Vec<usize> = drawn_targets(&hand_cards, draw_at(o));
             let mut gone = Vec::new();
             for _ in 0..k.min(from.len()) {
                 gone.push(from.remove(rng.below(from.len())));
@@ -7885,6 +7891,9 @@ fn tarot_values(
         };
         match t.key.as_str() {
             "c_immolate" => {
+                if hand_cards.len() < 2 {
+                    return needs_two("+$20, destroys 5 random cards in your hand");
+                }
                 // random: valued over several outcomes (`decks`), not one
                 let decks: Vec<(f64, Vec<Card>)> = (0..RANDOM_OUTCOMES)
                     .map(|o| {
@@ -7911,6 +7920,10 @@ fn tarot_values(
                     "c_grim" => (2, &[14], "2 enhanced Aces"),
                     _ => (4, &[2, 3, 4, 5, 6, 7, 8, 9, 10], "4 enhanced numbered cards"),
                 };
+                let note = format!("destroys a random card in hand, adds {what}");
+                if hand_cards.len() < 2 {
+                    return needs_two(&note);
+                }
                 // random: valued over several outcomes (`decks`), not one
                 let decks: Vec<(f64, Vec<Card>)> = (0..RANDOM_OUTCOMES)
                     .map(|o| {
@@ -7924,7 +7937,7 @@ fn tarot_values(
                     })
                     .collect();
                 let (p, r) = simulate(decks[0].1.clone(), None, sims);
-                TarotValue { decks, ..tv(p, r, format!("destroys a random card in hand, adds {what}"), true, None, 0.0) }
+                TarotValue { decks, ..tv(p, r, note, true, None, 0.0) }
             }
             "c_sigil" | "c_ouija" => {
                 // every card in your hand to one random suit or rank (`consumable::hand_outcomes`)
@@ -7932,7 +7945,7 @@ fn tarot_values(
                 let what = if size == 0 { "every card in your hand becomes one random suit" } else { "every card in your hand becomes one random rank" };
                 let cost = if size < 0 { format!(", −{} hand size", -size) } else { String::new() };
                 if hand_cards.len() < 2 {
-                    return tv(now, reach_now, format!("{what}{cost} · use it in a blind"), false, None, 0.0);
+                    return needs_two(&format!("{what}{cost}"));
                 }
                 let (mut p, mut r) = (0.0, 0.0);
                 let mut decks = vec![];
@@ -16690,6 +16703,42 @@ mod tests {
         r.consumables = vec![test_item(data, "c_emperor", 0), test_item(data, "c_hermit", 0)];
         let own = option(&analyze(&r, data, None, &quick()), "The Emperor (you have it)").note.clone();
         assert!(own.starts_with("creates 1 random tarot") && !own.contains("tarots"), "{own}");
+    }
+
+    /// Every spectral that acts on your whole hand needs two cards in it (card.lua
+    /// `Card:can_use_consumeable`): with one the game doesn't let you use it, so it's worth nothing now
+    #[test]
+    fn a_spectral_on_your_whole_hand_needs_two_cards() {
+        let data = GameData::bundled();
+        let keys = ["c_familiar", "c_grim", "c_incantation", "c_immolate", "c_sigil", "c_ouija"];
+        let at = |cards: &str| {
+            let mut r = shop_run(&[("j_joker", None, None)], &[]);
+            r.screen = crate::save::Screen::SpectralPack;
+            r.hand = Card::parse_list(cards).unwrap();
+            r.draw_pile = crate::bench::standard_deck().into_iter().filter(|c| !r.hand.iter().any(|h| h.rank == c.rank && h.suit == c.suit)).collect();
+            r.open_pack = keys.iter().map(|k| test_spectral(data, k, 0)).collect();
+            // (few jokers left for the shops to offer: quicker, and nothing here reads them)
+            r.banned_keys = data.jokers().filter(|c| !matches!(c.key.as_str(), "j_sly" | "j_duo" | "j_half")).map(|c| c.key.clone()).collect();
+            let a = analyze(&r, data, None, &Options { sims: 4, screen_sims: 4, hand_samples: 20, ..Options::default() });
+            keys.map(|k| {
+                let t = a.tarots.iter().find(|t| t.key == k).unwrap();
+                (t.simulated, t.decks.is_empty(), t.note.contains("needs 2 cards in hand"), t.long_mult)
+            })
+        };
+        assert_eq!(at("AS"), [(false, true, true, Some(1.0)); 6]);
+        assert!(at("AS KC").iter().all(|t| t.0 && !t.1 && !t.2));
+    }
+
+    /// A held Negative Emperor's own slot is there until its tarots are made (`emperor_makes`): with
+    /// every slot full it makes one, as a plain one does
+    #[test]
+    fn a_held_negative_emperor_makes_one_in_its_own_slot() {
+        let data = GameData::bundled();
+        let mut r = shop_run(&[("j_joker", None, None)], &[]);
+        r.consumables = ["c_emperor", "c_hermit", "c_mercury"].iter().map(|k| test_item(data, k, 0)).collect();
+        r.consumables[0].edition = Some(Edition::Negative);
+        r.consumable_slots = 3;
+        assert_eq!((emperor_makes(&r, true), emperor_makes(&r, false)), (1, 0));
     }
 
     #[test]

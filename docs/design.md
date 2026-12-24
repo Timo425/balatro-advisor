@@ -5214,18 +5214,25 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    holding a Hermit or Temperance, whose later use the advice plans, isn't judged. Where the pick
    moved too the two are judged as one, counted apart. Code that ranked these against the skip has
    the skip stand in for doing nothing there, and a side that listed nothing is played as doing
-   nothing. Where a side didn't have a list, or may have shown another row first (a tag's pack or an
-   emptied shop by the code from 9f586b8 to 9aa1710: its held cards told from nothing), that is written
-   beside the move, or on a `same` line where both sides have you do the same (`shop_picks.rs`
-   `Side`). It plays a skip (not with Red Card) and a joker picked from the pack, with the sale the
-   advice names, and turns down a full row no sale frees a slot in (`Board::slots_freed_by_sale`). A
+   nothing, said beside the move or on a `same` line where both sides have you do the same
+   (`shop_picks.rs` `Side`); a tag's pack or an emptied shop by the code before 9aa1710, whose options
+   don't say whether its held cards' list led with holding them, isn't judged (`LED_UNKNOWN`). It
+   plays a skip (not with Red Card) and a joker picked from the pack, with the sale the
+   advice names, and turns down a full row no sale frees a slot in (`Board::slots_freed_by_sale`).
+   Judgement, Wraith and The Soul into a full row sell first too, the joker the advice names, or
+   for a card nobody named one for (a pack bought here deals it, The Emperor makes it, code before
+   a8cc104) the one whose sale leaves the most, before the judge sees what comes; Wraith takes
+   the sale's money, and a joker the row does better without is sold again (`Judge::make_room`). A
    held card used first frees its slot and is the last one used, for The Fool. Since the fix-forward
    after 68fcaa5 only a use the game allows is played (card.lua `Card:can_use_consumeable`:
    `Judge::cant_use`): with no free slot, no joker to go on, nothing to copy or no card in hand worth
-   it, the card stays, and an option naming it isn't judged; and on a screen that deals no hand (a
-   Buffoon, Celestial or Standard pack, the shop: `Screen::deals_hand`) a held card that needs one waits
-   for a blind, so it's played after the option's other steps, its slot full for them, and one bought
-   needs a free slot. Not played, said so:
+   it, the card stays, and an option naming it isn't judged. A card that needs a hand, held on a
+   screen that deals none (a Buffoon, Celestial or Standard pack, the shop: `Screen::deals_hand`) or
+   bought from the shop, waits for a blind in its slot: used once the rest of the shop is shopped, on
+   your deck as it is, so Immolate's $20 buys nothing in the shop before it (`Judge::as_usable`).
+   "Using" one there is holding it, so beside such a pack it has no option of its own, and in a shop
+   a move between it and leaving isn't judged (`shop_picks::no_choice`). A Negative card used takes
+   its slot with it, after what it makes is made (`Branch::leaving`). Not played, said so:
    a playing card from a pack, a card bought to hold, a second change to the deck after a card was
    destroyed, a joker whose own ability isn't a fresh one's (a To Do List's hand, a Loyalty Card's
    count). The rest of the visit (rerolls, buys) is played only where there's a shop.

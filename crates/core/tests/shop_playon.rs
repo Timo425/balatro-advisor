@@ -40,32 +40,41 @@
 //! plain blinds' rate), anything after the next ante's boss (the money left there is printed).
 //!
 //! A tarot or spectral (bought, picked from a pack, made by The Emperor or copied by The Fool) is
-//! used at once, as the advice uses it (`advise::TarotValue`, the shop's own analysis): a card
+//! used at once (one you hold or buy that needs a hand: in the next blind, below), as the advice uses
+//! it (`advise::TarotValue`, the shop's own analysis): a card
 //! effect on the deck the advice's target race left (its sampled hands' decks, one per trial:
 //! the hand you'd hold it in, not any card in the deck), Sigil, Ouija, Immolate, Familiar, Grim
 //! and Incantation on the decks it valued them by, Ouija's hand size; the rest by the game's own
 //! effect (card.lua `Card:use_consumeable`, `Card:can_use_consumeable`): The Hermit's and
-//! Temperance's money, Judgement's, Wraith's and The Soul's joker (a full board sells the joker
-//! whose sale leaves the most, when that beats not using it), The Wheel of Fortune's, Hex's and
+//! Temperance's money, Judgement's, Wraith's and The Soul's joker (into a full row only after a sale,
+//! made before anyone sees the joker: the option's, `sell:j_joker+tarot:c_judgement`, or with none
+//! named, for a card a pack bought here deals or The Emperor makes and in code before a8cc104, the one
+//! that leaves the most; what comes is kept, or sold where the row does better without
+//! it; Wraith takes the sale's money with the rest), The Wheel of Fortune's, Hex's and
 //! Ectoplasm's edition on a random joker without one (Hex destroying the rest, Ectoplasm −1 hand
 //! size), Ankh's copy, Black Hole's levels, The High Priestess's 2 random planets, The Emperor's
 //! 2 random tarots (each used when the advice values it above ×1.00, else sold for $1) up to the
 //! consumable slots you have free. An Arcana or Spectral pack (`arcana:` / `spectral:`) shows
 //! its cards drawn from the game's pool (not one you hold, Omen Globe's spectral in an Arcana
 //! pack, The Soul and Black Hole at the game's 0.3%), and its pick is the advice's (the card it
-//! values most by Ante 8, `TarotValue::long_mult`, none below ×1.00: the skip; the advice's own
+//! values most by Ante 8, `TarotValue::long_mult`, The Soul and Black Hole as if on offer in this shop
+//! (`Judge::tarot`), none below ×1.00, nor a card that makes a joker for a row full only since the
+//! save (`Judge::worth_using`): the skip; the advice's own
 //! skip is `SkipPack`'s worth, above 1 with Red Card, and it counts no Mega pack's second pick,
 //! which this plays), used as above.
 //! Only a use the game allows is played (`Judge::cant_use`, `use_card`): one without its free slot,
 //! a joker it can go on, a card for The Fool to copy or a card in hand worth using it on leaves the
 //! board, the slots and the last card used as they were, and an option that names it isn't judged.
 //! A card you hold that goes on cards, on a screen that deals no hand (the shop, a Buffoon, Celestial
-//! or Standard pack), waits for a blind: played after the option's other steps (`Judge::as_usable`),
-//! on the hands you'd hold. One bought needs a free slot to wait in.
+//! or Standard pack), and one bought from the shop wait for a blind, in a slot (`Judge::as_usable`):
+//! used on the hands you'd hold once the rest of this shop is shopped, before the next blind's cash.
+//! So the rest of the shop is picked on your deck as it is, which leaves out what a player knows is
+//! coming (a heuristic: the hand it will be used on isn't known in the shop, and a policy that saw the
+//! trial's own would be picking on what it can't know). Not one The Emperor makes or The Fool copies
+//! there: it's used at once, so the shop is picked on the deck it leaves.
 //! A use the advice doesn't simulate (Medium's Purple Seal, a tarot it gives no deck) can't be
 //! played: the option says so and isn't judged. Not counted: a held tarot saved for a better
-//! moment (used at once here), the slot one bought in a shop fills until the blind it's used in (it's
-//! the last card used at once too), a second deck change on a first that destroyed or added cards
+//! moment (used at once here, or in the next blind), a second deck change on a first that destroyed or added cards
 //! (one that turned up in a pack is counted as not played, one the option names leaves it
 //! unjudged), a tarot's sell value but The Emperor's, a perishable joker on offer perishing.
 //!
@@ -78,7 +87,7 @@
 //! `pick:j_joker+voucher:v_grabber:10`), `held:<key>` (a consumable you hold, used now), `pack:<jokers>:<price>[:<picks>]`
 //! (a Buffoon pack), `celestial:<planets>:<price>[:<picks>]` (a Celestial pack, the best one picked, a Mega
 //! pack's two: the hands they level counted for the rest of the branch), `planet:<hand>:<price>`, `tarot:<key>[:<price>]`
-//! (a tarot or spectral from the shop, used at once), `arcana:<tarots>:<price>[:<picks>]`,
+//! (a tarot or spectral from the shop, used at once, or in the next blind where it needs a hand), `arcana:<tarots>:<price>[:<picks>]`,
 //! `spectral:<cards>:<price>[:<picks>]`, `voucher:<key>:<price>` (Seed Money, Money Tree, Grabber,
 //! Nacho Tong, Wasteful, Recyclomancy, Paint Brush, Palette),
 //! `sell:<key>[:<place in your row, from 1>]` (an eternal can't be sold), any of these joined by
@@ -108,7 +117,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use balatro_advisor::engine::consumable::{GUARANTEED_EDITION, card_outcomes, needs_hand};
+use balatro_advisor::engine::consumable::{GUARANTEED_EDITION, card_outcomes, creates_joker, needs_hand};
 use balatro_advisor::engine::joker::Joker;
 use balatro_advisor::model::{Card, Edition};
 use balatro_advisor::{advise, data::GameData, save, whatif};
@@ -157,6 +166,10 @@ impl Held {
     fn spec(&self) -> String {
         self.ed.map_or_else(|| self.key.clone(), |e| format!("{}:{e}", self.key))
     }
+}
+
+fn negative(c: &save::ItemCard) -> bool {
+    c.edition == Some(Edition::Negative)
 }
 
 fn ed_name(e: Edition) -> &'static str {
@@ -210,6 +223,20 @@ fn alone() -> bool {
     std::env::var_os("BAV_PLAYON_ALONE").is_some_and(|v| !v.is_empty() && v != "0")
 }
 
+/// The Spectrals no pool holds: a pack's card is one only on a roll of its own (game.lua's `hidden`)
+const HIDDEN: [&str; 2] = ["c_soul", "c_black_hole"];
+
+/// `run` with `HIDDEN` on offer: in the shop, or in the open pack where there is none
+fn with_the_hidden(run: &save::RunState, data: &GameData) -> save::RunState {
+    let mut run = run.clone();
+    let cards = HIDDEN.iter().filter_map(|k| data.center(k)).map(|c| serde_json::from_value(serde_json::json!({"key": c.key, "name": c.name, "set": c.set, "cost": c.cost, "edition": null, "card": null})).expect("an item"));
+    match run.shop.as_mut() {
+        Some(s) => s.other_cards.extend(cards),
+        None => run.open_pack.extend(cards),
+    }
+    run
+}
+
 struct Judge {
     run: save::RunState,
     data: &'static GameData,
@@ -238,6 +265,8 @@ struct Judge {
     /// how the advice values each tarot and spectral on this shop (`analyze`'s `tarots`), computed
     /// lazily only when an option reads tarot values
     tarots: OnceLock<Vec<advise::TarotValue>>,
+    /// the same for The Soul and Black Hole (`Judge::tarot`)
+    hidden: OnceLock<Vec<advise::TarotValue>>,
     /// the deck those values changed (`advise`'s fresh deck: the full deck in its fixed order)
     fresh: Vec<Card>,
     /// the hands a random planet levels (a secret hand's once played)
@@ -479,10 +508,21 @@ impl Judge {
         }
     }
 
-    /// The consumables you still hold on a branch
-    fn holding(&self, b: &Branch) -> Vec<&str> {
-        let mut used = b.used.clone();
-        self.run.consumables.iter().map(|c| c.key.as_str()).filter(|k| used.iter().position(|u| u == k).map(|i| used.remove(i)).is_none()).collect()
+    /// The consumables of yours a branch hasn't used: of two of one key, the one without an edition is
+    /// used first (a Negative one takes its slot with it)
+    fn yours_left(&self, b: &Branch) -> Vec<&save::ItemCard> {
+        let mut left: Vec<&save::ItemCard> = self.run.consumables.iter().collect();
+        for u in &b.used {
+            if let Some(i) = left.iter().position(|c| c.key == *u && !negative(c)).or_else(|| left.iter().position(|c| c.key == *u)) {
+                left.remove(i);
+            }
+        }
+        left
+    }
+
+    /// The consumables you still hold on a branch: yours, and the bought ones that wait for a blind
+    fn holding<'a>(&'a self, b: &'a Branch) -> Vec<&'a str> {
+        self.yours_left(b).into_iter().map(|c| c.key.as_str()).chain(b.waiting.iter().map(String::as_str)).collect()
     }
 
     /// A planet used on a branch: its hand a level up, the last tarot or planet used
@@ -570,29 +610,77 @@ impl Judge {
         self.data.center(key).map_or(5, |c| c.cost) as f64
     }
 
-    /// A joker a consumable makes (Judgement, Wraith, The Soul): in a free slot, else for the
-    /// joker whose sale leaves the most, when that beats not using it (card.lua
-    /// `Card:can_use_consumeable`: it needs a free slot, so a player sells first)
-    fn place(&self, b: &mut Branch, c: Held) {
+    /// Room for the joker a consumable is about to make (Judgement, Wraith, The Soul: card.lua
+    /// `Card:can_use_consumeable` needs a free slot first): on a full row the joker whose sale leaves
+    /// the most, sold before anyone sees what comes (an option that names its sale has made it)
+    fn make_room(&self, b: &mut Branch) {
         if (b.js.len() as i64) < self.slots(&b.js) {
-            b.js.push(c);
             return;
         }
-        let cur = self.aim(&b.js, &b.rest, false);
-        if let Some((v, sold, _)) = self.with_if(&b.js, &b.rest, &c, false, |_, _| true, |a| a > cur) {
-            b.js = v;
-            b.money += sold as f64;
+        // (level, as on a board that never beats this boss: the next ante's boss alone, then the one
+        // that sells for less, then by name, never by its place in the row)
+        let mut best: Option<(usize, (f64, f64))> = None;
+        for i in self.makes_room(&b.js) {
+            let mut v = b.js.clone();
+            let sold = v.remove(i);
+            let Some(a) = self.aim_if(&v, &b.rest, false, |a| best.is_none_or(|x| a >= x.1.0)) else { continue };
+            let leaves = (a, self.next_boss_on(&self.memo, &v, &b.rest, self.sims, 42));
+            let better = best.is_none_or(|(k, x)| {
+                let was = &b.js[k];
+                leaves > x || leaves == x && (sold.sell, &sold.key) < (was.sell, &was.key)
+            });
+            if better {
+                best = Some((i, leaves));
+            }
+        }
+        if let Some((i, _)) = best {
+            b.money += b.js.remove(i).sell as f64;
         }
     }
 
-    fn tarot(&self, key: &str) -> Option<&advise::TarotValue> {
-        let tarots = self.tarots.get_or_init(|| advise::analyze(&self.run, self.data, None, &advise::Options::default()).tarots);
-        tarots.iter().find(|t| t.key == key)
+    /// The joker a consumable made, in the slot free for it: kept, or sold again where the row does
+    /// better without it (one made this way has no sticker: common_events.lua `create_card`)
+    fn keep_or_sell(&self, b: &mut Branch, c: Held) {
+        let without = self.aim(&b.js, &b.rest, false);
+        let sell = c.sell;
+        b.js.push(c);
+        if self.aim(&b.js, &b.rest, false) < without {
+            b.js.pop();
+            b.money += sell as f64;
+        }
     }
 
-    /// The consumable slots free on a branch (one being used no longer counted in them: `Branch::used`)
+    /// The analysis whose `tarots` value `key` for the judge: the shop's own, or for The Soul and
+    /// Black Hole, which it values only where they're on offer or held (`advise.rs` `tarot_values`),
+    /// one of the same shop with both on offer, made when a pack first deals one
+    fn tarot(&self, key: &str) -> Option<&advise::TarotValue> {
+        let values = |run: &save::RunState| advise::analyze(run, self.data, None, &advise::Options::default()).tarots;
+        let own = self.tarots.get_or_init(|| values(&self.run)).iter().find(|t| t.key == key);
+        if own.is_some() || !HIDDEN.contains(&key) {
+            return own;
+        }
+        self.hidden.get_or_init(|| values(&with_the_hidden(&self.run, self.data))).iter().find(|t| t.key == key)
+    }
+
+    /// The advice's value of a tarot or spectral that turned up (dealt by a pack, made by The Emperor),
+    /// where it's worth using on branch `b`: above ×1.00 by Ante 8. The values are read on the row as
+    /// saved: Judgement's, Wraith's or The Soul's with a slot free there (The Fool's, copying one, too) says nothing of selling a
+    /// joker for what comes, so on a row full since it's none.
+    fn worth_using(&self, b: &Branch, key: &str) -> Option<f64> {
+        let full = |js: &[Held]| js.len() as i64 >= self.slots(js);
+        if creates_joker(key, b.last.as_deref()) && full(&b.js) && !full(&self.held) {
+            return None;
+        }
+        self.tarot(key)?.long_mult.filter(|&m| m > 1.0)
+    }
+
+    /// The consumable slots free on a branch (one being used no longer counted in them: `Branch::used`).
+    /// A Negative one you used took its slot with it (card.lua `Card:remove_from_deck`), but not
+    /// before what it makes is made (`Branch::leaving`)
     fn free_slots(&self, b: &Branch) -> usize {
-        (self.run.consumable_slots - self.holding(b).len() as i64).max(0) as usize
+        let negatives = |v: &[&save::ItemCard]| v.iter().filter(|c| negative(c)).count() as i64;
+        let gone = negatives(&self.run.consumables.iter().collect::<Vec<_>>()) - negatives(&self.yours_left(b));
+        (self.run.consumable_slots - gone + b.leaving as i64 - self.holding(b).len() as i64).max(0) as usize
     }
 
     /// Whether `key` is used only with a hand dealt (`needs_hand`)
@@ -600,13 +688,28 @@ impl Judge {
         self.data.center(key).is_some_and(|c| needs_hand(key, &c.config))
     }
 
-    /// An option's steps in the order the game lets you make them: on a screen that deals no hand
-    /// (`Screen::deals_hand`: the shop, a Buffoon, Celestial or Standard pack) a card you hold that
-    /// needs one waits for a blind, so it comes after every other step, its slot full and the last card
-    /// used as they were until then. Each step still draws by its own place (`sequence`).
-    fn as_usable<'a>(&self, steps: Steps<'a>) -> Steps<'a> {
-        let (later, now) = steps.into_iter().partition::<Steps, _>(|(_, s)| !self.run.screen.deals_hand() && s.strip_prefix("held:").is_some_and(|k| self.on_a_hand(k)));
-        [now, later].concat()
+    /// Whether an option's step uses a card that waits for a blind: one that goes on cards, with no hand
+    /// dealt for it. One you hold, on a screen that deals none (`Screen::deals_hand`: the shop, a
+    /// Buffoon, Celestial or Standard pack); one bought from the shop, always (behind an Arcana or
+    /// Spectral pack too: the hand goes with the pack), but not one the open pack shows, used from it
+    fn waits(&self, step: &str) -> bool {
+        if let Some(k) = step.strip_prefix("held:") {
+            return !self.run.screen.deals_hand() && self.on_a_hand(k);
+        }
+        step.strip_prefix("tarot:").is_some_and(|r| {
+            let (k, given) = r.split_once(':').map_or((r, None), |(k, c)| (k, Some(c)));
+            self.on_a_hand(k) && !(given == Some("0") && self.run.open_pack.iter().any(|c| c.key == k))
+        })
+    }
+
+    /// An option's steps when the game lets you make them: those made here, and the uses that wait for
+    /// a blind (`waits`), made once you've left the shop, on what the rest of it left. Until then the
+    /// card's slot is full, the last card used is as it was and Immolate's $20 isn't there to spend. A
+    /// step `waits` buys is in both: bought here, used there. Each step still draws by its own place
+    /// (`sequence`).
+    fn as_usable<'a>(&self, steps: Steps<'a>) -> (Steps<'a>, Steps<'a>) {
+        let later: Steps = steps.iter().filter(|x| self.waits(x.1)).copied().collect();
+        (steps.into_iter().filter(|(_, s)| !(s.starts_with("held:") && self.waits(s))).collect(), later)
     }
 
     /// Why the game wouldn't let `key` be used on branch `b` (card.lua `Card:can_use_consumeable`;
@@ -620,7 +723,7 @@ impl Judge {
             "c_wheel_of_fortune" | "c_hex" | "c_ectoplasm" if b.js.iter().all(|h| h.ed.is_some()) => Some("no joker without an edition"),
             "c_ankh" if b.js.is_empty() => Some("no joker to copy"),
             "c_ankh" if full => Some("no free joker slot for the copy"),
-            // (into a full row: for the joker `place` sells first)
+            // (into a full row: for the joker `make_room` sells first)
             "c_judgement" | "c_wraith" | "c_soul" if full && self.makes_room(&b.js).next().is_none() => Some("no free joker slot, and no joker whose sale makes one"),
             _ => None,
         }
@@ -640,6 +743,7 @@ impl Judge {
         // the consumable slots free once this one is used (yours still held stay)
         let holding: Vec<String> = self.holding(b).into_iter().map(str::to_string).collect();
         let free = self.free_slots(b);
+        b.leaving = false;
         // (misc_functions.lua `set_consumeable_usage`: a tarot is the last one used from now on,
         // The Fool too, which copies the one before it and never another Fool; one that goes on
         // cards only once it has some, below)
@@ -657,6 +761,7 @@ impl Judge {
             "c_hermit" => b.money += b.money.clamp(0.0, 20.0),
             "c_temperance" => b.money += b.js.iter().map(|h| h.sell).sum::<i64>().min(50) as f64,
             "c_judgement" | "c_wraith" | "c_soul" => {
+                self.make_room(b);
                 let c = match key {
                     "c_judgement" => self.draw(s, &mut side, 1.0, &b.js),
                     // (common_events.lua `create_card`: Wraith's rarity 0.99, a Rare; The Soul's
@@ -667,11 +772,12 @@ impl Judge {
                         self.draw_from(&legends, s, &mut side, &b.js)
                     }
                 };
+                // (all you have when the joker's made, its slot's sale in it)
                 if key == "c_wraith" {
                     b.money = 0.0;
                 }
                 if let Some(c) = c {
-                    self.place(b, c);
+                    self.keep_or_sell(b, c);
                 }
             }
             "c_wheel_of_fortune" | "c_hex" | "c_ectoplasm" => {
@@ -723,10 +829,12 @@ impl Judge {
                 } else {
                     last.iter().filter(|k| k.as_str() != "c_fool" && free > 0).cloned().collect()
                 };
+                // (a named Fool's copy of a card that makes a joker: the option's sale for it is made)
+                let sale_made = |k: &str| named && key == "c_fool" && creates_joker(k, None);
                 for k in made {
                     if let Some(h) = self.data.center(&k).filter(|c| c.set == "Planet").and_then(|c| c.config.get("hand_type")?.as_str()) {
                         self.level(b, h);
-                    } else if depth < 2 && self.cant_use(b, &k).is_none() && self.tarot(&k).and_then(|t| t.long_mult).is_some_and(|m| m > 1.0) {
+                    } else if depth < 2 && self.cant_use(b, &k).is_none() && (sale_made(&k) || self.worth_using(b, &k).is_some()) {
                         self.use_card(b, &k, s, depth + 1, named && key == "c_fool")?;
                     } else {
                         b.money += 1.0;
@@ -833,6 +941,19 @@ struct Branch {
     used: Vec<String>,
     /// the last tarot or planet used (The Fool's copy)
     last: Option<String>,
+    /// the consumables bought here that wait for a blind (`Judge::as_usable`), each in a slot
+    waiting: Vec<String>,
+    /// whether the card being used is a Negative one: its slot is still there while it makes its own
+    /// (button_callbacks.lua `G.FUNCS.use_card` queues what it does, `Card:use_consumeable`, before the
+    /// `Card:start_dissolve` that ends in `Card:remove_from_deck`), and gone for what those do
+    leaving: bool,
+}
+
+impl Branch {
+    /// A branch before any step
+    fn start(js: &[Held], run: &save::RunState, money: f64, here: Here) -> Branch {
+        Branch { js: js.to_vec(), rest: Rest::default(), money, cap: run.interest_cap, boss: 0.0, next: 0.0, here, used: vec![], last: run.last_tarot_planet.clone(), waiting: vec![], leaving: false }
+    }
 }
 
 /// Whether the policy can pay `price` from `money` (`Judge::with_if`'s `can_pay`): the game's rule
@@ -865,6 +986,15 @@ enum Visit {
 /// An option's steps, each with the place its draws are seeded by (`sequence`)
 type Steps<'a> = Vec<(usize, &'a str)>;
 
+/// Whether step `n` is a sale an earlier step has made, named again for the joker the next step makes:
+/// the advice names one joker for every such card, each read alone (a Judgement held and one in the
+/// pack). The next step then sells as one nobody named a sale for (`Judge::make_room`)
+fn sale_made_before(steps: &[(usize, &str)], n: usize, b: &Branch) -> bool {
+    let makes = |s: &str| s.strip_prefix("held:").or(s.strip_prefix("tarot:")).is_some_and(|r| creates_joker(r.split(':').next().unwrap_or(r), b.last.as_deref()));
+    // (the first one's own card between them; whichever other copy of the joker you hold stays)
+    steps[n].1.starts_with("sell:") && steps[..n.saturating_sub(1)].iter().any(|x| x.1 == steps[n].1) && steps.get(n + 1).is_some_and(|x| makes(x.1))
+}
+
 /// The place the first step beside an open pack's pick draws by (`sequence`): past any pick's steps
 const BESIDE_PLACE: usize = 16;
 
@@ -873,8 +1003,9 @@ const BESIDE_PLACE: usize = 16;
 /// shopped). The steps marked as an open pack's pick (`shop_picks::PICK` before each, `with_pick`)
 /// draw as the first ones wherever they stand, and those beside it by their own order from
 /// `BESIDE_PLACE`, so each turns up the same cards whatever the other is: a held card used before
-/// the pick or the shop's after it, a pick of one step or of a sale and a pick. `money` only
-/// alone, `leave` alone or last.
+/// the pick or the shop's after it, a pick of one step or of a sale and a pick. A sale takes no
+/// place (which joker an Invisible Joker copies is drawn on a seed of its own), so a card turns up the
+/// same whether or not the option names the sale that makes its room (older code doesn't). `money` only alone, `leave` alone or last.
 fn sequence(option: &str) -> Result<(Steps<'_>, bool), String> {
     let mut steps: Vec<&str> = option.split('+').map(str::trim).collect();
     let walks_out = steps.len() > 1 && steps.last() == Some(&"leave");
@@ -886,13 +1017,14 @@ fn sequence(option: &str) -> Result<(Steps<'_>, bool), String> {
     }
     let marked = |s: &str| s.starts_with(shop_picks::PICK);
     let beside = if steps.iter().any(|s| marked(s)) { BESIDE_PLACE } else { 0 };
-    let place = |i: usize| steps[..i].iter().filter(|s| marked(s) == marked(steps[i])).count() + if marked(steps[i]) { 0 } else { beside };
+    let sale = |s: &str| s.trim_start_matches(shop_picks::PICK).starts_with("sell:");
+    let place = |i: usize| steps[..i].iter().filter(|s| marked(s) == marked(steps[i]) && !sale(s)).count() + if marked(steps[i]) { 0 } else { beside };
     Ok((steps.iter().enumerate().map(|(i, s)| (place(i), s.trim_start_matches(shop_picks::PICK))).collect(), walks_out))
 }
 
 #[test]
 fn a_sequences_steps_draw_by_their_role_and_it_can_walk_out_last() {
-    assert_eq!(sequence("sell:j_a+joker:j_b+reroll"), Ok((vec![(0, "sell:j_a"), (1, "joker:j_b"), (2, "reroll")], false)));
+    assert_eq!(sequence("sell:j_a+joker:j_b+reroll"), Ok((vec![(0, "sell:j_a"), (0, "joker:j_b"), (1, "reroll")], false)));
     let filled = |o: &str| shop_picks::with_pick(o, "tarot:c_judgement:0");
     // the pack's pick draws the same with a held card before it, the shop's card after it, or leaving
     let (held, shop, out) = (filled("held:c_mercury+@"), filled("@+voucher:v_grabber:10"), filled("@+leave"));
@@ -905,8 +1037,8 @@ fn a_sequences_steps_draw_by_their_role_and_it_can_walk_out_last() {
     // it draws as it does beside a pick of one step
     let sold = |o: &str| shop_picks::with_pick(o, "sell:j_a+pick:j_b");
     assert_eq!(sold("@+reroll"), "@sell:j_a+@pick:j_b+reroll");
-    assert_eq!(sequence(&sold("held:c_emperor+@")), Ok((vec![(16, "held:c_emperor"), (0, "sell:j_a"), (1, "pick:j_b")], false)));
-    assert_eq!(sequence(&sold("@+tarot:c_wraith:3+reroll")), Ok((vec![(0, "sell:j_a"), (1, "pick:j_b"), (16, "tarot:c_wraith:3"), (17, "reroll")], false)));
+    assert_eq!(sequence(&sold("held:c_emperor+@")), Ok((vec![(16, "held:c_emperor"), (0, "sell:j_a"), (0, "pick:j_b")], false)));
+    assert_eq!(sequence(&sold("@+tarot:c_wraith:3+reroll")), Ok((vec![(0, "sell:j_a"), (0, "pick:j_b"), (16, "tarot:c_wraith:3"), (17, "reroll")], false)));
     assert_eq!(sequence("leave"), Ok((vec![(0, "leave")], false)));
     assert!(sequence("leave+reroll").is_err() && sequence("reroll+money").is_err() && sequence("money+leave").is_err());
 }
@@ -977,10 +1109,20 @@ fn a_charged_invisible_jokers_sale_leaves_a_copy() {
     assert_eq!(js.iter().map(|h| h.key.as_str()).collect::<Vec<_>>(), ["j_invisible", "j_jolly"]);
 }
 
+/// The advice's values of the tarots and spectrals, on few rounds and few jokers left for the shops to
+/// offer (`Judge::tarot` reads the full analysis: a minute)
+#[cfg(test)]
+fn quick_tarots(run: &save::RunState) -> Vec<advise::TarotValue> {
+    let data = GameData::bundled();
+    let mut run = run.clone();
+    run.banned_keys = data.jokers().filter(|c| c.rarity != Some(4) && !matches!(c.key.as_str(), "j_sly" | "j_duo" | "j_half")).map(|c| c.key.clone()).collect();
+    advise::analyze(&run, data, None, &advise::Options { sims: 4, screen_sims: 4, hand_samples: 20, ..Default::default() }).tarots
+}
+
 /// A branch of `j` before any step, with $10
 #[cfg(test)]
 fn branch_of(j: &Judge) -> Branch {
-    Branch { js: j.held.clone(), rest: Rest::default(), money: 10.0, cap: 25, boss: 0.0, next: 0.0, here: Here::default(), used: vec![], last: j.run.last_tarot_planet.clone() }
+    Branch::start(&j.held, &j.run, 10.0, Here::default())
 }
 
 /// What a use can change on a branch
@@ -1106,23 +1248,35 @@ fn a_card_on_cards_is_used_only_where_one_is_worth_it() {
     assert!(played("held:c_hanged_man+@skip").is_ok());
 }
 
-/// With no hand dealt, a card you hold that goes on cards waits for a blind: it comes after the
-/// pack's pick and the shop's steps, its slot full and the last card used as they were for them; it
-/// draws the same cards there. Every other one is used first, as with a hand dealt
+/// With no hand dealt, a card that goes on cards waits for a blind, one you hold and one bought here: it
+/// comes after the pack's pick, the shop's steps and the rest of the shop, its slot full and the last
+/// card used as they were for them; it draws the same cards there. Every other one is used first, as
+/// with a hand dealt
 #[test]
 fn a_held_card_that_needs_a_hand_waits_for_a_blind() {
     let shop = test_judge(&[("j_joker", None, 0)], &["c_magician", "c_temperance"], 5);
     let dealt = test_judge_dealt(&[("j_joker", None, 0)], &["c_magician", "c_temperance"], 5, &[(14, "Spades"), (13, "Clubs")], &["c_fool"]);
-    let order = |j: &Judge, o: &str| j.as_usable(sequence(o).unwrap().0).into_iter().map(|(i, s)| (i, s.to_string())).collect::<Vec<_>>();
+    let named = |v: Steps| v.into_iter().map(|(i, s)| (i, s.to_string())).collect::<Vec<_>>();
+    // (the steps made here, the uses that wait)
+    let order = |j: &Judge, o: &str| {
+        let (here, later) = j.as_usable(sequence(o).unwrap().0);
+        (named(here), named(later))
+    };
     let s = |i: usize, s: &str| (i, s.to_string());
     let beside = "held:c_magician+@pick:j_ice_cream";
-    assert_eq!(order(&shop, beside), [s(0, "pick:j_ice_cream"), s(16, "held:c_magician")]);
-    assert_eq!(order(&dealt, beside), [s(16, "held:c_magician"), s(0, "pick:j_ice_cream")]);
-    assert_eq!(order(&shop, "held:c_temperance+@pick:j_ice_cream"), [s(16, "held:c_temperance"), s(0, "pick:j_ice_cream")]);
+    assert_eq!(order(&shop, beside), (vec![s(0, "pick:j_ice_cream")], vec![s(16, "held:c_magician")]));
+    assert_eq!(order(&dealt, beside), (vec![s(16, "held:c_magician"), s(0, "pick:j_ice_cream")], vec![]));
+    assert_eq!(order(&shop, "held:c_temperance+@pick:j_ice_cream"), (vec![s(16, "held:c_temperance"), s(0, "pick:j_ice_cream")], vec![]));
+    // one bought waits too, behind a pack that dealt a hand as well; one that pack shows doesn't
+    let death = "tarot:c_death:3";
+    assert_eq!(order(&shop, death), (vec![s(0, death)], vec![s(0, death)]));
+    assert_eq!(order(&dealt, "@tarot:c_fool:0+tarot:c_death:3"), (vec![s(0, "tarot:c_fool:0"), s(16, death)], vec![s(16, death)]));
+    let own = test_judge_dealt(&[("j_joker", None, 0)], &[], 5, &[(14, "Spades"), (13, "Clubs")], &["c_death"]);
+    assert_eq!(order(&own, "@tarot:c_death:0"), (vec![s(0, "tarot:c_death:0")], vec![]));
     // by the screen, not the cards on it: a pack saved as it opens has no hand dealt yet, and deals one
     let mut opening = test_judge(&[("j_joker", None, 0)], &["c_magician"], 5);
     opening.run.screen = save::Screen::TarotPack;
-    assert_eq!(order(&opening, "held:c_magician+@tarot:c_fool:0"), [s(16, "held:c_magician"), s(0, "tarot:c_fool:0")]);
+    assert_eq!(order(&opening, "held:c_magician+@tarot:c_fool:0"), (vec![s(16, "held:c_magician"), s(0, "tarot:c_fool:0")], vec![]));
     // one bought needs a slot to wait in, one that needs no hand is used from the shop
     let bought = |j: &Judge, o: &str| j.judge_option("test", o, 2).1;
     assert!(bought(&shop, "tarot:c_death:3").unwrap_err().contains("no free consumable slot to buy it into"));
@@ -1132,13 +1286,210 @@ fn a_held_card_that_needs_a_hand_waits_for_a_blind() {
     assert!(e.contains("c_fool: can't be used: no free consumable slot"), "{e}");
 }
 
+/// What a card pays in a blind isn't there to spend in the shop before it: Immolate's $20, held or
+/// bought with the last dollars, buys no joker and no reroll here, so shopping on is walking out
+#[test]
+fn immolates_money_comes_after_the_shop() {
+    let at = |held: &[&str], dollars: f64, option: &str| {
+        let mut j = test_judge(&[("j_joker", None, 0)], held, 5);
+        j.run.dollars = dollars;
+        j.run.shop = Some(serde_json::from_value(serde_json::json!({"jokers": [{"key": "j_duo", "name": "The Duo", "edition": null, "eternal": false, "perishable": null, "rental": false, "debuff": false, "cost": 8, "sell_value": 4, "ability": {}}], "other_cards": [], "vouchers": [], "boosters": [], "reroll_cost": 5, "free_rerolls": 0})).unwrap());
+        assert!(j.tarots.set(quick_tarots(&j.run)).is_ok());
+        let take = |o: &str| j.judge_option("test", o, 4).1.unwrap().into_iter().map(|t| t.take).collect::<Vec<_>>();
+        (take(option), take(&format!("{option}+leave")))
+    };
+    for (held, dollars, option) in [(&["c_immolate"][..], 0.0, "held:c_immolate"), (&[], 4.0, "tarot:c_immolate:4")] {
+        let (shopped, out) = at(held, dollars, option);
+        assert_eq!(shopped, out, "{option}");
+    }
+    // (with the money in hand there is something to buy: else this shows nothing)
+    let (shopped, out) = at(&["c_immolate"], 20.0, "held:c_immolate");
+    assert_ne!(shopped, out);
+}
+
+/// On a full row the sale that makes room for Judgement's, Wraith's or The Soul's joker comes before
+/// anyone sees it: the same joker goes whatever comes, the one named where the option names one, and
+/// nobody sells a second. Wraith takes the sale's money too
+#[test]
+fn a_card_that_makes_a_joker_sells_before_the_roll() {
+    // (the save's own jokers do nothing here, their abilities empty: a Joker not among them is a real one)
+    let mut j = test_judge(&[("j_egg", None, 0), ("j_credit_card", None, 0)], &[], 2);
+    j.held[0].key = "j_joker".into();
+    (j.sims, j.run.blinds[2].target) = (60, 1000.0);
+    let rolls = |key: &str, first: &str| -> Vec<Branch> {
+        (0..12)
+            .map(|t| {
+                let mut b = branch_of(&j);
+                if !first.is_empty() {
+                    let i = b.js.iter().position(|h| h.key == first).unwrap();
+                    b.money += b.js.remove(i).sell as f64;
+                }
+                assert_eq!(j.use_card(&mut b, key, &mut Stream::new(t), 0, true), Ok(true));
+                b
+            })
+            .collect()
+    };
+    for key in ["c_judgement", "c_wraith"] {
+        // the one that does nothing for you goes, on every roll; named, the other
+        // (the one sold can come again: it's back in the pool)
+        for (first, stays) in [("", "j_joker"), ("j_joker", "j_credit_card")] {
+            let bs = rolls(key, first);
+            assert!(bs.iter().all(|b| b.js[0].key == stays && b.js.len() <= 2), "{key} {first}: {:?}", bs.iter().map(|b| left(b).0).collect::<Vec<_>>());
+            assert!(bs.iter().map(|b| b.js.last().unwrap().key.clone()).collect::<std::collections::HashSet<_>>().len() > 3, "{key}: each roll its own");
+            // ($10 and the sale's $1; Wraith leaves none of it: only what its joker sold for, if it did)
+            for b in &bs {
+                let (base, sold) = (if key == "c_wraith" { 0.0 } else { 11.0 }, b.js.len() < 2);
+                assert!(if sold { b.money > base } else { b.money == base }, "{key} {first}: ${} with {}", b.money, b.js.len());
+            }
+        }
+    }
+    // a named sale that frees no slot isn't followed by another nobody named
+    let neg = test_judge(&[("j_joker", None, 0), ("j_jolly", Some("negative"), 0)], &["c_judgement"], 2);
+    let played = |o: &str| neg.judge_option("test", o, 2).1;
+    for o in ["sell:j_jolly+held:c_judgement", "sell:j_jolly+tarot:c_judgement:3"] {
+        assert!(played(o).unwrap_err().contains("no room after its sale"), "{o}");
+    }
+    assert!(played("sell:j_joker+held:c_judgement").is_ok());
+}
+
+/// A card draws the same joker with its sale named as without, and where every sale leaves the same (a
+/// board that never beats the boss) the one sold doesn't go by its place in the row
+#[test]
+fn a_sale_changes_no_roll_and_ties_go_by_no_place() {
+    let first = |o: &str| sequence(o).unwrap().0.last().unwrap().0;
+    assert_eq!(first("sell:j_a+tarot:c_judgement:3"), first("tarot:c_judgement:3"));
+    assert_eq!(first("sell:j_a+held:c_wraith"), first("held:c_wraith"));
+    let left_of = |row: [&str; 2]| {
+        let mut j = test_judge(&row.map(|k| (k, None, 0)), &[], 2);
+        (j.sims, j.run.blinds[2].target) = (60, 1e30);
+        let mut b = branch_of(&j);
+        j.make_room(&mut b);
+        left(&b).0
+    };
+    assert_eq!(left_of(["j_egg", "j_credit_card"]), left_of(["j_credit_card", "j_egg"]));
+}
+
+/// A card that turns up and makes a joker is left alone on a row full only since the save (its value
+/// is a free slot's), used on one full in the save
+#[test]
+fn a_made_card_sells_nothing_for_a_value_read_on_a_free_slot() {
+    for (slots, used) in [(3, false), (2, true)] {
+        let mut j = test_judge(&[("j_joker", None, 0), ("j_jolly", None, 0)], &[], slots);
+        j.run.last_tarot_planet = Some("c_judgement".into());
+        assert!(j.tarots.set(quick_tarots(&j.run)).is_ok());
+        assert!(j.tarot("c_judgement").and_then(|t| t.long_mult).is_some_and(|m| m > 1.0), "{slots} slots");
+        let mut b = branch_of(&j);
+        while (b.js.len() as i64) < slots {
+            b.js.push(b.js[0].clone());
+        }
+        assert_eq!(j.worth_using(&b, "c_judgement").is_some(), used, "{slots} slots");
+        // (The Fool copying one the same)
+        assert!(j.tarot("c_fool").and_then(|t| t.long_mult).is_some_and(|m| m > 1.0), "{slots} slots");
+        assert_eq!(j.worth_using(&b, "c_fool").is_some(), used, "{slots} slots: The Fool");
+    }
+}
+
+/// Two cards that make a joker name the same sale, each read alone: the second sells what's best to
+/// sell then. And a sale nobody named pays its part of the card's price, as a joker's does
+#[test]
+fn a_second_card_that_makes_a_joker_sells_another() {
+    let mut j = test_judge(&[("j_joker", None, 0), ("j_jolly", None, 0)], &["c_judgement"], 2);
+    let (twice, one) = ("sell:j_joker+held:c_judgement+@sell:j_joker+@tarot:c_judgement:0", "sell:j_joker+held:c_judgement+sell:j_joker");
+    let played = |j: &Judge, o: &str| j.judge_option("test", o, 2).1;
+    assert!(played(&j, twice).is_ok(), "{:?}", played(&j, twice));
+    assert!(played(&j, one).unwrap_err().contains("no j_joker to sell"));
+    // of two copies of a joker one is sold by name: the other isn't taken for it
+    let steps = sequence("sell:j_joker:2+held:c_judgement+@sell:j_joker:2+@tarot:c_judgement:0").unwrap().0;
+    let two = test_judge(&[("j_joker", None, 0), ("j_joker", None, 0)], &["c_judgement"], 2);
+    assert_eq!((0..steps.len()).map(|n| sale_made_before(&steps, n, &branch_of(&two))).collect::<Vec<_>>(), [false, false, true, false]);
+    // $2 and a sale for a $3 card; a free slot, no sale: not paid
+    j.run.dollars = 2.0;
+    assert!(j.held.iter().all(|h| h.sell >= 1));
+    assert!(played(&j, "tarot:c_judgement:3").is_ok());
+    let mut free = test_judge(&[("j_joker", None, 0), ("j_jolly", None, 0)], &[], 3);
+    free.run.dollars = 2.0;
+    assert!(played(&free, "tarot:c_judgement:3").unwrap_err().contains("$3 with $2 left"));
+}
+
+/// The joker a card made is sold where the row does better without it (a Joker Stencil's empty slot),
+/// kept where it does no worse
+#[test]
+fn a_made_joker_that_costs_you_is_sold() {
+    let mut j = test_judge(&[("j_stencil", None, 0)], &[], 5);
+    j.sims = 60;
+    let c = |k: &str| Held { key: k.into(), ed: None, sell: 3, eternal: false, rental: false, copies: false };
+    let with = |k: &str| {
+        let mut b = branch_of(&j);
+        j.keep_or_sell(&mut b, c(k));
+        (b.js.len(), b.money)
+    };
+    assert_eq!((with("j_credit_card"), with("j_trio")), ((1, 13.0), (2, 10.0)));
+}
+
+/// The Soul and Black Hole, which a pack deals on a roll of its own, have a value for the judge to pick
+/// them by, and leave the other cards' values as the shop's own analysis has them
+#[test]
+fn every_card_a_pack_deals_has_a_value() {
+    let j = test_judge(&[("j_joker", None, 0)], &[], 5);
+    assert!(j.tarots.set(quick_tarots(&j.run)).is_ok() && j.hidden.set(quick_tarots(&with_the_hidden(&j.run, j.data))).is_ok());
+    let long = |k: &str| j.tarot(k).unwrap_or_else(|| panic!("{k}: no value")).long_mult;
+    assert!(HIDDEN.iter().all(|k| long(k).is_some_and(|m| m > 1.0)), "{:?}", HIDDEN.map(long));
+    assert!(j.tarots.get().unwrap().iter().all(|t| !HIDDEN.contains(&t.key.as_str())));
+    assert!(j.data.centers.iter().filter(|c| c.set == "Tarot" || c.set == "Spectral").all(|c| j.tarot(&c.key).is_some()));
+}
+
+/// A Negative card used takes its slot with it, but only once what it makes is made: held with every
+/// slot full, a Negative Emperor makes one tarot, and after a Negative Mercury The Fool has no room
+#[test]
+fn a_negative_cards_slot_goes_after_what_it_makes() {
+    let with = |keys: &[&str], neg: usize| {
+        let mut j = test_judge(&[("j_joker", None, 0)], keys, 5);
+        j.run.consumables[neg].edition = Some(Edition::Negative);
+        j.run.consumable_slots = 3;
+        j
+    };
+    let j = with(&["c_mercury", "c_venus", "c_mars"], 0);
+    let after = |used: &str| j.free_slots(&Branch { used: vec![used.into()], ..branch_of(&j) });
+    assert_eq!((j.free_slots(&branch_of(&j)), after("c_mercury"), after("c_venus")), (0, 0, 1));
+    let fool = |o: &str| j.judge_option("test", o, 2).1;
+    assert!(fool("held:c_mercury+tarot:c_fool:3").unwrap_err().contains("no free consumable slot"));
+    assert!(fool("held:c_venus+tarot:c_fool:3").is_ok());
+    // of two of one key the plain one is used first
+    let two = with(&["c_mercury", "c_mercury", "c_mars"], 0);
+    assert_eq!(two.free_slots(&Branch { used: vec!["c_mercury".into()], ..branch_of(&two) }), 1);
+    // while it's used its slot is still there
+    let e = with(&["c_emperor", "c_venus", "c_mars"], 0);
+    assert!(e.tarots.set(vec![]).is_ok());
+    let used = Branch { used: vec!["c_emperor".into()], leaving: true, ..branch_of(&e) };
+    assert_eq!((e.free_slots(&used), e.cant_use(&used, "c_emperor")), (1, None));
+    assert!(e.judge_option("test", "held:c_emperor", 2).1.is_ok());
+}
+
+/// `shop_picks.rs` tells which cards wait for a blind as the library does (it is copied into older
+/// bases that can't), and what two rows of a shop's list have you do alike
+#[test]
+fn the_picks_know_which_cards_wait_for_a_blind() {
+    use save::Screen::*;
+    let mut j = test_judge(&[("j_joker", None, 0)], &[], 5);
+    for screen in [Shop, BlindSelect, SelectingHand, HandPlayed, DrawToHand, PlayTarot, TarotPack, SpectralPack, PlanetPack, StandardPack, BuffoonPack] {
+        j.run.screen = screen;
+        for c in j.data.centers.iter().filter(|c| matches!(c.set.as_str(), "Tarot" | "Spectral" | "Planet")) {
+            assert_eq!(shop_picks::waits_for_a_blind(&c.key, &j.run, j.data), !screen.deals_hand() && needs_hand(&c.key, &c.config), "{} on {screen:?}", c.key);
+        }
+    }
+    j.run.screen = Shop;
+    let same = |a: &str, b: &str| shop_picks::no_choice(a, b, &j.run, j.data);
+    assert!(same("leave", "held:c_magician") && same("held:c_death", "held:c_magician"));
+    assert!(!same("leave", "held:c_temperance") && !same("reroll", "held:c_magician") && !same("leave", "tarot:c_magician:3"));
+}
+
 /// A second card changing a deck that lost cards isn't played: said so where the option names it,
 /// kept unused where it turned up in a pack
 #[test]
 fn a_second_change_to_a_deck_that_lost_cards_is_not_played() {
     let j = test_judge(&[("j_joker", None, 0)], &["c_magician"], 5);
     let used = |lost: bool, named: bool| {
-        let mut b = Branch { js: j.held.clone(), rest: Rest::default(), money: 10.0, cap: 25, boss: 0.0, next: 0.0, here: Here::default(), used: vec![], last: None };
+        let mut b = Branch { last: None, ..branch_of(&j) };
         if lost {
             b.rest.deck = Some(j.fresh[1..].to_vec());
         }
@@ -1274,6 +1625,7 @@ impl Judge {
             boss_reward,
             base_slots,
             tarots: OnceLock::new(),
+            hidden: OnceLock::new(),
             fresh,
             planets,
         })
@@ -1411,7 +1763,7 @@ impl Judge {
             let free: Vec<&str> = data
                 .centers
                 .iter()
-                .filter(|c| c.set == set && !matches!(c.key.as_str(), "c_soul" | "c_black_hole"))
+                .filter(|c| c.set == set && !HIDDEN.contains(&c.key.as_str()))
                 .filter(|c| showman || (!holding.contains(&c.key.as_str()) && !shown.contains(&c.key)))
                 .map(|c| c.key.as_str())
                 .collect();
@@ -1492,7 +1844,12 @@ impl Judge {
             if !j.holding(b).contains(&k) {
                 return Err(format!("{opt}: you don't hold it"));
             }
+            if sold && creates_joker(k, b.last.as_deref()) && b.js.len() as i64 >= j.slots(&b.js) {
+                return Err(format!("{opt}: no room after its sale"));
+            }
+            let negatives = j.yours_left(b).iter().filter(|c| negative(c)).count();
             b.used.push(k.to_string());
+            b.leaving = j.yours_left(b).iter().filter(|c| negative(c)).count() < negatives;
             match data.center(k).filter(|c| c.set == "Planet").and_then(|c| c.config.get("hand_type")?.as_str()) {
                 Some(hand) => j.level(b, hand),
                 None => {
@@ -1501,12 +1858,26 @@ impl Judge {
                     }
                 }
             }
+            b.leaving = false;
         } else if let Some(r) = opt.strip_prefix("tarot:") {
             let (k, given) = r.split_once(':').map_or((r, None), |(k, c)| (k, Some(c)));
             // (one that needs a hand is bought into a slot, to be used in a blind: button_callbacks.lua
             // `G.FUNCS.check_for_buy_space`; one the open pack shows is used from it)
-            if j.on_a_hand(k) && j.free_slots(b) == 0 && !(given == Some("0") && run.open_pack.iter().any(|c| c.key == k)) {
-                return Err(format!("{opt}: no free consumable slot to buy it into"));
+            if j.waits(opt) {
+                if j.free_slots(b) == 0 {
+                    return Err(format!("{opt}: no free consumable slot to buy it into"));
+                }
+                pay(b, opt, shop_cost(k, given))?;
+                b.waiting.push(k.to_string());
+                return Ok(());
+            }
+            // (its own sale, named just before it, made no room: not followed by another nobody named)
+            if sold && creates_joker(k, b.last.as_deref()) && b.js.len() as i64 >= j.slots(&b.js) {
+                return Err(format!("{opt}: no room after its sale"));
+            }
+            // (a sale nobody named comes first here too: its money pays its part)
+            if creates_joker(k, b.last.as_deref()) && j.cant_use(b, k).is_none() {
+                j.make_room(b);
             }
             pay(b, opt, shop_cost(k, given))?;
             j.use_card(b, k, &mut Stream::new(step_seed(0x7a0, t, i)), 0, true)?;
@@ -1531,7 +1902,7 @@ impl Judge {
             for _ in 0..picks {
                 // the advice's pick: the card it values most by Ante 8, none under ×1.00, of those the
                 // game lets you use
-                let best = shown.iter().enumerate().filter(|(_, k)| j.cant_use(b, k).is_none()).filter_map(|(i, k)| Some((i, j.tarot(k)?.long_mult?))).filter(|x| x.1 > 1.0).max_by(|x, y| x.1.total_cmp(&y.1));
+                let best = shown.iter().enumerate().filter(|(_, k)| j.cant_use(b, k).is_none()).filter_map(|(i, k)| Some((i, j.worth_using(b, k)?))).max_by(|x, y| x.1.total_cmp(&y.1));
                 let Some((i, _)) = best else { break };
                 let k = shown.remove(i);
                 j.use_card(b, &k, &mut s, 0, false)?;
@@ -1610,9 +1981,20 @@ impl Judge {
         }
         Ok(())
     };
-    let (steps, walks_out) = match sequence(option) {
+    let ((steps, later), walks_out) = match sequence(option) {
         Ok((steps, out)) => (j.as_usable(steps), out),
         Err(why) => return (format!("{path} {option}: can't judge: {why}\n"), Err(why)),
+    };
+    // a step's card that waited for a blind (`Judge::as_usable`) used there: one bought here leaves its
+    // slot then, one you held is `step`'s
+    let use_later = |b: &mut Branch, opt: &str, t: usize, i: usize| -> Result<(), String> {
+        let Some(k) = opt.strip_prefix("tarot:").map(|r| r.split(':').next().unwrap_or(r)) else { return step(b, opt, t, i, false) };
+        let at = b.waiting.iter().position(|w| w == k).expect("bought here");
+        b.waiting.remove(at);
+        if !j.use_card(b, k, &mut Stream::new(step_seed(0x7a0, t, i)), 0, true)? {
+            b.waiting.push(k.to_string()); // (this trial's hand has no card for it: still held)
+        }
+        Ok(())
     };
     let show_legs = std::env::var_os("BAV_PLAYON_LEGS").is_some();
     let show_tarot = std::env::var_os("BAV_PLAYON_SHOW").is_some();
@@ -1624,15 +2006,24 @@ impl Judge {
         {
             return Ok(b.clone());
         }
-        let mut b = Branch { js: held0.clone(), rest: Rest::default(), money: run.dollars, cap: run.interest_cap, boss: 0.0, next: 0.0, here: Here { cards: screen.clone(), ..Here::default() }, used: vec![], last: run.last_tarot_planet.clone() };
+        let mut b = Branch::start(held0, run, run.dollars, Here { cards: screen.clone(), ..Here::default() });
         if take {
+            let mut sold = false;
             for (n, &(i, s)) in steps.iter().enumerate() {
-                step(&mut b, s, t, i, n > 0 && steps[n - 1].1.starts_with("sell:"))?;
+                if sale_made_before(&steps, n, &b) {
+                    continue; // (`sold` as it was: no sale of its own)
+                }
+                step(&mut b, s, t, i, sold)?;
+                sold = s.starts_with("sell:");
             }
             // the rest of the shop you're in, as the policy shops it (a tag's pack has none behind
             // it: button_callbacks.lua `G.FUNCS.end_consumeable` goes back to the blind select)
             if !walks_out && run.shop.is_some() {
                 shop(&mut b, pol, false, here_seed(t), Visit::Rest);
+            }
+            // (then the blind: the cards that waited for one, before its cash)
+            for &(i, s) in &later {
+                use_later(&mut b, s, t, i)?;
             }
         }
         let mut k = 0u64;
@@ -1918,13 +2309,14 @@ fn per_trial(a: &[Trials], b: Option<&[Trials]>) -> Vec<f64> {
 /// over the two policies: better or worse where that's over two standard errors from zero,
 /// else within. A pick moves when its judge option changes (its label where either can't be
 /// played). With a pack open, the shop behind it and the cards you hold each have a top pick of
-/// their own (`shop_picks.rs` `lists`), each side played with the pack's pick its own code leads
+/// their own (`shop_picks.rs` `lists`; a card held that waits for a blind has no option there, and in
+/// a shop's own list a move between it and leaving is no choice, `no_choice`), each side played with the pack's pick its own code leads
 /// with: the same one where that didn't move, so the difference is the choice beside it alone, else
 /// the two moves as one (said in the row and counted apart: the pick's own move is judged by itself
 /// too). A side whose advice saw nothing in such a list (a shop bought empty, which the code before
 /// 2026-12-22 didn't read) is played as doing nothing there, and that is said beside the move, or on a
-/// `same` line where both have you do the same; so is a side that may have shown another row first
-/// (`shop_picks.rs` `Side`, `relisted`). The rest of
+/// `same` line where both have you do the same (`relisted`); one whose code doesn't say which row it
+/// led with isn't judged (`LED_UNKNOWN`). The rest of
 /// the shop is shopped after it but where the choice is to leave, or no shop is behind the pack.
 /// What the judge can't play is counted apart with its reason. Slow: an option played
 /// is 1-10 minutes at the default 24 trials (`BAV_PLAYON_TRIALS`, `BAV_PLAYON_SIMS` as for
@@ -1998,7 +2390,7 @@ fn shop_judge() {
     let mut joint = [0; 3];
     for (name, old, new) in &moved {
         let line = format!("{name}: {} -> {}", if old.3.is_empty() { &old.2 } else { &old.3 }, if new.3.is_empty() { &new.2 } else { &new.3 });
-        // (a side that didn't have the list, or may have shown another row first)
+        // (a side that didn't have the list)
         let line = [("before", &old_side), ("after", &new_side)].iter().filter_map(|(at, s)| Some((at, s.shown.get(*name)?))).fold(line, |l, (at, shown)| format!("{l} ({at}: {shown})"));
         // (a list beside an open pack's: its state's name)
         let beside = shop_picks::state_of(name) != *name;
@@ -2028,6 +2420,11 @@ fn shop_judge() {
                 continue;
             }
         };
+        let same = !beside && run_of_bytes(&path.to_string_lossy(), &bytes).is_ok_and(|r| shop_picks::no_choice(&old_option, &new_option, &r, GameData::bundled()));
+        if same {
+            unjudged.push(format!("{line}: not a choice: you leave holding the card either way, to use in a blind"));
+            continue;
+        }
         let mut state = None;
         let (a, b) = (play(name, path, &bytes, &old_option, &mut state), play(name, path, &bytes, &new_option, &mut state));
         let (a, b) = match (a, b) {
