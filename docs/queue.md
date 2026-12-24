@@ -875,7 +875,7 @@ Where: any (`crates/core/src/advise.rs` `evaluate_candidate`, `pair_sims`, `shop
 
 _In play: a joker you could pay for by selling one of yours isn't greyed as "can't afford" because the advice picked another one to sell; ticking two jokers "as if bought" never shows six in five slots._
 
-Not beside the shop judge cards (items 1 and 5 change `shop_playon.rs`). Evidence, the judge's patch and the reproductions: the fixtures' `reviews/2026-12-24-12f6671-outside-review-evidence/`; reports: `~/.local/share/balatro-advisor/reviews/2026-12-24-1501-12f6671-buying-in-debt-*.md`.
+Not beside the shop judge cards (items 1 and 5 change `shop_playon.rs`). Evidence, the judge's patch and the reproductions: the fixtures' `reviews/2026-12-24-12f6671-outside-review-evidence/`; reports: `~/.local/share/balatro-advisor/reviews/2026-12-24-1501-12f6671-buying-in-debt-*.md`. Items 8 to 10: the fixtures' `reviews/0625b26-outside-review-evidence/`.
 
 Worth: in the 2,106 shop saves of the owner's and 5,375 of the bot's on the main PC, counted from the screen alone. Item 2: 7 of the owner's (4 seeds) and 53 of the bot's (19 seeds) have a full row and a joker on offer that some sales pay for and others don't; how often the advice picks one that doesn't: not measured. Item 4: 324 (27 seeds) and 810 (26) can show it if you tick both. Item 1: 14 and 43, one seed each. Item 5: 43 and 69. Item 3: at most 1 and 17. Item 6: none.
 
@@ -887,10 +887,13 @@ What's wrong (lines at 12f6671; 1 to 6 and the first half of 7 run, the rest of 
 5. The judge sells a joker on screen for half its price now, a free one for $1 (shop_playon.rs:1263); the save's `sell_value` is right (card.lua `Card:set_cost` sets it before the coupon), as `shop_sells` reads it. On the 2 shops tried the judge's chances didn't move, only the money at the boss, by up to $0.5.
 6. `shop_hold_plans` (:8982) wants cash left, so Hermit or Temperance bought on Credit Card, or free in debt, is never offered to hold. Use `can_pay`.
 7. Two "not modelled" notes stay silent: Credit Card on offer and a joker only its credit would pay for (`PAIR_NOTE` shows only with a pair made), and an open pack with the shop behind it (`debt_notes` wants `Screen::Shop`).
+8. The shop judge has item 2's flaw for a card that makes a joker (lines at 891e47f): `Judge::make_room` (shop_playon.rs:616) picks the sale without asking whether the card can then be paid for. At $1, Judgement at $3 and jokers that sell for $1 and $3, it sells the $1 one and refuses the option; at -$5 it sells the Credit Card. Only where nobody named the sale (code before a8cc104).
+9. The shop judge's `sale_made_before` (shop_playon.rs:992) misses two mixes of a held card and a named sale: a held Judgement and a Buffoon pack's joker that name the same sale are refused; a held planet used before a Fool that would have copied Judgement still sells the joker the Fool's copy needed gone. No saved case known: fix or name in the module's doc.
+10. docs/design.md gap 17, beside its warning on verdicts before 2026-12-04: those on Judgement, Wraith or The Soul into a full row from before 0625b26 (2026-12-24) came from a judge that saw the joker before it sold, and can have the wrong sign. Taking Judgement against leaving, before and after: BAVANG17-6 a3-r4 +0.008 to -0.332, BAVANG23-9 a6-r14 +0.025 to -0.170 (four states tried, picked because the new judge puts them under leaving). Say there too that a side naming no sale gets the judge's own best one, which leans against newer code; and "used at once" isn't so for a bought card that needs a hand.
 
 Test level 1: a unit test for each, the snapshot with every move explained, the shop check on item 2's 60 states.
 
-Done = 1 to 5 fixed, 6 and 7 fixed or named in gap 23 (d); committed and pushed.
+Done = 1 to 5, 8 and 10 fixed, 6 and 7 fixed or named in gap 23 (d), 9 fixed or named in the judge's doc; committed and pushed.
 
 ## Fix-forward after 0ed5f85: a Negative's copy at half its price, and the places that still give a charged Invisible Joker's slot away (gap 33)
 
