@@ -14,13 +14,15 @@ CLI's saved conversations, the vault, where the owner's notes on these runs are)
 instructions, so an agent reads neither earlier runs of the seed nor the owner's own rules.
 
 - claude: one `claude -p --input-format stream-json` process for the run; tools Read and Bash, Bash allowed
-  for `balatro-advisor` only (`--permission-mode dontAsk` refuses the rest); hooks and MCP servers off.
+  for `balatro-advisor` only (`--permission-mode dontAsk` refuses the rest); hooks, MCP servers, the browser, skills
+  and the owner's settings off (`PLAIN`), so it is the same Claude on every machine. What the plan's limits
+  stand at comes with its answers (`Session.limits`); a refusal by one is status "limited", not a failed turn.
 - agy: one `agy -p "" --input-format stream-json` process, `--no-server` (its own language server inside the
   sandbox, not the shared one outside), tools auto-approved as Vibe's are (the sandbox holds them).
 - codex: a `codex exec --json` per turn, resumed by thread id (`codex exec resume`); its sessions go to a
   folder of the run's own. Untested end to end (2026-12-19: no quota to try).
 """
-import json, os, re, select, subprocess, time
+import json, os, re, select, shutil, subprocess, time
 from pathlib import Path
 
 HOME = Path.home()
@@ -37,8 +39,24 @@ HIDE_ALL = [VAULT, HOME / ".t3/userdata",
             HOME / ".gemini/antigravity-cli/conversations", HOME / ".gemini/antigravity-cli/conversation_summaries.db",
             HOME / ".gemini/antigravity-cli/implicit", HOME / ".gemini/GEMINI.md",
             HOME / ".codex/sessions", HOME / ".codex/archived_sessions", HOME / ".codex/history.jsonl", HOME / ".codex/AGENTS.md"]
-WRITABLE = {"claude": [CLAUDE_DIR, HOME / ".claude.json"], "agy": [HOME / ".gemini", HOME / ".config/antigravity"],
+WRITABLE = {"claude": [CLAUDE_DIR] + ([] if os.environ.get("CLAUDE_CONFIG_DIR") else [HOME / ".claude.json"]), "agy": [HOME / ".gemini", HOME / ".config/antigravity"],
             "codex": [HOME / ".codex"]}
+
+
+# Claude Code without what is this machine's or the owner's own
+PLAIN = ["--strict-mcp-config", "--no-chrome", "--disable-slash-commands", "--setting-sources", "",
+         "--settings", json.dumps({"disableAllHooks": True, "autoMemoryEnabled": False}), "--no-session-persistence"]
+
+
+def full(info, five=0.90, week=0.97):
+    """(which limit, share used, when it opens again) when the plan's `rate_limit_info` says to stop: a window used
+    up to its share here, a refusal, or usage billed past the plan. None below that, or once it has opened again."""
+    info, now = info or {}, time.time()
+    over = [(k, w.get("utilization") or 0, w.get("resetsAt") or 0) for k, w in (info.get("unifiedWindows") or {}).items()
+            if (w.get("utilization") or 0) >= (five if k == "five_hour" else week)]
+    if info.get("status") == "rejected" or info.get("isUsingOverage"):
+        over.append((info.get("rateLimitType") or "a limit", 1.0, info.get("resetsAt") or 0))
+    return max((o for o in over if o[2] > now), key=lambda o: o[2], default=None)
 
 
 class NotStarted(RuntimeError):
@@ -46,11 +64,13 @@ class NotStarted(RuntimeError):
 
 
 class Session:
-    def __init__(self, cli, model, thinking, out, read=(), hide=(), user_instructions=False):
+    def __init__(self, cli, model, thinking, out, read=(), hide=(), user_instructions=False, closed=()):
         if cli not in WRITABLE:
             raise NotStarted(f"no CLI {cli}")
         self.cli, self.model, self.thinking, self.out = cli, model, thinking, Path(out)
         self.read, self.hide = list(read), list(hide)
+        self.closed_dirs = list(closed)  # shut whole; the CLI's own files are bound back over them
+        self.limits = None  # claude: the last `rate_limit_info` it gave
         self.out.mkdir(parents=True, exist_ok=True)
         self.proc, self.thread, self.usd, self.closed = None, None, 0.0, False
         self.sent, self.inputs_seen = 0, 0  # agy: messages sent, and its user_input steps seen (which turn a line is)
@@ -58,6 +78,11 @@ class Session:
     def _box(self):
         box = ["bwrap", "--unshare-pid", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
                "--size", str(1 << 30), "--tmpfs", "/tmp", "--die-with-parent", "--new-session"]
+        for c in self.closed_dirs:
+            box += ["--tmpfs", str(Path(c).resolve())]
+        if self.closed_dirs and (cli := shutil.which(self.cli)):  # its program, a link into its versions' folder
+            real = os.path.realpath(cli)
+            box += ["--ro-bind", real, real, "--ro-bind", real, cli]
         for w in WRITABLE[self.cli]:
             if w.exists():
                 box += ["--bind", str(w.resolve()), str(w.resolve())]
@@ -65,6 +90,9 @@ class Session:
             (self.out / "codex-sessions").mkdir(exist_ok=True)
         for h in self.hide + HIDE_ALL:
             p = Path(h).expanduser()
+            if any(Path(c).resolve() in p.resolve().parents for c in self.closed_dirs) \
+                    and not any(w.resolve() in p.resolve().parents for w in WRITABLE[self.cli]):
+                continue  # shut with its folder
             if p.is_symlink():  # the owner's instruction files link into the vault, hidden already
                 p = p.resolve()
                 if VAULT in p.parents or not p.exists():
@@ -83,10 +111,8 @@ class Session:
     def _command(self, text=None):
         if self.cli == "claude":
             return ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-                    "--model", self.model, "--effort", self.thinking, "--strict-mcp-config",
-                    "--settings", json.dumps({"disableAllHooks": True}), "--tools", "Bash,Read",
-                    "--allowedTools", "Bash(balatro-advisor:*)", "Read", "--permission-mode", "dontAsk",
-                    "--no-session-persistence"]
+                    "--model", self.model, "--effort", self.thinking, *PLAIN, "--tools", "Bash,Read",
+                    "--allowedTools", "Bash(balatro-advisor:*)", "Read", "--permission-mode", "dontAsk"]
         if self.cli == "agy":
             return ["agy", "--input-format", "stream-json", "--output-format", "stream-json", "--model", self.model,
                     "--dangerously-skip-permissions", "--no-server", "--disable-slash-commands", "-p", ""]
@@ -129,7 +155,7 @@ class Session:
         yield "timeout"
 
     def turn(self, text, timeout=20, idle=120):
-        """One message: {status, text, minutes, tokens, calls, usd}; status complete, timeout or ended."""
+        """One message: {status, text, minutes, tokens, calls, usd}; status complete, timeout, ended or limited."""
         start, deadline = time.time(), time.time() + timeout * 60
         texts, calls, tokens, status, usd = [], {}, None, "ended", None
         if self.cli == "codex":
@@ -161,6 +187,8 @@ class Session:
                         if c.get("type") == "tool_use":
                             calls[c["id"]] = {"kind": "execute" if c.get("name") == "Bash" else "read",
                                               "rawInput": c.get("input", {}), "status": "completed"}
+                elif m.get("type") == "rate_limit_event":
+                    self.limits = m.get("rate_limit_info")
                 elif m.get("type") == "result":
                     texts = [m.get("result") or ""]
                     u = m.get("usage") or {}
@@ -169,7 +197,7 @@ class Session:
                               ("input_tokens", "output_tokens", "cache_read_input_tokens")}}
                     total = m.get("total_cost_usd") or 0.0  # the session's so far (notional on a subscription)
                     usd, self.usd = round(total - self.usd, 5), total
-                    status = "complete" if not m.get("is_error") else "ended"
+                    status = "complete" if not m.get("is_error") else "limited" if m.get("api_error_status") == 429 else "ended"
                     break
             elif self.cli == "agy":
                 # A turn closed on quiet can still send its late lines (its result, seen 2026-12-19): read as the

@@ -90,7 +90,10 @@ one handed out again. `--pilot BAVANG15` plays a seed on every machine and compa
 mistral-5-0-nano` has an LLM choose over the advice instead of the bot, a batch of its own (`llm-gold-...`)
 that never counts as the bot's, on the high-RAM CPU machines unless `--colab` says otherwise. When the model can't be
 reached (allowance, network), the seeds wait 15 minutes at a time and the batch stops after 8 such waits with no run
-home; the same command goes on, failed seeds included. It works from a worktree of the
+home; the same command goes on, failed seeds included. A `claude-...` model plays through Claude Code on one of the
+owner's plans (`--claude-account main|secondary`, the same from start to end): no seed goes out past 65% of the plan's
+5-hour window, a run in play waits at 90% for it to open again and then goes on, and the batch stops at 95% of the week.
+It works from a worktree of the
 batch's commit, never from the shared checkout. `tools/colab_run.py` is the single rented machine under it.
 
 `tools/money_ledger.py --bench bench-gold-<commit>` says where the bot's money comes from and goes against

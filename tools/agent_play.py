@@ -265,6 +265,10 @@ FALLBACKS_MAX = 3
 GONE = 75  # botrun's exit code when the model can't be reached (its allowance, the network, its sign-in): not the run's fault
 
 
+WAIT_MAX_S = 6 * 3600  # a limit that opens later than this (a weekly one) ends the run
+LIMITED_MAX = 4  # refusals in a row, each waited out, before the model counts as gone
+
+
 class ModelGone(SystemExit):
     def __init__(self, why):
         super().__init__(GONE)
@@ -310,6 +314,8 @@ class Agent:
                        "budget_used_eur": [self._budget()]}  # the month's Mistral spend at the start and the end
         if self.cli != "vibe":  # what the CLI reports a turn cost (Claude Code's notional USD; none from the others)
             self.counts["usd"] = 0.0
+        if self.cli == "claude":  # minutes waited for its plan's limit, and what the plan's windows stood at, first and last
+            self.counts.update(waited=0.0, limits=[])
 
     def resume(self, name, state):
         """Goes on with run `name` after the game crashed: its earlier moves, from its log, open the new
@@ -340,13 +346,33 @@ class Agent:
             hide = CLOSED + [p for p in hide if not any(c in p.resolve().parents for c in CLOSED)]
             read += [p for p in (HOME / ".t3/tools/mistral-vibe", HOME / ".vibe/.env") if p.exists()]
         self.session = self.Session(self.model, self.thinking, self.run_dir / f"{self.cli}{self.restarts or ''}",
-                                    read=read, hide=hide,
+                                    read=read, hide=hide, **({"closed": CLOSED} if self.cli == "claude" else {}),
                                     user_instructions=False).start()
         intro = (GUIDE if self.numbers else GUIDE_GAME).format(deck=self.deck.title(), stake=self.stake.title(), state=self.state_dir)
         if self.moves:
             intro += "\n\nThe conversation restarted mid-run. Your moves so far, with your reasons and plans:\n" + "\n".join(
                 f"- {s}: {m} · {w} · plan: {p}" for s, m, w, p in self.moves)
         return intro
+
+    def _wait(self, why, until):
+        """The run stands still until the plan's limit opens: its game is kept, and no move is the advice's."""
+        if until - time.time() > WAIT_MAX_S:
+            self.close()
+            raise ModelGone(f"without an answer from {self.model}: {why}, open again {time.strftime('%m-%d %H:%M', time.localtime(until))}")
+        start = time.time()
+        while time.time() < until:
+            print(f"  AGENT WAITS: {why}, until {time.strftime('%H:%M', time.localtime(until))}", flush=True)  # each time, so bench_split sees it live
+            time.sleep(min(600, max(1, until - time.time())))
+        self.counts["waited"] = round(self.counts.get("waited", 0) + (time.time() - start) / 60, 1)
+
+    def _limits(self):
+        """What the plan's limits stand at, noted in the run's counts; waits while one is nearly used up."""
+        info = getattr(self.session, "limits", None)
+        now = {k: w.get("utilization") for k, w in ((info or {}).get("unifiedWindows") or {}).items()}
+        if now:
+            self.counts["limits"] = self.counts["limits"][:1] + [{"time": int(time.time()), **now}]
+        if over := cli_session.full(info):
+            self._wait(f"{over[0].replace('_', ' ')} limit {over[1]:.0%} used", over[2] + 60)
 
     def choose(self, screen, a, gs, moves, advisor_pick, extra=""):
         """The agent's move: an index into `moves` (labels), or `advisor_pick` on a fallback."""
@@ -359,7 +385,10 @@ class Agent:
         rec = {"time": int(time.time()), "screen": screen, "ante": gs.get("ante_num"), "round": gs.get("round_num"),
                "money": gs.get("money"), "moves": moves, "advisor": advisor_pick, "turns": []}
         pick = why = plan = None
-        for attempt in range(2):
+        attempt, limited, unheard = 0, 0, None  # unheard: a message a limit refused, sent again as it was
+        while attempt < 2:
+            if self.cli == "claude" and self.session is not None:
+                self._limits()
             if self.session is None or not self.session.alive():
                 try:
                     try:
@@ -372,7 +401,7 @@ class Agent:
                     raise ModelGone(f"the agent's {self.cli} session didn't start: {e}")
                 msg = intro + "\n\n---\n\n" + text
             else:
-                msg = text if attempt == 0 else "Your answer had no valid MOVE line. End with MOVE: <number>, WHY: and PLAN: lines."
+                msg = unheard or text if attempt == 0 or unheard else "Your answer had no valid MOVE line. End with MOVE: <number>, WHY: and PLAN: lines."
             try:
                 r = self.session.turn(msg, timeout=10, idle=90)
             except OSError as e:  # its process died as we wrote to it; botrun would take this for the game's crash
@@ -392,6 +421,16 @@ class Agent:
             if m and int(m) < len(moves):
                 pick, why, plan = int(m), last(r"WHY:\s*(.+)"), last(r"PLAN:\s*(.+)")
                 break
+            if r["status"] == "limited":
+                limited, unheard = limited + 1, msg
+                if limited >= LIMITED_MAX:
+                    self.close()
+                    raise ModelGone(f"without an answer from {self.model}: refused by a limit {limited} times in a row ({r['text'][:120]})")
+                over = cli_session.full(self.session.limits)
+                self._wait(r["text"][:120] or "a limit", over[2] + 60 if over else time.time() + 900)
+                continue
+            unheard = None
+            attempt += 1
             if r["status"] in ("timeout", "ended"):
                 self.session.close()
                 self.restarts += 1
@@ -440,6 +479,8 @@ class Agent:
 
     def end(self):
         """The run is over: its conversation closed and the month's spend read again (it lags a few seconds)."""
+        if self.cli == "claude" and self.session is not None and (w := ((self.session.limits or {}).get("unifiedWindows") or {})):
+            self.counts["limits"] = self.counts["limits"][:1] + [{"time": int(time.time()), **{k: v.get("utilization") for k, v in w.items()}}]
         self.close()
         time.sleep(15)
         self.counts["budget_used_eur"].append(self._budget())

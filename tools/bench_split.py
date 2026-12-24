@@ -5,6 +5,7 @@
     tools/bench_split.py --commit 56b00e3 --seeds BAVANG09,BAVANG10
     tools/bench_split.py --pilot BAVANG15,BAVANG01  # every machine plays every seed; the runs compared move by move
     tools/bench_split.py --agent-model mistral-5-0-nano   # the batch an LLM plays over the advice (Mistral Vibe)
+    tools/bench_split.py --agent-model claude-sonnet-5-5 --colab v5e   # the same with Claude Code, on one of the owner's plans
     tools/bench_split.py --status                 # each split's seeds and machines, nothing started
     tools/bench_split.py --stop-machines          # finished runs home, then every machine of a split stopped
 
@@ -33,6 +34,13 @@ GONE_MAX pauses with no run home the batch stops, for the same command to resume
 its failed seeds again. An LLM's batch rents the high-RAM CPU machines unless told otherwise (the owner's word). Any move that wasn't the model's own choice is told (!!!) as the run comes home. The
 pack for the machines holds the Vibe key, so it goes when the batch is done.
 
+Claude's batch (a `claude-...` model): Claude Code on one of the owner's plans, `--claude-account`, the same one on every
+machine from start to end, its resumes included (one plan a task: tools/colab_run.py). Each run gets the plan's token
+as it starts, through the machine's RAM. All machines use up the plan's one 5-hour window together, and the owner's own
+chats with it, so what it stands at is asked before a seed goes out (one word to Haiku): past FIVE_START of it the
+seeds wait for it to open again and the rented machines go back meanwhile. A run in play waits at 90% where it stands
+(agent_play `_wait`). Past WEEK_START of the week the batch stops, for the same command to go on later.
+
 This PC plays one thing at a time: a seed starts here only while no other chat plays or tests (`busy`); until
 then the machines go on alone.
 
@@ -60,6 +68,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import agent_play  # noqa: E402
+import cli_session  # noqa: E402
 import colab_run as cr  # noqa: E402
 
 REPO, DATA = cr.REPO, cr.DATA
@@ -80,6 +89,9 @@ LONELY_S = 3600  # e.g. this PC suspended: an idle v5e costs 3.43 units an hour
 TRIES = 3
 GONE_S = 15 * 60  # the model can't be reached: no seed is handed out for this long
 GONE_MAX = 8  # so many of those with no run home between: the batch stops
+FIVE_START, WEEK_START = 0.65, 0.95  # a plan's window used this far: no further seed (a run took about 8% of one, 2026-12-19)
+QUOTA_S = 240  # what a plan stands at is asked again after this long
+CLAUDE_HOME = {"main": cr.HOME / ".claude-main", "secondary": None}  # each account's CLAUDE_CONFIG_DIR (None: unset, ~/.claude)
 CHECKS = 4
 TIMING = {"elapsed_ms", "steps_ms", "save_age_secs", "live"}  # what differs between two equal analyses
 
@@ -122,6 +134,24 @@ while True:
         print("lonely: giving the machine back", flush=True)
         runtime.unassign()
 '''
+
+
+def claude_limits(account):
+    """What the account's plan stands at, by one word to Haiku through Claude Code itself; None when it didn't say."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC"))}
+    if CLAUDE_HOME[account]:
+        env["CLAUDE_CONFIG_DIR"] = str(CLAUDE_HOME[account])
+    try:
+        out = subprocess.run(["claude", "-p", "Say ok.", "--model", "claude-haiku-5-5", "--output-format", "stream-json", "--verbose",
+                              "--tools", "", *cli_session.PLAIN], env=env, cwd="/tmp", stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    said = None
+    for line in out.splitlines():
+        with contextlib.suppress(ValueError):
+            m = json.loads(line)
+            said = m.get("rate_limit_info") if m.get("type") == "rate_limit_event" else said
+    return said
 
 
 def git(*args, cwd=REPO):
@@ -266,10 +296,10 @@ class Split:
         with open(self.dir / "split.log", "a") as f:
             f.write(line + "\n")
 
-    def begin(self, label, commit, tasks, args, pilot, colab, agent=None):
+    def begin(self, label, commit, tasks, args, pilot, colab, agent=None, cli="vibe", account=None):
         self.dir.mkdir(parents=True, exist_ok=True)
         self.s = {"label": label, "commit": commit, "args": args, "pilot": pilot, "colab": colab, "rented": 0,
-                  "units": 0.0, "machines": {}, "since": {}, "agent": agent,
+                  "units": 0.0, "machines": {}, "since": {}, "agent": agent, "cli": cli, "account": account,
                   # a task: a seed (on the slot named, for a pilot), waiting -> playing -> done | failed
                   "tasks": [{"seed": s, "slot": slot, "state": "waiting", "tries": 0} for s, slot in tasks]}
         self.save()
@@ -320,12 +350,39 @@ class Split:
         """The model can't be reached: no seed handed out, no machine rented."""
         return self.gave_up() or time.time() - self.s["since"].get("gone", 0) < GONE_S
 
+    def closed(self):
+        """No seed goes out now: the model can't be reached, or its plan is too far used to start one."""
+        if self.paused() or self.held():
+            return True
+        since, now = self.s["since"], time.time()
+        if self.s.get("cli") != "claude" or now - since.get("asked", 0) < QUOTA_S:
+            return False
+        since["asked"] = int(now)
+        info = claude_limits(self.s["account"])
+        over = cli_session.full(info, FIVE_START, WEEK_START)
+        used = ", ".join(f"{k.replace('_', ' ')} {w.get('utilization', 0):.0%}" for k, w in ((info or {}).get("unifiedWindows") or {}).items())
+        if not used and not over:
+            self.say(f"Claude's plan ({self.s['account']}) didn't say what it stands at; the runs watch it themselves")
+        if over:
+            self.say(f"Claude's plan ({self.s['account']}): {used or over[0]}; "
+                     + ("no seed goes out until " + time.strftime("%m-%d %H:%M", time.localtime(over[2]))))
+            if over[2] - now > agent_play.WAIT_MAX_S:  # a weekly one
+                since["gones"] = GONE_MAX
+            else:
+                since["held"] = over[2] + 60
+        self.save()
+        return bool(over)
+
+    def held(self):
+        """Seconds until a plan's window opens again, 0 when none is waited for."""
+        return max(0, self.s["since"].get("held", 0) - time.time())
+
     def gave_up(self):
         return self.s["since"].get("gones", 0) >= GONE_MAX
 
     def again(self, seeds):
         """A resumed split: its failed seeds have their tries back, and a seed asked for now that it lacks joins it."""
-        for k in ("gone", "gones"):
+        for k in ("gone", "gones", "held", "asked"):
             self.s["since"].pop(k, None)
         for t in self.s["tasks"]:
             t.update(spent=0, gone=0)
@@ -419,7 +476,7 @@ class Pc:
                 return sp.back(t, "ended with no result" if ended else "stood still" if pid else "was cut off")
             sp.done(t, r, r["states"])
         t = sp.waiting(self.slot)
-        if t and not sp.paused():
+        if t and not sp.closed():
             why = busy()
             if why != sp.s["since"].get("busy"):
                 sp.s["since"]["busy"] = why
@@ -466,7 +523,7 @@ class Colab:
 
     def rent(self, alive):
         sp, s = self.sp, self.sp.s
-        if sp.paused() or time.time() - s["since"].get(f"rent {self.slot}", 0) < RENT_AGAIN_S or units(sp) > self.max_units:
+        if time.time() - s["since"].get(f"rent {self.slot}", 0) < RENT_AGAIN_S or units(sp) > self.max_units or sp.closed():
             return
         s["since"][f"rent {self.slot}"] = int(time.time())
         s["rented"] += 1
@@ -569,12 +626,14 @@ class Colab:
             return self.drop("no seed left for it")
         if units(sp) > self.max_units:
             return self.drop(f"about {units(sp):.0f} units spent, over --max-units {self.max_units:g}")
-        if sp.paused():
-            return
+        if sp.closed():
+            return self.drop("waits for Claude's plan") if sp.held() > 1800 else None  # its hours cost units, its setup 6 minutes
         sp.give(self.slot, t, self.where)
         self.launch(t)
 
     def launch(self, t):
+        if self.sp.s.get("cli") == "claude":  # each run takes it from the machine's RAM as it starts (cr.TOKEN_ENV)
+            cr.send_token(self.m["session"], self.sp.s["account"])
         self.ask(f"[ -f /root/split/{t['id']}.pid ] || (setsid nohup /root/play.sh {shlex.join([t['id'], *self.sp.s['args'], '--seeds', t['seed']])} "
                  ">/dev/null 2>&1 < /dev/null &); sleep 2")
 
@@ -623,6 +682,11 @@ class Colab:
             return "retry"
         with tarfile.open(tgz) as tar:
             tar.extractall(got, filter="data")
+        if sp.s.get("cli") == "claude" and (leaked := cr.token_in(got)):
+            shutil.rmtree(got)
+            sp.refuse(self.slot)
+            self.drop(f"THE RUN HOLDS THE CLAUDE TOKEN ({', '.join(leaked[:3])}): not kept")
+            return "retry"
         if (got / f"split/{i}.log").is_file():
             shutil.copy2(got / f"split/{i}.log", sp.dir / f"{i}.log")
         r = next((r for r in reversed(read_runs(got / "bot-colab/runs.jsonl")) if r["seed"] == seed and r["label"] == sp.s["label"] and not r.get("void")), None)
@@ -685,12 +749,20 @@ def checks_from(runs, n=CHECKS):
     sys.exit(f"only {len(out)} saved moments to check a machine with (of {n})")
 
 
+def claude_env(s):
+    """play.sh's lines that sign a run here in on the batch's plan alone: nothing of the chat that started it, no API key."""
+    if s.get("cli") != "claude":
+        return ""
+    home = CLAUDE_HOME[s["account"]]
+    return "unset ${!CLAUDE@} ${!ANTHROPIC@}\nexport DISABLE_AUTOUPDATER=1" + (f" CLAUDE_CONFIG_DIR={shlex.quote(str(home))}" if home else "")
+
+
 def prepare(sp):
     """This PC's side, the pack every machine gets and this PC's answers to the checks."""
     Pc(sp).build()
-    s, stage, clis = sp.s, STAGE / sp.s["label"], ("vibe",) if sp.s.get("agent") else ()
+    s, stage, clis = sp.s, STAGE / sp.s["label"], (sp.s.get("cli", "vibe"),) if sp.s.get("agent") else ()
     s["short"] = git("rev-parse", "--short", "HEAD", cwd=WORKTREE)
-    (sp.dir / "play.sh").write_text(PLAY.replace("{split}", shlex.quote(str(sp.dir))).replace("{repo}", shlex.quote(str(WORKTREE))).replace("{nice}", "nice -n 19").replace("{before}", "")
+    (sp.dir / "play.sh").write_text(PLAY.replace("{split}", shlex.quote(str(sp.dir))).replace("{repo}", shlex.quote(str(WORKTREE))).replace("{nice}", "nice -n 19").replace("{before}", claude_env(s))
                                     .replace("{env}", f"PATH={shlex.quote(str(ADVISOR.parent))}:$PATH BAV_BOT_DIR={shlex.quote(str(DATA / 'bot'))}"))
     if s.get("checks") and (stage / "rest.tgz").is_file() and (stage / "game.tgz").is_file():
         return sp.save()
@@ -712,7 +784,8 @@ def prepare(sp):
     (root / "setup.sh").write_text(cr.setup_script(s["commit"], clis).replace(
         "echo SETUP-DONE", short + "BALATRO_EXE=/root/game/Balatro.exe python3 /root/check.py /root/.cargo/bin/balatro-advisor /root/check || fail\necho SETUP-DONE"))
     (root / "play.sh").write_text(PLAY.replace("{split}", "/root/split").replace("{repo}", "/root/balatro-advisor").replace("{nice}", "")
-                                  .replace("{before}", "chmod 700 /root/split; " + cr.BETWEEN.replace("{cli}", clis[0]).replace("{history}", "/nonexistent-none") if clis else "")
+                                  .replace("{before}", "chmod 700 /root/split; " + cr.BETWEEN.replace("{cli}", clis[0]).replace("{history}", cr.HISTORY[clis[0]] or "/nonexistent-none")
+                                           + ("\n" + cr.TOKEN_ENV if clis[0] == "claude" else "") if clis else "")
                                   .replace("{env}", "PATH=/root/.cargo/bin:/root/.local/bin:$PATH BALATRO_EXE=/root/game/Balatro.exe BAV_BOT_DIR=/root/bot-colab BAV_VIBE_RUN=/root/vibe-run/vibe_run.py"))
     for f in ("setup.sh", "play.sh"):
         (root / f).chmod(0o755)
@@ -794,7 +867,8 @@ def main():
     p.add_argument("--pilot", metavar="SEEDS", help="every machine plays all of these, then the runs are compared")
     p.add_argument("--colab", help="v5e, cpu or auto (v5e, else cpu), or one for each machine: v5e,cpu; none: this PC alone (default: auto, an LLM's batch cpu)")
     p.add_argument("--max-units", type=float, default=40, help="hand a Colab machine no seed past this many units (default %(default)s)")
-    p.add_argument("--agent-model", metavar="MODEL", help="an LLM plays, choosing over the advice: its Vibe model id")
+    p.add_argument("--agent-model", metavar="MODEL", help="an LLM plays, choosing over the advice: a Vibe model id, or claude-... for Claude Code")
+    p.add_argument("--claude-account", choices=cr.CLAUDE_ACCOUNTS, help="whose plan a Claude batch uses, from start to end (default main: ~/.claude-main; secondary: ~/.claude)")
     p.add_argument("--agent-thinking", default="high", choices=["low", "medium", "high", "xhigh", "max"])
     p.add_argument("--status", action="store_true")
     p.add_argument("--stop-machines", action="store_true")
@@ -837,6 +911,9 @@ def main():
         return
     git("fetch", "-q", "origin")
     agent = [a.agent_model, a.agent_thinking] if a.agent_model else None
+    cli = "claude" if agent and a.agent_model.startswith("claude-") else "vibe"
+    if a.claude_account and cli != "claude":
+        p.error("--claude-account goes with a claude-... model")
     cut = [sp for sp in known if sp.s["pilot"] == bool(a.pilot) and sp.s.get("agent") == agent
            and any(t["state"] in ("waiting", "playing") + (("failed",) if agent else ()) for t in sp.s["tasks"])]
     if cut and not a.commit:  # main may have moved since: a cut split goes on at its own commit
@@ -850,7 +927,7 @@ def main():
         p.error("--colab: v5e, cpu, auto or none, one or two of them")
     short = git("rev-parse", "--short", commit)
     pilot = [s for s in (a.pilot or "").split(",") if s]
-    label = agent_play.bench_label(short, *agent) if agent else f"bench-gold-{short}"
+    label = agent_play.bench_label(short, *agent, cli=cli) if agent else f"bench-gold-{short}"
     if pilot:
         label = "split-pilot-" + (label.removeprefix("llm-gold-") if agent else short)
     slots = ["pc"] + [s for s, k in zip(SLOTS[1:], kinds) if k != "none"]
@@ -868,12 +945,16 @@ def main():
             tasks = [(s, None) for s in order if s not in played]
             args = ["--bench", "-v"]
         if agent:
-            args += ["--strategy", "agent", "--agent-model", agent[0], "--agent-thinking", agent[1]]
-        sp.begin(label, commit, tasks, args, bool(pilot), dict(zip(SLOTS[1:], kinds)), agent)
+            args += ["--strategy", "agent", "--agent-model", agent[0], "--agent-thinking", agent[1], "--agent-cli", cli]
+        sp.begin(label, commit, tasks, args, bool(pilot), dict(zip(SLOTS[1:], kinds)), agent, cli, (a.claude_account or "main") if cli == "claude" else None)
         sp.say(f"{label}: {len(tasks)} runs, in order {', '.join(dict.fromkeys(s for s, _ in tasks))}")
     else:
+        if a.claude_account and a.claude_account != sp.s["account"]:
+            sys.exit(f"this batch plays on the {sp.s['account']} plan: it goes on there or waits (one plan a task)")
         sp.again(pilot or longest_first(seeds, all_runs()))
         sp.say(f"{label}: resumed, {sp.left()} left to hand out")
+    if cli == "claude" and len(slots) > 1:
+        cr.claude_token(sp.s["account"])  # fails before a machine is taken
     prepare(sp)
     dash_reference = start_dashboard(sp, a.dash_port, a.no_dash)
     if dash_reference:

@@ -2286,7 +2286,7 @@ def one_run(args, n, seed=None):
         **({"deadline_s": DEADLINE_S, "time_limited": TIME_LIMITED[:]} if DEADLINE_S else {}),
         **({"budget": BUDGET, "budget_decisions": budget_count(), "time_limited": TIME_LIMITED[:]} if BUDGET else {}),
         "jokers": [j.get("label") for j in cards(gs, "jokers")],
-        "game_rss_mb": game_rss_mb(), "minutes": round((time.monotonic() - t0) / 60, 1), "analysis_minutes": round(ANALYSIS_S / 60, 1), "log": log, "states": str(KEEP_DIR), "time": int(time.time()),
+        "game_rss_mb": game_rss_mb(), "minutes": round((time.monotonic() - t0) / 60 - (AGENT.counts.get("waited", 0) if AGENT else 0), 1), "analysis_minutes": round(ANALYSIS_S / 60, 1), "log": log, "states": str(KEEP_DIR), "time": int(time.time()),
     }
     with open(OUT / "runs.jsonl", "a") as f:
         f.write(json.dumps(result) + "\n")
