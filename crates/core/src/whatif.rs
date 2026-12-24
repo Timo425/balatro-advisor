@@ -217,7 +217,7 @@ impl<'a> Session<'a> {
                     j.clone()
                 }
                 // named again: a copy of the one you own, else a fresh one
-                None => owned.iter().find(|j| j.key == key).cloned().map_or_else(|| Joker::from_key(key, data).ok_or(format!("no joker {key}")), Ok)?,
+                None => owned.iter().find(|j| j.key == key).cloned().map_or_else(|| Joker::made(key, data, run.hands_played).ok_or(format!("no joker {key}")), Ok)?,
             };
             if edition.is_some() {
                 j.edition = edition;
@@ -248,7 +248,7 @@ impl<'a> Session<'a> {
             }
             for s in &plan.add {
                 let (k, e) = joker_key(s, data)?;
-                let mut j = Joker::from_key(&k, data).ok_or(format!("no joker {k}"))?;
+                let mut j = Joker::made(&k, data, run.hands_played).ok_or(format!("no joker {k}"))?;
                 j.edition = e;
                 js.push(j);
             }
@@ -385,6 +385,7 @@ impl<'a> Session<'a> {
                 keep_jokers: false, keep_uses: false,
                 pool: None,
                 ordered: false,
+                later: None,
             }
             // a hand short since its last draw waits for the draw after its next move
             .dealt()
@@ -408,6 +409,8 @@ impl<'a> Session<'a> {
                 keep_jokers: false, keep_uses: false,
                 pool: None,
                 ordered: false,
+                // (a blind after the next one is reached after the ones before it)
+                later: (i > 0).then(|| sim::Later { blinds: crate::advise::blinds_before(run, Some(&bl.slot)), first: 0 }),
             };
             // the plan's jokers; all of blind.lua Blind:set_blind, then the jokers',
             // come as it's set on the board, per round (sim::round_odds -> Board::at_blind_set_drawn)
@@ -436,7 +439,7 @@ impl<'a> Session<'a> {
         let n = pool.len();
         let not = crate::advise::pool_unmodelled(&pool).map_or(String::new(), |u| format!("; {u}"));
         let b = self.board_with(js, full);
-        let start = RoundStart { hand: vec![], deck: full.to_vec(), hand_size: run.hand_size, hands: run.round_hands, discards: run.round_discards, scored: 0.0, target, fresh: true, pool: Some(pool), ..Default::default() };
+        let start = RoundStart { hand: vec![], deck: full.to_vec(), hand_size: run.hand_size, hands: run.round_hands, discards: run.round_discards, scored: 0.0, target, fresh: true, pool: Some(pool), later: Some(sim::Later { blinds: crate::advise::blinds_before(run, None), first: 0 }), ..Default::default() };
         let start = crate::advise::apply_mods(&start, added, removed);
         let (p, st) = sim::round_odds(&b, &start, sims, seed);
         Some(BlindOdds { label: format!("Ante {ante} boss (any of {n}; target and reach a plain one's{not})"), target, p_win: p, p_with_bones: None, reach: st.mean / target.max(1.0), round_money: st.money + st.hands_left * run.money_per_hand + st.discards_left * run.money_per_discard })
@@ -602,6 +605,8 @@ pub fn chained_rounds(run: &RunState, data: &GameData) -> Result<Vec<ChainRound>
         keep_jokers: false, keep_uses: false,
         pool,
         ordered: false,
+        // (each round starts from the board the one before leaves, its hands played counted)
+        later: None,
     };
     let mut out = vec![];
     for bl in run.blinds_to_play() {
@@ -674,7 +679,7 @@ pub fn chained(run: &RunState, data: &GameData, legs: &[Vec<String>], sims: usiz
         let mut prev = &owned;
         let mut out = Vec::with_capacity(rounds.len());
         for (k, next) in parsed.iter().enumerate() {
-            js = swapped(std::mem::take(&mut js), prev, next, k == 0, data);
+            js = swapped(std::mem::take(&mut js), prev, next, k == 0, data, start_board.hands_played);
             prev = next;
             let mut b = start_board.clone();
             b.jokers = js.clone();
@@ -711,7 +716,7 @@ pub fn chained(run: &RunState, data: &GameData, legs: &[Vec<String>], sims: usiz
         let mut prev = &owned;
         let mut won = Vec::with_capacity(rounds.len());
         for (k, round) in rounds.iter().enumerate() {
-            board.jokers = swapped(std::mem::take(&mut board.jokers), prev, &parsed[k], k == 0, data);
+            board.jokers = swapped(std::mem::take(&mut board.jokers), prev, &parsed[k], k == 0, data, board.hands_played);
             arrange(&mut board.jokers, k);
             prev = &parsed[k];
             let m = mods(&board.jokers);
@@ -746,8 +751,9 @@ pub fn chained(run: &RunState, data: &GameData, legs: &[Vec<String>], sims: usiz
 /// names it, `prev` having named the one before: a joker both name keeps its state (gone if the
 /// round used it up: Ice Cream melted, Gros Michel eaten), one only `next` names comes fresh, or,
 /// on the first round (`first`), as `run` takes a list: a copy of one you hold. A joker named
-/// with an edition takes it.
-fn swapped(board: Vec<Joker>, prev: &[(String, Option<Edition>)], next: &[(String, Option<Edition>)], first: bool, data: &GameData) -> Vec<Joker> {
+/// with an edition takes it. `hands_played`: the run's by then, where a fresh one starts to count
+/// (`Joker::made`).
+fn swapped(board: Vec<Joker>, prev: &[(String, Option<Edition>)], next: &[(String, Option<Edition>)], first: bool, data: &GameData, hands_played: i64) -> Vec<Joker> {
     let count = |l: &[(String, Option<Edition>)], k: &str| l.iter().filter(|x| x.0 == k).count();
     // (a copy is of your joker as it is, taken or not)
     let yours: Vec<Joker> = if first { board.clone() } else { vec![] };
@@ -769,9 +775,9 @@ fn swapped(board: Vec<Joker>, prev: &[(String, Option<Edition>)], next: &[(Strin
                 None => None,
             }
         } else if first {
-            yours.iter().find(|x| x.key == *k).cloned().or_else(|| Joker::from_key(k, data))
+            yours.iter().find(|x| x.key == *k).cloned().or_else(|| Joker::made(k, data, hands_played))
         } else {
-            Joker::from_key(k, data)
+            Joker::made(k, data, hands_played)
         };
         if let Some(mut j) = j {
             if e.is_some() {
@@ -884,19 +890,27 @@ mod tests {
         green.mult = 7.0;
         let n = |k: &str| (k.to_string(), None);
         // Green Joker kept (grown), Ice Cream named but used up last round: gone; Joker bought
-        let row = swapped(vec![green], &[n("j_green_joker"), n("j_ice_cream")], &[n("j_green_joker"), n("j_ice_cream"), n("j_joker")], false, data);
+        let row = swapped(vec![green], &[n("j_green_joker"), n("j_ice_cream")], &[n("j_green_joker"), n("j_ice_cream"), n("j_joker")], false, data, 0);
         let keys: Vec<&str> = row.iter().map(|j| j.key.as_str()).collect();
         assert_eq!(keys, ["j_green_joker", "j_joker"]);
         assert_eq!(row[0].mult, 7.0);
         // sold: gone; bought again later: fresh
-        let row = swapped(row, &[n("j_green_joker"), n("j_joker")], &[n("j_joker")], false, data);
-        let row = swapped(row, &[n("j_joker")], &[n("j_joker"), n("j_green_joker")], false, data);
+        let row = swapped(row, &[n("j_green_joker"), n("j_joker")], &[n("j_joker")], false, data, 0);
+        let row = swapped(row, &[n("j_joker")], &[n("j_joker"), n("j_green_joker")], false, data, 0);
         assert_eq!(row[1].mult, joker("j_green_joker").mult);
         // the first round names one twice: a copy of yours, as `run` takes a list (Ankh)
         let mut grown = row[1].clone();
         grown.mult = 5.0;
-        let row = swapped(vec![grown], &[n("j_green_joker")], &[n("j_green_joker"), n("j_green_joker")], true, data);
+        let row = swapped(vec![grown], &[n("j_green_joker")], &[n("j_green_joker"), n("j_green_joker")], true, data, 0);
         assert_eq!(row.iter().map(|j| j.mult).collect::<Vec<_>>(), [5.0, 5.0]);
+        // a new Loyalty Card counts from the run's hands played as it comes, not from the run's
+        // start (at 17 its ×4 would be the next hand's), one you hold keeps its count
+        for first in [false, true] {
+            let row = swapped(vec![], &[], &[n("j_loyalty_card")], first, data, 17);
+            assert_eq!(row[0].counter(17), Some(0.0), "first round: {first}");
+            let row = swapped(row, &[n("j_loyalty_card")], &[n("j_loyalty_card")], first, data, 20);
+            assert_eq!(row[0].counter(20), Some(3.0), "first round: {first}");
+        }
     }
 
     #[test]

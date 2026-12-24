@@ -63,6 +63,7 @@ The history judge plays each pick's own consumable target
 Rich, a tie goes to leaving the shop: played both ways it costs about a point in all, so it stays (measured, nothing built)
 The bot leaves out the work it never acts on: the outlook, a blind select with nothing to decide, an open pack's background
 A blind's quick pass works out the odds of planets you don't hold
+Loyalty Card's turn in the rounds ahead: its ×4 counts where the blinds before leave it
 
 ## Queue
 
@@ -345,20 +346,6 @@ _Moved up 2026-12-23 by the direction check: 39 of the owner's saved hands on 10
 _Found 2026-12-05 by the owner's BAVANG15 run (a5-r11, `BAVANG15/1796488622266-a5-r11-SelectingHand.jkr`): The Mouth's row read 64.3% where Best play's Two Pair read 88.9% (the owner: "i wonder which sees the actual chance better"; they won it). After Best play's first move the same simulated player plays both, so the likely 25 points is its own first move, the hand it locks The Mouth on: not checked. The same player plays The Mouth in the shops' survival before it. Changes the simulated player; the player benchmark (D9) and step 4._
 
 Worth: The Mouth in the owner's saved in-blind states: not counted; one state measured, 25 points.
-
-## Loyalty Card's turn in the rounds ahead: a new one never pays its ×4 in any of them
-
-Where: any (the snapshot, `shop_picks` on the shops that offer or own one)
-
-_Moved up 2026-12-24 by the direction check: a joker on sale read as nearly worthless by mistake, not by a close call, in all 45 saved states that offer it (8 seeds). Not beside the card below once either builds (`LongRun`)._
-
-_In play: a plain Loyalty Card in the shop is read as if its ×4 never came, so the advice tells you to pass on a joker worth about half your score again; one you own, or one the shops could still show, reads strong or worthless by where its count stands now._
-
-_Found 2026-12-23 by "Typical hands moved on by the engine's own after-hand step" and its review (docs/design-history.md H93), which fixed the same thing for the typical hand: that number moves no pick, these do._
-
-Worth: Loyalty Card is on offer in 45 saved states on 8 seeds (11 of the owner's on 5) and owned in 262 of the owner's on 2. In all 45 its count starts at the run's hands played, so its first ×4 is on the 6th hand and a round of 5 or fewer never sees it: on GA74B7U3's a5-r11 shop (at 69f3636) a plain one in Hallucination's place adds exactly 0 in every round ahead and reads ×0.54 By Ante 8, 8th of 14 options. The pool's, whose count is the run's hands played mod 6, reads ×0.97 By Ante 8 on average at 0 and ×1.62 at 5 (11 and 13 fixtures), and is among the 12 simulated in full on 15 of the 49 fixtures at 2 to 5 and 1 of the 28 at 0 or 1. How many picks a fix moves: not measured.
-
-What's wrong: every simulated round starts from the board as it is now (gap 28), Loyalty Card's count with it: this ante's rounds, the next ante's boss and By Ante 8's 48 rounds (`LongRun::long_stats_more`). The count is right for the next blind only; each blind after it is reached some hands later. And the pool's jokers (`Joker::from_key`) have a `hands_played_at_create` of 0 where the game writes the run's hands played on the card as it's made (card.lua `Card:set_ability`). The fix: the save's own count (a new card's: 0) for the next blind; in every round that stands for a later one, the count one further on each simulated round, as `sim::typical_hands_detail` does, so each hand of a round meets each turn as often. One fix for the owned, the offered and the pool's; not the pool's alone at 0, which would read it worthless always. Changes the valuation; test level 1, and the shop judge on the moved picks (it plays rounds on from the shop with the count carried: check that first).
 
 ## Your board's baseline on a full row holds a typical find past the slots (`l0`)
 
@@ -1352,6 +1339,8 @@ Where: any
 _Parked 2026-12-04 on the owner's word ("park it"), from its place under gap 17's pair in the queue, after the chained shop judge read the diagnostic's six moved picks about even (above)._
 
 Worth: growers and what a round itself uses up (Green Joker, Ice Cream): the shop's top pick moves outside a tie on about 1.5% of the owner's shops, all at Antes 1-4, and the judge has six such picks about even (docs/design.md gap 28). What a round's end takes (Popcorn's Mult, a perishable's rounds), left out of that count: the first pick changed in 10 of the 36 of the owner's shop states at Antes 1-3 with such a joker first, and the judge leans to the new picks, +1.00 ± 0.33 in all, half of it from one shop, none clearly worse (docs/design-history.md H103).
+
+One state is carried already, Loyalty Card's count (docs/design-history.md H117): the chain replaces `sim::Later` and what that leaves open there. The same measurement prices the rest: read alone, the next ante's boss is off by 0.15 on average on 139 boards with a Loyalty Card, 0.03 on the 25 with no joker that grows or fades, so nearly all of it is the growers; the owner's A7LD1T91 Ante 7 board reads 2% for 79% played through.
 
 Comes back up when a judge shows the moved picks better, or when bot runs lose to a fader or a grower misread at Antes 1-4. Whether H103 meets that for the round's end alone is the next direction check's or the owner's call. Since 2026-12-25 there is more for that slice, at Ante 7 (H116): on five shops of BAVANG07 and BAVANG24, both lost at Ante 8, the board's own chance at the next boss goes from 0.36-0.76 to 0.00 with the perishables' rounds counted (Blueprint, Ice Cream, Supernova), and 3 of 5 first picks move, twice from leaving to a buy, once from a reroll to leaving; not judged. A perishable of yours runs out by the next ante's boss on 148 of the owner's 551 shop visits (27 of 52 seeds; 36 visits at Ante 5 or later) and 106 of the bot's 219 at 412d099 (33); how often it was one that mattered isn't counted. That slice can be built first, by itself: each joker a round's end shrinks or debuffs (`whatif::round_end` lists them) read at the bosses ahead as it will be by then. A start is `patches/gap16-rentals-2026-12-24/fade-scratch.patch` in the fixtures repo, with its limits in the README there.
 

@@ -3193,6 +3193,68 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   *Not the same at a limit:* with a work budget or a deadline the mode gets further before it stops,
   so a run at a budget doesn't pair with one from before it at the same count.
 
+### H117
+
+- **Done 2026-12-25** (gap 28; the queue card "Loyalty Card's turn in the rounds ahead"): every
+  simulated round started at the run's hands played as they are now. The game writes that count on a
+  card as it's made (card.lua `Card:set_ability`), so a new Loyalty Card's first ×4 is its 6th hand and
+  no round of 5 hands or fewer paid it: it added nothing in any blind ahead. The pool's counted from 0,
+  so it read strong or worthless by the run's hands played. Now:
+  - the next blind (or the one in play) takes the count itself;
+  - a later blind takes the count the blinds before it leave: they are played by the simulated player,
+    each from the board as it is but for that count;
+  - a round that stands for any blind to come (By Ante 8, the money's rounds, the outlook) starts at each
+    of the six places as often;
+  - a joker made from its key starts at the run's hands played (`Joker::made`), in `whatif` too, so the
+    shop judge plays a Loyalty Card on offer, which it refused before.
+
+  *Measured against the rounds played one after another* (`whatif::chained`, 400 runs a board, so a
+  difference of about 0.03 is luck): a boss's chance read alone, 150 boards from 76 saved states, the card
+  held or put on in each place of the row. Mean error, old / the even count (below) / as kept:
+
+  | | Boards | Old | Even | Kept |
+  |---|---|---|---|---|
+  | this ante's boss, a blind before it | 80 | 0.061 | 0.033 | 0.039 |
+  | the next ante's boss | 139 | 0.191 | 0.164 | 0.146 |
+  | this ante's, no joker on the board that grows or fades | 11 | 0.058 | 0.016 | 0.009 |
+  | the next ante's, none either | 25 | 0.187 | 0.124 | 0.031 |
+
+  So the count is right where it is all a blind leaves. The error left is the growers' (gap 28: Green
+  Joker, Space Joker, Supernova), all but always low, and it can be large: the owner's board on A7LD1T91
+  Ante 7 beats Ante 8's boss 79% of the time played through and 2% read alone, old and new. One blind
+  later the old reading (0.76) was nearer the chain (0.70) than the new one (0.03) is, by luck of the
+  count. Growing the jokers through the blinds before, for the count alone, took 0.146 to 0.141 and 0.039
+  to 0.035: left to the chain.
+
+  *A first version was wrong, and the shop judge showed it.* It took every later blind at each of the six
+  places as often. Of its 6 moved first choices 1 was judged better, 2 worse, 3 within. The larger loss,
+  BAVANG02 Ante 3, the card in Brainstorm's place (-0.151 ± 0.061): that board wins Ante 4's Big Blind
+  only on the ×4 (100%, 69% without the card), so the boss starts at the cycle's first hand and its 4
+  hands have none: 9% played through, as without the card, where the even count read 67%. How many hands
+  a weak board takes isn't luck. The other, BAVANG09-10 Ante 2, the card for a Seltzer (-0.014 ± 0.003),
+  wasn't traced. Both moves are gone as kept.
+
+  *The picks:* on 22 saved moments that offer the card (10 seeds, one a shop or pack visit) and 10 of
+  the owner's shops that hold it, 5 first choices moved, 4 to the card and 1 from leaving to a reroll
+  (A7LD1T91 a7-r18, held): 1 better (GA74B7U3 a5-r11, the card for a Celestial Pack, +0.032 ± 0.006), 4
+  within two standard errors, none worse. They are 3 shops, two read again behind an open pack; a
+  Polychrome card for an Arcana Pack (A7LD1T91-2 a6-r10) reads a little down both times (-0.017 ± 0.009,
+  -0.011 ± 0.017). The judge stops at the next ante's boss. In a blind (the 60 of the owner's hands
+  holding one that read, 2 seeds): 9 picks moved, 1 better (+3.5%), 5 ties, 2 unclear (Death's target
+  differs by seed: gap 4), 1 the judge couldn't play. Of the fixtures one first pick moved, on that same
+  A7LD1T91 board (Director's Cut to a Jumbo Buffoon Pack): the judge can't play it and why isn't traced.
+  *Cost:* only on a board with the card, or its own row in the pool: the 32 shops +8%, the 60 hands +11%,
+  at worst ×1.5 and ×1.8 (one run after the other on the cloud VM, load not controlled).
+  *Left:* By Ante 8, the money's rounds and the outlook keep the even count, which may read the card too
+  well on a weak board (not measured); a lost blind before is counted to its last hand, though it ends the
+  run; the shops between find nothing; the blind in play is played from a fresh deal at the points, hands
+  and discards left; a skip's side reads its bosses after the skipped blind too, as playing does (tried
+  for the next ante's boss: it moved a skip's value by up to 16% on boards that get through either way;
+  that run's output wasn't kept); in the Big Blind the shops' find is sized on the boss at the count now.
+  Outputs: the fixtures repo's `reviews/loyalty-later-blinds-2026-12-24/`. Fixtures:
+  `loyalty_card_new_counts_past_the_next_blind` (fails without the change),
+  `loyalty_card_spent_before_the_boss` (guards against the first version).
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6

@@ -771,6 +771,7 @@ impl<'a> LongRun<'a> {
                 scored: 0.0,
                 target: 1e300,
                 fresh: true,
+                later: Some(Default::default()),
                 ..Default::default()
             },
             horizon: true,
@@ -2742,7 +2743,9 @@ impl<'a> LongRun<'a> {
     /// discards a round (`deck_round`)
     #[allow(clippy::too_many_arguments)]
     fn deck_stats_s(&self, d: &[Card], dollars: f64, money_once: f64, income: f64, rounds: usize, planets: f64, first: usize, more: (i64, i64, i64)) -> crate::sim::Stats {
-        let (bb, start) = self.deck_round(d, dollars, money_once, income, planets, more);
+        let (bb, mut start) = self.deck_round(d, dollars, money_once, income, planets, more);
+        // (round `first + i` in every way: its cards by the seed, its place in a Loyalty Card's cycle)
+        start.later = Some(crate::sim::Later { first, ..Default::default() });
         crate::sim::round_odds(&bb, &start, rounds, self.ctx.opts.seed.wrapping_add(first as u64 * 7919)).1
     }
 
@@ -3738,6 +3741,9 @@ impl<'a> Ahead<'a> {
         }
         let mut start = super::apply_mods(&sp.start, &[], removed);
         start.target /= find;
+        // (a chain counts its own hands, and the boss alone the ones its earlier blinds take:
+        // `sim::chained_runs_from`)
+        start.later = None;
         start
     }
 

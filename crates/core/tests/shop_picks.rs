@@ -102,7 +102,7 @@ fn joker_step(k: &str, cost: Option<i64>, run: &save::RunState) -> String {
 
 /// `played_as_fresh` for the shop's joker `k`
 fn joker_as_fresh(k: &str, run: &save::RunState, data: &GameData) -> Result<(), String> {
-    played_as_fresh(run.shop.iter().flat_map(|s| &s.jokers).find(|c| c.key == k).map(|c| Joker::from_save(c, data)), k, data)
+    played_as_fresh(run.shop.iter().flat_map(|s| &s.jokers).find(|c| c.key == k).map(|c| Joker::from_save(c, data)), k, run.hands_played, data)
 }
 
 /// A joker's edition as the judge's steps name it
@@ -337,16 +337,17 @@ fn sale_before(o: &advise::ShopOption, k: &str, run: &save::RunState) -> Option<
 /// Whether the judge's joker of that key, a fresh one (`Joker::from_key`), is the card on offer:
 /// one that came with something of its own (To Do List's hand) isn't
 ///
-/// What the engine doesn't score that joker by is no difference: the hands played by then that the
-/// game writes on every card it makes (card.lua `Card:set_ability` `hands_played_at_create`), which
-/// only a Loyalty Card reads, and the counts it keeps up on a joker on offer (`Card:update`: Joker
-/// Stencil's, Swashbuckler's, Throwback's), which the engine works out from the board
-/// (engine/score.rs, the ×Mult the game keeps live, and Swashbuckler's own arm).
-fn played_as_fresh(card: Option<Joker>, key: &str, data: &GameData) -> Result<(), String> {
+/// The judge's is made at the run's hands played (`whatif`'s `Joker::made`), as the game writes on
+/// every card it makes (card.lua `Card:set_ability` `hands_played_at_create`) and only a Loyalty Card
+/// reads: one whose count stands elsewhere isn't fresh. What the engine doesn't score a joker by is no
+/// difference: that count on every other, and the counts the game keeps up on a joker on offer
+/// (`Card:update`: Joker Stencil's, Swashbuckler's, Throwback's), which the engine works out from the
+/// board (engine/score.rs, the ×Mult the game keeps live, and Swashbuckler's own arm).
+fn played_as_fresh(card: Option<Joker>, key: &str, hands_played: i64, data: &GameData) -> Result<(), String> {
     let (Some(mut card), Some(fresh)) = (card, Joker::from_key(key, data)) else { return Ok(()) };
     // (its edition and stickers are the judge's own, `Held`)
     (card.edition, card.eternal, card.sell_value, card.debuff) = (fresh.edition, fresh.eternal, fresh.sell_value, fresh.debuff);
-    if key != "j_loyalty_card" {
+    if key != "j_loyalty_card" || card.hands_played_at_create == hands_played as f64 {
         card.hands_played_at_create = fresh.hands_played_at_create;
     }
     if matches!(key, "j_stencil" | "j_swashbuckler" | "j_throwback") {
@@ -374,7 +375,7 @@ fn own_step(o: &advise::ShopOption, run: &save::RunState, data: &GameData) -> Re
             // (the one of its edition where the pack holds two: "pick Joker (Foil)")
             let named = |c: &save::ItemCard| o.label == format!("pick {}{}", c.name, c.edition.map_or(String::new(), |e| format!(" ({e:?})")));
             let card = run.open_pack.iter().filter(|c| c.key == k).min_by_key(|c| !named(c));
-            played_as_fresh(card.and_then(|c| Joker::from_pack(c, data)), k, data)?;
+            played_as_fresh(card.and_then(|c| Joker::from_pack(c, data)), k, run.hands_played, data)?;
             // (into a full row: the sale the advice makes room with, first)
             let pick = format!("pick:{k}{}", card.and_then(|c| c.edition).map_or("", ed_step));
             Ok(sell_step(o.sell_key.as_deref(), o.sell_index, run).map_or(pick.clone(), |s| format!("{s}+{pick}")))
@@ -705,7 +706,8 @@ fn a_pick_keeps_its_sale_and_whats_not_played_is_said() {
     v["open_pack"] = serde_json::json!([card("j_blueprint", made), card("j_loyalty_card", loyalty), card("j_throwback", throwback), card("j_todo_list", serde_json::json!({"to_do_poker_hand": "Straight", "extra": {"dollars": 4, "poker_hand": "High Card"}}))]);
     let owned = |k: &str| serde_json::json!({"key": k, "name": k, "edition": null, "eternal": false, "perishable": null, "rental": false, "debuff": false, "cost": 2, "sell_value": 1, "ability": {}});
     v["jokers"] = serde_json::json!([owned("j_joker"), owned("j_stencil"), owned("j_joker")]);
-    let run: save::RunState = serde_json::from_value(v).unwrap();
+    v["hands_played"] = 12.into();
+    let mut run: save::RunState = serde_json::from_value(v).unwrap();
     let mut o = advise::analyze(&run, data, None, &advise::Options { sims: 4, ..Default::default() }).options.into_iter().find(|o| o.kind == "skip").unwrap();
     // (The Fool names no sale of its own: the joker its copy's board sells)
     let fool = |last: &str, removed: Vec<usize>| {
@@ -729,6 +731,10 @@ fn a_pick_keeps_its_sale_and_whats_not_played_is_said() {
     assert_eq!(step("tarot", "Judgement", "c_judgement", Some((1, "j_stencil"))).unwrap(), "sell:j_stencil+tarot:c_judgement:0");
     assert_eq!(step("tarot", "Judgement (you have it)", "c_judgement", Some((2, "j_joker"))).unwrap(), "sell:j_joker:3+held:c_judgement");
     assert_eq!(step("tarot", "pick Wraith", "c_wraith", None).unwrap(), "tarot:c_wraith:0");
-    assert!(step("joker", "pick Loyalty Card", "j_loyalty_card", None).unwrap_err().contains("fresh one"));
+    assert_eq!(step("joker", "pick Loyalty Card", "j_loyalty_card", None).unwrap(), "pick:j_loyalty_card");
     assert!(step("joker", "pick To Do List", "j_todo_list", None).unwrap_err().contains("fresh one"));
+    // (a Loyalty Card some hands into its cycle isn't the fresh one the judge plays)
+    run.hands_played = 14;
+    (o.label, o.key) = ("pick Loyalty Card".into(), Some("j_loyalty_card".into()));
+    assert!(judge_option(&o, "", &run, data).unwrap_err().contains("fresh one"));
 }

@@ -2115,14 +2115,22 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 keep_jokers: false, keep_uses: false,
                 pool: None,
                 ordered: false,
+                later: None,
             }
             .dealt(),
             horizon: false,
         });
     }
     let next = run.blinds_to_play().next().map(|b| b.slot.clone());
-    // (the next round played draws with the Juggle Tags held, none while one is in play)
-    let blind_spec = |bl: &crate::save::BlindSlot| -> Spec { upcoming_spec(bl, run, &fresh_deck, if next.as_ref() == Some(&bl.slot) { run.round_start_tags() } else { 0 }) };
+    // (the next round played draws with the Juggle Tags held, none while one is in play; every
+    // other blind, and each while one is in play, is reached after the ones before it)
+    let playing = !specs.is_empty();
+    let blind_spec = |bl: &crate::save::BlindSlot| -> Spec {
+        let is_next = next.as_ref() == Some(&bl.slot);
+        let mut spec = upcoming_spec(bl, run, &fresh_deck, if is_next { run.round_start_tags() } else { 0 });
+        spec.start.later = (playing || !is_next).then(|| sim::Later { blinds: blinds_before(run, Some(&bl.slot)), first: 0 });
+        spec
+    };
     let upcoming: Vec<_> = run.blinds_to_play().collect();
     for (i, bl) in upcoming.iter().enumerate() {
         if !(specs.is_empty() && i == 0) && bl.slot != "Boss" {
@@ -2161,11 +2169,13 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 keep_jokers: false, keep_uses: false,
                 pool: Some(pool),
                 ordered: false,
+                later: Some(sim::Later { blinds: blinds_before(run, None), first: 0 }),
             },
             horizon: true,
         });
     }
-    let ahead: Vec<Spec> = if specs.iter().any(|s| s.in_progress()) { upcoming.iter().map(|bl| blind_spec(bl)).collect() } else { vec![] };
+    // (played on from the board this round leaves, its hands counted: `value::Ahead`)
+    let ahead: Vec<Spec> = if playing { upcoming.iter().map(|bl| blind_spec(bl)).collect() } else { vec![] };
     // This ante's blinds before its hardest round, in the shop and its packs: the ones `specs`
     // holds (the next blind), then the rest still to come (a Big Blind behind the Small)
     let before: Vec<(Spec, Option<usize>)> = if run.screen == crate::save::Screen::Shop || run.screen.in_pack() {
@@ -2414,7 +2424,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
     // Every joker the shop could still offer (`pool`, `per_rarity`: above)
     let joker_share = run.shop_rates.joker_share();
     let slots = run.shop_rates.slots.max(1) as i32;
-    let candidates: Vec<Joker> = pool.iter().filter_map(|k| Joker::from_key(k, data)).collect();
+    let candidates: Vec<Joker> = pool.iter().filter_map(|k| Joker::made(k, data, run.hands_played)).collect();
     // The jokers a round changes, grown or faded as the simulated player's rounds leave them
     // (`value::Growths`): yours to Ante 8, and every one the shop could offer or offers now
     let keys: Vec<&str> = pool.iter().map(String::as_str).chain(offers.iter().map(|o| o.joker.key.as_str())).collect();
@@ -2874,7 +2884,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 };
                 let legends: Vec<f64> = legendary_pool(run, data, sell)
                     .into_iter()
-                    .filter_map(|c| Joker::from_key(&c.key, data))
+                    .filter_map(|c| Joker::made(&c.key, data, run.hands_played))
                     .map(|j| (lr.long_of(&j, sell, 0, false) / base).max(floor))
                     .collect();
                 if legends.is_empty() { floor } else { legends.iter().sum::<f64>() / legends.len() as f64 }
@@ -3709,7 +3719,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         .iter()
         .enumerate()
         .filter_map(|(i, c)| {
-            let j = Joker::from_key(&c.key, data)?;
+            let j = Joker::made(&c.key, data, run.hands_played)?;
             // Money left after buying it is what could pay for its growth
             let (grown, label, fades) = grow_one_ante(&j, &growths, run)?;
             Some((i, grown, label, fades))
@@ -3727,7 +3737,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         }
     }
     let long_mults: Vec<Option<(f64, f64)>> = par_map(&pool_entries, |c| {
-        let mut j = Joker::from_key(&c.key, data)?;
+        let mut j = Joker::made(&c.key, data, run.hands_played)?;
         j.edition = c.edition;
         long_mult(&lr, c, &j, false, None, value::sell_value(c.cost, false))
     });
@@ -3758,7 +3768,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             let mut c = if p.sell_index == Some(s) { p.clone() } else { sc.clone() };
             if !need_reproject && p.sell_index == Some(s) && let Some(sc_f) = scale {
                 c.long_mult = c.long_mult.map(|m| m * sc_f);
-            } else if let Some(mut j) = Joker::from_key(&c.key, data) {
+            } else if let Some(mut j) = Joker::made(&c.key, data, run.hands_played) {
                 j.edition = c.edition;
                 let v = lr_for.long_of(&j, Some(s), c.cost, false) / base;
                 let fl = lr_for.floor_for(c.cost, value::sell_value(c.cost, false), false, &j, Some(s)) * (denom / base);
@@ -4066,7 +4076,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         let made = |kinds: &[(f64, &Candidate)], e: Option<Edition>, g: f64| -> Vec<(f64, f64)> {
             let negative = e == Some(Edition::Negative);
             let sell_of = |c: &Candidate| if full && !negative { c.sell_index } else { None };
-            let jokers: Vec<Option<Joker>> = kinds.iter().map(|(_, c)| Joker::from_key(&c.key, data).filter(|_| placed || negative)).collect();
+            let jokers: Vec<Option<Joker>> = kinds.iter().map(|(_, c)| Joker::made(&c.key, data, run.hands_played).filter(|_| placed || negative)).collect();
             let money = |c: &Candidate, j: &Joker, rental: bool, rounds: f64| {
                 let sells = value::sell_value(c.cost + e.map_or(0, |e| e.extra_cost()), rental);
                 (lr.held_money(value::shop_price(c.cost, rental), sells, rental, j, sell_of(c), rounds).round() as i64, sell_of(c))
@@ -4969,11 +4979,17 @@ fn analysis_notes(ctx: &Ctx, run: &RunState, skips: bool, holds: bool, grows: bo
         // disabled as its blind is set (Chicot, the save's: as `round_unmodelled` reads it)
         .chain(ctx.specs.iter().any(|x| (crate::engine::score::turns_cards_down(&x.blind_key) && !x.start.disabled && !ctx.base.at_blind_set(&x.start).0.blind.disabled) || x.start.pool.as_deref().is_some_and(|p| p.iter().any(|(k, _)| crate::engine::score::turns_cards_down(k)))).then_some(TURNED_DOWN_NOTE))
         .chain((ctx.fresh_deck.iter().any(Card::is_stone) || ctx.base.jokers.iter().any(|j| j.key == "j_marble")).then_some(STONE_NOTE))
+        // a joker that pays by the run's hands played (`Joker::hands_cycle`), yours or on offer
+        .chain((ctx.base.jokers.iter().any(|j| j.hands_cycle().is_some()) || run.shop.iter().flat_map(|s| &s.jokers).map(|j| &j.key).chain(run.open_pack.iter().map(|c| &c.key)).any(|k| Joker::from_key(k, ctx.data).is_some_and(|j| j.hands_cycle().is_some()))).then_some(CYCLE_NOTE))
         .chain((run.hand.len() > sim::ALL_MOVES_MAX).then_some(
             "A big hand: Best play's moves come from the hand's structure (its plays whose cards can all score, and with face-down cards every play holding one, the best few of each kind and then by score now; its structure's discards), not every move; the simulated player's best play looks only at its 16 highest cards.",
         ))
         .collect()
 }
+
+/// Said where you hold a joker that pays by the run's hands played, or one is on offer
+/// (`sim::RoundStart::later`)
+const CYCLE_NOTE: &str = "Loyalty Card's ×4 is read from its count in the blind you're playing, or the next one when you're between blinds. For a later blind, the blinds before it are played to see how many hands they take; by Ante 8 each of its six places counts as often (heuristic).";
 
 /// Said where an eternal joker on offer takes a slot of your row (`LongRun::slot_held`,
 /// `value::ANTE8_SLOTS`)
@@ -8203,7 +8219,7 @@ fn tarot_values(
                     };
                     let (mut p, mut r, mut k) = (0.0, 0.0, 0.0);
                     for key in &keys {
-                        if let Some(j) = Joker::from_key(key, data) {
+                        if let Some(j) = Joker::made(key, data, run.hands_played) {
                             let mut b = base_board.clone();
                             b.jokers.push(j);
                             let (pp, rr) = sim_board(&b, sims);
@@ -8603,6 +8619,19 @@ fn upcoming_spec(bl: &crate::save::BlindSlot, run: &RunState, deck: &[Card], jug
     }
 }
 
+/// The blinds the run plays before this ante's blind `to`, or before the next ante's boss (`None`),
+/// for the hands they take (`sim::Later::blinds`): the one in play (the points it still needs with
+/// the hands and discards left, from a fresh deal: heuristic), this ante's still to come, then the
+/// next ante's Small and Big
+pub(crate) fn blinds_before(run: &RunState, to: Option<&str>) -> std::sync::Arc<[sim::Before]> {
+    let now = run.blind_in_play().map(|b| sim::Before { key: b.key.clone(), target: (b.target - b.scored).max(1.0), left: Some((run.hands_left, run.discards_left, run.round_hand_size())) });
+    let fresh = |key: &str, target: f64| sim::Before { key: key.into(), target, left: None };
+    let ahead = run.blinds_to_play().take_while(|b| to != Some(&b.slot)).map(|b| fresh(&b.key, b.target));
+    let base = crate::save::blind_amount(run.ante + 1, run.blind_scaling) * run.ante_scaling;
+    let next = [("bl_small", 1.0), ("bl_big", 1.5)].map(|(k, m)| fresh(k, base * m));
+    now.into_iter().chain(ahead).chain(next.into_iter().filter(|_| to.is_none())).collect()
+}
+
 /// Blind `key` played from the start with `deck`: a round's hands, discards and hand size before
 /// the blind is set (`round_resets`). All of blind.lua `Blind:set_blind` (hand-size change,
 /// debuffs, The Needle, The Water) and jokers' `setting_blind` (Burglar) come as the round is
@@ -8626,6 +8655,7 @@ fn blind_from_start(key: &str, target: f64, run: &RunState, deck: &[Card]) -> Ro
         keep_jokers: false, keep_uses: false,
         pool: None,
         ordered: false,
+        later: None,
     }
 }
 
@@ -8649,7 +8679,7 @@ fn growths_for(ctx: &Ctx, keys: &[&str], plays: bool) -> value::Growths {
     keys.dedup();
     let pool = par_map(&keys, |k| {
         let mut with = bb.clone();
-        let j = Joker::from_key(k, ctx.data)?;
+        let j = Joker::made(k, ctx.data, ctx.run.hands_played)?;
         let key = joker_order_key(&j);
         with.jokers.push(j);
         let with = ctx.arranged(with);
@@ -8732,7 +8762,7 @@ fn plain_rounds_of(ctx: &Ctx) -> (Board, Vec<RoundStart>) {
 /// This ante's three blinds at their plain sizes, dealt from `deck` (`growth_rounds`)
 pub(crate) fn plain_rounds(run: &RunState, deck: &[Card]) -> Vec<RoundStart> {
     let base = crate::save::blind_amount(run.ante, run.blind_scaling) * run.ante_scaling;
-    [("bl_small", 1.0), ("bl_big", 1.5), ("bl_big", 2.0)].map(|(key, m)| blind_from_start(key, base * m, run, deck)).to_vec()
+    [("bl_small", 1.0), ("bl_big", 1.5), ("bl_big", 2.0)].map(|(key, m)| RoundStart { later: Some(Default::default()), ..blind_from_start(key, base * m, run, deck) }).to_vec()
 }
 
 /// The money each round pays on `b` as the game pays it for how it's played
@@ -8766,7 +8796,7 @@ pub(crate) fn plain_round_cash_dealt(b: &Board, starts: &[RoundStart], n: usize,
                 });
                 let s = dealt.as_ref().unwrap_or(s);
                 bb.draw_round_targets(&s.deck, &mut rng);
-                let r = sim::sim_round(&bb, s, &mut rng);
+                let r = sim::sim_round(&sim::board_in_round(&bb, s, i, seed ^ salt), s, &mut rng);
                 r.won.then(|| r.cash(pay.0, pay.1))
             })
             .collect::<Vec<_>>()
@@ -8782,8 +8812,9 @@ pub(crate) fn plain_round_cash_dealt(b: &Board, starts: &[RoundStart], n: usize,
 fn fresh_round(spec: &Spec, run: &RunState, deck: &[Card]) -> Spec {
     let mut fresh = spec.clone();
     if fresh.in_progress() {
-        // a blind disabled in its round stays so (Chicot, Luchador's or Verdant Leaf's sale)
-        fresh.start = RoundStart { hand_size: run.round_start_hand_size(), disabled: spec.start.disabled, ..blind_from_start(&spec.blind_key, spec.start.target, run, deck) };
+        // a blind disabled in its round stays so (Chicot, Luchador's or Verdant Leaf's sale); it
+        // stands for the rounds you'll play, not this one (`RoundStart::later`)
+        fresh.start = RoundStart { hand_size: run.round_start_hand_size(), disabled: spec.start.disabled, later: Some(Default::default()), ..blind_from_start(&spec.blind_key, spec.start.target, run, deck) };
     }
     fresh.start.deck = deck.to_vec();
     fresh
@@ -9802,6 +9833,7 @@ fn archetype_outlook(
             keep_jokers: false, keep_uses: false,
             pool: None,
             ordered: false,
+            later: Some(Default::default()),
         },
         horizon: true,
     };
@@ -9831,7 +9863,7 @@ fn archetype_outlook(
         // whose removal costs least (`Ctx::removal_rank`); the board it leaves as you'd arrange
         // it (`Ctx::placed`).
         let add_to = |b: &Board, key: &str, replaced: &mut Vec<String>| -> Option<Board> {
-            let j = Joker::from_key(key, data)?;
+            let j = Joker::made(key, data, run.hands_played)?;
             if (b.jokers.len() as i64) < b.joker_slots {
                 return Some(ctx.placed(with_joker(b, j, b.jokers.len())));
             }
@@ -16845,6 +16877,55 @@ mod tests {
         let a = analyze(&r, GameData::bundled(), None, &quick());
         let sharp = a.jokers.iter().find(|j| j.key == "j_card_sharp").expect("owned");
         assert!(sharp.score_share > 0.1, "{}", sharp.score_share);
+    }
+
+    #[test]
+    fn a_new_loyalty_card_pays_in_the_blinds_past_the_next() {
+        // card.lua: a new one's count starts at the hands played as it's made
+        // (`hands_played_at_create`), so its first ×4 is its 6th hand: nothing in the next blind's 4
+        // hands, one hand in six from then on, on offer now or in a shop ahead, however many hands
+        // the run has played
+        let data = GameData::bundled();
+        let reads = |played: i64, on_offer: bool| -> Vec<f64> {
+            let mut r = shop_run(&[("j_joker", None, None)], if on_offer { &["j_loyalty_card"] } else { &[] });
+            r.joker_slots = 3;
+            r.hands_played = played;
+            for j in r.shop.iter_mut().flat_map(|s| &mut s.jokers) {
+                j.ability["hands_played_at_create"] = serde_json::json!(played);
+            }
+            let a = analyze(&r, data, None, &quick());
+            let c = if on_offer { &a.shop } else { &a.pool }.iter().find(|c| c.key == "j_loyalty_card").unwrap_or_else(|| panic!("no Loyalty Card, on offer: {on_offer}")).clone();
+            let base = a.rounds.iter().map(|r| r.reach);
+            // the next blind, this ante's boss, the next ante's: its reach over your board's
+            std::iter::once(c.long_mult.expect("a By Ante 8")).chain(c.reach.iter().zip(base).map(|(x, y)| x / y)).collect()
+        };
+        // (17 hands played: counted from 0, a card made then would pay on the next hand, its 18th)
+        for (played, on_offer) in [(12, true), (17, false)] {
+            let r = reads(played, on_offer);
+            assert_eq!(r.len(), 4, "{r:?}");
+            // (the pool's screened on fewer rounds than your board: about 1 there)
+            assert!((r[1] - 1.0).abs() < if on_offer { 1e-12 } else { 0.1 }, "its ×4 in the next blind's 4 hands, on offer: {on_offer}: {r:?}");
+            assert!(r[2] > 1.2 && r[3] > 1.2 && r[0] > 1.0, "its ×4 in no round past the next, on offer: {on_offer}: {r:?}");
+        }
+    }
+
+    #[test]
+    fn the_blinds_before_a_later_one_are_those_still_to_play() {
+        // `blinds_before`, what `RoundStart::later` counts the hands of
+        let r = shop_run(&[("j_joker", None, None)], &[]);
+        let keys = |v: &[sim::Before]| v.iter().map(|b| b.key.clone()).collect::<Vec<_>>();
+        assert!(blinds_before(&r, Some("Small")).is_empty());
+        assert_eq!(keys(&blinds_before(&r, Some("Boss"))), ["bl_small", "bl_big"]);
+        assert_eq!(keys(&blinds_before(&r, None)), ["bl_small", "bl_big", "bl_wall", "bl_small", "bl_big"]);
+        // the blind in play first, with what's left of it
+        let mut r = r;
+        r.screen = crate::save::Screen::SelectingHand;
+        r.blinds[0].state = "Current".into();
+        (r.hands_left, r.discards_left) = (1, 2);
+        r.current_blind = Some(crate::save::CurrentBlind { key: "bl_small".into(), name: "Small Blind".into(), target: 800.0, scored: 300.0, disabled: false, hands_seen: vec![], only_hand: None });
+        let b = blinds_before(&r, Some("Boss"));
+        assert_eq!(keys(&b), ["bl_small", "bl_big"]);
+        assert_eq!((b[0].target, b[0].left, b[1].left), (500.0, Some((1, 2, 8)), None));
     }
 
     #[test]

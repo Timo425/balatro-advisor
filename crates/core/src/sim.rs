@@ -1437,6 +1437,66 @@ pub struct RoundStart {
     /// (`advise::plain_round_cash_dealt`); a fresh round's only (`play_round`), the cards its
     /// blind's set adds put at drawn places
     pub ordered: bool,
+    /// The round stands for a blind the run reaches after others (every one but the round in play,
+    /// or outside one the next): where a Loyalty Card's count stands by then (`board_in_round`).
+    /// `None`: the run's hands played as the board has them
+    pub later: Option<Later>,
+}
+
+/// The hands the run plays before a round it reaches later (`RoundStart::later`)
+#[derive(Debug, Clone, Default)]
+pub struct Later {
+    /// The blinds played before it, in order, where they're known: this ante's still to come (the
+    /// one in play first), the next ante's Small and Big before its boss. None: any blind of the
+    /// antes ahead, reached after any number of hands
+    pub blinds: std::sync::Arc<[Before]>,
+    /// The round's number counts on from this one: 0 but where a caller deals the rounds from `n`
+    /// on by the seed
+    pub first: usize,
+}
+
+/// A blind played before a round reached later (`Later::blinds`)
+#[derive(Debug, Clone)]
+pub struct Before {
+    pub key: String,
+    /// The points it needs (the one in play: still)
+    pub target: f64,
+    /// The one in play, its rules on the board already: the hands and discards left in it and its
+    /// hand size
+    pub left: Option<(i64, i64, i64)>,
+}
+
+/// `b` as simulated round `i` of `start` (its cards dealt by `seed`) finds it: as it is, or, for a
+/// round reached later (`RoundStart::later`), with the run's hands played further on. The game never
+/// resets that count and only Loyalty Card reads it (card.lua `Card:calculate_joker`,
+/// `Joker::hands_cycle`), so only a board with one is moved on. Where the blinds before it are known
+/// they are played, one after another, each from `b` as it is but for that count (what else a blind
+/// leaves the board isn't carried: docs/design.md gap 28), with `start`'s deck, hand size, hands and
+/// discards. How many hands they take isn't luck: a board that wins a blind with its ×4 starts the
+/// next at the cycle's first hand, and four hands later has had none. Else every six rounds start
+/// once at each place of the cycle, in an order drawn from the seed. Both by the round's number and
+/// seed, so two boards compared round by round are dealt alike in the blinds before too.
+pub(crate) fn board_in_round<'b>(b: &'b Board, start: &RoundStart, i: usize, seed: u64) -> std::borrow::Cow<'b, Board> {
+    let cycle = b.jokers.iter().find_map(Joker::hands_cycle);
+    let (Some(later), Some(n)) = (&start.later, cycle) else { return std::borrow::Cow::Borrowed(b) };
+    // (the round's number and seed as where the rounds are dealt from the first)
+    let (i, seed) = (later.first + i, seed.wrapping_sub(later.first as u64 * 7919));
+    let mut at = Board { goals: None, ..b.clone() };
+    if later.blinds.is_empty() {
+        let mut places: Vec<i64> = (0..n).collect();
+        shuffle(&mut places, &mut Rng::new((seed ^ 0x0063_7963_6c65).wrapping_add((i / n as usize) as u64 * 0x9e37_79b9)));
+        at.hands_played += places[i % n as usize];
+    } else {
+        for (k, x) in later.blinds.iter().enumerate() {
+            let mut before = RoundStart { blind: x.key.clone(), target: x.target, pool: None, later: None, ..start.clone() };
+            if let Some((hands, discards, hand_size)) = x.left {
+                before = RoundStart { hands, discards, hand_size, fresh: false, ..before };
+            }
+            at.hands_played = play_round(&at, &before, &mut round_rng(seed ^ 0x6265_666f_7265, i, k), &[]).1.hands_played;
+        }
+    }
+    at.goals = b.goals.clone();
+    std::borrow::Cow::Owned(at)
 }
 
 /// `hand` with a consumable's card effect done on the cards at `places` (`consumable::apply`) on
@@ -5923,6 +5983,18 @@ pub fn chained_runs_from(b: &Board, rounds: &[RoundStart], from: usize, sims: us
                 board.draw_round_targets(&start.deck, &mut round_rng(seed, i, k));
             }
         }
+        // (the hands they'd take are counted, for a joker that reads the run's: `Joker::hands_cycle`)
+        if board.jokers.iter().any(|j| j.hands_cycle().is_some()) {
+            let mut at = b.clone();
+            for (k, start) in rounds.iter().enumerate().take(from) {
+                let mut rng = round_rng(seed, i, k);
+                if start.fresh {
+                    at.draw_round_targets(&start.deck, &mut rng);
+                }
+                at.hands_played = play_round(&at, start, &mut rng, &[]).1.hands_played;
+            }
+            board.hands_played = at.hands_played;
+        }
         chain_from(board, rounds, from, i, seed, false).is_ok()
     })
 }
@@ -6099,7 +6171,7 @@ pub fn typical_hands_detail(b: &Board, deck: &[Card], hand_size: usize, samples:
 
 /// Rounds `range` one by one, each drawing the same cards as round i of `round_odds`.
 pub fn round_results(b: &Board, start: &RoundStart, range: std::ops::Range<usize>, seed: u64) -> Vec<RoundResult> {
-    range.map(|i| sim_round(b, start, &mut Rng::new(seed.wrapping_add(i as u64 * 7919)))).collect()
+    range.map(|i| sim_round(&board_in_round(b, start, i, seed), start, &mut Rng::new(seed.wrapping_add(i as u64 * 7919)))).collect()
 }
 
 /// Chance of beating a round, from `sims` simulations (same seed → same deals across boards).
@@ -6115,7 +6187,7 @@ pub fn round_odds_in_turn(boards: &[(&Board, &RoundStart)], sims: usize, seed: u
     let run_one = |i: usize| {
         let mut rng = Rng::new(seed.wrapping_add(i as u64 * 7919));
         let (b, start) = boards[i % boards.len()];
-        sim_round(b, start, &mut rng)
+        sim_round(&board_in_round(b, start, i, seed), start, &mut rng)
     };
     let results: Vec<RoundResult> = crate::progress::par_chunks_split(sims, 16, run_one);
     // Win chance on score alone: Mr. Bones' one-off save is reported separately (p_saved),
@@ -6141,7 +6213,7 @@ pub fn round_odds_in_turn(boards: &[(&Board, &RoundStart)], sims: usize, seed: u
 pub fn round_hand_mix(b: &Board, start: &RoundStart, sims: usize, seed: u64) -> Vec<(HandType, f64, f64, f64)> {
     let plays = crate::progress::par_map(&(0..sims).collect::<Vec<_>>(), |&i| {
         let mut rng = Rng::new(seed.wrapping_add(i as u64 * 7919));
-        sim_round(b, start, &mut rng).plays
+        sim_round(&board_in_round(b, start, i, seed), start, &mut rng).plays
     });
     let mut pts = [0.0f64; 12];
     let mut cnt = [0usize; 12];
@@ -9279,6 +9351,118 @@ mod tests {
         assert_eq!(mean(&typical(&["j_joker", "j_card_sharp"], 1)), mean(&typical(&["j_joker"], 1)), "a round of one hand never plays a type again");
         let acrobat = mean(&typical(&["j_joker", "j_acrobat"], 4)) / plain;
         assert!((acrobat - 1.5).abs() < 0.25, "Acrobat's ×3 on the last of 4 hands: {acrobat}");
+    }
+
+    #[test]
+    fn a_round_reached_later_meets_every_turn_of_loyalty_card() {
+        // Four hands a round, no target: a Loyalty Card just made pays its ×4 on the run's 6th hand
+        // (card.lua `Card:calculate_joker`), never in the next round played; in a round reached
+        // later (`RoundStart::later`) on one of its hands in 4 rounds of every 6, wherever its count
+        // stands now
+        let data = crate::data::GameData::bundled();
+        let plain = sample_board(&["j_joker"]);
+        let next = RoundStart { deck: standard_deck(), hand_size: 8, hands: 4, discards: 0, target: 1e300, fresh: true, ..Default::default() };
+        let later = RoundStart { later: Some(Later::default()), ..next.clone() };
+        let totals = |b: &Board, start: &RoundStart| -> Vec<f64> { round_results(b, start, 0..36, 5).iter().map(|r| r.total).collect() };
+        // without one nothing reads the count: the same rounds either way
+        let without = totals(&plain, &next);
+        assert_eq!(totals(&plain, &later), without);
+        for played in [0, 1, 4, 5, 13] {
+            let mut b = plain.clone();
+            b.hands_played = played;
+            b.jokers.push(Joker::made("j_loyalty_card", data, played).unwrap());
+            assert_eq!(totals(&b, &next), without, "a new one in the next round, {played} hands played");
+            let paid: Vec<bool> = totals(&b, &later).iter().zip(&without).map(|(x, y)| x != y).collect();
+            for six in 0..6 {
+                assert_eq!(paid[six * 6..][..6].iter().filter(|&&p| p).count(), 4, "rounds {six}×6 on, {played} hands played: {paid:?}");
+            }
+            // one you hold, its count further on now: its later rounds meet the turns as often
+            b.hands_played = played + 3;
+            let held = totals(&b, &later).iter().zip(&without).filter(|(x, y)| x != y).count();
+            assert_eq!(held, 24, "{played} + 3 hands played");
+        }
+        // rounds dealt on from the 6th by their seed: the same rounds, the place in the cycle too
+        let mut b = plain.clone();
+        b.jokers.push(Joker::made("j_loyalty_card", data, 0).unwrap());
+        let on = RoundStart { later: Some(Later { first: 7, ..Default::default() }), ..later.clone() };
+        let from_7: Vec<f64> = round_results(&b, &on, 0..12, 5u64.wrapping_add(7 * 7919)).iter().map(|r| r.total).collect();
+        assert_eq!(from_7, totals(&b, &later)[7..19]);
+    }
+
+    #[test]
+    fn the_boss_alone_starts_where_the_chains_blinds_leave_loyalty_card() {
+        // `chained_runs_from` plays the rounds before for the hands they take alone, on the chain's own
+        // draws: with nothing else for them to leave, the boss alone is won on every run the chain gets
+        // through it on (it has the runs the first round loses too), whatever `RoundStart::later` says
+        let mut b = sample_board(&["j_joker", "j_loyalty_card"]);
+        b.hands_played = 1;
+        let start = |target: f64, later| RoundStart { deck: standard_deck(), hand_size: 8, hands: 4, discards: 0, target, fresh: true, later, ..Default::default() };
+        let plain = Board { jokers: vec![b.jokers[0].clone()], ..b.clone() };
+        let most = round_results(&plain, &start(1e300, None), 0..200, 5).iter().map(|r| r.total).fold(0.0, f64::max);
+        // (a first round that takes from 1 to 4 hands by its deal)
+        let first_target = most / 3.0;
+        let rounds = [start(first_target, None), start(most, Some(Later::default()))];
+        let taken: std::collections::BTreeSet<i64> = (0..200).map(|i| play_round(&b, &rounds[0], &mut round_rng(5, i, 0), &[]).1.hands_played - 1).collect();
+        assert!(taken.len() >= 3, "{taken:?}");
+        let alone = chained_runs_from(&b, &rounds, 1, 200, 5);
+        let through = chained_runs(&b, &rounds, 200, 5);
+        assert_eq!(through, chained_runs_played(&b, &rounds, 1, &[vec![]], 200, 5).remove(0));
+        let first_won = chained_runs(&b, &rounds[..1], 200, 5);
+        assert_eq!(through, alone.iter().zip(&first_won).map(|(a, f)| *a && *f).collect::<Vec<_>>());
+        let won = |v: &[bool]| v.iter().filter(|&&w| w).count();
+        assert!(won(&alone) > 20, "{}", won(&alone));
+        let first = [start(most, None)];
+        b.hands_played = 0;
+        assert_eq!(chained_runs(&b, &first, 200, 5), chained_runs(&plain, &first, 200, 5));
+        // the blind in play before it: the hands left in it and no more
+        let last = Later { blinds: [Before { key: String::new(), target: 1e300, left: Some((1, 0, 8)) }].into(), first: 0 };
+        assert_eq!(board_in_round(&b, &start(1.0, Some(last)), 0, 5).hands_played, 1);
+    }
+
+    #[test]
+    fn a_blind_won_with_the_x4_leaves_the_next_none() {
+        // The blind before known (`Later::blinds`): one the board only gets through on Loyalty
+        // Card's ×4 ends on it, so the boss after it starts at the cycle's first hand and its 4
+        // hands have no ×4; where any place counts as often it falls in 4 rounds of 6
+        let mut b = sample_board(&["j_joker", "j_loyalty_card"]);
+        b.hands_played = 2;
+        let boss = RoundStart { deck: standard_deck(), hand_size: 8, hands: 4, discards: 0, target: 1e300, fresh: true, ..Default::default() };
+        let plain = Board { jokers: vec![b.jokers[0].clone()], ..b.clone() };
+        let most = round_results(&plain, &boss, 0..60, 5).iter().map(|r| r.total).fold(0.0, f64::max);
+        // (from a count of 2 the ×4 is the blind's 4th hand: only it can score more than `most`)
+        let after = |target: f64| RoundStart { later: Some(Later { blinds: [Before { key: "bl_big".into(), target, left: None }].into(), first: 0 }), ..boss.clone() };
+        for i in 0..60 {
+            // needed: spent, whether the round it is spent in is won or not
+            assert_eq!(board_in_round(&b, &after(most * 1.01), i, 5).hands_played, 6, "round {i}");
+            // not needed: one hand wins, the ×4 still ahead
+            assert_eq!(board_in_round(&b, &after(1.0), i, 5).hands_played, 3, "round {i}");
+        }
+        let (spent, any) = (after(most * 1.01), RoundStart { later: Some(Later::default()), ..boss.clone() });
+        let paid = |start: &RoundStart| round_results(&b, start, 0..60, 5).iter().zip(round_results(&plain, start, 0..60, 5)).filter(|(x, y)| x.total != y.total).count();
+        assert_eq!((paid(&spent), paid(&any)), (0, 40));
+        // nothing else a blind leaves is carried
+        assert_eq!(format!("{:?}", Board { hands_played: 2, ..board_in_round(&b, &spent, 0, 5).into_owned() }), format!("{b:?}"));
+    }
+
+    #[test]
+    fn a_later_rounds_place_in_the_cycle_is_even_however_the_rounds_are_shared() {
+        // `board_in_round`: rounds shared out between several boards or decks by their number meet
+        // every place of Loyalty Card's six, and two blinds of one round (dealt on seeds of their
+        // own) every pair of places, about as often each
+        let mut b = sample_board(&["j_loyalty_card"]);
+        b.hands_played = 0;
+        let later = RoundStart { later: Some(Later::default()), ..Default::default() };
+        let place = |i: usize, seed: u64| board_in_round(&b, &later, i, seed).hands_played as usize;
+        for n in [2, 3, 4, 6, 8, 12, 24, 36] {
+            for k in [0, n - 1] {
+                let mut met = [0usize; 6];
+                (0..300).for_each(|i| met[place(i * n + k, 42)] += 1);
+                assert!(met.iter().all(|&m| (25..=80).contains(&m)), "round {k} of every {n}: {met:?}");
+            }
+        }
+        let mut pairs = [[0usize; 6]; 6];
+        (0..1800).for_each(|i| pairs[place(i, 42)][place(i, 42 ^ 0x1234_5678)] += 1);
+        assert!(pairs.iter().flatten().all(|&m| (20..=85).contains(&m)), "{pairs:?}");
     }
 
     #[test]

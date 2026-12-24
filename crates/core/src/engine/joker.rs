@@ -363,6 +363,20 @@ impl Joker {
         Some(j)
     }
 
+    /// `from_key` as the game makes one now, after `hands_played` hands of the run (card.lua
+    /// `Card:set_ability` writes them on every card it makes: `hands_played_at_create`), so a new
+    /// Loyalty Card starts its cycle at its first hand, as one on offer does
+    pub fn made(key: &str, data: &crate::data::GameData, hands_played: i64) -> Option<Joker> {
+        Some(Joker { hands_played_at_create: hands_played as f64, ..Joker::from_key(key, data)? })
+    }
+
+    /// The hands after which what it scores by the run's hands played comes round again (Loyalty
+    /// Card's cycle, `every + 1`: `counter`); `None` for every other joker, which reads nothing of
+    /// that count
+    pub fn hands_cycle(&self) -> Option<i64> {
+        (self.kind == Kind::Loyalty).then_some(self.extra.every as i64 + 1).filter(|&n| n > 1)
+    }
+
     /// The hand size, hands and discards it gives while held (its `add_to_deck` effects, card.lua
     /// `Card:add_to_deck`, taken back by `remove_from_deck`: in the save's `round_resets` and
     /// hand size once it's yours, so they count for a joker added or removed; Turtle Bean's at
