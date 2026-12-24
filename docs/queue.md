@@ -55,6 +55,37 @@ The Hook: one card order for every pair it could take
 
 ## Queue
 
+## Rich, a tie always goes to leaving the shop, whatever the money is worth
+
+Where: any (the bot's saved shops are on the main PC and in balatro-advisor-data)
+
+_Moved to the top 2026-12-25 on the owner's word._
+
+_In play: at $76 the advice says "next round" though a reroll reads as good or better, shop after shop, until a boss comes that the board can't beat._
+
+Worth: in the bot's 25 runs at 412d099, 17 of its 98 shop analyses at Antes 7-8 with $50 or more, one a shop visit, of 24 visits (6 seeds, 3 of them lost); the bot left at all 17. The owner has raised it twice (below).
+
+_The owner, 2026-12-05, BAVANG15 a3-r6: "okay why does it tell to do next round at 76$? this seems like a huge plunder" (leaving 0.979, a reroll 1.002, Castle 0.996, a tie). It was filed as an amendment to "What's left of gap 36 (a)", whose steps are about the long run's money and never reach the tie rule, so nobody took it up. (On the same run's a6-r11 at $72, after rerolls that found nothing: "right, these rerolls were a waste".) Raised again on 2026-12-25, below._
+
+What's wrong:
+Where leaving can't be told from the options, it's listed first (`rank_options`, D8: "leaving first", as not buying keeps the money for later), so the bot leaves. At Antes 7-8 there is little later left to spend it in. In the 17 shops above a reroll read higher than leaving, by 0.020 on average (0.002 to 0.042); in 11 of them by more than two standard errors of what the rounds show, so the fixed 3% margin (`SHOP_TIE`) is what makes those a tie. In the LLM batch at cd39904 none of 60 such analyses had leaving first: that model walked out earlier, while an option still beat leaving. In the Sonnet batch's BAVANG07 at 27ad520 it was 11 of 34: the model left at 4, used a held Uranus at 2 and bought or rerolled at 5, for small sums (about $10 at a7-r16), and won, which shows nothing by itself. By Ante 8 may pull the other way, reading spending high there ("What's left of gap 13 (b)", (a)).
+
+The owner, 2026-12-25: "there are limited chances for finding good jokers or other upgrades, so later in that sense can just mean never, if you run into a too hard blind before getting a good enough upgrade first (and in the last minute its too expensive to panic reload shops)". The money's walk has the parts (the shops left up to the next ante's boss, a reroll's price rising, jokers bought as they turn up). What may be missed is the sum over shops: the walk credits leaving with money spent in the shops ahead, at any reroll that gains on average, but there the ranking's tie can say leave again. Hypothesis, not shown. What the 412d099 runs did: BAVANG03 carried $80, BAVANG07 $112 and BAVANG24 $100 out of Ante 7's last shop, where leaving read 0.84, 0.79 and 0.88 for Ante 8's boss; at Ante 8's first blind select each board read 0.00 against the boss that came. BAVANG07 then spent it in Ante 8's shops and lost there (0.24 at the boss); BAVANG03's went to $0 by a Wraith from its first pack (inferred from the saves), and BAVANG24's to $1 at The Ox. But BAVANG17 did the same ($88 out of Ante 7, 0.00 at Ante 8's first blind) and found enough in Ante 8's shops to win, and BAVANG23 ($124, most of it also gone at The Ox) needed nothing more. The two numbers aren't the same measure: the first is an average over the bosses that can come and counts the shops before them.
+
+The owner, the same day: "playing yourself into a tight spot by saving excess money seems like an obvious misplay. it makes me ask if the advisor truly thinks there is just an infinite "later" as if its a supermarket with infinite shelves". So leaving on a tie has to be earned by what the money is for, not given by default. Nor is spending always right (the owner again: "what if you rely on economy jokers? and maybe some other situations i cant think of atm"). Money past the interest cap still works:
+- as score: Bull (+2 Chips a dollar), Bootstraps (+2 Mult per $5). BAVANG06 held a Bull in its 3 of the 17 shops, had 0.99 at the boss and won. The advice doesn't take a reroll's price off such a joker's score ("Money jokers played with the money you'd hold at each blind"), so its lead for the reroll reads high there;
+- as a reserve: rent, a boss reroll's $10 (BAVANG24 held a Director's Cut), a dear card the next shops may show;
+- and spending may buy nothing: a board that already beats the bosses ahead, a full row no find improves (the owner's "waste" above).
+The other way, money can go before it's used: The Ox, Wraith. The list is a start, not complete.
+
+Prompt:
+```
+1. A measurement: play such shops both ways, leaving against the reroll (and the best option tied with it), with `BAV_PLAYON` (crates/core/tests/shop_playon.rs; it stops at the next ante's boss, so Ante 7's shops are the ones it follows to Ante 8's boss, but a plain one, not the finisher; its policy goes on shopping after a reroll where `leave` walks out, and buys no packs, planets or tarots in later shops, which probably reads the money kept low: say how far that decides it). First the bot's, on the main PC under ~/.local/share/balatro-advisor (`-shop.jkr`): `bot-colab-split-412d099-b2/shops/` BAVANG03 a7-r15-064, a7-r16-067, a7-r17-072; BAVANG24 a7-r13-085, a7-r14-091; `bot-colab-split-412d099-a3/shops/BAVANG07/` a7-r17-110, a7-r18-113, a7-r19-125; `bot/shops/BAVANG17-6/a7-r14-064`; `bot/shops/BAVANG23-8/` a7-r14-068, a7-r15-070, a7-r16-075. Then the owner's own shops past the cap, Ante 3 on, for what they did (BAVANG15 a3-r6 and a6-r11 among them). One seed's shops count as one situation. Judge a run's shops together too: leaving on every tie from Ante 6 or 7 on against rerolling on every tie, not only one shop at a time. Read the results by what the money was for (the list above), not only on average. A rule to try, not a decision: where leaving keeps nothing the ranking can name, the tie goes to the higher estimate, as an open pack's does (gap 32), and leaving stays first where a joker you hold reads money. Look for cases against it before building.
+2. Prove what is kept per docs/workflow.md step 4.
+
+Done = a rule that says when leaving comes first and why, built; or closed with the numbers of runs played both ways.
+```
+
 ## The docs and this queue, much shorter, in ordinary words
 
 Where: any (docs only)
@@ -1811,35 +1842,6 @@ Prompt:
 3. Level 2: one bot run on Q815VJET (Violet Vessel at Ante 8).
 
 Done = the bot rerolls the boss when the advice says to. Claim it by the queue header's rule; finishing, delete your claim file.
-```
-
-## Rich, a tie always goes to leaving the shop, whatever the money is worth
-
-Where: any (the bot's saved shops are on the main PC and in balatro-advisor-data)
-
-_In play: at $76 the advice says "next round" though a reroll reads as good or better, shop after shop, until a boss comes that the board can't beat._
-
-Worth: in the bot's 25 runs at 412d099, 17 of its 98 shop analyses at Antes 7-8 with $50 or more, one a shop visit, of 24 visits (6 seeds, 3 of them lost); the bot left at all 17. The owner has raised it twice (below).
-
-_The owner, 2026-12-05, BAVANG15 a3-r6: "okay why does it tell to do next round at 76$? this seems like a huge plunder" (leaving 0.979, a reroll 1.002, Castle 0.996, a tie). It was filed as an amendment to "What's left of gap 36 (a)", whose steps are about the long run's money and never reach the tie rule, so nobody took it up. (On the same run's a6-r11 at $72, after rerolls that found nothing: "right, these rerolls were a waste".) Raised again on 2026-12-25, below._
-
-What's wrong:
-Where leaving can't be told from the options, it's listed first (`rank_options`, D8: "leaving first", as not buying keeps the money for later), so the bot leaves. At Antes 7-8 there is little later left to spend it in. In the 17 shops above a reroll read higher than leaving, by 0.020 on average (0.002 to 0.042); in 11 of them by more than two standard errors of what the rounds show, so the fixed 3% margin (`SHOP_TIE`) is what makes those a tie. In the LLM batch at cd39904 none of 60 such analyses had leaving first: that model walked out earlier, while an option still beat leaving. In the Sonnet batch's BAVANG07 at 27ad520 it was 11 of 34: the model left at 4, used a held Uranus at 2 and bought or rerolled at 5, for small sums (about $10 at a7-r16), and won, which shows nothing by itself. By Ante 8 may pull the other way, reading spending high there ("What's left of gap 13 (b)", (a)).
-
-The owner, 2026-12-25: "there are limited chances for finding good jokers or other upgrades, so later in that sense can just mean never, if you run into a too hard blind before getting a good enough upgrade first (and in the last minute its too expensive to panic reload shops)". The money's walk has the parts (the shops left up to the next ante's boss, a reroll's price rising, jokers bought as they turn up). What may be missed is the sum over shops: the walk credits leaving with money spent in the shops ahead, at any reroll that gains on average, but there the ranking's tie can say leave again. Hypothesis, not shown. What the 412d099 runs did: BAVANG03 carried $80, BAVANG07 $112 and BAVANG24 $100 out of Ante 7's last shop, where leaving read 0.84, 0.79 and 0.88 for Ante 8's boss; at Ante 8's first blind select each board read 0.00 against the boss that came. BAVANG07 then spent it in Ante 8's shops and lost there (0.24 at the boss); BAVANG03's went to $0 by a Wraith from its first pack (inferred from the saves), and BAVANG24's to $1 at The Ox. But BAVANG17 did the same ($88 out of Ante 7, 0.00 at Ante 8's first blind) and found enough in Ante 8's shops to win, and BAVANG23 ($124, most of it also gone at The Ox) needed nothing more. The two numbers aren't the same measure: the first is an average over the bosses that can come and counts the shops before them.
-
-The owner, the same day: "playing yourself into a tight spot by saving excess money seems like an obvious misplay. it makes me ask if the advisor truly thinks there is just an infinite "later" as if its a supermarket with infinite shelves". So leaving on a tie has to be earned by what the money is for, not given by default. Nor is spending always right (the owner again: "what if you rely on economy jokers? and maybe some other situations i cant think of atm"). Money past the interest cap still works:
-- as score: Bull (+2 Chips a dollar), Bootstraps (+2 Mult per $5). BAVANG06 held a Bull in its 3 of the 17 shops, had 0.99 at the boss and won. The advice doesn't take a reroll's price off such a joker's score ("Money jokers played with the money you'd hold at each blind"), so its lead for the reroll reads high there;
-- as a reserve: rent, a boss reroll's $10 (BAVANG24 held a Director's Cut), a dear card the next shops may show;
-- and spending may buy nothing: a board that already beats the bosses ahead, a full row no find improves (the owner's "waste" above).
-The other way, money can go before it's used: The Ox, Wraith. The list is a start, not complete.
-
-Prompt:
-```
-1. A measurement: play such shops both ways, leaving against the reroll (and the best option tied with it), with `BAV_PLAYON` (crates/core/tests/shop_playon.rs; it stops at the next ante's boss, so Ante 7's shops are the ones it follows to Ante 8's boss, but a plain one, not the finisher; its policy goes on shopping after a reroll where `leave` walks out, and buys no packs, planets or tarots in later shops, which probably reads the money kept low: say how far that decides it). First the bot's, on the main PC under ~/.local/share/balatro-advisor (`-shop.jkr`): `bot-colab-split-412d099-b2/shops/` BAVANG03 a7-r15-064, a7-r16-067, a7-r17-072; BAVANG24 a7-r13-085, a7-r14-091; `bot-colab-split-412d099-a3/shops/BAVANG07/` a7-r17-110, a7-r18-113, a7-r19-125; `bot/shops/BAVANG17-6/a7-r14-064`; `bot/shops/BAVANG23-8/` a7-r14-068, a7-r15-070, a7-r16-075. Then the owner's own shops past the cap, Ante 3 on, for what they did (BAVANG15 a3-r6 and a6-r11 among them). One seed's shops count as one situation. Judge a run's shops together too: leaving on every tie from Ante 6 or 7 on against rerolling on every tie, not only one shop at a time. Read the results by what the money was for (the list above), not only on average. A rule to try, not a decision: where leaving keeps nothing the ranking can name, the tie goes to the higher estimate, as an open pack's does (gap 32), and leaving stays first where a joker you hold reads money. Look for cases against it before building.
-2. Prove what is kept per docs/workflow.md step 4.
-
-Done = a rule that says when leaving comes first and why, built; or closed with the numbers of runs played both ways.
 ```
 
 ## What's left of gap 13 (b): money past the run's end in shops and skips, and the owner's "win conditions"
