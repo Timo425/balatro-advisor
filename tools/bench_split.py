@@ -28,7 +28,9 @@ moments of an old batch, whose answers must equal this PC's (`check`). A machine
 An LLM's batch (`--agent-model`, `--agent-thinking`: botrun's `--strategy agent` through Mistral Vibe on the
 owner's sign-in) is a series of its own (`agent_play.bench_label`). Its runs aren't the same twice, so its pilot
 checks that every machine plays, not that the runs match. A run the game crashed on is void and played again from
-its start; any move that wasn't the model's own choice is told (!!!) as the run comes home. The
+its start. While the model can't be reached (its allowance, the network) no seed is handed out, and after
+GONE_MAX pauses with no run home the batch stops, for the same command to resume later; a resumed batch also plays
+its failed seeds again. An LLM's batch rents the high-RAM CPU machines unless told otherwise (the owner's word). Any move that wasn't the model's own choice is told (!!!) as the run comes home. The
 pack for the machines holds the Vibe key, so it goes when the batch is done.
 
 This PC plays one thing at a time: a seed starts here only while no other chat plays or tests (`busy`); until
@@ -75,6 +77,8 @@ V5E_AGAIN_S = 3600  # `auto`: none came, so no slot asks before this
 ASK_S = 20 * 60  # a v5e came 5 to 12 minutes after it was asked for (2026-12-22)
 LONELY_S = 3600  # e.g. this PC suspended: an idle v5e costs 3.43 units an hour
 TRIES = 3
+GONE_S = 15 * 60  # the model can't be reached: no seed is handed out for this long
+GONE_MAX = 8  # so many of those with no run home between: the batch stops
 CHECKS = 4
 TIMING = {"elapsed_ms", "steps_ms", "save_age_secs", "live"}  # what differs between two equal analyses
 
@@ -281,15 +285,51 @@ class Split:
         return sum(t["state"] == "waiting" for t in self.s["tasks"])
 
     def back(self, t, why):
-        """A run that gave no result: its seed is the next one handed out, up to TRIES."""
-        t["state"] = "waiting" if t["tries"] < TRIES else "failed"
-        self.say(f"{t['where']}: {t['seed']} {why}; " + ("handed out again" if t["state"] == "waiting" else f"given up after {TRIES} tries"))
+        """A run that gave no result: its seed is the next one handed out, up to TRIES (twice that when it is the
+        model that couldn't be reached, which also pauses the handing out)."""
+        gone = self.gone(t)
+        if gone and not self.paused():
+            self.s["since"].update(gone=int(time.time()), gones=self.s["since"].get("gones", 0) + 1)
+        n = "gone" if gone else "spent"
+        t[n] = t.get(n, 0) + 1
+        t["state"] = "waiting" if t[n] < TRIES * (2 if gone else 1) else "failed"
+        self.say(f"{t['where']}: {t['seed']} {f'THE MODEL IS GONE ({gone})' if gone else why}; "
+                 + ("handed out again" if t["state"] == "waiting" else f"given up after {t[n]} tries")
+                 + (f"; no seed goes out for {GONE_S // 60} minutes" if gone else ""))
         if t["state"] == "waiting" and t["slot"] is None:
             self.s["tasks"].remove(t)
             self.s["tasks"].insert(0, t)
         self.save()
 
+    def gone(self, t):
+        """Why the run stopped, when it did because its model couldn't be reached (agent_play.GONE), else None."""
+        code, log = (self.dir / f"{t['id']}{x}" for x in (".exit", ".log"))
+        if not code.is_file() or code.read_text().strip() != str(agent_play.GONE):
+            return None
+        lines = log.read_text().splitlines() if log.is_file() else []
+        return next((l[:200] for l in reversed(lines) if "session didn't start" in l or "without an answer" in l), "no reason logged")
+
+    def paused(self):
+        """The model can't be reached: no seed handed out, no machine rented."""
+        return self.gave_up() or time.time() - self.s["since"].get("gone", 0) < GONE_S
+
+    def gave_up(self):
+        return self.s["since"].get("gones", 0) >= GONE_MAX
+
+    def again(self, seeds):
+        """A resumed split: its failed seeds have their tries back, and a seed asked for now that it lacks joins it."""
+        for k in ("gone", "gones"):
+            self.s["since"].pop(k, None)
+        for t in self.s["tasks"]:
+            if t["state"] == "failed" and not self.s["since"].get(f"refused {t['slot']}"):
+                t.update(state="waiting", spent=0, gone=0)
+        if not self.s["pilot"]:
+            has = {t["seed"] for t in self.s["tasks"]}
+            self.s["tasks"] += [{"seed": s, "slot": None, "state": "waiting", "tries": 0} for s in seeds if s not in has]
+        self.save()
+
     def done(self, t, r, folder):
+        self.s["since"].pop("gones", None)
         (self.dir / f"{t['id']}.json").write_text(json.dumps(r))
         t.update(state="done", ante=r["ante"], won=r["won"], minutes=r["minutes"], folder=str(folder))
         self.save()
@@ -371,7 +411,7 @@ class Pc:
                 return sp.back(t, "ended with no result" if ended else "stood still" if pid else "was cut off")
             sp.done(t, r, r["states"])
         t = sp.waiting(self.slot)
-        if t:
+        if t and not sp.paused():
             why = busy()
             if why != sp.s["since"].get("busy"):
                 sp.s["since"]["busy"] = why
@@ -416,7 +456,7 @@ class Colab:
 
     def rent(self, alive):
         sp, s = self.sp, self.sp.s
-        if time.time() - s["since"].get(f"rent {self.slot}", 0) < RENT_AGAIN_S or units(sp) > self.max_units:
+        if sp.paused() or time.time() - s["since"].get(f"rent {self.slot}", 0) < RENT_AGAIN_S or units(sp) > self.max_units:
             return
         s["since"][f"rent {self.slot}"] = int(time.time())
         s["rented"] += 1
@@ -507,6 +547,8 @@ class Colab:
                 if not sp.stalled(t, got["size"]):
                     return
                 self.ask(f"kill -- -$(cat /root/split/{i}.pid); pkill -x love; pkill -x balatro-advisor; echo 143 > /root/split/{i}.exit")
+                got["exit"] = "143"
+            (sp.dir / f"{i}.exit").write_text(got["exit"])  # `Split.gone` reads it
             state = self.bring_home(t)
             if state == "retry":
                 return
@@ -517,6 +559,8 @@ class Colab:
             return self.drop("no seed left for it")
         if units(sp) > self.max_units:
             return self.drop(f"about {units(sp):.0f} units spent, over --max-units {self.max_units:g}")
+        if sp.paused():
+            return
         sp.give(self.slot, t, self.where)
         self.launch(t)
 
@@ -672,14 +716,22 @@ def prepare(sp):
     sp.say(f"this PC: built and packed, {len(s['checks'])} check answers")
 
 
+def drop_key(sp):
+    """An LLM batch's pack for the machines holds the Vibe key: gone when no machine needs it (`prepare` makes it anew)."""
+    if sp.s.get("agent"):
+        shutil.rmtree(STAGE / sp.s["label"], ignore_errors=True)
+
+
 def finish(sp):
     s = sp.s
     done = [t for t in s["tasks"] if t["state"] == "done"]
     sp.say(f"finished: {len(done)} of {len(s['tasks'])} runs, {sum(t['won'] for t in done)} won, about {s['units']:.1f} units"
            + "".join(f"; {t['seed']} FAILED" for t in s["tasks"] if t["state"] == "failed"))
-    if s.get("agent"):
-        shutil.rmtree(STAGE / s["label"], ignore_errors=True)
-    elif s["pilot"]:
+    again = [f"{t['seed']} ({t['tries']})" for t in s["tasks"] if t["tries"] > 1]
+    if again:  # an LLM plays a seed differently each time, so one started over is told
+        sp.say(f"started more than once: {', '.join(again)}")
+    drop_key(sp)
+    if s["pilot"] and not s.get("agent"):
         for seed in dict.fromkeys(t["seed"] for t in s["tasks"]):
             sides = {t["slot"]: (t, json.loads((sp.dir / f"{t['id']}.json").read_text())) for t in done if t["seed"] == seed}
             if "pc" not in sides:
@@ -709,7 +761,7 @@ def main():
     p.add_argument("--commit", help="the revision to play (default: a cut split's own, else origin/main's); it must be on GitHub")
     p.add_argument("--seeds", default=",".join(SEEDS), help="which of BAVANG01-25 (default all)")
     p.add_argument("--pilot", metavar="SEEDS", help="every machine plays all of these, then the runs are compared")
-    p.add_argument("--colab", default="auto", help="v5e, cpu or auto (v5e, else cpu), or one for each machine: v5e,cpu; none: this PC alone")
+    p.add_argument("--colab", help="v5e, cpu or auto (v5e, else cpu), or one for each machine: v5e,cpu; none: this PC alone (default: auto, an LLM's batch cpu)")
     p.add_argument("--max-units", type=float, default=40, help="hand a Colab machine no seed past this many units (default %(default)s)")
     p.add_argument("--agent-model", metavar="MODEL", help="an LLM plays, choosing over the advice: its Vibe model id")
     p.add_argument("--agent-thinking", default="high", choices=["low", "medium", "high", "xhigh", "max"])
@@ -746,16 +798,20 @@ def main():
                         print("one was still asked for: it can come up to 10 minutes late, so look at `colab sessions` then")
                     if c.m:
                         c.drop("stopped on request")
+            if not any(sp.s["machines"].values()):
+                drop_key(sp)
         print(cr.colab("sessions")[1])
         return
     git("fetch", "-q", "origin")
     agent = [a.agent_model, a.agent_thinking] if a.agent_model else None
-    cut = [sp for sp in known if sp.s["pilot"] == bool(a.pilot) and sp.s.get("agent") == agent and any(t["state"] in ("waiting", "playing") for t in sp.s["tasks"])]
+    cut = [sp for sp in known if sp.s["pilot"] == bool(a.pilot) and sp.s.get("agent") == agent
+           and any(t["state"] in ("waiting", "playing") + (("failed",) if agent else ()) for t in sp.s["tasks"])]
     if cut and not a.commit:  # main may have moved since: a cut split goes on at its own commit
         a.commit = cut[-1].s["commit"]
     commit = git("rev-parse", (a.commit or "origin/main") + "^{commit}")
     if not git("branch", "-r", "--contains", commit):
         sys.exit(f"{commit[:7]} isn't on GitHub: the machines clone it, so push it first")
+    a.colab = a.colab or ("cpu" if agent else "auto")
     kinds = a.colab.split(",") if "," in a.colab else [a.colab] * 2
     if len(kinds) != 2 or set(kinds) - {"v5e", "cpu", "auto", "none"}:
         p.error("--colab: v5e, cpu, auto or none, one or two of them")
@@ -783,6 +839,7 @@ def main():
         sp.begin(label, commit, tasks, args, bool(pilot), dict(zip(SLOTS[1:], kinds)), agent)
         sp.say(f"{label}: {len(tasks)} runs, in order {', '.join(dict.fromkeys(s for s, _ in tasks))}")
     else:
+        sp.again(pilot or longest_first(seeds, all_runs()))
         sp.say(f"{label}: resumed, {sp.left()} left to hand out")
     prepare(sp)
     pc, machines = Pc(sp), [Colab(sp, slot, a.max_units) for slot in slots[1:]]
@@ -798,6 +855,14 @@ def main():
                 m.drop(str(e))
             except (OSError, ValueError, tarfile.TarError) as e:
                 sp.say(f"Colab {m.slot}: {type(e).__name__}: {e}")
+        if sp.gave_up() and not any(t["state"] == "playing" for t in sp.s["tasks"]):
+            for m in machines if alive is not None else []:
+                if m.m and m.m["phase"] != "asked":
+                    m.drop("the model can't be reached")
+            if not any(m.m for m in machines):
+                drop_key(sp)
+                sp.save()
+                return sp.say(f"STOPPED: the model couldn't be reached {GONE_MAX} times in a row; {sp.left()} seeds left, the same command goes on")
         sp.save()
         time.sleep(POLL_S)
     finish(sp)

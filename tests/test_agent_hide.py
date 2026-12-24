@@ -97,8 +97,46 @@ class NotTheModels(unittest.TestCase):
         play, a = self.agent(iter(["no"] * 20))
         for _ in range(play.FALLBACKS_MAX - 1):
             self.ask(a)
-        with self.assertRaises(SystemExit):
+        with self.assertRaises(SystemExit) as stop:
             self.ask(a)
+        self.assertEqual(stop.exception.code, play.GONE)  # bench_split pauses on it
+
+    def test_the_move_a_reply_ends_on_is_played(self):
+        play, a = self.agent(iter(["MOVE: 0 would keep the money, but\nMOVE: 1\nWHY: the tag\nPLAN: ="]))
+        self.assertEqual((self.ask(a), a.moves[-1][2]), (1, "the tag"))
+
+    def test_a_cli_that_dies_as_it_is_written_to_is_no_crash_of_the_game(self):
+        play, a = self.agent(iter(["MOVE: 0"]))
+        turn, calls = a.Session.turn, []
+
+        def dies_once(*args, **k):
+            calls.append(1)
+            if len(calls) == 1:
+                raise BrokenPipeError("gone")
+            return turn(*args, **k)
+        a.Session.turn = dies_once
+        self.assertEqual((self.ask(a), a.restarts), (0, 1))
+
+    def test_a_web_look_up_is_in_the_runs_log(self):
+        play, a = self.agent(iter(["MOVE: 0"]))
+        turn = a.Session.turn
+        a.Session.turn = lambda *x, **k: {**turn(*x), "calls": {"1": {"kind": "fetch", "title": "web", "rawInput": {"url": "github.com/x"}}}}
+        self.ask(a)
+        self.assertIn("github.com/x", json.loads(a.log.read_text())["turns"][0]["tools"][0])
+
+    def test_vibe_sees_nothing_of_this_machine_but_what_it_needs(self):
+        play, a = self.agent(iter([]))
+        a.cli, got = "vibe", {}
+
+        class Fake:
+            def __init__(self, *x, **k): got.update(k)
+            def start(self): return self
+        a.Session = Fake
+        a._start()
+        home = Path.home()
+        self.assertIn(home, got["hide"])
+        self.assertEqual([p for p in got["read"] if p not in (a.state_dir, home / ".t3/tools/mistral-vibe", home / ".vibe/.env")], [])
+        self.assertFalse([p for p in got["hide"] if home in p.resolve().parents])  # one inside would be remade, its name showing
 
 
 if __name__ == "__main__":

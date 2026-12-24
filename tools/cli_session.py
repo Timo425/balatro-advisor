@@ -36,7 +36,7 @@ HIDE_ALL = [VAULT, HOME / ".t3/userdata",
             HOME / ".gemini/antigravity/implicit", HOME / ".gemini/antigravity-cli/brain",
             HOME / ".gemini/antigravity-cli/conversations", HOME / ".gemini/antigravity-cli/conversation_summaries.db",
             HOME / ".gemini/antigravity-cli/implicit", HOME / ".gemini/GEMINI.md",
-            HOME / ".codex/sessions", HOME / ".codex/history.jsonl", HOME / ".codex/AGENTS.md"]
+            HOME / ".codex/sessions", HOME / ".codex/archived_sessions", HOME / ".codex/history.jsonl", HOME / ".codex/AGENTS.md"]
 WRITABLE = {"claude": [CLAUDE_DIR, HOME / ".claude.json"], "agy": [HOME / ".gemini", HOME / ".config/antigravity"],
             "codex": [HOME / ".codex"]}
 

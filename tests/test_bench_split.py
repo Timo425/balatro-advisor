@@ -190,6 +190,28 @@ class Machines(unittest.TestCase):
             self.sp.give("a", t, "Colab a")
         self.sp.back(t, "died")
         self.assertEqual((t["state"], self.sp.waiting("a")["seed"]), ("failed", "BAVANG02"))
+        self.sp.again(["BAVANG01", "BAVANG02", "BAVANG03"])  # resumed: it has its tries back, and a new seed joins
+        self.assertEqual([(t["seed"], t["state"]) for t in self.sp.s["tasks"]], [(f"BAVANG0{i}", "waiting") for i in (1, 2, 3)])
+        self.assertEqual(t["tries"], bs.TRIES)  # its next run's files don't meet the old ones
+
+    def test_a_model_that_is_gone_pauses_the_batch_and_costs_the_seed_no_try(self):
+        t = self.play()
+        with mock.patch.object(bs.Colab, "bring_home", lambda m, t: "none"):
+            self.step("RUN exit=75 pid=1 up= size=9")
+        self.assertEqual((t["state"], t.get("spent", 0), self.sp.paused()), ("waiting", 0, True))
+        self.step()
+        self.assertIsNone(self.sp.playing("a"))
+        self.sp.s["since"]["gone"] -= bs.GONE_S
+        self.step()
+        self.assertEqual(self.sp.playing("a")["seed"], "BAVANG01")
+
+    def test_a_model_gone_for_long_stops_the_batch_until_a_run_comes_home(self):
+        self.sp.s["since"]["gones"] = bs.GONE_MAX
+        self.assertTrue(self.sp.paused())
+        t = self.sp.s["tasks"][0]
+        t.update(where="x", id="y")
+        self.sp.done(t, {"ante": 1, "won": False, "minutes": 1, "log": [], "ended": "game over"}, "f")
+        self.assertFalse(self.sp.gave_up())
 
 
 if __name__ == "__main__":

@@ -50,6 +50,11 @@ HIDE += [p for p in dict.fromkeys(
 # With them what else names those seeds: the tools' caches and Colab's logs, Vibe's own, the vault's second copy.
 HIDE += [p for d in (REPO.parent, HOME / ".t3/worktrees", HOME / ".cache") for p in sorted(d.glob("balatro-*")) if p.is_dir() and p not in HIDE]
 HIDE += [p for p in (HOME / ".config/colab-cli", HOME / ".vibe/logs", REPO.parent / "obsidian-vault") if p.is_dir()]
+# The other CLIs get only this list, so every new copy of the data has to be named in it: the main PC's mirror of
+# the data in its Drive folder was open to any agent until 2026-12-24.
+HIDE += [p for p in (Path("/media/timo/Storage/Proton Drive/Backups"),) if p.is_dir()]
+# Vibe needs so little of this machine that all of it is closed instead, and what it needs bound back (`_start`).
+CLOSED = [p for p in (HOME, Path("/media"), Path("/mnt")) if p.is_dir()]
 # The game view also has no advisor to run: the installed one and every build of it in the repos.
 HIDE_ADVISOR = [HOME / ".cargo/bin", REPO.parent]
 
@@ -255,6 +260,13 @@ def blind(a, b):
 
 
 FALLBACKS_MAX = 3
+GONE = 75  # botrun's exit code when the model can't be reached (its allowance, the network, its sign-in): not the run's fault
+
+
+class ModelGone(SystemExit):
+    def __init__(self, why):
+        super().__init__(GONE)
+        print(why, flush=True)
 
 
 def not_its_own(counts):
@@ -321,8 +333,12 @@ class Agent:
             read.append(Path(advisor).resolve().parent)
         # the owner's notes and every earlier chat: cli_session hides them itself, from the same list
         chats = [p for p in cli_session.HIDE_ALL if p.is_dir() and cli_session.VAULT not in p.resolve().parents] if self.cli == "vibe" else []
+        hide = HIDE + chats + ([] if self.numbers else HIDE_ADVISOR)
+        if self.cli == "vibe":
+            hide = CLOSED + [p for p in hide if not any(c in p.resolve().parents for c in CLOSED)]
+            read += [p for p in (HOME / ".t3/tools/mistral-vibe", HOME / ".vibe/.env") if p.exists()]
         self.session = self.Session(self.model, self.thinking, self.run_dir / f"{self.cli}{self.restarts or ''}",
-                                    read=read, hide=HIDE + chats + ([] if self.numbers else HIDE_ADVISOR),
+                                    read=read, hide=hide,
                                     user_instructions=False).start()
         intro = (GUIDE if self.numbers else GUIDE_GAME).format(deck=self.deck.title(), stake=self.stake.title(), state=self.state_dir)
         if self.moves:
@@ -347,23 +363,28 @@ class Agent:
                     intro = self._start()
                 except (self.NotStarted, OSError) as e:  # OSError: the sandbox ended before Vibe answered
                     # a run the agent can't take part in isn't this experiment: stop it rather than play the advisor's picks
-                    raise SystemExit(f"the agent's {self.cli} session didn't start: {e}")
+                    raise ModelGone(f"the agent's {self.cli} session didn't start: {e}")
                 msg = intro + "\n\n---\n\n" + text
             else:
                 msg = text if attempt == 0 else "Your answer had no valid MOVE line. End with MOVE: <number>, WHY: and PLAN: lines."
-            r = self.session.turn(msg, timeout=10, idle=90)
-            cmds = [c.get("rawInput", {}).get("command") for c in r["calls"].values() if c.get("kind") == "execute"]
+            try:
+                r = self.session.turn(msg, timeout=10, idle=90)
+            except OSError as e:  # its process died as we wrote to it; botrun would take this for the game's crash
+                r = {"status": "ended", "text": "", "minutes": 0, "tokens": None, "calls": {}, "error": str(e)}
+            cmds = [(c.get("rawInput") or {}).get("command") for c in r["calls"].values() if c.get("kind") == "execute"]
+            # every other tool it used: a web look-up of this public repo must show here
+            tools = [f"{c.get('kind')}: {c.get('title')} {json.dumps(c.get('rawInput'))}"[:400] for c in r["calls"].values() if c.get("kind") != "execute"]
             rec["turns"].append({"status": r["status"], "minutes": r["minutes"], "tokens": r["tokens"], "commands": cmds,
-                                 "reply": r["text"][-1500:]})
+                                 "tools": tools, "reply": r["text"][-1500:]})
             self.counts["minutes"] += r["minutes"]
             self.counts["tokens"] += (r["tokens"] or {}).get("totalTokens", 0)
             if r.get("usd") is not None and "usd" in self.counts:
                 self.counts["usd"] = round(self.counts["usd"] + r["usd"], 4)
-            m = re.search(r"MOVE:\s*[*\[]*\s*(\d+)", r["text"])  # also "MOVE: [1]", as the moves are listed
-            if m and int(m.group(1)) < len(moves):
-                pick = int(m.group(1))
-                why = (re.search(r"WHY:\s*(.+)", r["text"]) or [None, ""])[1].strip()
-                plan = (re.search(r"PLAN:\s*(.+)", r["text"]) or [None, ""])[1].strip()
+            # its last word: a reply can weigh "MOVE: 0" and end on "MOVE: 1" (BAVANG02-7, 2026-12-19)
+            last = lambda pattern: (re.findall(pattern, r["text"]) or [""])[-1].strip()
+            m = last(r"MOVE:\s*[*\[]*\s*(\d+)")  # also "MOVE: [1]", as the moves are listed
+            if m and int(m) < len(moves):
+                pick, why, plan = int(m), last(r"WHY:\s*(.+)"), last(r"PLAN:\s*(.+)")
                 break
             if r["status"] in ("timeout", "ended"):
                 self.session.close()
@@ -385,7 +406,7 @@ class Agent:
               f"\n    why: {why}\n    plan: {plan}", flush=True)
         if self.lost >= FALLBACKS_MAX:
             self.close()
-            raise SystemExit(f"!!! {self.lost} decisions in a row without an answer from {self.model}: the run is stopped, no result")
+            raise ModelGone(f"!!! {self.lost} decisions in a row without an answer from {self.model}: the run is stopped, no result")
         return pick
 
     def blind_text(self, a, b):
