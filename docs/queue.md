@@ -33,13 +33,14 @@ Older checks and finished steps: [queue-history.md](queue-history.md). Words lik
 - *What can start:* 8 cards are claimed. About 10 more share no code with them, and about as many share a file but perhaps not a function: read the claims' `changes:` first. The skip cards (gap 39 (j) first, down to Anaglyph Deck's tags) change the same code and run one after another; so do the shop judge cards (`shop_playon.rs`).
 - *"Not beside X"* in a card: they change the same code. While X is claimed, take the next card; once its claim is released the card is free, whatever is left of X here.
 - *Many advice changes land on each other:* before the final checks, `git fetch` and rebase, and run the before side on that base. Cards that measure first don't have this until they find something.
-- *The bot's benchmark:* no rerun (2026-12-24). The last batch, 412d099 (4 of 25 won, mean ante 5.76), was replayed on 602081d's advice for its 7 shortest seeds: 1 plays differently (BAVANG04, one reroll fewer at Ante 2). Later antes and hands inside a blind weren't replayed; the commits since moved few picks there by their own checks. A new batch is worth its hours once the advice cards claimed on 2026-12-24 have landed. Read it then as a new baseline: it also has the bot's card-order fix (89a30d6), and 3 of 412d099's lost runs died on a hand played in the wrong order.
+- *The bot's benchmark:* no rerun (2026-12-24). The last batch, 412d099 (4 of 25 won, mean ante 5.76), was replayed on 602081d's advice for its 7 shortest seeds: 1 plays differently (BAVANG04, one reroll fewer at Ante 2). Later antes and hands inside a blind weren't replayed; the commits since moved few picks there by their own checks. A new batch is worth its hours once the advice cards claimed on 2026-12-24 have landed. Install the patched `buy` first (parked: "The bot's patched `buy` on the main PC"). Read it then as a new baseline: it also has the bot's card-order fix (89a30d6), and 3 of 412d099's lost runs died on a hand played in the wrong order.
 - *Old batches can read wrong:* botrun reuses a run's folder, so 67 of 277 rows in `bot/runs.jsonl` (counted 2026-12-20) point at folders gone or reused. 56b00e3's are intact; 0e95d7f's and 8faf446's BAVANG23 aren't.
 - *Not the bot's benchmark:* the LLM runs (BAVANG02's, and the batch started on 2026-12-24), 01b59e6's runs on BAVANG23 with a Blueprint and a Brainstorm added, and the runs set up from saved states for a8cc104 and 57dea21.
 
 Finished since the last direction check:
 What's left of gap 21: the edition tags' joker as the shop makes it, one projection for a tag's jokers
 Gap 27's deck half: tarots that build toward a hand, valued by where the deck is heading
+The bot buys both jokers of a pair
 
 ## Queue
 
@@ -468,24 +469,6 @@ Prompt:
 
 Done = the bot's money gap on today's code, measured and split by cause, or shown gone. Claim it by the queue header's rule; finishing, delete your claim file.
 ```
-
-## The bot buys both jokers of a pair
-
-Where: any (a bot run)
-
-_Moved up 2026-12-24 by the direction check: the refused Negative joker first (BalatroBot's `buy`, the notes at the end): 4 jokers the advice ranked first, in 3 of the 412d099 batch's 25 runs, were never bought. The pair's second step after it._
-
-_Found 2026-12-05 by "Shop combos: jokers bought together and future partners" (e60f13a, cloud session)._
-
-Worth: a pair ranks first on 3 of 34 checked shops that show two jokers the money pays for (about 1 in 11 such screens); how far the bot's second buy moves a run there: not measured (the judge puts the advice's own pair +0.077 and +0.019 above the pick it replaced first on two of the three, gap 23). Until the bot follows it, a run's pair is the first joker bought and whatever the next analysis ranks first: on the three that ranks the second step first on I6XKKH65 a2-r3, first but tied with the Spectral Pack on RB51DNGQ a3-r6, tied with leaving on EH6FFRAK a5-r10 (gap 23, 2026-12-05), so the bot's runs already buy most pairs and this card closes the tied cases.
-
-What's wrong: the analysis's top option can be a pair ("A + B", `then` naming the second joker, its `key`, `cost` and sale `sell_index`/`sell_key`). `tools/botrun.py` `take()` buys the option's `key` and sells its `sell_key`, then analyses again, so it carries out the first step only. It should make the second step too (sell `then.sell_key` if set, buy `then.key`), checking the shop still shows it, and report in `not_followed` when the game refuses.
-
-Test level 2: one bot run of about 20 minutes on a seed where a pair ranks first (I6XKKH65's Ante 2 shop is the owner's; any shop the analysis puts a pair first on), the game's refusals and errors read.
-
-_Seen 2026-12-07 by the benchmark's 8faf446 batch (1 of 25 runs): at BAVANG09 a7-r19 ($55, a full row) the pair Gros Michel (Negative) + Blueprint ranked first (0.461); its sale of Card Sharp went through and the buy of the Negative Gros Michel was refused ("joker slots are full. Current: 5, Limit: 5"); the bot then bought Blueprint into the freed slot, and the Negative Gros Michel, ranked first after that, wasn't tried again in that shop (`shop`'s `failed` set keeps a refused option out). The bot's BalatroBot `buy` counts the slots without the Negative edition, where the game lets a Negative joker into a full row (button_callbacks.lua `G.FUNCS.check_for_buy_space`); its `pack` was patched the same way (tools/botrun.py's docstring). Patch `buy` likewise (the original kept as `.bak`)._
-
-_Seen again 2026-12-23 in the 412d099 batch: 4 Negative jokers the advice ranked first refused on a full row in 3 of 25 runs (The Duo and Droll Joker, BAVANG04; Swashbuckler, BAVANG11; Photograph, BAVANG23), over half of all that batch didn't follow (7 items in 5 runs)._
 
 ## A joker made or picked for free read at the price a shop asks for it (Judgement, Wraith, Buffoon packs, the joker tags)
 
@@ -989,6 +972,20 @@ Done = one click on the page saves the questionable state as a fixture with the 
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
 
+## The bot's patched `buy` on the main PC: a Negative joker into full slots
+
+Where: local (the main PC's own bot setup: BotMods and the native one)
+
+_In play: nothing on the page. The bot buys a Negative joker with a full row, as the game lets you._
+
+Worth: 4 jokers the advice ranked first, in 3 of the 412d099 batch's 25 runs, were refused; the LLM batch of 2026-12-24 meets it too (BAVANG10). A batch on the main PC keeps the refusal until this is done, and so doesn't match a cloud run on the same seed.
+
+Cloud sessions have it since 2026-12-24 (`Timo425/balatro-game`'s `native-bot.tar.gz`: only BalatroBot's `buy.lua` differs from the archive before it, its joker slot check, 1 line made 5). To do, with no batch running:
+1. The native setup's `BotMods` is a link to the Steam one here (`tools/colab_run.py` `pack_game`; check with `readlink -f`): one folder, one copy. Back up its `Balatrobot/src/lua/endpoints/buy.lua` as `buy.lua.bak` once, `diff` it with the archive's (only the slot check should differ), and copy the archive's over it. `tools/colab_run.py` sends it on to the rented machines.
+2. The Windows laptop's `BotMods` the same way, when the bot next plays there.
+
+Done = `tools/livecheck.py ~/.local/share/balatro-advisor/bot/shops/BAVANG23-8/a4-r6-027-shop.jkr` buys the Negative Photograph with 5 of 5 slots full.
+
 ## What's left of gap 31: a held Aura, a refused use with no move without it, buying with the slots full, a use beside a tag's pack
 
 Where: any (the bot's native game for the last check: `tools/livecheck.py`)
@@ -1414,9 +1411,9 @@ _Found 2026-12-05 by "Shop combos: jokers bought together and future partners" (
 
 Worth: a pair ranks first on 3 of the 34 shops checked that show two jokers the money pays for (343 of the owner's 2,027 saved shop screens, 162 visits); each item below reaches a part of those, not measured how far.
 
-What's wrong (docs/design.md gap 23's "What's left"): (a) neither joker of a pair is one the money's walk may later sell for a find (`BoardChange::added` none), so it reads a pair low where a later find would beat one; (b) a swap's money left (`money_after`) leaves out its sale's money, a single swap's as a pair's (overlaps gap 17 (b)'s money's walk: check its claim first); (c) the money's walk counts Chaos the Clown's free reroll from `run.jokers` even on an option that sells it (value.rs `money_value_walks`' `chaos`), I6XKKH65 a2-r3's pair sells it; (d) not tried: a perishable joker in a pair (said `not modelled`), three jokers, a Mega Buffoon Pack's two picks, a reroll or a boss reroll on Credit Card's debt (a pair's buys are since 2026-12-23), Credit Card and a joker bought on its debt as one pair, a shop Judgement or Wraith on a full row whose sale would pay for it (still marked "can't afford"; the bot buys before it sells), a sale before the first buy where a free slot would take it, an over-full row; (e) the reroll after the buys, and a reroll against the shop it throws away; (f) `LongRun::past_reached` counts each joker on offer, not a pair. (g) Unproven paths: `in_your_row`'s remap of the second sale where the order advice rearranges the row; "as if bought" takes a shop joker by key, so with two copies on screen it may buy the one the pair didn't value (as a single's does: the card "Two of one joker on offer"). (h) Heuristics: with both jokers used up by Ante 8 the second's place is an empty slot's stand-in, not the typical find; two DNAs' factors multiplied. (i) The unit test `two_jokers_on_screen_are_one_option_bought_together` runs several full analyses (minutes in debug): `pair_sims` on a built `Ctx` would test the room and sale cases faster.
+What's wrong (docs/design.md gap 23's "What's left"): (a) neither joker of a pair is one the money's walk may later sell for a find (`BoardChange::added` none), so it reads a pair low where a later find would beat one; (b) a swap's money left (`money_after`) leaves out its sale's money, a single swap's as a pair's (overlaps gap 17 (b)'s money's walk: check its claim first); (c) the money's walk counts Chaos the Clown's free reroll from `run.jokers` even on an option that sells it (value.rs `money_value_walks`' `chaos`), I6XKKH65 a2-r3's pair sells it; (d) not tried: a perishable joker in a pair (said `not modelled`), three jokers, a Mega Buffoon Pack's two picks, a reroll or a boss reroll on Credit Card's debt (a pair's buys are since 2026-12-23), Credit Card and a joker bought on its debt as one pair, a shop Judgement or Wraith on a full row whose sale would pay for it (still marked "can't afford"; the bot buys before it sells), a sale before the first buy where a free slot would take it, an over-full row; (e) the reroll after the buys, and a reroll against the shop it throws away; (f) `LongRun::past_reached` counts each joker on offer, not a pair. (g) Unproven paths: `in_your_row`'s remap of the second sale where the order advice rearranges the row; "as if bought" takes a shop joker by key, so with two copies on screen it may buy the one the pair didn't value (as a single's does: the card "Two of one joker on offer"). (h) Heuristics: with both jokers used up by Ante 8 the second's place is an empty slot's stand-in, not the typical find; two DNAs' factors multiplied. (j) Ranked again after a pair's first buy, the second isn't always first: not on 4 of the 21 bot shops where a pair led and that could be read. On BAVANG03 a1-r1 Ride the Bus + Odd Todd ranks ×1.07 over Ride the Bus alone, then Odd Todd only ties with keeping the money, below a Buffoon Pack; BAVANG05 a1-r1's Runner the same, after a pair tied with Egg alone; BAVANG12 a4-r11's Space Joker ties with keeping the money; BAVANG08 a3-r7's Blue Joker comes after a sale. Why the two readings differ isn't known: no option is "a joker, then a pack", and each reading is on its own board. On the two Ante 1 shops the shop judge can't tell first joker + pack from the pair (the pack ahead by 0.001 to 0.006, each option's error against leaving 0.04 to 0.055). The bot buys both without asking again. Raw: the fixtures repo's `reviews/2026-12-24-pair-both-jokers-evidence/`. (i) The unit test `two_jokers_on_screen_are_one_option_bought_together` runs several full analyses (minutes in debug): `pair_sims` on a built `Ctx` would test the room and sale cases faster.
 
-Test level 1 (the snapshot, the shop check on the states each reaches, `shop_judge` on the moved picks); runs only where the bot follows pairs ("The bot buys both jokers of a pair").
+Test level 1 (the snapshot, the shop check on the states each reaches, `shop_judge` on the moved picks); the bot buys both jokers of a pair since 2026-12-24.
 
 ## What's left of gap 5: rolled payouts, round targets
 

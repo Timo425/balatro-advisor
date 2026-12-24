@@ -225,7 +225,9 @@ its conclusion here:
   Since 2026-12-22 it buys a shop tarot that goes on cards and holds it until Best play says "use X
   first" (gap 31); a run before then refused each one. Buying it follows the shop's ranking, holding it
   Best play, and one never named keeps its slot without being counted as not followed: read the
-  run's `blind_cards` (bought, used, left at the end) beside `not_followed`. Not followed today: Aura, and any shop
+  run's `blind_cards` (bought, used, left at the end) beside `not_followed`. Since 2026-12-24 it buys both jokers of a pair
+  ranked first (before, the first, then what the next analysis ranked first) and, once BalatroBot's
+  `buy` is patched (`tools/botrun.py`'s docstring), a Negative joker into a full row. Not followed today: Aura, and any shop
   consumable while your consumable slots are full (a planet too, which the game would let you buy and
   use at once).
 - **The same game seed and advisor seed give the same run,** so before and after pair seed by seed.
@@ -4124,9 +4126,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    on one, A7LD1T91 a6-r15 at $94, a joker on screen ranks above leaving: Popcorn for Business
    ×1.043 below the reroll's ×1.052); two jokers that change a card each round (DNA) each count
    their factor measured alone, multiplied (a heuristic); (f) `LongRun::past_reached` (the money past the cap's
-   find) counts each joker on offer, not a pair; (g) the bot carries out only a pair's first
-   step and analyses again, which reaches the second on the three checked but tied on two (the
-   card "The bot buys both jokers of a pair").
+   find) counts each joker on offer, not a pair; (g) ranked again after its first
+   step, a pair's second isn't always ranked first: on 4 of the 21 bot shops with a pair first where
+   that could be read (stored advice; the 4 the same on 69fb3b5, 2026-12-24), why not known; the bot
+   buys both without asking again since then (its parked card, (j)).
 24. **What a Stone card turns into when it stops being one isn't valued.** Since 2026-12-21 no
    text or value reads a Stone card's real rank and suit. The game draws no front on one and its
    tooltip names only the enhancement (card.lua `Card:draw`, common_events.lua

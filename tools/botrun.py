@@ -40,7 +40,8 @@ A run measures the advisor only where the bot follows it. Read runs.jsonl's `not
 (each time the advisor's top choice was one the bot can't take) before reading a run as a
 verdict on the advice. As of 2026-10-24 the bot:
 - follows: plays and discards (Best play's quick pass, 100 simulations where the live page
-  runs 300); joker buys, with the sale the advisor names; planets; rerolls, as many a shop as
+  runs 300); joker buys, with the sale the advisor names, and since 2026-12-24 both jokers of a pair
+  it ranks as one option ("A + B", `buy_second`; before, the first only, then a new analysis); planets; rerolls, as many a shop as
   the advisor ranks above leaving (since 2026-11-01; before, at most 2 a shop and only while $5
   stayed after it, and at most 8 actions a shop);
   Buffoon and Celestial packs and their joker and planet picks, with the sale the advisor
@@ -138,7 +139,10 @@ verdict on the advice. As of 2026-10-24 the bot:
   full slots as the game does (pack.lua, pack.lua.bak; button_callbacks.lua `can_select_card`)
   and ending a pick or a skip back on the blind select, where a pack a skip tag opened closes
   (button_callbacks.lua `end_consumeable`, `PACK_INTERRUPT`; patched 2026-10-31), or its call
-  waits for the shop until the RPC times out; and its `save` writing once no blocking event is
+  waits for the shop until the RPC times out; and its `buy` letting a Negative joker into full slots
+  too (buy.lua; button_callbacks.lua `check_for_buy_space`; patched 2026-12-24 in balatro-game's archive, the original in
+  the archive before it), or the advisor's top
+  option is refused as "joker slots are full" (4 jokers in 3 of the 412d099 batch's 25 runs); and its `save` writing once no blocking event is
   queued (at most 5 s, answered `settled`), as the live mod's file waits (save.lua, save.lua.bak; game.lua `Game:update_shop`;
   patched 2026-10-31), or a shop entered with a Rare Tag is saved before the tag makes its
   joker free (tag.lua `Tag:yep`) and the advisor reads the joker at full price; botrun also
@@ -1105,16 +1109,20 @@ def neutral(o):
 
 
 def sells(o, a):
-    """For the agent's moves: the joker an option sells to make room (`sell_key`), which taking it does too."""
-    if o.get("sell_key") is None or o["kind"] == "sell":
+    """For the agent's moves: the joker an option sells to make room (`sell_key`; a pair's second step's
+    too, `then`), which taking it does too."""
+    if o["kind"] == "sell":
         return ""
-    js = a.get("jokers", [])
-    i = o.get("sell_index")
-    if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(js) and js[i].get("key") == o["sell_key"]:
-        name = js[i]["name"]
-    else:
-        name = next((j["name"] for j in js if j.get("key") == o["sell_key"]), o["sell_key"])
-    return f", selling {name} to make room"
+    js, names = a.get("jokers", []), []
+    for step in (o, o.get("then") or {}):
+        i, key = step.get("sell_index"), step.get("sell_key")
+        if key is None:
+            continue
+        if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(js) and js[i].get("key") == key:
+            names.append(js[i]["name"])
+        else:
+            names.append(next((j["name"] for j in js if j.get("key") == key), key))
+    return f", selling {' and '.join(names)} to make room" if names else ""
 
 
 SELL_UNLOCK_POLL_S = 0.15
@@ -1130,6 +1138,32 @@ def sell_for(o, gs, for_slot=False):
     return True
 
 
+def buy_second(o, was, log):
+    """The second joker of a pair the advisor ranks as one option (`then`: "A + B"), bought right after
+    the first: its own sale made before it, where it names one. `then` names that joker's place in the
+    row before the first step (`was`), whose sale and buy move the places, so it's found again by the
+    game's own id. A step the game refuses, or a shop that no longer shows the joker, raises: the first
+    is bought, so `shop` analyses again and `not_followed` has the pair with the reason."""
+    t, gs = o["then"], rpc("gamestate")
+    try:
+        if index_of_key(gs, "shop", t["key"]) is None:
+            raise RpcError("not in the shop")
+        if t.get("sell_key") is not None:
+            if not can_sell_joker(was, t, for_slot=True):
+                raise RpcError(f"no eligible {t['sell_key']} at place {t.get('sell_index')} to sell")
+            sold = cards(was, "jokers")[t["sell_index"]].get("id")
+            at = next((k for k, j in enumerate(cards(gs, "jokers")) if sold is not None and j.get("id") == sold), None)
+            sell_for({**t, "sell_index": at}, gs, for_slot=True)
+            gs = rpc("gamestate")
+        i = index_of_key(gs, "shop", t["key"])
+        if i is None:
+            raise RpcError("missing from shop after sale")
+        rpc("buy", card=i)
+    except RpcError as e:
+        raise RpcError(f"1st bought, 2nd {t['key']}: {e}") from e
+    log.append(f"buy {o['label']}: 2nd, {t['key']}")
+
+
 def take(o, a, gs, sims, log, force=False):
     """Acts on one shop option if the bot can and it's worth it (`force`: the agent chose it, worth it or
     not): what it did, or None."""
@@ -1140,13 +1174,16 @@ def take(o, a, gs, sims, log, force=False):
         i = index_of_key(gs, "shop", key)
         if i is None:
             return None
+        was = gs  # (the row the pair's second sale names its place in)
         if sell_for(o, gs, for_slot=True):
             gs = rpc("gamestate")
             i = index_of_key(gs, "shop", key)
             if i is None:
                 raise RpcError(f"{key} missing from shop after sale")
         rpc("buy", card=i)
-        log.append(f"buy {o['label']}")
+        log.append(f"buy {o['label']}" + (f": 1st, {key}" if o.get("then") else ""))
+        if o.get("then"):
+            buy_second(o, was, log)
         return "joker"
     if kind == "planet" and held(o):
         use_held(gs, key)
