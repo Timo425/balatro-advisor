@@ -1,26 +1,36 @@
 #!/usr/bin/env python3
-"""Draws README's benchmark picture, docs/images/benchmark.png, from the last full batch.
+"""Puts the benchmark in README.md: the picture (docs/images/benchmark.png), its alt text and the table.
 
-    tools/bench_image.py            # from the logged runs, as `tools/status.py --bench` reads them
-    tools/bench_image.py --print    # the numbers it would draw, nothing written
+    tools/bench_image.py            # after any full batch, the bot's or an LLM's; then commit both files
+    tools/bench_image.py --print    # the table and the alt text, nothing written
 
-A stack of chips per ante, one chip for each run still alive there, and the wins in gold: the
-stacks shrink as runs die, so a better batch is a taller row. The latest batch alone: the older
-ones are in the owner's vault note. After a new batch, run it and update the picture's alt text
-and the benchmark's numbers in README.md: `--print` gives both. The look is Balatro's (its
-interface colours, pixels, the turning red and blue behind its menu), all of it drawn here:
-nothing is taken from the game's files. Needs Pillow."""
+The advice alone is the big picture: a stack of chips per ante, one chip for each run still alive
+there, and the wins in gold, so a better batch is a taller row. Under it each model that played all 25
+seeds choosing over the advice has a row, best first. Both by their latest full batch as
+`tools/status.py --bench` reads them: a new model gets its row by itself, and `status.py` says when
+README lacks one. What a reader must know about one batch goes in NOTES and leaves with that batch.
+The older batches are in the owner's vault note. The look is Balatro's (its interface colours, pixels, the turning red and blue behind
+its menu), all of it drawn here: nothing is taken from the game's files. Needs Pillow."""
 import argparse
+import datetime
 import math
 import random
+import re
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+try:
+    from PIL import Image, ImageDraw
+except ImportError:  # only the drawing needs it: `missing` and --print work without
+    Image = None
 
 import status
 
-OUT = Path(__file__).resolve().parent.parent / "docs/images/benchmark.png"
-W, H, SCALE = 420, 176, 4  # drawn small, each pixel then SCALE wide; README shows it 840 wide
+ROOT = Path(__file__).resolve().parent.parent
+OUT, README = ROOT / "docs/images/benchmark.png", ROOT / "README.md"
+NOTES = {  # by the batch's label
+    "bench-gold-412d099": "The advice-only batch lost three runs to a since-fixed bot bug, and one of its runs was replayed after a time-out.",
+}
+W, SCALE = 420, 4  # drawn small, each pixel then SCALE wide; README shows it 840 wide
 WHITE, GOLD, RED, BLUE = (255, 255, 255), (243, 185, 88), (254, 95, 85), (0, 157, 255)
 PANEL, INSET, SHADOW, GREY = (55, 66, 68), (30, 39, 41), (20, 27, 29), (191, 199, 213)
 FONT = {  # 5 x 7, a row per string
@@ -42,22 +52,39 @@ FONT = {  # 5 x 7, a row per string
     "4": "00010 00110 01010 10010 11111 00010 00010", "5": "11111 10000 11110 00001 00001 10001 01110",
     "6": "01110 10000 10000 11110 10001 10001 01110", "7": "11111 00001 00010 00100 01000 01000 01000",
     "8": "01110 10001 10001 01110 10001 10001 01110", "9": "01110 10001 10001 01111 00001 00001 01110",
+    ".": "0 0 0 0 0 0 1", ",": "00 00 00 00 00 01 10", "-": "000 000 000 111 000 000 000",
+    "+": "00000 00100 00100 11111 00100 00100 00000",
     "/": "00001 00001 00010 00100 01000 10000 10000", " ": "000 000 000 000 000 000 000",
 }
 
 
-def last_batch():
-    """The last benchmark batch with every seed played, as the benchmark is defined (no budget, skips on)."""
-    rows = [r for r in status.bench_rows(status.bot_runs()[0])
-            if not r["budget"] and not r["never_skip"] and not r["agent"] and r["seeds"] == len(status.BENCH_SEEDS)]
-    return rows[-1]
+def players(rows):
+    """Each player's latest batch with every seed played, as the benchmark is defined (no budget,
+    skips on): the advice alone, then the models, the best first."""
+    latest = {}
+    for r in rows:  # oldest first
+        if not r["budget"] and not r["never_skip"] and r["seeds"] == len(status.BENCH_SEEDS):
+            latest[r["agent"]] = r
+    return sorted(latest.values(), key=lambda r: (r["agent"] != "", -r["wins"], -r["mean_ante"]))
+
+
+def name(row):
+    """(who chose, how): "mistral-5-0-nano high" is ("Mistral 5 Nano", "high")."""
+    if not row["agent"]:
+        return "Advice only", ""
+    model, _, how = row["agent"].partition(" ")
+    model = re.sub(r"-20\d{6}$", "", model.split("/")[-1])
+    model = re.sub(r"(?<=\d)-(?=\d)", ".", model).replace("-", " ")
+    words = [re.sub(r"\.0$", "", w) for w in model.split()]
+    return " ".join(w.upper() if w in ("gpt", "glm") else w[:1].upper() + w[1:] for w in words), how
 
 
 def width(body, size=1):
-    return sum(len(FONT[c].split()[0]) + 1 for c in body) * size - size
+    return sum(len(FONT.get(c, FONT[" "]).split()[0]) + 1 for c in body) * size - size
 
 
 def text(d, x, y, body, fill=WHITE, size=1, anchor="left", shadow=SHADOW):
+    body = "".join(c if c in FONT else " " for c in body)
     x -= {"left": 0, "middle": width(body, size) // 2, "right": width(body, size)}[anchor]
     for c in body:
         rows = FONT[c].split()
@@ -71,6 +98,7 @@ def text(d, x, y, body, fill=WHITE, size=1, anchor="left", shadow=SHADOW):
 
 def swirl(img):
     """Paint turned round the middle, red and blue in flat steps."""
+    W, H = img.size
     shades = [(164, 54, 53), (136, 44, 48), (70, 38, 54), (28, 41, 57), (0, 76, 124), (0, 98, 158)]
     px = img.load()
     for y in range(H):
@@ -117,7 +145,11 @@ def alive(row):
     return [sum(a >= ante for a in row["antes"]) for ante in range(1, 9)] + [row["wins"]]
 
 
-def draw(row):
+def draw(rows):
+    """The advice alone on top, each LLM a row of the table under it, on the same columns."""
+    bot, llms = next(r for r in rows if not r["agent"]), [r for r in rows if r["agent"]]
+    top, high = 176, 24  # where the table starts, and a row's height
+    H = top + 18 + high * len(llms) + 16 if llms else 176
     img, rnd = Image.new("RGB", (W, H)), random.Random(8)
     swirl(img)
     d = ImageDraw.Draw(img)
@@ -127,7 +159,7 @@ def draw(row):
     text(d, 72, 20, "ANAGLYPH DECK", anchor="middle")
     text(d, 72, 31, "GOLD STAKE", GOLD, anchor="middle")
     d.rounded_rectangle([16, 48, 128, 140], 4, fill=INSET)
-    wins, of = str(row["wins"]), f"/{row['seeds']}"
+    wins, of = str(bot["wins"]), f"/{bot['seeds']}"
     x = 72 - (width(wins, 8) + 5 + width(of, 3)) // 2
     for by, colour in ((-2, RED), (2, BLUE)):  # the deck's red and blue glasses
         text(d, x + by, 56, wins, colour, 8, shadow=None)
@@ -140,28 +172,102 @@ def draw(row):
     d.rounded_rectangle([148, 23, 404, 147], 4, fill=INSET)
     text(d, 276, 13, "RUNS STILL ALIVE AT EACH ANTE", anchor="middle")
     d.rounded_rectangle([375, 23, 404, 147], 4, fill=(88, 70, 30))
-    for i, n in enumerate(alive(row)):
+    for i, n in enumerate(alive(bot)):
         x, won = 163 + 28 * i + (2 if i == 8 else 0), i == 8
         colours = ((255, 200, 80), (176, 118, 30), WHITE) if won else ((0, 128, 208), (0, 88, 150), (150, 205, 240))
         for k in range(n):
             chip(d, x, 143 - k * CHIP, colours, k == n - 1, rnd)
         text(d, x + 1, 143 - n * CHIP - 16 + (0 if n else 8), str(n), GOLD if won else WHITE, anchor="middle")
         text(d, x + 1, 151, "WON" if won else str(i + 1), GOLD if won else GREY, anchor="middle")
+    if llms:
+        end = top + 18 + high * len(llms)
+        panel(d, [10, top, 410, end + 2])
+        text(d, 72, top + 6, "LLM + ADVICE", GOLD, anchor="middle")
+        for i in range(9):
+            text(d, 164 + 28 * i + (2 if i == 8 else 0), top + 6, "WON" if i == 8 else str(i + 1), GOLD if i == 8 else GREY, anchor="middle")
+    for k, row in enumerate(llms):
+        y = top + 18 + high * k
+        d.rounded_rectangle([16, y, 404, y + high - 4], 4, fill=INSET)
+        d.rounded_rectangle([375, y, 404, y + high - 4], 4, fill=(88, 70, 30))
+        who, how = name(row)
+        who = who.upper()
+        while width(who) > 120 and " " in who:
+            who = who.split(" ", 1)[1]
+        # a second line only where a name alone doesn't tell two rows apart
+        more = "GAME VIEW" if "game view" in how else how.upper() if sum(name(r)[0] == name(row)[0] for r in llms) > 1 else ""
+        text(d, 72, y + (2 if more else 7), who, anchor="middle")
+        if more:
+            text(d, 72, y + 11, more, GREY, anchor="middle")
+        for i, n in enumerate(alive(row)):
+            text(d, 164 + 28 * i + (2 if i == 8 else 0), y + 3, str(n), GOLD if i == 8 else WHITE, 2, anchor="middle")
     return img.resize((W * SCALE, H * SCALE), Image.NEAREST).quantize(64, dither=Image.Dither.NONE)
+
+
+def played(row):
+    d = datetime.date.fromisoformat(row["date"])
+    return f"{d.day} {d:%B %Y}"
+
+
+def full_name(row):
+    who, how = name(row)
+    return f"{who}, {how.replace(' game view', '')} thinking{', game view' if 'game view' in how else ''}" if how else who
+
+
+def blocks(rows):
+    """README's two parts, by their markers."""
+    of = f"of {len(status.BENCH_SEEDS)}"
+    alt = "Benchmark on Anaglyph Deck at Gold Stake, runs won and runs that reached Ante 8: " + "; ".join(
+        f"{full_name(r)}: {r['wins']} and {alive(r)[7]} {of}" for r in rows)
+    table = ["| Who chooses | Won | Reached Ante 8 | Mean ante | Played |", "|---|---|---|---|---|"]
+    table += [f"| {full_name(r)} | {r['wins']} {of} | {alive(r)[7]} {of} | {r['mean_ante']:.2f} | {played(r)}, `{r['commit']}` |" for r in rows]
+    notes = [NOTES[r["label"]] for r in rows if r["label"] in NOTES]
+    return {"picture": f"[![{alt}](docs/images/benchmark.png)](#benchmark)",
+            "table": "\n".join(table + (["", " ".join(notes)] if notes else []))}
+
+
+def marked(part):
+    return re.compile(rf"(<!-- benchmark {part}[^\n]*-->\n)(.*?)(\n<!-- /benchmark {part} -->)", re.S)
+
+
+def shown():
+    """The labels of the batches README shows."""
+    m = re.search(r"<!-- benchmark table: (.*?) -->", README.read_text(encoding="utf-8"))
+    return m[1].split() if m else []
+
+
+def missing():
+    """Whether README's table isn't what the runs here give: a batch it lacks, or a seed played again.
+    Never on a machine without the runs README shows."""
+    every = status.bench_rows(status.bot_runs()[0])
+    if not shown() or set(shown()) - {r["label"] for r in every}:
+        return False
+    return marked("table").search(README.read_text(encoding="utf-8"))[2] != blocks(players(every))["table"]
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--print", action="store_true", help="the numbers and the alt text only")
+    p.add_argument("--print", action="store_true", help="the table and the alt text only")
     args = p.parse_args()
-    row = last_batch()
-    n = alive(row)
-    print(f"alt text: Benchmark, {row['date']}: played by the bot, the advice won {row['wins']} of {row['seeds']} runs on "
-          f"Anaglyph Deck at Gold Stake, and {n[7]} of {row['seeds']} reached Ante 8")
-    print("alive at Antes 1-8, won:", *n, "|", row["commit"])
-    if not args.print:
-        draw(row).save(OUT, optimize=True)
-        print(OUT, f"{OUT.stat().st_size // 1024} KB")
+    every = status.bench_rows(status.bot_runs()[0])
+    rows = players(every)
+    parts = blocks(rows)
+    print(*parts.values(), sep="\n\n")
+    if args.print:
+        return
+    gone = set(shown()) - {r["label"] for r in every}
+    if gone:
+        raise SystemExit(f"README shows batches whose runs aren't on this machine ({', '.join(sorted(gone))}): run it on the main PC")
+    if not Image:
+        raise SystemExit("needs Pillow (the python3-pil package)")
+    body = README.read_text(encoding="utf-8")
+    for part, new in parts.items():
+        body, n = marked(part).subn(lambda m: m[1] + new + m[3], body)
+        if n != 1:
+            raise SystemExit(f"README's `<!-- benchmark {part} -->` markers aren't there once")
+    body = re.sub(r"<!-- benchmark table: .*? -->", f"<!-- benchmark table: {' '.join(r['label'] for r in rows)} -->", body)
+    draw(rows).save(OUT, optimize=True)
+    README.write_text(body, encoding="utf-8")
+    print(f"\nwritten: {OUT.relative_to(ROOT)} ({OUT.stat().st_size // 1024} KB) and README.md")
 
 
 if __name__ == "__main__":

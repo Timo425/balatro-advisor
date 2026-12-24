@@ -1,9 +1,11 @@
 # balatro-advisor
 
 A local advisor for **Balatro**. It reads your run from the game's own files and tells you what to
-play, buy and skip. Here is how a bot does that only follows its advice:
+play, buy and skip. How far its advice gets:
 
-[![Benchmark, 23 December 2026: played by the bot, the advice won 4 of 25 runs on Anaglyph Deck at Gold Stake, and 9 of 25 reached Ante 8](docs/images/benchmark.png)](#benchmark-the-advice-playing-on-its-own)
+<!-- benchmark picture (tools/bench_image.py writes it) -->
+[![Benchmark on Anaglyph Deck at Gold Stake, runs won and runs that reached Ante 8: Advice only: 4 and 9 of 25; Mistral 5 Nano, high thinking: 2 and 6 of 25](docs/images/benchmark.png)](#benchmark)
+<!-- /benchmark picture -->
 
 In a small window that updates as you play, it shows:
 
@@ -40,30 +42,23 @@ the hand you play):
 Built against Balatro 1.0.1o, on Linux (Steam + Proton) and Windows. A one-person project, still
 changing often.
 
-## Benchmark: the advice playing on its own
+## Benchmark
 
-A bot (`tools/botrun.py`, see [docs/development.md](docs/development.md#the-bot)) plays 25 fixed
-seeds on **Anaglyph Deck at Gold Stake**—the game's hardest stake—taking the advisor's top choice
-at every shop, pack, blind and hand, with no human overrides or restarts.
+25 fixed seeds on **Anaglyph Deck at Gold Stake**, the game's hardest stake, played by a
+[bot](docs/development.md#the-bot) that follows the advisor. In the LLM rows a model picks the blinds,
+shops and packs instead, with the advice in front of it (experimental, not packaged yet).
 
-The latest batch (23 December 2026): **4 of 25** won and **9 of 25** at Ante 8 or further, up from 0 and 0 in
-October 2026. For context, the author wins about 1 in 7 Gold Stake runs on this deck with the advisor's
-help. With 25 seeds a few runs either way can be luck. One run, cut off by the bot's own time limit, was
-played again from its start with a longer one.
-
-**An LLM choosing over the advice** (experimental): a language model picks the blinds, shops and packs
-from the advisor's options. It can test a plan with the advisor's own commands and look rules up on the
-web; the advisor still plays every hand. The same 25 seeds:
-
-| Who chooses | Won | Reached Ante 8 | Mean ante | Batch |
+<!-- benchmark table: bench-gold-412d099 llm-gold-cd39904-mistral-5-0-nano-high -->
+| Who chooses | Won | Reached Ante 8 | Mean ante | Played |
 |---|---|---|---|---|
-| The advisor's top choice | 4 of 25 | 9 of 25 | 5.76 | 23 December 2026, 412d099 |
-| Mistral 5 Nano, high thinking | 2 of 25 | 6 of 25 | 5.36 | 24 December 2026, cd39904 |
+| Advice only | 4 of 25 | 9 of 25 | 5.76 | 23 December 2026, `412d099` |
+| Mistral 5 Nano, high thinking | 2 of 25 | 6 of 25 | 5.36 | 24 December 2026, `cd39904` |
 
-The gap is within luck, and the two aren't quite alike: the advice changed a little in between, and the
-first batch had a since-fixed fault in the order it played cards, which lost it three hands shown as sure
-wins. The model went against the advisor's first choice about 1 time in 5. This way of playing isn't
-packaged for other machines yet.
+The advice-only batch lost three runs to a since-fixed bot bug, and one of its runs was replayed after a time-out.
+<!-- /benchmark table -->
+
+With 25 seeds a few runs either way can be luck. The author wins about 1 in 7 on this deck and stake
+with the advisor's help.
 
 **Speed** on a 6-core AMD Ryzen 5 5600: a first answer for a hand appears in ~5 s (full analysis
 in ~30 s), and a shop takes ~35 s. The advisor window updates live with its best answer so far.

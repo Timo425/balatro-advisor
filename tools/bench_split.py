@@ -902,6 +902,8 @@ def main():
         sp.save()
         time.sleep(POLL_S)
     finish(sp)
+    if not pilot:
+        sp.say("then: tools/bench_image.py puts a full batch in README (picture and table); commit it with the vault note's row (tools/status.py --bench)")
     finish_dashboard(dash_reference)
 
 

@@ -484,6 +484,14 @@ def bench_table():
     print("|---|---|---|---|---|---|---|---|")
     for row in bench_rows(runs):
         print("| " + bench_line(row) + " |")
+    readme_lacks()
+
+
+def readme_lacks():
+    """Says when a full batch, the bot's or a model's, isn't in README's picture and table yet, or changed since."""
+    import bench_image  # (it imports this file)
+    if bench_image.missing():
+        print("\nREADME's benchmark isn't up to date with the batches played: run tools/bench_image.py, then commit README.md and docs/images/benchmark.png")
 
 
 def bot(args):
@@ -502,6 +510,7 @@ def bot(args):
               f"the last row ({behind if behind is not None else '?'} commits behind HEAD){stale(days=age_days(last['last']), commits=behind, args=args)}: "
               f"date | commit | wins | mean ante | antes | money A2-5 | most not followed | hours\n  " + bench_line(last)
               + ("" if last["seeds"] == len(BENCH_SEEDS) else f"  (INCOMPLETE: {last['seeds']} of {len(BENCH_SEEDS)} seeds)"))
+    readme_lacks()
     several = files > 1
     valid = [r for r in runs if not r.get("void")]
     print(f"{len(runs)} runs logged, {len(runs) - len(valid)} void (not evidence: tools/botrun.py's docstring)")
