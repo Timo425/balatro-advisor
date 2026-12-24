@@ -1551,7 +1551,7 @@ def blind_select(args, log, skips, a=None):
     err = f" ±{s['error']:.3f}" if "error" in s else ""
     log.append(f"blind a{gs.get('ante_num')} {b.get('slot')} {tag.get('name')}: {s['verdict']} · play {s['play_survive']:.2f}"
                f"×{s['play_next']:.2f} long {s['play_long']:.3f}={pv:.3f} skip {s['skip_survive']:.2f}×{s['skip_next']:.2f}"
-               f" long {s['skip_long']:.3f}{st}={sv:.3f}{err} · {s['tag']}{' · ' + s['held'] if s.get('held') else ''}")
+               f" long {s['skip_long']:.3f}{st}={sv:.3f}{err} · {s['tag']}{' · ' + s['held'] if s.get('held') else ''}{' · the ante nearly lost either way' if s.get('lost') else ''}")
     if AGENT:
         # the advisor bot's own move for comparison: skip on a skip verdict whose tag it follows
         followed = s["verdict"] == "skip" and not (TAGS_NOT_FOLLOWED.get(tag.get("key")) or not s.get("valued", True))

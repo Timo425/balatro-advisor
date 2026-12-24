@@ -294,6 +294,7 @@ function skipBox(bl, tag, a, d, onOffer) {
   const tip = [
     side("Play", s.play_survive, s.play_next, s.play_long),
     side("Skip", s.skip_survive, s.skip_next, s.skip_long),
+    s.lost && s.valued ? `This ante is nearly lost either way: only playing can get you one more shop.` : "",
     s.held || "",
     s.valued ? "" : "The tag itself isn't counted.", s.grows || "",
     n > 1 && s.valued && Math.abs(s.kept - 1) >= 0.005 ? `Playing keeps your ${doubles}: ×${s.kept.toFixed(2)} of its By Ante 8.` : "",

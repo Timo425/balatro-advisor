@@ -2591,6 +2591,58 @@ at the end of this section with the next number.
   7JR7ZTZ6 a3-r7's The Lovers by 3%), using on 1 (Q84UC3NR a5-r13's The World, 7%), the other 11 not told
   apart. The advice holds both, as a tie. Queued.
 
+### H106
+
+- **Done 2026-12-24:** skip-or-play with the ante nearly lost either way (gap 39, the card's (j)).
+  In the 412d099 batch the bot skipped 10 blinds in 6 of 25 runs with both sides' chance through the
+  ante at 3% or less, and all 6 died in that ante, three with $46, $52 and $127 unspent.
+  *The cause:* a chance counts at least three wins in its rounds, and this ante's was floored round
+  by round. Playing has the blind on offer besides the boss, so where neither side got through,
+  playing was charged for that blind on top of the floor and skipping wasn't: up to 33 times over at
+  the bot's 100 rounds. The shop playing keeps was in playing's chance, under the floor on both
+  sides.
+  *Now* the ante has one floor a side, and a side is better only on a chance of its own told from
+  none; with neither, play, as only that can reach the blind's shop. That "play" is the owner's call
+  (2026-12-07), not a finding. A draft said close where the blind on offer is beaten under 3 times
+  in the rounds too, 6 of the 10 above; its review held it against the owner's words, and one such
+  blind was won in the real game (below).
+  On 37 of the bot's saved blind selects with both sides at about 3% or less (24 runs on 13 seeds,
+  100 rounds), the old code against the new: 33 skips became 30 plays (in 12 of them the blind on
+  offer is beaten under 3% too) and 3 skips (their own chance 4-5%); 3 closes became plays, 1
+  stayed. The 33 skips led by ×1.04 to ×54 (median ×5); with one floor for the ante, the 33 with
+  neither side told part by ×0.80 to ×2.23 (median ×1.10), on what comes after the ante alone.
+  *The owner's* saved blind selects (300 rounds): of the 471 with a choice, 43 with a valued tag and
+  a hard ante (the blinds left beaten under 10% together, on the board as it is) were read on the
+  new code, and the 14 of them with a side under 1% on the old too: 3 moved, all skip to play with
+  neither side told (2BTAA2XK Ante 8 Small and 35K1TYBU Ante 5 Small, which the owner played;
+  BLZMQ7NJ Ante 6 Small, which the owner skipped). The other 11 kept their verdict, 7 of them skips
+  on a chance of 4% to 38%.
+  *The line moves with the rounds.* Nine of the bot's states near it (seven of them under it at 100
+  rounds), read again at the page's 300: two stay under it and play (BAVANG04 and BAVANG24 Ante 8
+  Big). Of the other five, played at 100, two still play on a chance of their own (BAVANG03 Ante 8
+  Small 10%, BAVANG10-9 Ante 8 Big 5%), one is close (BAVANG02 Ante 3 Big) and two skip: BAVANG10-9
+  Ante 8 Small (1% playing, 7% skipping) and BAVANG14-11 Ante 5 Small (0.01%, 2%). So the bot, at
+  100 rounds, plays two blinds there that more rounds would skip.
+  *A lead just past the floor* needed its error put right with it. With one floor for the ante and
+  the luck counted down to the floor only, 3 wins in 100 made a skip better (BAVANG14-7 Ante 6 Big,
+  close before and now): the leader's luck counts down to none. The other side's still stops at the
+  floor: a draft let both fall to none, and since the two share their boss rounds the falls
+  cancelled and 4 wins in 100 could read sure (its review;
+  `a_skip_or_play_lead_just_past_the_floor_is_close_on_the_leaders_own_luck`).
+  A tag's own estimate isn't in the error: the skips above that rest on a pack (BAVANG12-12,
+  BAVANG14-7 Ante 5) stand on 0 and 1 boss rounds won of 100. A side that leads with no chance of
+  its own while the other has one is close by the rule; no saved state read here does that, only a
+  unit test.
+  *In the real game* (`tools/livecheck.py`, 100 rounds, up to three blinds): six of these spots,
+  played as advised. Four were lost at the blind played, BAVANG12 Ante 6 won its Small Blind, saw
+  its shop at -$5 and lost at the Big, and BAVANG19-6 Ante 7 won a Small Blind shown at 0% and was
+  stopped in its shop. The bot does what the advice says there; a run each says nothing of whether
+  playing saves runs, and there's no judge of skip verdicts.
+  Fixtures: `skip_or_play_ante_lost_both_ways_keeps_the_shop` (BAVANG04 Ante 8 Big: was skip, now
+  play), `skip_or_play_ante_lost_blind_hopeless_too_plays` (BAVANG24 Ante 8 Big: was skip, now
+  play).
+  Scripts and every output: the fixtures repo's `patches/gap39j-2026-12-24/`.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6
