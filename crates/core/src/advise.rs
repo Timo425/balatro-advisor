@@ -13821,6 +13821,30 @@ mod tests {
     }
 
     #[test]
+    fn the_spare_money_choice_is_each_jokers_own_whichever_is_valued_first() {
+        // A Negative Flash Card on offer beside the plain one the shops may show (or, with
+        // Showman, offer too: on a full row valued on several threads at once). At $50 beside
+        // three jokers and two free slots the plain one's spare money goes to levels, the Negative's to rerolls: each
+        // reads the same valued first, second or alone.
+        let mix = [HandShare { hand: "Pair".into(), share: 1.0, played: 1.0, mean: 1.0 }];
+        let mut r = shop_run(&[("j_joker", None, None), ("j_cavendish", None, None), ("j_half", None, None)], &[]);
+        (r.ante, r.dollars, r.joker_slots) = (4, 50.0, 5);
+        let plain = j("j_flash");
+        let negative = Joker { edition: Some(Edition::Negative), ..plain.clone() };
+        let rerolls = |x: &Joker| {
+            with_long_run_mix(&r, &mix, |lr| {
+                let p = lr.project_as(&|_| true, r.dollars, 0.0, None, Some(x), (0, 0, 0));
+                mults(&lr.fill_long(p, Some(x.clone()), 0.0), "j_flash")[0]
+            })
+        };
+        assert!(rerolls(&negative) > rerolls(&plain), "the two split the money differently: {} {}", rerolls(&negative), rerolls(&plain));
+        let valued = |js: &[&Joker]| with_long_run_mix(&r, &mix, |lr| js.iter().map(|x| lr.long_of(x, None, 5, false)).collect::<Vec<_>>());
+        let (first, second) = (valued(&[&plain, &negative]), valued(&[&negative, &plain]));
+        assert_eq!(first, vec![second[1], second[0]]);
+        assert_eq!(first, vec![valued(&[&plain])[0], valued(&[&negative])[0]]);
+    }
+
+    #[test]
     fn a_growers_label_counts_only_what_it_does_anyway() {
         // A Flash Card for sale: after one ante it grows by the reroll you'd do anyway (that's
         // what its next-ante reach counts); what spare money buys is left to By Ante 8.

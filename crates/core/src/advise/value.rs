@@ -325,8 +325,11 @@ pub(super) struct LongRun<'a> {
     /// The same on fewer rounds (quick screens), by round count
     deck_base_n: Mutex<std::collections::HashMap<usize, crate::sim::Stats>>,
     /// Whether the spare money goes to shop events rather than main-hand levels, by the jokers
-    /// that grow from events (`spare_to_events`)
+    /// bought that grow from events (none: your board's, `spare_to_events`)
     spare_choice: Mutex<std::collections::HashMap<String, bool>>,
+    /// The jokers that grow from events on your projected board (`growers`), where the split was
+    /// chosen for it: a board with no others is split as yours is, whatever was bought
+    spare_yours: Vec<String>,
     /// A joker's decks round by round, by its key (`round_decks`)
     round_decks: Mutex<std::collections::HashMap<String, std::sync::Arc<RoundChange>>>,
     /// The rounds money is measured on (`advise::plain_rounds_of`: your board, this ante's plain
@@ -565,6 +568,11 @@ pub(super) fn event_price(run: &RunState, ev: RunEvent) -> Option<f64> {
     }
 }
 
+/// Whether a shop event adds to what the joker scores (Red Card, Flash Card, Throwback)
+fn grows_from_events(j: &Joker) -> bool {
+    RunEvent::ALL.iter().any(|&ev| j.mult_from(ev) != 0.0 || j.xmult_from(ev) != 0.0)
+}
+
 /// The event money buys on `b`, with its price: the one its jokers grow most from per dollar
 /// (the first in `RunEvent::ALL` on a tie, never the order the jokers sit in); `None` when
 /// none grows. Both money paths use it (`fill_long`): money held and one-off money. Mult per dollar compares +Mult growers only, the only ones money buys
@@ -799,6 +807,7 @@ impl<'a> LongRun<'a> {
             deck_base_n: Mutex::new(Default::default()),
             round_decks: Mutex::new(Default::default()),
             spare_choice: Mutex::new(Default::default()),
+            spare_yours: vec![],
             money_rounds: super::plain_rounds_of(ctx),
             money: Mutex::new(Default::default()),
             round_money: OnceLock::new(),
@@ -984,10 +993,10 @@ impl<'a> LongRun<'a> {
         lr.past_kept = past_kept;
         lr.fates_set = true;
         lr.l0 = l0;
-        // Reuse the split `yours` already chose on the final pass (with `round = None`) so a
-        // later `long_of` on a duplicate shop grower cannot seed `spare_choice` with two copies
-        if let Some((key, choice)) = final_spare {
-            lr.spare_choice.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(key, choice);
+        // The split `yours` already chose on the final pass (with `round = None`) is your board's
+        if let Some((yours, choice)) = final_spare {
+            lr.spare_choice.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(String::new(), choice);
+            lr.spare_yours = yours;
         }
         let lasting = (0..run.jokers.len()).filter(|&i| lr.holds_place(i)).count() as i64;
         // (a Negative that doesn't last, or is sold for its copy, takes its slot with it: `project_as`)
@@ -2023,10 +2032,10 @@ impl<'a> LongRun<'a> {
         self.fill_split_with(p, &[], option, once, events_first).0
     }
 
-    /// `fill_split`, also returning the `(grower_key, events_first)` split chosen when
+    /// `fill_split`, also returning the `(growers, events_first)` split chosen when
     /// `events_first` is `None` and a bought-event grower is on the board
-    fn fill_split_with(&self, p: Projected, pushed: &[Joker], option: Option<Joker>, once: f64, events_first: Option<bool>) -> (Board, Option<(String, bool)>) {
-        let grower_option = option.as_ref().filter(|j| RunEvent::ALL.iter().any(|&ev| j.mult_from(ev) != 0.0 || j.xmult_from(ev) != 0.0)).cloned();
+    fn fill_split_with(&self, p: Projected, pushed: &[Joker], option: Option<Joker>, once: f64, events_first: Option<bool>) -> (Board, Option<(Vec<String>, bool)>) {
+        let bought: Vec<Joker> = pushed.iter().chain(&option).filter(|j| grows_from_events(j)).cloned().collect();
         let Projected { board: mut b, dollars, flow, held, top_base, sales, empty, replaced, rate } = p;
         for j in pushed {
             if j.edition == Some(crate::model::Edition::Negative) {
@@ -2143,8 +2152,8 @@ impl<'a> LongRun<'a> {
                 let first = match events_first {
                     Some(c) => c,
                     None => {
-                        let c = self.spare_to_events(&b, pushed, grower_option, &mut || (finish(levels_first()), finish(events_first_board())));
-                        chosen = Some((Self::grower_key(&b), c));
+                        let c = self.spare_to_events(&b, bought, &mut || (finish(levels_first()), finish(events_first_board())));
+                        chosen = Some((Self::growers(&b), c));
                         c
                     }
                 };
@@ -2176,38 +2185,48 @@ impl<'a> LongRun<'a> {
         self.ctx.arranged(b)
     }
 
-    fn grower_key(board: &Board) -> String {
+    /// The jokers on `board` that grow from shop events, each by its key and what an event adds
+    fn growers(board: &Board) -> Vec<String> {
         let mut growers: Vec<String> = board
             .jokers
             .iter()
-            .filter(|j| RunEvent::ALL.iter().any(|&ev| j.mult_from(ev) != 0.0 || j.xmult_from(ev) != 0.0))
+            .filter(|j| grows_from_events(j))
             .map(|j| format!("{}:{}", j.key, RunEvent::ALL.iter().map(|&ev| j.mult_from(ev)).sum::<f64>()))
             .collect();
         growers.sort();
-        growers.join(",")
+        growers
     }
 
     /// Whether the spare money goes events first rather than levels first, whichever the
     /// projection scores higher (events only when clearly higher: within `compare::EQUAL` it's
-    /// levels, as on a board nothing grows on). Decided once for each set of jokers that grow
-    /// from events, on one board: your projected board with the option that grows (if it's one)
-    /// in the typical find's slot (and `pushed`, a pair's first joker, beside it: `board`'s
-    /// growers are the key, so the decision is made on a board that holds them all), slots
-    /// filled; until the projection knows which of your jokers it lets go, on `board`'s own two
-    /// splits (`these`), not kept.
-    fn spare_to_events(&self, board: &Board, pushed: &[Joker], option: Option<Joker>, these: &mut dyn FnMut() -> (Board, Board)) -> bool {
+    /// levels, as on a board nothing grows on). Decided on one board: yours projected, with the
+    /// jokers `bought` that grow from events beside what you own (one sold for them included,
+    /// even where the event money buys is then another: heuristic; a pair's two in one order
+    /// whichever is asked first), slots filled. Where `board` holds no such joker yours doesn't,
+    /// by name and step (one swapped for another of its name, whatever its edition), it's your
+    /// board's own. Kept by everything the bought ones are (their edition, what they have grown):
+    /// one with an edition on offer and the plain one the shops may show each get their own,
+    /// whichever is asked first and on whichever thread. Until the projection knows which of your
+    /// jokers it lets go, on `board`'s own two splits (`these`), not kept.
+    fn spare_to_events(&self, board: &Board, mut bought: Vec<Joker>, these: &mut dyn FnMut() -> (Board, Board)) -> bool {
         let pick = |(levels, events): (Board, Board)| self.long_score(&events) > self.long_score(&levels) * (1.0 + super::compare::EQUAL);
         if !self.fates_set {
             return pick(these());
         }
-        let key = Self::grower_key(board);
+        let mut left = self.spare_yours.clone();
+        if Self::growers(board).iter().all(|g| left.iter().position(|y| y == g).map(|i| left.swap_remove(i)).is_some()) {
+            bought.clear();
+        }
+        bought.sort_by_cached_key(|j| format!("{j:?}"));
+        let key = bought.iter().map(|j| format!("{j:?}")).collect::<String>();
         let mut cache = self.spare_choice.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(&c) = cache.get(&key) {
             return c;
         }
         let _u = crate::progress::uncounted();
         let p = self.project(&|_| true, self.run.dollars);
-        let c = pick((self.fill_split_with(p.clone(), pushed, option.clone(), 0.0, Some(false)).0, self.fill_split_with(p, pushed, option, 0.0, Some(true)).0));
+        let option = bought.pop();
+        let c = pick((self.fill_split_with(p.clone(), &bought, option.clone(), 0.0, Some(false)).0, self.fill_split_with(p, &bought, option, 0.0, Some(true)).0));
         cache.insert(key, c);
         c
     }
@@ -2536,7 +2555,7 @@ impl<'a> LongRun<'a> {
         // other the option `fill_long` puts in its own slot, as it puts a single's; one the runs
         // use up is that option, so the typical find takes its place as a single's (with both
         // used up, the other's place is an empty slot's stand-in: heuristic); the order changes
-        // nothing else, `spare_to_events` deciding on the board with both)
+        // nothing else, `spare_to_events` deciding on the board with those of them that grow)
         let (g0, g1) = (self.grown_by_end(js[0].0), self.grown_by_end(js[1].0));
         let (pushed, option) = if g0.is_none() { (g1, g0) } else { (g0, g1) };
         let b = self.fill_long_with(p, pushed.as_slice(), option, back - cost as f64);
