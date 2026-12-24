@@ -133,6 +133,8 @@ def _settings(records, state=None):
                 return value.split("=", 1)[1]
         return default
     agent = first.get("agent") or {}
+    if not agent and arg("--agent-model"):  # a batch whose first seed is still being played
+        agent = {"model": arg("--agent-model"), "thinking": arg("--agent-thinking"), "cli": arg("--agent-cli", "vibe")}
     return {
         "deck": first.get("deck") or arg("--deck", "ANAGLYPH" if "--bench" in args else "RED"),
         "stake": first.get("stake") or arg("--stake", "GOLD" if "--bench" in args else "WHITE"),
@@ -181,37 +183,96 @@ def compatibility(current, baseline, current_state=None, baseline_state=None):
                 continue
             old_record = isinstance(timestamp, (int, float)) and not isinstance(timestamp, bool) and 0 < timestamp < broken_before
             if old_record or (prefix and commit.startswith(prefix)):
-                reasons.append(f"baseline {commit or 'record'} predates the {date} comparison break")
+                reasons.append(f"{commit or 'a record'} predates the {date} comparison break")
     return list(dict.fromkeys(reasons))
 
 
-def choose_baseline(current_records, all_records, current_label, seeds, explicit=None, state=None):
-    """An explicit exact label, or the latest complete compatible non-agent bot series."""
-    if explicit and explicit.lower() == "none":
-        return None, []
-    labels = series_labels(all_records)
-    if explicit:
-        records = select_series(all_records, explicit, seeds)
-        if not records:
-            return None, [f"baseline {explicit}: no non-void records"]
-        return records, compatibility(current_records, list(records.values()), state) + ([f"baseline {explicit} is incomplete"] if set(records) != set(seeds) else [])
-    candidates = []
-    for label, rows in labels.items():
-        if label == current_label or label.startswith("llm-gold-"):
-            continue
+# Words of a model id that name its maker or its thinking level rather than the model itself.
+_MAKERS = {"claude", "mistral", "gemini", "gpt", "openai", "deepseek", "zai", "google", "anthropic"}
+_LEVELS = {"none", "low", "medium", "high", "xhigh", "max"}
+
+
+def _version(model):
+    return ".".join(re.findall(r"(?<![a-z\d])v?(\d{1,2})(?!\d)", str(model or "").lower()))
+
+
+def short_name(model):
+    """What a player would call the model: "Nano" for mistral-5-0-nano, "Sonnet" for claude-sonnet-5-5."""
+    words = [w for w in re.split(r"[^a-z0-9.]+", str(model or "").lower()) if w]
+    core = [w for w in words if w not in _MAKERS and w not in _LEVELS and not re.fullmatch(r"v?[\d.]+", w)]
+    if not core:
+        core = [w for w in words if w in _MAKERS][:1] + ([_version(model)] if _version(model) else [])
+    return " ".join(w.upper() if w in ("glm", "gpt") else w.capitalize() for w in core) or "LLM"
+
+
+def _run_identity(label, rows, state=None):
+    """What tells one saved run from another, beyond its short name."""
+    about = _public_description(label, rows, state)
+    model = str(about["model"] or "")
+    maker = next((w for w in re.split(r"[^a-z]+", model.lower()) if w in _MAKERS), None)
+    latest = max(rows, key=lambda r: r.get("time") or 0, default={})
+    commit = str(latest.get("commit") or about["commit"] or "")[:7]
+    return {"label": label, "kind": about["kind"], "model": about["model"], "thinking": about["thinking"],
+            "view": about["view"], "cli": about["cli"], "commit": commit or None,
+            "maker": maker.capitalize() if maker else None, "version": _version(model) or None,
+            "name": short_name(model) if about["kind"] == "llm" else "Bot"}
+
+
+def _tell_apart(runs, current):
+    """Two runs with one short name each say what they differ in; the batch on show keeps its own."""
+    for field in ("maker", "version", "thinking", "view", "cli", "commit"):
+        groups = collections.defaultdict(list)
+        for run in runs:
+            groups[run["name"]].append(run)
+        for name, group in groups.items():
+            values = [run[field] for run in group] + ([current[field]] if current["name"] == name else [])
+            if len(values) > 1 and len(set(values)) > 1:
+                for run in group:
+                    run["name"] = f"{name} {run[field]}" if run[field] else name
+
+
+def completed_runs(current_records, all_records, current_label, seeds, explicit=None, state=None):
+    """(runs, warnings): the finished runs this batch can be compared with, the one shown first in front.
+
+    One run a kind of player, the newest that finished the whole bench under the same settings: the bot, and
+    each model at each setting. An explicit label always counts and comes first."""
+    if (explicit and explicit.lower() == "none") or not seeds:
+        return [], []
+    warnings, newest, whole = [], {}, set(BENCH_SEEDS) | set(seeds)
+    for label in series_labels(all_records):
         selected = select_series(all_records, label, seeds)
-        if set(selected) != set(seeds) or not selected:
-            continue
         rows = list(selected.values())
-        if any(r.get("strategy") == "agent" or r.get("agent") or r.get("budget") or r.get("never_skip") or r.get("deadline_s") for r in rows):
+        # a batch that has played few seeds yet, or a pilot, is no reason to call another part-played run finished
+        if (label in (current_label, explicit) or not whole <= set(select_series(all_records, label))
+                or compatibility(current_records, rows, state)):
             continue
-        if compatibility(current_records, rows, state):
+        # a setting this batch has too makes a run no standard one: it is compared only when named
+        if any(r.get("budget") or r.get("never_skip") or r.get("deadline_s") for r in rows):
             continue
-        candidates.append((max(r.get("time") or 0 for r in rows), label, selected))
-    if not candidates:
-        return None, ["no complete compatible saved bot baseline"]
-    _, label, selected = max(candidates)
-    return selected, []
+        run = {**_run_identity(label, rows), "records": selected}
+        rank = max(r.get("time") or 0 for r in rows), label
+        player = run["kind"], run["model"], run["thinking"], run["view"], run["cli"]
+        if player not in newest or rank > newest[player][0]:
+            newest[player] = rank, run
+    ordered = sorted(newest.values(), key=lambda item: (item[1]["kind"] == "bot", item[0]), reverse=True)
+    runs = [run for _, run in ordered]
+    if explicit:
+        selected = select_series(all_records, explicit, seeds)
+        if selected:
+            rows = list(selected.values())
+            runs.insert(0, {**_run_identity(explicit, rows), "records": selected})
+            warnings = [f"{explicit}: {reason}" for reason in compatibility(current_records, rows, state)]
+            if set(selected) != set(seeds):
+                warnings.append(f"{explicit} is incomplete: {len(selected)} of these {len(seeds)} seeds")
+        else:
+            warnings.append(f"{explicit}: no saved runs of these seeds")
+    if not runs and not warnings:
+        warnings.append("no finished run on disk to compare with")
+    current = _run_identity(current_label, current_records, state)
+    if current["kind"] == "bot":
+        current["name"] = "New"
+    _tell_apart(runs, current)
+    return runs, warnings
 
 
 def _number(value):
@@ -424,18 +485,15 @@ def progress_for(record):
     return {"points": [], "metric": None, "covered": 0, "unpositioned": 0, "source": "unavailable"}
 
 
-def align_metrics(current, baseline):
-    """Use a shared logged metric for a ghost, or withhold an incomparable ghost."""
-    if not current.get("metric") or not baseline.get("metric") or current["metric"] == baseline["metric"]:
-        return
-    if any(p.get("ratio") is not None for p in current.get("points") or []) and any(p.get("ratio") is not None for p in baseline.get("points") or []):
-        for series in (current, baseline):
-            for point in series["points"]:
-                point["value"] = point.get("ratio")
-            series["metric"] = "projected score / target (common fallback)"
-            series["covered"] = sum(p["value"] is not None for p in series["points"])
-    else:
-        baseline.update(points=[], metric=None, covered=0, source="incompatible metric")
+def _ghost(progress):
+    """One saved run's line, small enough to send several a seed: [x, win chance, score / target] a point.
+
+    Which of the two is drawn depends on the lines shown together, so the page picks it."""
+    def short(value):
+        return round(value, 4) if value is not None else None
+    points = [[short(p["x"]), short(p.get("win")), short(p.get("ratio"))] for p in progress.get("points") or []
+              if p.get("win") is not None or p.get("ratio") is not None]
+    return {"points": points, "metric": progress.get("metric"), "source": progress.get("source")}
 
 
 def _same_run_record(left, right):
@@ -797,8 +855,8 @@ def _blind_progress(points, status, state, ante, won):
     return {"slots": slots, "frontier": frontier, "won": won}
 
 
-def _bot_mark(points, status, ante, won):
-    """The baseline's ending-blind tick, using its own log rather than the current run."""
+def _ending_mark(points, status, ante, won):
+    """A saved run's ending-blind tick, using its own log rather than the current run."""
     played = _played_blinds(points)
     blind_names = ("Small Blind", "Big Blind", "Boss Blind")
     if won:
@@ -931,23 +989,20 @@ def _state(record, task):
     return "won" if record.get("won") else "lost" if record.get("ante") is not None else "queued"
 
 
-def _comparison_detail(record, baseline):
-    if not baseline or record.get("won") is None or baseline.get("won") is None:
+def _comparison_detail(record, other):
+    """Who did better on one seed ("current", "other" or "tie") and in what: a win first, then the deeper Ante."""
+    if not other or record.get("won") is None or other.get("won") is None:
         return None, None
-    if bool(record.get("won")) != bool(baseline.get("won")):
-        return ("current" if record.get("won") else "baseline"), "W"
+    if bool(record.get("won")) != bool(other.get("won")):
+        return ("current" if record.get("won") else "other"), "W"
     if record.get("won"):
         return "tie", "tie"
-    a, b = record.get("ante"), baseline.get("ante")
+    a, b = record.get("ante"), other.get("ante")
     if (a or 0) > (b or 0):
         return "current", "deeper"
     if (b or 0) > (a or 0):
-        return "baseline", "deeper"
+        return "other", "deeper"
     return "tie", "tie"
-
-
-def _comparison(record, baseline):
-    return _comparison_detail(record, baseline)[0]
 
 
 def _public_record(record):
@@ -1079,6 +1134,39 @@ def _mean_text(value):
     return f"{value:.2f}" if value is not None else "—"
 
 
+def _saved_cell(record, saved):
+    """A saved run's side of one seed: how it ended, who did better, and its line for the chart."""
+    progress = progress_for(saved)
+    details = legacy_details(saved["_log"]) if saved.get("_log") else None
+    status = _run_status(saved, saved.get("_task") or {"state": "done"}, progress, [], details)
+    comparison, kind = _comparison_detail(record, saved)
+    return {"won": saved.get("won"), "ante": saved.get("ante"), "minutes": saved.get("minutes"),
+            "comparison": comparison, "comparison_kind": kind, "ghost": _ghost(progress),
+            "mark": _ending_mark(progress.get("points") or [], status, saved.get("ante"), saved.get("won"))}
+
+
+def _public_run(run, current_name, done):
+    """A finished run as the page lists it, with the two cards that show when it is the one compared with."""
+    label, name = run["label"], run["name"]
+    full = [r for r in run["records"].values() if r.get("won") is not None or r.get("ante") is not None]
+    wins, mean = sum(bool(r.get("won")) for r in full), _mean_ante(full)
+    pairs = [(cell, cell["runs"][label]) for cell in done if label in cell["runs"]]
+    counts = collections.Counter((other["comparison"], other["comparison_kind"]) for _, other in pairs)
+    ahead, behind = ({kind: counts[side, kind] for kind in ("W", "deeper")} for side in ("current", "other"))
+    same = (f"Same {len(pairs)} seeds: {current_name} mean Ante {_mean_text(_mean_ante([c for c, _ in pairs]))} vs "
+            f"{name} {_mean_text(_mean_ante([o for _, o in pairs]))} "
+            f"(W {sum(bool(c['won']) for c, _ in pairs)}–{sum(bool(o['won']) for _, o in pairs)})")
+    cards = [{"id": "run", "label": name.upper(), "value": f"{wins}/{len(full)} wins",
+              "detail": f"mean Ante {_mean_text(mean)}", "tooltip": f"{label}\n{same}"},
+             {"id": "h2h", "label": "HEAD-TO-HEAD",
+              "value": f"{current_name} {sum(ahead.values())}–{sum(behind.values())} {name}",
+              "detail": f"W {ahead['W']}–{behind['W']} · deeper {ahead['deeper']}–{behind['deeper']} · "
+                        f"{counts['tie', 'tie']} ties",
+              "tooltip": f"{len(pairs)} paired finished seeds"}]
+    return {**{key: run[key] for key in ("label", "name", "kind", "model", "thinking", "commit")},
+            "wins": wins, "done": len(full), "mean_ante": mean, "same_seeds": same, "cards": cards}
+
+
 def build_payload(source, baseline=None, data_dir=DATA):
     """A JSON-safe, capability-driven snapshot; all batch inputs are read-only."""
     loaded = load_source(source, data_dir)
@@ -1092,15 +1180,11 @@ def build_payload(source, baseline=None, data_dir=DATA):
     description = _public_description(label, current_records, state)
     description.update(seeds=seeds or description["seeds"], active=loaded["active"], pilot=loaded["pilot"])
     all_records = loaded["all_records"]
-    if baseline is None:
-        baseline_records, warnings = choose_baseline(current_records, all_records, label, seeds, state=state)
-    elif isinstance(baseline, str):
-        baseline_records, warnings = choose_baseline(current_records, all_records, label, seeds, baseline, state)
-    else:
-        baseline_records, warnings = baseline, compatibility(current_records, list(baseline.values()), state)
-    if baseline_records:
-        baseline_records = attach_saved_logs(baseline_records, data_dir)
-    baseline_label = next((r.get("label") for r in (baseline_records or {}).values() if r.get("label")), None) if baseline_records else None
+    runs, warnings = completed_runs(current_records, all_records, label, seeds, baseline, state)
+    for run in runs:
+        run["records"] = attach_saved_logs(run["records"], data_dir)
+    current_name = short_name(description["model"]) if description["kind"] == "llm" else "New"
+    description["current_name"] = current_name
     description["warnings"] = warnings
     public_cells, anomalies = [], []
 
@@ -1110,11 +1194,8 @@ def build_payload(source, baseline=None, data_dir=DATA):
                           "seed": seed or "batch", "worker": worker or "queue",
                           "message": re.sub(r"\s+", " ", str(message)).strip()})
 
-    comparisons, comparison_kinds = collections.Counter(), collections.Counter()
-    empty_progress = {"points": [], "metric": None, "covered": 0, "unpositioned": 0, "source": "none"}
     for key, task, record in cells:
         seed = task.get("seed") or record.get("seed")
-        base = (baseline_records or {}).get(seed)
         state_code = _state(record, task)
         worker = record.get("_worker") or task.get("on") or task.get("slot") or None
         if worker == "?":
@@ -1125,15 +1206,10 @@ def build_payload(source, baseline=None, data_dir=DATA):
         record_moment = _first_timestamp(record.get("time"), _mtime(summary_path), _mtime(record.get("_log")),
                                          task.get("started"), state_mtime, generated_time)
         progress = progress_for(record)
-        base_progress = progress_for(base) if base else copy.deepcopy(empty_progress)
-        if base:
-            align_metrics(progress, base_progress)
         details = legacy_details(record["_log"]) if record.get("_log") else None
-        base_details = legacy_details(base["_log"]) if base and base.get("_log") else None
         decisions, _ = decisions_for(record)
         tool_events = tool_events_for(record)
         status = _run_status(record, task, progress, decisions, details)
-        base_status = _run_status(base, base.get("_task") or {"state": "done"}, base_progress, [], base_details) if base else None
         pin_decisions = decisions
         if progress.get("source") == "legacy-verbose" and (details or {}).get("decisions"):
             pin_decisions = details["decisions"]  # shared line numbers with the verbose points
@@ -1142,12 +1218,8 @@ def build_payload(source, baseline=None, data_dir=DATA):
         if unpositioned:
             add_anomaly("warning", seed, worker_name,
                         f"{seed}: {unpositioned} overrides had no shared log order and were not pinned", record_moment)
-        comparison, comparison_kind = (_comparison_detail(record, base)
-                                       if state_code in ("won", "lost") and base else (None, None))
-        if comparison:
-            comparisons[comparison] += 1
-            if comparison_kind in ("W", "deeper"):
-                comparison_kinds[f"{comparison_kind}_{comparison}"] += 1
+        others = {run["label"]: _saved_cell(record if state_code in ("won", "lost") else {}, run["records"][seed])
+                  for run in runs if seed in run["records"]}
         remote_live = bool(record.get("_live") and worker and worker != "pc"
                            and not record.get("_folder") and not record.get("_log"))
         cell = {
@@ -1155,14 +1227,10 @@ def build_payload(source, baseline=None, data_dir=DATA):
             "won": record.get("won"), "ante": record.get("ante"), "minutes": record.get("minutes"),
             "run_id": task.get("id") or pathlib.PurePosixPath(str(record.get("_folder") or seed)).name,
             "remote_live": remote_live, "content": bool(record.get("_folder") or record.get("_log") or record.get("progress")),
-            "record": _public_record(record), "progress": progress, "baseline_progress": base_progress,
+            "record": _public_record(record), "progress": progress, "runs": others,
             "status": status, "ante_progress": _blind_progress(progress.get("points") or [], status, state_code,
                                                                  record.get("ante"), record.get("won")),
-            "overrides": overrides, "comparison": comparison, "comparison_kind": comparison_kind,
-            "baseline": _public_record(base) if base else None,
-            "baseline_mark": _bot_mark(base_progress.get("points") or [], base_status,
-                                       base.get("ante"), base.get("won")) if base else None,
-            "retry": task.get("tries") or 0,
+            "overrides": overrides, "retry": task.get("tries") or 0,
         }
         public_cells.append(cell)
         worker_id = worker or "queue"
@@ -1218,35 +1286,10 @@ def build_payload(source, baseline=None, data_dir=DATA):
     done = [cell for cell in public_cells if cell["state"] in ("won", "lost")]
     wins = sum(cell["state"] == "won" for cell in done)
     mean_ante = _mean_ante(done)
-    compared = [cell for cell in done if cell["baseline"]]
-    paired_base_wins = sum(bool(cell["baseline"].get("won")) for cell in compared)
-    paired_base_mean = _mean_ante([cell["baseline"] for cell in compared])
-    model = str(description.get("model") or "")
-    current_name = ("Nano" if "nano" in model.lower() else model or "LLM") if description["kind"] == "llm" else "New"
-    description["current_name"] = current_name
-    baseline_name = "Bot" if baseline_label and baseline_label.startswith("bench-") else "Base"
-    paired_tooltip = (f"Same {len(compared)} seeds: {current_name} mean Ante {_mean_text(mean_ante)} vs "
-                      f"{baseline_name} {_mean_text(paired_base_mean)} (W {wins}–{paired_base_wins})")
     cards = [{"id": "done", "label": "DONE", "value": f"{len(done)}/{len(public_cells)}", "detail": f"{wins} wins"},
              {"id": "current", "label": current_name.upper(), "value": f"{wins}/{len(done)} wins",
-              "detail": f"mean Ante {_mean_text(mean_ante)}", "tooltip": paired_tooltip}]
-    baseline_info = None
-    if baseline_records:
-        full = [record for record in baseline_records.values()
-                if record.get("won") is not None or record.get("ante") is not None]
-        full_wins = sum(bool(record.get("won")) for record in full)
-        full_mean = _mean_ante(full)
-        latest = max(full, key=lambda record: record.get("time") or 0, default={})
-        baseline_info = {"label": baseline_label, "commit": str(latest.get("commit") or "")[:7] or None,
-                         "wins": full_wins, "done": len(full), "mean_ante": full_mean}
-        cards.append({"id": "baseline", "label": "BASELINE", "value": f"{full_wins}/{len(full)} wins",
-                      "detail": f"mean Ante {_mean_text(full_mean)}", "tooltip": paired_tooltip})
-        cards.append({"id": "h2h", "label": "HEAD-TO-HEAD",
-                      "value": f"{current_name} {comparisons['current']}–{comparisons['baseline']} {baseline_name}",
-                      "detail": f"W {comparison_kinds['W_current']}–{comparison_kinds['W_baseline']} · "
-                                f"deeper {comparison_kinds['deeper_current']}–{comparison_kinds['deeper_baseline']} · "
-                                f"{comparisons['tie']} ties",
-                      "tooltip": f"{len(compared)} paired finished seeds"})
+              "detail": f"mean Ante {_mean_text(mean_ante)}"}]
+    public_runs = [_public_run(run, current_name, done) for run in runs]
     cost = _cost(cells)
     if cost:
         cards.append(_cost_card(cost))
@@ -1266,7 +1309,7 @@ def build_payload(source, baseline=None, data_dir=DATA):
                         "kind": "remote" if remote else "local",
                         "active": any(cell["state"] == "live" for cell in rows),
                         "cells": [cell["key"] for cell in rows]})
-    capabilities = {"baseline": bool(baseline_records), "cost": bool(cost),
+    capabilities = {"cost": bool(cost),
                     "progress": any(cell["progress"]["covered"] for cell in public_cells),
                     "overrides": any(pin.get("boundary") is not None for cell in public_cells for pin in cell["overrides"]),
                     "live": loaded["active"], "remote": any(cell["remote_live"] for cell in public_cells)}
@@ -1276,7 +1319,7 @@ def build_payload(source, baseline=None, data_dir=DATA):
         if key not in unique or event["timestamp"] > unique[key]["timestamp"]:
             unique[key] = event
     anomalies = sorted(unique.values(), key=lambda event: event["timestamp"], reverse=True)[:100]
-    return {"batch": description, "baseline": baseline_info,
+    return {"batch": description, "runs": public_runs,
             "capabilities": capabilities, "cards": cards, "cells": public_cells, "workers": workers,
             "anomalies": anomalies, "cost": cost,
             "generated": int(generated_time)}

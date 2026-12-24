@@ -7,8 +7,15 @@
   const BLIND_SLOTS = 24;
   const BLIND_NAMES = ["Small Blind", "Big Blind", "Boss Blind"];
   const AUTO = "__auto__";
-  const COLORS = ["#38bdf8", "#a78bfa", "#34d399", "#f472b6", "#f59e0b", "#22d3ee", "#fb7185", "#a3e635"];
-  const state = { data: null, selections: new Map(), refreshing: false };
+  // A lane's own line; each lane is named, so a fourth worker may repeat the first colour.
+  const COLORS = ["#38bdf8", "#a78bfa", "#34d399"];
+  // Saved runs: Bot is always the muted grey, each model keeps its own colour. Picked to stand apart from the
+  // lane colours, the amber override pins, the grey and one another, also for a colour-blind reader.
+  const BOT_COLOR = "#a7b4c8";
+  const GHOST_COLORS = ["#e026a8", "#fdf0a0", "#7a5cff", "#e5431a"];
+  const GHOST_DASHES = ["7 3", "2 3", "11 3 2 3", "4 4"];
+  const OWN_COLOR = { Nano: 0, Sonnet: 1, Haiku: 2, Opus: 3 };
+  const state = { data: null, selections: new Map(), refreshing: false, compare: null, ghosts: {} };
   const byId = id => document.getElementById(id);
   const finite = value => typeof value === "number" && Number.isFinite(value);
   const number = value => value === null || value === undefined || value === "" ? NaN : Number(value);
@@ -20,11 +27,52 @@
   const isLive = cell => cell.state === "live";
   const isFinished = cell => ["won", "lost", "failed"].includes(cell.state);
   const currentName = data => data.batch.current_name || (data.batch.kind === "llm" ? "LLM" : "New");
-  const baselineName = data => data.baseline?.label?.startsWith("bench-") ? "Bot" : "Baseline";
 
-  function botResult(bot) {
-    if (!bot) return "no saved run";
-    return `${bot.won ? "W" : "L"} A${bot.ante ?? "?"}`;
+  // Choices are kept by the run's short name, so they outlive a newer run of the same player.
+  const STORE = "benchDash.runs";
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(STORE) || "{}");
+    if (typeof saved.compare === "string") state.compare = saved.compare;
+    if (saved.ghosts && typeof saved.ghosts === "object") Object.assign(state.ghosts, saved.ghosts);
+  } catch (error) { /* a browser without storage starts from the defaults */ }
+
+  function remember() {
+    try {
+      window.localStorage.setItem(STORE, JSON.stringify({ compare: state.compare, ghosts: state.ghosts }));
+    } catch (error) { /* the choice still holds until the page is closed */ }
+  }
+
+  const comparedRun = data => data.runs.find(run => run.name === state.compare) || data.runs[0] || null;
+  const savedCell = (cell, run) => (run && cell.runs?.[run.label]) || null;
+  const ghostOn = run => Boolean(state.ghosts[run.name] ?? run.kind === "bot");
+
+  function runStyles(data) {
+    const styles = new Map(), taken = new Set();
+    const place = (run, slot) => {
+      taken.add(slot);
+      styles.set(run.label, { color: GHOST_COLORS[slot % GHOST_COLORS.length],
+        dash: GHOST_DASHES[(slot + Math.floor(slot / GHOST_COLORS.length)) % GHOST_DASHES.length] });
+    };
+    const bots = data.runs.filter(run => run.kind === "bot");
+    bots.forEach((run, index) => styles.set(run.label, { color: BOT_COLOR, dash: index ? "3 3" : "" }));
+    const models = data.runs.filter(run => run.kind !== "bot").sort((left, right) => naturalCompare(left.label, right.label));
+    const homeless = models.filter(run => {
+      const own = OWN_COLOR[run.name.split(" ")[0]];  // "Nano high" is still a Nano
+      if (own === undefined || taken.has(own)) return true;
+      place(run, own);
+      return false;
+    });
+    homeless.forEach(run => {
+      let slot = 0;
+      while (taken.has(slot)) slot += 1;
+      place(run, slot);
+    });
+    return styles;
+  }
+
+  function runResult(saved) {
+    if (!saved) return "no saved run";
+    return `${saved.won ? "Won" : "Lost"} at Ante ${saved.ante ?? "?"}`;
   }
 
   function formatBytes(value) {
@@ -62,14 +110,48 @@
       node.textContent = warning;
       warnings.appendChild(node);
     });
-    byId("board-note").textContent = `${data.cells.length} seeds${data.baseline ? ` · vs ${data.baseline.label}` : " · no baseline"}`;
-    byId("seed-legend").textContent = `Blue live · green ${currentName(data)} · red ${baselineName(data)} · amber tie`;
+    const run = comparedRun(data);
+    byId("board-note").textContent = `${data.cells.length} seeds`;
+    byId("seed-legend").textContent = run
+      ? `Blue live · green ${currentName(data)} did better · red ${run.name} did better · amber tie` : "Blue live";
+  }
+
+  function renderCompare(data) {
+    const select = byId("compare"), run = comparedRun(data);
+    byId("compare-field").hidden = !run;
+    if (!run) return;
+    const options = data.runs.map(item =>
+      `<option value="${esc(item.name)}">${esc(`${item.name} · ${item.wins}/${item.done} wins${item.commit ? ` · ${item.commit}` : ""}`)}</option>`).join("");
+    // Rebuilding the list would close it under the player's pointer; do so only when a run came or went.
+    if (select.dataset.options !== options) {
+      select.innerHTML = options;
+      select.dataset.options = options;
+    }
+    if (select.value !== run.name) select.value = run.name;
+    select.title = run.label;
+  }
+
+  function chooseCompare(name) {
+    state.compare = name;
+    remember();
+    if (state.data) render(state.data);
+  }
+
+  function toggleGhost(name) {
+    const run = state.data?.runs.find(item => item.name === name);
+    if (!run) return;
+    state.ghosts[name] = !ghostOn(run);
+    remember();
+    if (state.data) renderWorkers(state.data);
   }
 
   function renderCards(data) {
     const root = byId("score");
-    root.style.setProperty("--card-count", Math.max(1, data.cards.length));
-    root.innerHTML = data.cards.map(card => `<div class="score-card${card.id === "colab" ? " colab" : ""}${card.tooltip ? " has-tooltip" : ""}" title="${esc(card.tooltip || card.detail || "")}">
+    const run = comparedRun(data);
+    const cards = data.cards.flatMap(card => card.id === "current" && run
+      ? [{ ...card, tooltip: run.same_seeds }, ...run.cards] : [card]);
+    root.style.setProperty("--card-count", Math.max(1, cards.length));
+    root.innerHTML = cards.map(card => `<div class="score-card${card.id === "colab" ? " colab" : ""}${card.tooltip ? " has-tooltip" : ""}" title="${esc(card.tooltip || card.detail || "")}">
       <span class="label">${esc(card.label)}</span>
       <span class="value">${esc(card.value)}</span>
       <span class="detail">${esc(card.detail)}</span>
@@ -79,25 +161,29 @@
   function cellTitle(cell, data) {
     const status = cell.status || {};
     const worker = data.workers.find(candidate => candidate.id === cell.worker);
-    let nanoDetail = cell.retry ? `Queued · retry ${cell.retry}` : "Queued";
+    let ownDetail = cell.retry ? `Queued · retry ${cell.retry}` : "Queued";
     if (cell.state === "won" || cell.state === "lost") {
-      nanoDetail = `${cell.state === "won" ? "Won" : "Lost"} at Ante ${cell.ante ?? "?"}${cell.minutes ? ` · ${cell.minutes} min` : ""}`;
+      ownDetail = `${cell.state === "won" ? "Won" : "Lost"} at Ante ${cell.ante ?? "?"}${cell.minutes ? ` · ${cell.minutes} min` : ""}`;
     } else if (isLive(cell)) {
-      nanoDetail = `Live${status.ante ? ` at Ante ${status.ante}` : ""} · ${status.phase || "remote status only"}`;
+      ownDetail = `Live${status.ante ? ` at Ante ${status.ante}` : ""} · ${status.phase || "remote status only"}`;
     } else if (cell.state === "failed") {
-      nanoDetail = `Failed after ${cell.retry} tries`;
+      ownDetail = `Failed after ${cell.retry} tries`;
     }
     const overrides = status.decisions === null || status.decisions === undefined
       ? "unavailable" : `${status.overrides ?? "?"}/${status.decisions}`;
-    const comparison = cell.comparison
-      ? `${cell.comparison === "current" ? currentName(data) : cell.comparison === "baseline" ? baselineName(data) : "Tie"}${cell.comparison_kind ? ` · ${cell.comparison_kind}` : ""}`
-      : "unscored";
+    const run = comparedRun(data), saved = savedCell(cell, run);
+    const why = { W: "won the run", deeper: "got deeper" }[saved?.comparison_kind];
+    const comparison = !saved?.comparison ? "not played yet" : saved.comparison === "tie" ? "tie"
+      : `${saved.comparison === "current" ? currentName(data) : run.name}${why ? ` · ${why}` : ""}`;
     const remoteWorker = worker?.kind === "remote";
     const action = !cell.worker ? "" : isFinished(cell) ? "Click to inspect finished run" :
       isLive(cell) ? (remoteWorker ? "Click for Auto · latest finished" : "Click for live view") : "";
-    return [cell.seed, `${currentName(data)}: ${nanoDetail}`,
-      data.baseline ? `${baselineName(data)} ${data.baseline.commit || ""}: ${botResult(cell.baseline)}${cell.baseline?.minutes ? ` · ${cell.baseline.minutes} min` : ""}` : "",
-      `Overrides/decisions: ${overrides}`, `Retries: ${cell.retry}`, `Head-to-head: ${comparison}`,
+    return [cell.seed, `${currentName(data)}: ${ownDetail}`,
+      ...data.runs.map(item => {
+        const other = savedCell(cell, item);
+        return `${item.name}: ${runResult(other)}${other?.minutes ? ` · ${other.minutes} min` : ""}`;
+      }),
+      `Overrides/decisions: ${overrides}`, `Retries: ${cell.retry}`, run ? `Head-to-head with ${run.name}: ${comparison}` : "",
       `Worker: ${worker?.name || "queue"}`, action].filter(Boolean).join("\n");
   }
 
@@ -112,7 +198,8 @@
       else if (isLive(cell)) status = `A${cell.status?.ante ?? cell.ante ?? lastAnte(cell) ?? "?"}`;
       else if (cell.state === "failed") status = "X";
       else if (cell.retry) status = `R${cell.retry}`;
-      const pointClass = cell.comparison === "current" ? "point-n" : cell.comparison === "baseline" ? "point-b" : cell.comparison === "tie" ? "tie" : "";
+      const comparison = savedCell(cell, comparedRun(data))?.comparison;
+      const pointClass = { current: "point-n", other: "point-b", tie: "tie" }[comparison] || "";
       const clickable = Boolean(cell.worker && (isLive(cell) || isFinished(cell)) && data.workers.some(worker => worker.id === cell.worker));
       const title = cellTitle(cell, data);
       return `<div class="seed-tile ${esc(cell.state)}${cell.remote_live ? " remote" : ""} ${pointClass}${clickable ? " clickable" : ""}"
@@ -160,7 +247,8 @@
   function remoteBadgeHtml(cell, data) {
     const age = cell.heartbeat_age === null || cell.heartbeat_age === undefined ? null : Math.max(0, cell.heartbeat_age);
     const heartbeat = age === null ? "heartbeat ?" : `heartbeat ${age}s`;
-    const title = `${cell.seed} · ${baselineName(data)} ${botResult(cell.baseline)}\nActive log content is remote; finished charts use local runs.`;
+    const saved = data.runs.map(run => `${run.name} ${runResult(savedCell(cell, run))}`).join(" · ");
+    const title = `${cell.seed}${saved ? ` · ${saved}` : ""}\nActive log content is remote; finished charts use local runs.`;
     return `<div class="remote-badge" title="${esc(title)}">
       <strong>${esc(cell.seed)} · remote live</strong>
       <span>${esc(heartbeat)}</span>
@@ -171,7 +259,7 @@
   function anteProgressHtml(cell, data) {
     const progress = cell.ante_progress || { slots: {}, won: false };
     const slots = progress.slots || {};
-    const mark = cell.baseline_mark || null;
+    const run = comparedRun(data), saved = savedCell(cell, run), mark = saved?.mark || null;
     const labels = { done: "Completed", skipped: "Skipped / not logged", died: "Run ended here",
       won: "Full 8-Ante clear", pending: "Not reached" };
     const segments = Array.from({ length: 8 }, (_, index) => {
@@ -192,16 +280,35 @@
         const markAnte = Number(mark.ante) || Math.floor(slot / 3) + 1;
         const blind = mark.blind || BLIND_NAMES[slot % 3];
         const result = mark.won ? "Full 8-Ante clear" : "Run ended here";
-        const tooltip = `${baselineName(data)} ${data.baseline?.commit || ""} · A${markAnte} · ${blind}\n${result}`;
+        const tooltip = `${run.name} · A${markAnte} · ${blind}\n${result}`;
         const edgeClass = left >= 100 ? " edge-end" : left <= 0 ? " edge-start" : "";
         tick = `<span class="bot-tick${edgeClass}" data-bot-slot="${slot}" style="left:${left.toFixed(2)}%" title="${esc(tooltip)}"></span>`;
       }
       return `<div class="ante-segment" data-ante="${ante}">${tick}<div class="ante-thirds">${thirds}</div><span class="ante-number">${ante}</span></div>`;
     }).join("");
-    const nanoState = progress.won ? "full 8-Ante clear" : isFinished(cell)
+    const ownState = progress.won ? "full 8-Ante clear" : isFinished(cell)
       ? `ended at A${cell.status?.ante ?? "?"}` : `live at A${cell.status?.ante ?? "?"}`;
-    const summary = `${cell.seed} · ${nanoState}${cell.baseline ? ` · ${baselineName(data)} ${botResult(cell.baseline)}` : ""}`;
+    const summary = `${cell.seed} · ${ownState}${saved ? ` · ${run.name}: ${runResult(saved)}` : ""}`;
     return `<div class="ante-progress${progress.won ? " won" : ""}" role="img" aria-label="${esc(summary)}" title="${esc(summary)}">${segments}</div>`;
+  }
+
+  // The saved lines switched on for this seed, and the one measure every line on the chart is drawn in.
+  function chartLines(cell, data) {
+    const own = (cell.progress?.points || []).map(point => ({ ...point, x: number(point.x) }));
+    const ghosts = data.runs.filter(ghostOn).map(run => {
+      const ghost = savedCell(cell, run)?.ghost;
+      return { run, source: ghost?.source, points: (ghost?.points || []).map(([x, win, ratio]) => ({ x, win, ratio })) };
+    }).filter(ghost => ghost.points.length);
+    const has = (points, key) => points.some(point => finite(point[key]));
+    const logged = points => has(points, "win") || has(points, "ratio");
+    const lines = [own, ...ghosts.map(ghost => ghost.points)].filter(logged);
+    const key = lines.every(points => has(points, "win")) ? "win"
+      : lines.every(points => has(points, "ratio")) ? "ratio"
+        : has(own, "win") || !logged(own) ? "win" : "ratio";
+    const draw = points => points.map(point => ({ ...point, px: point.x, py: finite(point[key]) ? point[key] : NaN }))
+      .filter(point => finite(point.px)).sort((left, right) => left.px - right.px);
+    return { key, points: draw(own),
+      ghosts: ghosts.map(ghost => ({ ...ghost, points: draw(ghost.points) })).filter(ghost => has(ghost.points, "py")) };
   }
 
   function chartSvg(cell, data, color, width, label) {
@@ -210,18 +317,14 @@
     const plotWidth = width - margin.left - margin.right;
     const plotHeight = height - margin.top - margin.bottom;
     const progress = cell.progress || { points: [] };
-    const baseline = cell.baseline_progress || { points: [] };
     const capabilities = data.capabilities || {};
-    const mapPoints = series => (series || []).map(point => ({
-      ...point, px: number(point.x), py: number(point.value)
-    })).filter(point => finite(point.px)).sort((left, right) => left.px - right.px);
-    const points = mapPoints(progress.points);
-    const ghost = capabilities.baseline ? mapPoints(baseline.points) : [];
+    const lines = chartLines(cell, data), points = lines.points, styles = runStyles(data);
     const validPoints = points.filter(point => finite(point.py));
-    const validGhost = ghost.filter(point => finite(point.py));
-    const metric = progress.metric || baseline.metric || "no logged projection";
-    const scoreMetric = metric.includes("score");
-    const values = [...validPoints, ...validGhost].map(point => point.py);
+    const ghosts = lines.ghosts.map(ghost => ({ ...ghost, valid: ghost.points.filter(point => finite(point.py)) }));
+    const scoreMetric = lines.key === "ratio";
+    const metric = !validPoints.length && !ghosts.length ? "no logged projection"
+      : scoreMetric ? "projected score / target" : "advisor win chance";
+    const values = [validPoints, ...ghosts.map(ghost => ghost.valid)].flat().map(point => point.py);
     const yMax = scoreMetric ? Math.max(1, ...values) : 1;
     const x = value => margin.left + Math.max(0, Math.min(BLIND_SLOTS, number(value) || 0)) / BLIND_SLOTS * plotWidth;
     const y = value => margin.top + plotHeight - Math.max(0, Math.min(yMax, number(value) || 0)) / yMax * plotHeight;
@@ -250,7 +353,7 @@
     };
     const sourceNotes = [label, `${metric} · ${progress.source || "no local source"}`];
     if (progress.unpositioned) sourceNotes.push(`${progress.unpositioned} unpositioned omitted`);
-    if (validGhost.length) sourceNotes.push(`ghost · ${baseline.source || "saved baseline"}`);
+    ghosts.forEach(ghost => sourceNotes.push(`${ghost.run.name} ghost · ${ghost.source || "saved run"}`));
     const title = label || `Blind projection · ${cell.seed}`;
     const clusters = new Map();
     if (capabilities.overrides) {
@@ -287,8 +390,19 @@
     for (let index = 0; index < 8; index += 1) {
       svg += `<text class="ante-grid-label" data-ante="${index + 1}" x="${x(index * 3 + 1.5)}" y="${height - 8}" text-anchor="middle">A${index + 1}</text>`;
     }
-    if (validGhost.length > 1) svg += `<path class="ghost-line" d="${path(ghost)}"></path>`;
-    else if (validGhost.length === 1) svg += `<circle class="ghost-point" cx="${x(validGhost[0].px)}" cy="${y(validGhost[0].py)}" r="3"></circle>`;
+    ghosts.forEach(ghost => {
+      const style = styles.get(ghost.run.label);
+      const kind = ghost.run.kind === "bot" ? " bot" : "";
+      const look = `data-run="${esc(ghost.run.name)}" style="--ghost-color:${style.color}"`;
+      const tooltip = `<title>${esc(`${ghost.run.name} ghost · ${runResult(savedCell(cell, ghost.run))}`)}</title>`;
+      if (ghost.valid.length > 1) {
+        const line = path(ghost.points);
+        svg += `<path class="ghost-line${kind}" ${look} stroke-dasharray="${style.dash || "none"}" d="${line}"></path>`;
+        svg += `<path class="ghost-hit" d="${line}">${tooltip}</path>`;
+      } else {
+        svg += `<circle class="ghost-point${kind}" ${look} cx="${x(ghost.valid[0].px)}" cy="${y(ghost.valid[0].py)}" r="3">${tooltip}</circle>`;
+      }
+    });
     if (validPoints.length + overrides.length > 1) svg += `<path class="nano-line" d="${path(nanoLine)}"></path>`;
     else if (validPoints.length === 1) svg += `<circle class="nano-point" cx="${x(validPoints[0].px)}" cy="${y(validPoints[0].py)}" r="4"></circle>`;
     validPoints.forEach(point => {
@@ -344,8 +458,20 @@
     ].join("")}</div>`;
   }
 
+  function ghostToggles(cell, data, workerId) {
+    const styles = runStyles(data);
+    return data.runs.map(run => {
+      const on = ghostOn(run), style = styles.get(run.label), saved = savedCell(cell, run);
+      const drawn = Boolean(saved?.ghost?.points?.length);
+      const title = `${run.name} ghost: ${run.label}\n${cell.seed}: ${runResult(saved)}${drawn ? "" : " · no line logged"}\nClick to ${on ? "hide" : "show"}`;
+      return `<button type="button" class="ghost-toggle${drawn ? "" : " missing"}" data-run="${esc(run.name)}" data-worker="${esc(workerId)}" aria-pressed="${on}" title="${esc(title)}">
+        <svg class="legend-ghost" viewBox="0 0 22 6" aria-hidden="true"><line x1="0" x2="22" y1="3" y2="3" stroke="${style.color}" stroke-width="2" stroke-dasharray="${style.dash || "none"}"></line></svg>${esc(run.name)} ghost</button>`;
+    }).join("");
+  }
+
   function renderWorkers(data) {
     const container = byId("lanes");
+    const focused = document.activeElement?.classList?.contains("ghost-toggle") ? { ...document.activeElement.dataset } : null;
     const chartWidth = Math.max(240, Math.round(container.clientWidth - 26));
     const plotLeft = `${(CHART_MARGIN.left / chartWidth * 100).toFixed(4)}%`;
     const plotRight = `${(CHART_MARGIN.right / chartWidth * 100).toFixed(4)}%`;
@@ -390,7 +516,7 @@
         ? `<span class="seed-badge ${isLive(chosen) ? "live" : ""}">${esc(chosen.seed)} · ${isLive(chosen) ? "live" : "finished"}</span>` : "";
       const legend = chosen ? `<div class="legend">
         <span><i class="legend-line"></i>${esc(currentName(data))}</span>
-        ${data.capabilities.baseline ? `<span><i class="legend-line ghost"></i>${esc(baselineName(data))} ghost</span>` : ""}
+        ${ghostToggles(chosen, data, worker.id)}
         ${data.capabilities.overrides ? `<span><i class="legend-pin"></i>Override</span>` : ""}
       </div>` : "";
       const body = chosen
@@ -408,6 +534,11 @@
     }).join("");
     container.querySelectorAll(".seed-picker").forEach(select => {
       select.addEventListener("change", () => selectRun(select.dataset.worker, select.value));
+    });
+    container.querySelectorAll(".ghost-toggle").forEach(button => {
+      button.addEventListener("click", () => toggleGhost(button.dataset.run));
+      // The lanes are drawn anew at each refresh; a keyboard user stays on the same button.
+      if (focused && button.dataset.run === focused.run && button.dataset.worker === focused.worker) button.focus();
     });
   }
 
@@ -428,6 +559,7 @@
   function render(data) {
     state.data = data;
     renderBatch(data);
+    renderCompare(data);
     renderCards(data);
     renderSeeds(data);
     renderWorkers(data);
@@ -461,7 +593,8 @@
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => { if (state.data) renderWorkers(state.data); }, 100);
   });
-  window.__benchDash = { refresh, get data() { return state.data; }, selections: state.selections };
+  byId("compare").addEventListener("change", event => chooseCompare(event.target.value));
+  window.__benchDash = { refresh, chooseCompare, toggleGhost, get data() { return state.data; }, selections: state.selections };
   window.setInterval(refresh, REFRESH_MS);
   refresh();
 })();

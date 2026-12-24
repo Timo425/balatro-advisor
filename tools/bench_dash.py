@@ -6,10 +6,18 @@
     tools/bench_dash.py list
     tools/bench_dash.py stop --label LABEL
 
-The first URL carries an instance capability token.  It sets an HttpOnly cookie
+One URL: the token is the same for every dashboard, and a dashboard takes the port
+over from one whose batch has ended, so a bookmark goes on to the next batch.  The
+page itself finds the finished runs on disk (the bot, each model) and lets the reader
+pick which to compare with and draw.  A second URL comes only from a second batch at
+the same time, or from asking for --baseline, which adds one run by its exact label
+and shows it first, beside a batch that is already on show.
+
+The first URL carries the capability token.  It sets an HttpOnly cookie
 whose name contains the actual bound port, then redirects to ``/``; static and API
 requests use that cookie.  URLs are printed only here (stdout) and by ``list``.
-Runtime files live outside the batch and never contain the URL or token.
+Runtime files live outside the batch; the token is in the files named ``token``
+(0600) and nowhere else.
 """
 import argparse
 import contextlib
@@ -147,6 +155,44 @@ def _token(instance_dir):
         return ""
 
 
+def _shared_token(root):
+    """One capability token for all of this machine's dashboards, made once, so their URL stays the same."""
+    path = pathlib.Path(root) / "token"
+    if not _token(root):
+        # Written whole, then linked into place, so nobody reads half a token.
+        path.unlink(missing_ok=True)
+        temporary = path.with_name(f"token.tmp-{os.getpid()}-{threading.get_ident()}")
+        try:
+            with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+                f.write(secrets.token_urlsafe(32))
+            with contextlib.suppress(FileExistsError):
+                os.link(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+    return _token(root)
+
+
+def _still_playing(config):
+    """Whether a running dashboard's batch goes on: not once its runner said it ended or is gone; a dashboard
+    attached by hand goes by the batch's files."""
+    if not config.get("active"):
+        return False
+    if config.get("owner_pid"):
+        return _pid_alive(config["owner_pid"])
+    try:
+        return bool(bench_data.load_source(config["source"], config["data_dir"])["active"])
+    except Exception:
+        return True  # unreadable now: leave it alone
+
+
+def _free_port(root, port, instance_dir):
+    """Stop the dashboard holding this port once its batch has ended; one still playing keeps it."""
+    for other_dir, config in _instances(root):
+        if (port and config.get("port") == port and config.get("running") and other_dir.resolve() != instance_dir
+                and _verified_pid(config.get("pid"), other_dir) and not _still_playing(config)):
+            stop_instance(other_dir)
+
+
 def _url(port, token):
     return f"http://127.0.0.1:{port}/?token={urllib.parse.quote(token, safe='')}"
 
@@ -211,7 +257,11 @@ def ensure_dashboard(source, label, data_dir=bench_data.DATA, baseline=None, por
                       "active": bool(active), "running": False,
                       "owner_pid": int(owner_pid) if owner_pid is not None else None}
             _write_json(instance_dir / "source.json", config)
-            token = secrets.token_urlsafe(32)
+            try:
+                _free_port(root, int(port), instance_dir)
+            except Exception as e:
+                print(f"the older dashboard keeps port {port}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+            token = _shared_token(root)
             fd = os.open(instance_dir / "token", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "w") as f:
                 f.write(token)
@@ -478,7 +528,7 @@ def main(argv=None):
     attach.add_argument("--label")
     attach.add_argument("--directory", type=pathlib.Path, help="one local bot directory for --label")
     attach.add_argument("--data-dir", type=pathlib.Path, default=bench_data.DATA)
-    attach.add_argument("--baseline", help="exact saved label, or none (default: latest complete compatible)")
+    attach.add_argument("--baseline", help="exact saved label to add and show first, or none (default: the finished runs found on disk)")
     attach.add_argument("--port", type=int, default=DEFAULT_PORT)
     attach.add_argument("--runtime-dir", type=pathlib.Path, default=RUNTIME)
     attach.add_argument("--idle-seconds", type=float, default=1800)

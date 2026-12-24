@@ -55,9 +55,12 @@ class Readers(unittest.TestCase):
         current = [run("bench-gold-new", "BAVANG01", at=2)]
         old = [run("bench-gold-old", "BAVANG01", at=1_700_000_000)]
         self.assertTrue(any("2026-11-01" in reason for reason in bd.compatibility(current, old)))
-        selected, warnings = bd.choose_baseline(current, old, "bench-gold-new", ["BAVANG01"])
-        self.assertIsNone(selected)
+        runs, warnings = bd.completed_runs(current, old, "bench-gold-new", ["BAVANG01"])
+        self.assertEqual(runs, [])
         self.assertTrue(warnings)
+        runs, warnings = bd.completed_runs(current, old, "bench-gold-new", ["BAVANG01"], "bench-gold-old")
+        self.assertEqual([r["label"] for r in runs], ["bench-gold-old"])  # named, it is shown, with the warning
+        self.assertTrue(any("2026-11-01" in warning for warning in warnings))
 
     def test_structured_points_share_the_fixed_blind_scale(self):
         got = bd.normalize_progress([
@@ -122,15 +125,76 @@ class Readers(unittest.TestCase):
             self.assertEqual(fragment["points"][0]["blind_index"], 2)
             self.assertEqual(bd.normalize_progress([{"ante": 1, "slot": 3, "win": 0.5}])["unpositioned"], 1)
 
-    def test_a_common_ratio_fallback_is_explicit_when_metrics_differ(self):
-        current = bd.normalize_progress([{"ante": 1, "slot": "small", "win": 0.5, "score": 50, "target": 100}])
-        baseline = bd.normalize_progress([{"ante": 1, "slot": "small", "win": None, "score": 25, "target": 100}])
-        bd.align_metrics(current, baseline)
-        self.assertEqual(current["metric"], "projected score / target (common fallback)")
-        self.assertEqual((current["points"][0]["value"], baseline["points"][0]["value"]), (0.5, 0.25))
+
+class Runs(unittest.TestCase):
+    SEEDS = ["BAVANG01", "BAVANG02"]
+
+    def setUp(self):
+        self.enterContext(mock.patch.object(bd, "BENCH_SEEDS", self.SEEDS))
+
+    def series(self, label, at, model=None, thinking="high", seeds=None, **extra):
+        if model:
+            extra.update(strategy="agent", agent={"model": model, "thinking": thinking, "cli": "vibe"})
+        return [run(label, seed, at=at, **extra) for seed in seeds or self.SEEDS]
+
+    def named(self, records, current=None, label="llm-gold-now", **kwargs):
+        current = current or self.series(label, 99, "claude-sonnet-5-5")
+        runs, warnings = bd.completed_runs(current, records + current, label, self.SEEDS, **kwargs)
+        return [(r["name"], r["label"]) for r in runs], warnings
+
+    def test_short_names(self):
+        for model, name in {"mistral-5-0-nano": "Nano", "claude-sonnet-5-5": "Sonnet", "claude-haiku-5-5": "Haiku",
+                            "deepseek-v4-1-flash-1017": "Flash", "gpt-6.1-terra": "Terra", "gpt-6": "GPT 6",
+                            "gemini-helium-high": "Helium", "zai-glm-5-3": "GLM", None: "LLM"}.items():
+            self.assertEqual(bd.short_name(model), name)
+
+    def test_finds_the_newest_finished_run_of_each_player_with_the_bot_first(self):
+        records = [*self.series("bench-gold-a", 1), *self.series("bench-gold-b", 2),
+                   *self.series("llm-gold-nano-a", 3, "mistral-5-0-nano"), *self.series("llm-gold-nano-b", 4, "mistral-5-0-nano"),
+                   *self.series("llm-gold-haiku", 5, "claude-haiku-5-5", seeds=self.SEEDS[:1]),  # not finished
+                   *self.series("bench-gold-small", 6, budget="small"), *self.series("bench-gold-noskip", 7, never_skip=True),
+                   *self.series("bench-gold-other", 8, stake="WHITE"), *self.series("my-tryout", 9)]
+        self.assertEqual(self.named(records), ([("Bot", "bench-gold-b"), ("Nano", "llm-gold-nano-b")], []))
+
+    def test_a_batch_with_one_seed_played_lists_no_other_unfinished_run(self):
+        one = self.SEEDS[:1]
+        records = [*self.series("bench-gold-whole", 1), *self.series("llm-gold-part", 2, "mistral-5-0-nano", seeds=one)]
+        runs, _ = bd.completed_runs(self.series("bench-gold-now", 9, seeds=one), records, "bench-gold-now", one)
+        self.assertEqual([r["label"] for r in runs], ["bench-gold-whole"])
+
+    def test_a_batch_is_named_by_its_model_before_its_first_seed_ends(self):
+        with tempfile.TemporaryDirectory() as d:
+            split = Path(d) / "split"
+            split.mkdir()
+            (split / "state.json").write_text(json.dumps({
+                "label": "llm-gold-now", "args": ["--bench", "--strategy", "agent", "--agent-model", "claude-sonnet-5-5",
+                                                  "--agent-thinking", "high", "--agent-cli", "claude"],
+                "tasks": [{"seed": s, "state": "waiting"} for s in self.SEEDS]}))
+            batch = bd.build_payload({"type": "split", "path": split}, data_dir=Path(d))["batch"]
+            self.assertEqual((batch["current_name"], batch["thinking"], batch["cli"]), ("Sonnet", "high", "claude"))
+
+    def test_runs_of_one_short_name_say_what_they_differ_in(self):
+        records = [*self.series("llm-gold-n-high", 1, "mistral-5-0-nano"), *self.series("llm-gold-n-low", 2, "mistral-5-0-nano", "low"),
+                   *self.series("llm-gold-f-m", 3, "mistral-5-0-flash"), *self.series("llm-gold-f-d", 4, "deepseek-v4-1-flash-1017"),
+                   *self.series("llm-gold-s-old", 5, "claude-sonnet-5-5", commit="aaa1111")]
+        names = dict((label, name) for name, label in self.named(records)[0])
+        self.assertEqual(names, {"llm-gold-n-high": "Nano high", "llm-gold-n-low": "Nano low",
+                                 "llm-gold-f-m": "Flash Mistral", "llm-gold-f-d": "Flash Deepseek",
+                                 "llm-gold-s-old": "Sonnet aaa1111"})  # the batch on show is Sonnet too, of another commit
+
+    def test_a_named_run_comes_first_and_the_rest_stay(self):
+        records = [*self.series("bench-gold-a", 1, commit="aaa1111"), *self.series("bench-gold-b", 2, commit="bbb2222"),
+                   *self.series("llm-gold-nano", 3, "mistral-5-0-nano")]
+        self.assertEqual(self.named(records, explicit="bench-gold-a")[0],
+                         [("Bot aaa1111", "bench-gold-a"), ("Bot bbb2222", "bench-gold-b"), ("Nano", "llm-gold-nano")])
+        self.assertEqual(self.named(records, explicit="none"), ([], []))
+        found, warnings = self.named(records, explicit="bench-gold-gone")
+        self.assertEqual([name for name, _ in found], ["Bot", "Nano"])
+        self.assertIn("bench-gold-gone", warnings[0])
 
 
 class Payloads(unittest.TestCase):
+    @mock.patch.object(bd, "BENCH_SEEDS", ["BAVANG01", "BAVANG02"])
     def test_live_split_uses_state_settings_for_a_complete_auto_baseline(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
@@ -143,12 +207,13 @@ class Payloads(unittest.TestCase):
                 "label": "llm-gold-current", "commit": "def5678", "args": ["--bench", "-v"], "pilot": False,
                 "machines": {}, "tasks": [{"seed": s, "slot": None, "state": "waiting", "tries": 0} for s in seeds]}))
             payload = bd.build_payload({"type": "split", "path": split}, data_dir=data)
-            self.assertEqual(payload["baseline"]["label"], "bench-gold-old")
-            self.assertTrue(payload["capabilities"]["baseline"])
+            self.assertEqual([(r["label"], r["name"]) for r in payload["runs"]], [("bench-gold-old", "Bot")])
+            self.assertEqual(payload["cells"][0]["runs"]["bench-gold-old"]["comparison"], None)  # not played yet
             self.assertEqual([c["state"] for c in payload["cells"]], ["queued", "queued"])
             self.assertEqual(payload["anomalies"], [])
             standalone = bd.build_payload({"type": "split", "path": split}, baseline="none", data_dir=data)
-            self.assertIsNone(standalone["baseline"])
+            self.assertEqual(standalone["runs"], [])
+            self.assertEqual(standalone["cells"][0]["runs"], {})
             self.assertFalse(any(c["id"] == "h2h" for c in standalone["cards"]))
 
     def test_live_attempt_does_not_inherit_an_earlier_result_and_remote_has_no_local_content(self):
@@ -201,8 +266,34 @@ class Payloads(unittest.TestCase):
             write_runs(current, [run("bench-gold-new", "BAVANG01", at=2)])
             payload = bd.build_payload({"type": "label", "label": "bench-gold-new", "directory": str(current)},
                                        baseline="bench-gold-old", data_dir=data)
-            self.assertEqual(payload["baseline"]["label"], "bench-gold-old")
-            self.assertEqual(payload["cells"][0]["comparison"], "tie")
+            self.assertEqual(payload["runs"][0]["label"], "bench-gold-old")
+            self.assertEqual(payload["cells"][0]["runs"]["bench-gold-old"]["comparison"], "tie")
+
+    @mock.patch.object(bd, "BENCH_SEEDS", ["BAVANG01", "BAVANG02"])
+    def test_each_finished_run_has_its_own_comparison_and_head_to_head(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            data, current = root / "data", root / "current"
+            nano = {"strategy": "agent", "agent": {"model": "mistral-5-0-nano", "thinking": "high"}}
+            point = {"ante": 1, "slot": "small", "win": 0.5, "score": 50, "target": 100}
+            write_runs(data / "bot", [
+                run("bench-gold-old", "BAVANG01", ante=4, at=1, progress=[point]), run("bench-gold-old", "BAVANG02", ante=8, won=True, at=1),
+                run("llm-gold-nano", "BAVANG01", ante=8, at=1, **nano), run("llm-gold-nano", "BAVANG02", ante=3, at=1, **nano)])
+            write_runs(current, [run("llm-gold-now", seed, ante=5, at=2, strategy="agent",
+                                     agent={"model": "claude-sonnet-5-5", "thinking": "high"}) for seed in ("BAVANG01", "BAVANG02")])
+            payload = bd.build_payload({"type": "label", "label": "llm-gold-now", "directory": str(current)}, data_dir=data)
+            self.assertEqual(payload["batch"]["current_name"], "Sonnet")
+            heads = {r["name"]: next(c for c in r["cards"] if c["id"] == "h2h") for r in payload["runs"]}
+            self.assertEqual((heads["Bot"]["value"], heads["Bot"]["detail"]),
+                             ("Sonnet 1–1 Bot", "W 0–1 · deeper 1–0 · 0 ties"))
+            self.assertEqual((heads["Nano"]["value"], heads["Nano"]["detail"]),
+                             ("Sonnet 1–1 Nano", "W 0–0 · deeper 1–1 · 0 ties"))
+            first, second = (cell["runs"] for cell in payload["cells"])
+            self.assertEqual([first[k]["comparison"] for k in ("bench-gold-old", "llm-gold-nano")], ["current", "other"])
+            self.assertEqual([second[k]["comparison"] for k in ("bench-gold-old", "llm-gold-nano")], ["other", "current"])
+            self.assertEqual(first["bench-gold-old"]["ghost"]["points"], [[0.5, 0.5, 0.5]])
+            self.assertEqual(first["llm-gold-nano"]["ghost"]["points"], [])
+            self.assertNotRegex(json.dumps(payload), r"(?i)baseline")
 
     def test_label_less_sidecars_do_not_become_phantom_live_cells(self):
         with tempfile.TemporaryDirectory() as d:
@@ -373,15 +464,16 @@ class Payloads(unittest.TestCase):
             self.assertEqual(cell["ante_progress"]["slots"]["17"]["state"], "died")
             self.assertEqual([pin["boundary"] for pin in cell["overrides"]], [2, 2])
             self.assertTrue(any("fetch: web" in event["message"] for event in payload["anomalies"]))  # structured JSONL was read
-            self.assertEqual(cell["baseline_progress"]["source"], "legacy-verbose")
-            self.assertEqual(cell["baseline_progress"]["covered"], 2)  # the L6 replay, not the L5 error attempt
-            self.assertEqual((cell["baseline_mark"]["ante"], cell["baseline_mark"]["blind"]),
+            saved_run = cell["runs"]["bench-gold-old"]
+            self.assertEqual(saved_run["ghost"]["source"], "legacy-verbose")
+            self.assertEqual(len(saved_run["ghost"]["points"]), 2)  # the L6 replay, not the L5 error attempt
+            self.assertEqual((saved_run["mark"]["ante"], saved_run["mark"]["blind"]),
                              (6, "Small Blind"))
 
-            cards = {card["id"]: card for card in payload["cards"]}
-            self.assertEqual(cards["baseline"]["value"], "1/2 wins")
-            self.assertEqual(cards["baseline"]["detail"], "mean Ante 7.00")
-            self.assertIn("Same 1 seeds", cards["baseline"]["tooltip"])
+            cards = {card["id"]: card for card in payload["cards"] + payload["runs"][0]["cards"]}
+            self.assertEqual((cards["run"]["label"], cards["run"]["value"]), ("BOT", "1/2 wins"))
+            self.assertEqual(cards["run"]["detail"], "mean Ante 7.00")
+            self.assertIn("Same 1 seeds", cards["run"]["tooltip"])
             self.assertEqual(cards["h2h"]["detail"], "W 0–0 · deeper 0–0 · 1 ties")
             self.assertEqual(cards["cost"]["value"], "56.5M tokens")
             self.assertIn("≈€1.79", cards["cost"]["detail"])

@@ -21,8 +21,11 @@
     <div id="warnings" class="warnings" hidden></div>
     <section class="panel scoreboard" aria-labelledby="score-heading">
       <div class="section-heading">
-        <h2 id="score-heading">Seed board</h2>
-        <span class="section-note"><span id="board-note"></span> · <span id="seed-legend">Blue live · green current · red baseline · amber tie</span></span>
+        <div class="board-title">
+          <h2 id="score-heading">Seed board</h2>
+          <label id="compare-field" class="compare-field" hidden>Compare with <select id="compare"></select></label>
+        </div>
+        <span class="section-note"><span id="board-note"></span> · <span id="seed-legend">Blue live</span></span>
       </div>
       <div id="score" class="score-cards"></div>
       <div id="seed-strip" class="seed-grid"></div>

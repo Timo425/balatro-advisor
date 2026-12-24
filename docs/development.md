@@ -121,8 +121,13 @@ tools/bench_dash.py attach --label bench-gold-COMMIT --baseline SAVED_LABEL
 tools/bench_dash.py attach --label LABEL --directory /path/to/bot --baseline none
 ```
 
-The default baseline is the latest complete compatible non-agent bot series (settings and the documented
-comparison breaks included); an explicit baseline is an exact label, and `none` hides comparison cards and ghost lines. Runtime state is under
+One URL is enough: the page finds the finished runs on disk itself (the newest of the bot and of each model at
+each setting that has the whole bench, under the same settings and after the documented comparison breaks) and calls them by short name, Bot or Nano. "Compare with" picks the one that colours the Seed board and
+fills Head-to-head; the buttons in the chart's legend draw any of them as ghost lines, Bot always grey. The
+browser remembers both. `--baseline LABEL` adds one more run by its exact label and shows it first (an older bot,
+another setting), `none` hides them all. The token is shared and lasting, and a new dashboard takes the port from
+one whose batch has ended, so a bookmark goes on to the next batch. A second batch at the same time, or
+`--baseline` for a batch already on show, gets another port. Runtime state is under
 `~/.cache/balatro-advisor-dash` (directory `0700`, token `0600`), outside the batch and hidden from agents.
 The dashboard has no third-party Python or browser dependencies and never writes batch data.
 

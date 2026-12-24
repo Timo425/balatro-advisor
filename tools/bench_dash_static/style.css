@@ -26,6 +26,10 @@ button, select { font: inherit; max-width: 100%; }
 #refresh.error { color: var(--bad); border-color: var(--bad); }
 .panel { min-width: 0; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 9px; }
 .scoreboard { margin-bottom: 12px; }
+.board-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.compare-field { color: var(--muted); font-size: 11px; }
+.compare-field select { margin-left: 4px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 5px; color: var(--text); background: var(--panel-2); font-size: 11px; }
+[hidden] { display: none !important; }
 .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 9px; }
 .score-cards { display: grid; grid-template-columns: repeat(var(--card-count, 5), minmax(0, 1fr)); gap: 7px; margin-bottom: 10px; }
 .score-card { min-width: 0; padding: 7px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel-2); }
@@ -62,7 +66,13 @@ button, select { font: inherit; max-width: 100%; }
 .legend { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: 9px; max-width: 100%; margin-left: auto; padding-right: 4px; color: var(--muted); font-size: 10px; }
 .legend span { display: inline-flex; flex: none; align-items: center; gap: 4px; white-space: nowrap; }
 .legend-line { width: 16px; height: 2px; background: var(--worker-color); }
-.legend-line.ghost { height: 1px; background: #94a3b8; opacity: 0.55; }
+.ghost-toggle { display: inline-flex; flex: none; align-items: center; gap: 5px; padding: 1px 7px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel-2); color: var(--text); font-size: 10px; white-space: nowrap; cursor: pointer; }
+.ghost-toggle:hover { border-color: var(--muted); }
+.ghost-toggle:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+.ghost-toggle[aria-pressed="false"] { border-style: dashed; background: transparent; color: var(--muted); }
+.ghost-toggle[aria-pressed="false"] .legend-ghost { opacity: 0.45; }
+.ghost-toggle.missing { text-decoration: line-through; }
+.legend-ghost { width: 22px; height: 6px; }
 .legend-pin { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
 .remote-badge { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 5px 0 8px; padding: 5px 7px; border: 1px dashed var(--worker-color); border-radius: 5px; color: var(--worker-color); font-size: 11px; font-variant-numeric: tabular-nums; }
 .remote-badge strong { flex: 1 1 140px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -72,8 +82,10 @@ button, select { font: inherit; max-width: 100%; }
 .chart .chart-title { fill: var(--text); font-weight: 600; }
 .chart .grid { stroke: #26344f; stroke-width: 1; opacity: 0.65; }
 .chart .axis { stroke: #42516b; stroke-width: 1; }
-.chart .ghost-line { fill: none; stroke: #a7b4c8; stroke-width: 2; opacity: 0.28; }
-.chart .ghost-point { fill: #a7b4c8; opacity: 0.28; }
+.chart .ghost-line { fill: none; stroke: var(--ghost-color); stroke-width: 1.8; }
+.chart .ghost-point { fill: var(--ghost-color); }
+.chart .ghost-line.bot, .chart .ghost-point.bot { opacity: 0.38; }
+.chart .ghost-hit { fill: none; stroke: transparent; stroke-width: 9; pointer-events: stroke; cursor: help; }
 .chart .nano-line { fill: none; stroke: var(--worker-color); stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
 .chart .nano-point { fill: var(--worker-color); }
 .chart .override-pin { fill: var(--warn); stroke: #fff7ed; stroke-width: 1.2; cursor: help; }

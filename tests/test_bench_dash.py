@@ -7,6 +7,7 @@ import http.client
 import io
 import json
 import os
+import socket
 import sys
 import tempfile
 import threading
@@ -203,6 +204,54 @@ class Lifecycle(unittest.TestCase):
                     if reference and dash._pid_alive(reference["pid"]):
                         with contextlib.suppress(Exception):
                             dash.stop_instance(reference["instance_dir"])
+
+    def test_a_batch_that_ended_or_lost_its_runner_gives_the_port_up(self):
+        waiting = mock.patch.object(dash.bench_data, "load_source", return_value={"active": True})
+        with waiting:  # seeds left over, as after a stop on the week's limit
+            by_hand = {"source": {}, "data_dir": "."}
+            self.assertFalse(dash._still_playing({**by_hand, "active": False}))
+            self.assertTrue(dash._still_playing({**by_hand, "active": True}))
+            self.assertTrue(dash._still_playing({**by_hand, "active": True, "owner_pid": os.getpid()}))
+            with mock.patch.object(dash, "_pid_alive", return_value=False):
+                self.assertFalse(dash._still_playing({**by_hand, "active": True, "owner_pid": 999999}))
+
+    def test_one_url_goes_on_to_the_next_batch_but_a_batch_still_playing_keeps_its_port(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            bot = root / "bot"
+            bot.mkdir()
+            (bot / "runs.jsonl").write_text("")
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                port = probe.getsockname()[1]
+            made = []
+
+            def start(label, **kwargs):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    reference = dash.ensure_for_local(bot, label, data_dir=root, runtime_dir=root / "runtime",
+                                                      port=port, active=True, owner_pid=os.getpid(), **kwargs)
+                self.assertIsNotNone(reference)
+                made.append(reference)
+                return reference
+
+            try:
+                first = start("bench-gold-first")
+                self.assertEqual(first["port"], port)
+                beside = start("bench-gold-beside")
+                self.assertNotEqual(beside["port"], port)
+                self.assertTrue(dash._pid_alive(first["pid"]))
+                dash.finish_dashboard(first)
+                later = start("bench-gold-later")
+                self.assertEqual(later["url"], first["url"])
+                self.assertFalse(dash._pid_alive(first["pid"]))
+                self.assertTrue(dash._pid_alive(beside["pid"]))
+                self.assertEqual((root / "runtime/token").stat().st_mode & 0o777, 0o600)
+                dash.stop_instance(later["instance_dir"])
+                self.assertEqual(start("bench-gold-later")["url"], first["url"])  # stopped and started: the same again
+            finally:
+                for reference in made:
+                    with contextlib.suppress(Exception):
+                        dash.stop_instance(reference["instance_dir"])
 
 
 if __name__ == "__main__":
