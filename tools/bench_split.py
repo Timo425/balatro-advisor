@@ -39,10 +39,11 @@ Claude's batch (a `claude-...` model): Claude Code on the plan of the chat that 
 can't name the other: `colab_run.claude_account`), the same one on every machine from start to end, its resumes included. Each run gets the plan's token
 as it starts, through the machine's RAM. All machines use up the plan's one 5-hour window together, and the owner's own
 chats with it, so what it stands at is asked before a seed goes out (one word to Haiku). A run in play waits at 90%
-where it stands (agent_play `_wait`), so this PC starts seeds up to there, less 8% for each in play on Colab; a rented machine, which costs units while it
-waits, gets none past 65% and goes back until the window opens (FIVE_START). The week can't be waited out: a seed starts
-only while it has 2% left for each one in play and itself before 97% (this PC alone: up to 95%), and when there is no
-room for one the batch stops, for the same command to go on later.
+where it stands (agent_play `_wait`), so this PC starts seeds up to there; a rented machine, which costs units while it waits, only with
+room for a long seed of this model (RUN_TAKES), else it goes back until there is. Both leave half a seed for each one
+in play beside it (this PC: on Colab). Sonnet's: this PC up to 90%, Colab's up to 82% with nothing else in play, 78%
+beside one, 74% beside two. The week can't be waited out: a seed starts only while there is room before 97% for it and all
+in play (Sonnet, this PC alone: up to 95%), and with room for none the batch stops, for the same command to go on later.
 
 This PC plays one thing at a time: a seed starts here only while no other chat plays or tests (`busy`); until
 then the machines go on alone.
@@ -95,9 +96,11 @@ LONELY_S = 3600  # e.g. this PC suspended: an idle v5e costs 3.43 units an hour
 TRIES = 3
 GONE_S = 15 * 60  # the model can't be reached: no seed is handed out for this long
 GONE_MAX = 8  # so many of those with no run home between: the batch stops
-FIVE_START = {"pc": 0.90, "colab": 0.65}  # the 5-hour window used this far: no further seed there (0.90 is where a run in play waits, cli_session.full; a rented machine costs units while it does)
-FIVE_RUN = 0.08  # the most of a 5-hour window a run took (2026-12-19): this PC leaves it to each seed in play on Colab
-WEEK_END, WEEK_RUN = 0.97, 0.02  # the week used this far ends a run in play with no result (cli_session.full), and the most of it a run took
+FIVE_WAIT, WEEK_END = 0.90, 0.97  # cli_session.full: a run in play waits at the one, and at the other ends with no result
+# What a long seed takes of the 5-hour window and of the week. Sonnet: 1% of the window was about $0.28 by the CLI's count
+# in the run of 2026-12-19, its 100 decisions $1.97 (Nano's batch: 58 a seed, at most 114). Haiku: 17 decisions $0.02.
+RUN_TAKES = {"haiku": (0.01, 0.01), "sonnet": (0.08, 0.02)}
+RUN_UNKNOWN = (0.20, 0.04)  # any other (Opus): a guess; measure its first seed and give it a line above
 QUOTA_S = 240  # what a plan stands at is asked again after this long
 CLAUDE_HOME = {"main": cr.HOME / ".claude-main", "secondary": None}  # each account's CLAUDE_CONFIG_DIR (None: unset, ~/.claude)
 CHECKS = 4
@@ -361,8 +364,9 @@ class Split:
     def closed(self, slot):
         """Seconds until a seed may go out to this slot, 0 when one may now: the model can't be reached, or Claude's
         plan is too far used. This PC starts one up to where a run in play waits anyway (it pauses there and costs
-        nothing), less what the seeds in play on Colab still need; a rented machine only with room to play it through.
-        The week, which no run can wait out, keeps room for each seed in play and the new one."""
+        nothing), less what the seeds in play on Colab still need; a rented machine only with room to play it through
+        beside those in play, each half done on average. The week, which no run can wait out, keeps room for all of
+        them whole."""
         if self.paused():
             return POLL_S
         since, now = self.s["since"], time.time()
@@ -379,9 +383,10 @@ class Split:
             self.save()
         info = since.get("plan") or {}
         on = [t["on"] for t in self.s["tasks"] if t["state"] == "playing"]
-        five, beside = FIVE_START["pc" if slot == "pc" else "colab"], sum(x != "pc" for x in on) if slot == "pc" else 0
-        alone = cli_session.full(info, five, WEEK_END - WEEK_RUN)
-        over = alone or cli_session.full(info, five - FIVE_RUN * beside, WEEK_END - WEEK_RUN * (len(on) + 1))
+        run, week = next((v for k, v in RUN_TAKES.items() if k in self.s["agent"][0]), RUN_UNKNOWN)
+        five, beside = (FIVE_WAIT, sum(x != "pc" for x in on)) if slot == "pc" else (FIVE_WAIT - run, len(on))
+        alone = cli_session.full(info, five, WEEK_END - week)
+        over = alone or cli_session.full(info, five - run / 2 * beside, WEEK_END - week * (len(on) + 1))
         if not over:
             return 0
         used = ", ".join(f"{k.replace('_', ' ')} {w.get('utilization', 0):.0%}" for k, w in (info.get("unifiedWindows") or {}).items()) or over[0]

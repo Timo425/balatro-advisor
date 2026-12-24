@@ -162,11 +162,11 @@ class Batch(Case):
         self.asked = mock.Mock(side_effect=list(answers))
         self.enterContext(mock.patch.object(bs, "claude_limits", self.asked))
         sp = bs.Split("t")
-        sp.begin("t", "c" * 40, [("BAVANG01", None), ("BAVANG02", None)], [], False, {"a": "cpu"}, ["claude-x", "high"], "claude", "main")
+        sp.begin("t", "c" * 40, [("BAVANG01", None), ("BAVANG02", None)], [], False, {"a": "cpu"}, ["claude-sonnet-x", "high"], "claude", "main")
         return sp
 
     def test_a_rented_machine_is_held_back_until_the_window_opens(self):
-        sp = self.split(info(0.7), info(0.0, opens=NOW + 9 * 3600))
+        sp = self.split(info(0.83), info(0.0, opens=NOW + 9 * 3600))
         self.assertEqual(sp.closed("a"), 3660)
         self.clock.now += bs.QUOTA_S
         self.assertTrue(sp.closed("a"))
@@ -178,7 +178,7 @@ class Batch(Case):
         self.assertEqual(sp.s["since"].get("gones"), None)
 
     def test_this_pc_starts_seeds_up_to_where_a_run_in_play_waits(self):
-        sp = self.split(info(0.7), info(0.89), info(0.9))
+        sp = self.split(info(0.83), info(0.89), info(0.9))
         self.assertTrue(sp.closed("a"))
         self.assertFalse(sp.closed("pc"))  # while Colab's are held
         self.clock.now += bs.QUOTA_S
@@ -188,11 +188,21 @@ class Batch(Case):
         self.assertTrue(cs.full(info(0.9)))  # the same line
 
     def test_this_pc_leaves_a_seed_on_colab_its_share_of_the_window(self):
-        sp = self.split(info(0.85))
+        sp = self.split(info(0.87))
         sp.give("a", sp.s["tasks"][0], "Colab a")
         self.assertTrue(sp.closed("pc"))
         sp.s["tasks"][0]["state"] = "done"
         self.assertFalse(sp.closed("pc"))  # home before the window opened: not held till then
+
+    def test_colabs_line_is_by_the_model_and_the_seeds_in_play(self):
+        for model, lines in (("claude-haiku-5-5", (0.89, 0.885, 0.88)), ("claude-sonnet-5-5", (0.82, 0.78, 0.74)), ("claude-opus-5-6", (0.70, 0.60, 0.50))):
+            for playing, line in enumerate(lines):
+                for used, shut in ((line - 0.003, False), (line + 0.003, True)):
+                    sp = self.split(info(used))
+                    sp.s["agent"] = [model, "high"]
+                    for t, on in zip(sp.s["tasks"], ("pc", "b")[:playing]):
+                        t.update(state="playing", on=on)
+                    self.assertEqual(bool(sp.closed("a")), shut, (model, playing, used))
 
     def test_a_silent_plan_keeps_what_it_last_said(self):
         sp = self.split(info(0.1, 0.94), None)
@@ -229,7 +239,7 @@ class Batch(Case):
         self.assertTrue(cs.full(info(0.1, bs.WEEK_END)))  # where a run in play is ended
 
     def test_a_machine_with_nothing_to_play_goes_back_while_seeds_are_held(self):
-        sp = self.split(info(0.7))
+        sp = self.split(info(0.83))
         sp.s["machines"]["a"] = {"session": "s", "kind": "cpu", "phase": "ready", "rented": NOW}
         with mock.patch.object(bs, "sessions", lambda: set()), mock.patch.object(bs.cr, "colab", lambda *a, **k: (0, "stopped")):
             bs.Colab(sp, "a", 40).step({"s"})
