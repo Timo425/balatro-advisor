@@ -10,8 +10,8 @@
     tools/bench_split.py --stop-machines          # finished runs home, then every machine of a split stopped
 
 Run detached (it goes on for hours); the same command resumes a cut one: the seeds in play are found
-again, here and on the machines. Everything it knows is in ~/.local/share/balatro-advisor/split/<label>/
-(`state.json`, `split.log`, each run's own log).
+again, here and on the machines, and `--colab` can differ (none tonight, v5e in the morning). Everything
+it knows is in ~/.local/share/balatro-advisor/split/<label>/ (`state.json`, `split.log`, each run's own log).
 
 How the seeds go round: the list has the longest first (the most minutes a seed took in the last three
 full batches: one that can be long must not be started last), and each machine takes the next one when
@@ -380,8 +380,10 @@ class Split:
     def gave_up(self):
         return self.s["since"].get("gones", 0) >= GONE_MAX or "week" in self.s["since"]
 
-    def again(self, seeds):
-        """A resumed split: its failed seeds have their tries back, and a seed asked for now that it lacks joins it."""
+    def again(self, seeds, colab):
+        """A resumed split: its failed seeds have their tries back, a seed asked for now that it lacks joins it, and
+        its machines are of the kinds asked for now (a batch begun on this PC alone can take Colab's in later)."""
+        self.s["colab"] = colab
         for k in ("gone", "gones", "held", "asked", "week"):
             self.s["since"].pop(k, None)
         for t in self.s["tasks"]:
@@ -955,7 +957,7 @@ def main():
     else:
         if a.claude_account and a.claude_account != sp.s["account"]:
             sys.exit(f"this batch plays on the {sp.s['account']} plan: it goes on there or waits (one plan a task)")
-        sp.again(pilot or longest_first(seeds, all_runs()))
+        sp.again(pilot or longest_first(seeds, all_runs()), dict(zip(SLOTS[1:], kinds)))
         sp.say(f"{label}: resumed, {sp.left()} left to hand out")
     if cli == "claude" and len(slots) > 1:
         cr.claude_token(sp.s["account"])  # fails before a machine is taken

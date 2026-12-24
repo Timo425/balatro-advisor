@@ -183,7 +183,7 @@ class Batch(Case):
         self.assertTrue(sp.closed() and sp.gave_up())
         sp.done(sp.s["tasks"][0] | {"id": "x", "where": "here"}, {"ante": 3, "won": False, "minutes": 1, "log": [], "ended": "lost"}, "f")
         self.assertTrue(sp.closed())  # a run that comes home doesn't open it
-        sp.again([])
+        sp.again([], sp.s["colab"])
         self.assertFalse(sp.gave_up())
 
     def test_a_machine_with_nothing_to_play_goes_back_while_seeds_are_held(self):

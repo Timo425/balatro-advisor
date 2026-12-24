@@ -190,7 +190,7 @@ class Machines(unittest.TestCase):
             self.sp.give("a", t, "Colab a")
         self.sp.back(t, "died")
         self.assertEqual((t["state"], self.sp.waiting("a")["seed"]), ("failed", "BAVANG02"))
-        self.sp.again(["BAVANG01", "BAVANG02", "BAVANG03"])  # resumed: it has its tries back, and a new seed joins
+        self.sp.again(["BAVANG01", "BAVANG02", "BAVANG03"], self.sp.s["colab"])  # resumed: it has its tries back, and a new seed joins
         self.assertEqual([(t["seed"], t["state"]) for t in self.sp.s["tasks"]], [(f"BAVANG0{i}", "waiting") for i in (1, 2, 3)])
         self.assertEqual(t["tries"], bs.TRIES)  # its next run's files don't meet the old ones
 
@@ -208,8 +208,14 @@ class Machines(unittest.TestCase):
     def test_a_resume_leaves_out_a_seed_played_outside_the_split(self):
         (bs.DATA / "bot").mkdir()
         (bs.DATA / "bot/runs.jsonl").write_text(json.dumps({"seed": "BAVANG03", "label": "t"}) + "\n")
-        self.sp.again(["BAVANG01", "BAVANG03", "BAVANG04"])
+        self.sp.again(["BAVANG01", "BAVANG03", "BAVANG04"], self.sp.s["colab"])
         self.assertEqual([t["seed"] for t in self.sp.s["tasks"]], ["BAVANG01", "BAVANG02", "BAVANG04"])
+
+    def test_a_batch_begun_on_this_pc_alone_takes_colabs_machines_when_resumed(self):
+        self.sp.s["colab"] = {"a": "none", "b": "none"}
+        self.sp.again(["BAVANG01", "BAVANG02"], {"a": "v5e", "b": "none"})
+        self.step()
+        self.assertEqual(self.sp.s["machines"]["a"]["kind"], "v5e")
 
     def test_no_pid_that_means_everyone_is_ever_signalled(self):
         with mock.patch.object(bs.os, "killpg") as killpg, mock.patch.object(bs.os, "kill") as kill:
