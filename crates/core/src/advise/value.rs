@@ -41,10 +41,26 @@ pub fn sell_value(cost: i64, rental: bool) -> i64 {
     if rental { 1 } else { (cost / 2).max(1) }
 }
 
+/// What a shop asks for a joker of cost `cost`: a rental $1 (card.lua `Card:set_cost`)
+pub(super) fn shop_price(cost: i64, rental: bool) -> i64 {
+    if rental { 1 } else { cost }
+}
+
 /// From stake 8 a joker made for the shop or a pack is a rental 3 times in 10 (game.lua
 /// `start_run`: `enable_rentals_in_shop`; common_events.lua `create_card`: a roll over 0.7)
 pub(super) const RENTAL_STAKE: u8 = 8;
 pub(super) const RENTAL_SHARE: f64 = 0.3;
+/// From stake 4 one made there is eternal, from 7 else perishable, each 3 times in 10 on one roll
+/// (`enable_eternals_in_shop` over 0.7, `enable_perishables_in_shop` over 0.4 to 0.7), where the
+/// joker can be (its center's `eternal_compat`, `perishable_compat`: card.lua `Card:set_eternal`,
+/// `Card:set_perishable`; one that can't stays plain); a perishable lasts 5 rounds (game.lua
+/// `perishable_rounds`)
+pub(super) const ETERNAL_STAKE: u8 = 4;
+pub(super) const PERISHABLE_STAKE: u8 = 7;
+pub(super) const STICKER_SHARE: f64 = 0.3;
+pub(super) const PERISHABLE_ROUNDS: f64 = 5.0;
+/// The rounds a joker you'd later replace is held before it's sold (`floor_for`): about an ante
+pub(super) const FLOOR_ROUNDS: f64 = 3.0;
 
 /// Your main hand's planet levels an ante (`LongRun::levels_per_ante`, the register's "Planet
 /// levels from money held"): this many as a base, one more for each `LEVEL_ABOVE_LINE` of money
@@ -1703,25 +1719,27 @@ impl<'a> LongRun<'a> {
         j
     }
 
-    /// The projected board's score with `k` typical finds (`stand_in`'s ×1.25, the one an option
-    /// is compared against) bought free, each with edition `e` (none: plain): one in the option's
-    /// slot, the rest beside the projection (`fill_long_with`, as a pair's first joker), so they
-    /// share one walk's money; on a full row your joker at `sold` gone, its sale in the money. A
-    /// Negative brings its slot (card.lua `Card:add_to_deck`). Read for jokers not seen yet that a
-    /// tag gives an edition (skip-or-play's edition tags): the edition, and the copies past the
-    /// first, measured on typical finds, not on each joker they can be (heuristic). `k` 0: your
-    /// board with no find at all (a joker that does nothing in the option's slot: not `l0`, whose
-    /// benchmark find is pushed past a full row), for a row with no place for one. Not
-    /// `long_of`: a stand-in has no growth or round effect, and these are `k` jokers
-    pub fn finds_score(&self, e: Option<crate::model::Edition>, k: usize, sold: Option<usize>) -> f64 {
-        let find = if k == 0 { self.stand_in(1.0, 0.0, 0.0) } else { Joker { edition: e, ..self.stand_in(1.25, 0.0, 0.0) } };
+    /// The projected board's score with typical finds (`stand_in`'s ×1.25, the one an option is
+    /// compared against) bought free, one for each of `editions` with that edition (`None`: plain):
+    /// the first in the option's slot, the rest beside the projection (`fill_long_with`, as a
+    /// pair's first joker), so they share one walk's money; on a full row your joker at `sold`
+    /// gone, its sale in the money. A Negative brings its slot (card.lua `Card:add_to_deck`). Read
+    /// for jokers not seen yet that your tags make (skip-or-play's `jokers_long`): their editions,
+    /// and what each past the first adds, measured on typical finds, not on each joker they can be
+    /// (heuristic). None at all: your board with no find (a joker that does nothing in the
+    /// option's slot: not `l0`, whose benchmark find is pushed past a full row), for a row with no
+    /// place for one. Not `long_of`: a stand-in has no growth or round effect, and these are
+    /// several jokers
+    pub fn finds_score(&self, editions: &[Option<crate::model::Edition>], sold: Option<usize>) -> f64 {
+        let find = |e: Option<crate::model::Edition>| Joker { edition: e, ..self.stand_in(1.25, 0.0, 0.0) };
+        let (first, rest) = editions.split_first().map_or((self.stand_in(1.0, 0.0, 0.0), &[][..]), |(&e, rest)| (find(e), rest));
         let back = sold.map_or(0, |i| self.run.jokers[i].sell_value) as f64;
         let p = self.project(&|i| Some(i) != sold, self.run.dollars);
         let past = self.past_cap(&p);
-        // (the copies past the first as jokers of their own, bought already: a `stand-in` beside
-        // the projection is a find the walk pays for, `fill_split_with`)
-        let pushed = vec![Joker { key: "tag-find".into(), ..find.clone() }; k.saturating_sub(1)];
-        self.long_score(&self.fill_long_with(p, &pushed, Some(find), back)) * past
+        // (those past the first as jokers of their own, bought already: a `stand-in` beside the
+        // projection is a find the walk pays for, `fill_split_with`)
+        let pushed: Vec<Joker> = rest.iter().map(|&e| Joker { key: "tag-find".into(), ..find(e) }).collect();
+        self.long_score(&self.fill_long_with(p, &pushed, Some(first), back)) * past
     }
 
     /// The projected board: the jokers kept (by index), grown in rounds (measured, `Growths`;
@@ -2257,7 +2275,7 @@ impl<'a> LongRun<'a> {
     /// round on your board, `added_money`), as a rental pays rent: `held_for` an ante's rounds.
     /// `j`: the joker as it's on offer (its edition, To Do List's hand: `analyze`'s `offers`).
     pub fn floor_for(&self, cost: i64, sells: i64, rental: bool, j: &Joker, sold: Option<usize>) -> f64 {
-        self.held_for(cost, sells, rental, j, sold, 3.0)
+        self.held_for(cost, sells, rental, j, sold, FLOOR_ROUNDS)
     }
 
     /// A joker bought for `cost`, held `rounds` rounds and then sold for `sells` (a perishable
@@ -2269,15 +2287,43 @@ impl<'a> LongRun<'a> {
     /// counted, against the same baseline as the option (`ratio`). An Invisible Joker is held no
     /// longer than its sale still frees its slot (`Joker::rounds_to_charge`).
     pub fn held_for(&self, cost: i64, sells: i64, rental: bool, j: &Joker, sold: Option<usize>, rounds: f64) -> f64 {
-        let run = self.run;
+        self.held_with(self.held_money(cost, sells, rental, j, sold, rounds), sold)
+    }
+
+    /// The one-off money of `held_for`'s plan
+    pub fn held_money(&self, cost: i64, sells: i64, rental: bool, j: &Joker, sold: Option<usize>, rounds: f64) -> f64 {
         let rounds = j.rounds_to_charge().map_or(rounds, |k| rounds.min(k.saturating_sub(1) as f64));
         let rent = if rental { RENT_PER_ROUND * rounds } else { 0.0 };
-        let back = sold.map_or(0, |i| run.jokers[i].sell_value) as f64;
+        let back = sold.map_or(0, |i| self.run.jokers[i].sell_value) as f64;
         let earns = rounds * self.added_money(&|k| Some(k) != sold, j, (rounds / 3.0).min(self.antes_left));
-        let p = self.project(&|k| Some(k) != sold, run.dollars);
+        earns - ((cost - sells) as f64) - rent + back
+    }
+
+    /// `held_for`'s plan with its money `once` known: all it reads of the joker, so jokers whose
+    /// plans come to the same money are worth the same
+    pub fn held_with(&self, once: f64, sold: Option<usize>) -> f64 {
+        let p = self.project(&|k| Some(k) != sold, self.run.dollars);
         let past = self.past_cap(&p);
-        let held = self.fill_long(p, None, earns - ((cost - sells) as f64) - rent + back);
+        let held = self.fill_long(p, None, once);
         self.ratio(self.long_score(&held) * past, sold)
+    }
+
+    /// Whether a perishable with `rounds` rounds left is gone by Ante 8
+    pub fn runs_out(&self, rounds: f64) -> bool {
+        rounds < 3.0 * self.antes_left
+    }
+
+    /// By Ante 8 of a joker you get, worth ×`v` there on its own (`ratio` of its `long_of`), read
+    /// by its stickers: one that runs out before then (`lasts`: the rounds it has) held until it
+    /// does, then a typical find in its slot; an eternal its slot held for good (`slot_held`); any
+    /// other at least the plan of selling it later (`floor_for`). `held`: `held_for` this joker,
+    /// by the rounds it's held
+    pub fn by_stickers(&self, v: f64, j: &Joker, lasts: Option<f64>, held: &dyn Fn(f64) -> f64) -> f64 {
+        match lasts.filter(|&r| self.runs_out(r)) {
+            Some(r) => held(r),
+            None if j.eternal => v * self.slot_held(j, v, 0),
+            None => v.max(held(FLOOR_ROUNDS)),
+        }
     }
 
     /// What a joker that changes a card you pick each round (`consumable::round_card_effect`;

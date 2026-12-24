@@ -256,7 +256,7 @@ def blind(a, b):
             f"pays ${b.get('reward')}. Skipping it gives the {tag.get('name')}.\n"
             f"The advisor's skip-or-play: play {pv:.3f} (this ante {pct(s['play_survive'])}, next {pct(s['play_next'])}, "
             f"long run ×{s['play_long']:.3f}) against skip {sv:.3f} (this ante {pct(s['skip_survive'])}, next "
-            f"{pct(s['skip_next'])}, long run ×{s['skip_long']:.3f}), ±{s.get('error', 0):.3f}: {s['verdict']}. {s.get('tag', '')}")
+            f"{pct(s['skip_next'])}, long run ×{s['skip_long']:.3f}), ±{s.get('error', 0):.3f}: {s['verdict']}. {s.get('tag', '')}{'. ' + s['held'] if s.get('held') else ''}")
 
 
 FALLBACKS_MAX = 3

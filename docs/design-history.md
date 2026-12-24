@@ -2245,6 +2245,58 @@ at the end of this section with the next number.
   advice is still open (H87: part of it luck in the odds).
   Scripts, the scratch diff and every output: the fixtures repo's `patches/gap27-deck-heading-2026-12-24*`.
 
+### H99
+
+- **Done 2026-12-24:** a skip tag's joker as the shop makes it, and the joker tags you hold on the
+  side that gets them first (gap 21). Skip-or-play read the joker of a Rare, Uncommon, Buffoon or
+  edition Tag as a plain one and none of the joker tags held. In the saved Gold Stake shops, by seed,
+  ante and joker (1,972 on 76 seeds), 30.6% were rentals, 33.2% of those that can be eternal were
+  (standard error 1.1 points; why above the game's 30 is open) and 29.3% of those that can be
+  perishable.
+  As first valued (412d099, against no verdict on 8831a43; seed 42, 300 rounds), the edition Tags on
+  every one of the owner's saved blind selects with one on offer (80 saves, 78 selects, a choice read
+  from the next save): on their 25 skips skip 10, close 11, play 4; on their 53 plays play 25, close
+  5, skip 23. 14 of the 27 against their choice were Polychrome Tags they played: the edition
+  the measure values most (×1.5 Mult on every hand), which 2 of their 25 skips were for.
+  Now, against ac6822c on the same saves, skip over play (which plays better isn't measured: no judge
+  reads skip verdicts, gap 39; the saves' numbers: the fixtures repo's
+  `reviews/skip-tag-jokers-2026-12-23/`):
+  - A Rare, Uncommon or edition Tag held at a Big Blind choice: the owner's 19 (of 216; 16 seeds)
+    ×0.915 in the median, down on 17, the same on 2. Of the 13 with a verdict 3 moved, toward
+    playing, their choice each time: 35K1TYBU Ante 4 and 7JR7ZTZ6 Ante 5 skip to close, F67C37FV
+    Ante 6 close to play. 17 of the bot's (of 35): 4 of 12 verdicts moved, toward playing; one of
+    them, BAVANG10-9 Ante 8 (skip to play), rests on the shop's cards beside the tags' (the queue's
+    "What's left of a skip tag's jokers", (h)).
+  - Held at a Small Blind with another tag on offer: the owner's 6 and the bot's 2, 5 of the 8 with a
+    verdict, none moved; three of the owner's went up (×1.08 at most), three down. BAVANG02-5 Ante 3
+    playing's chance through the ante went from 2% to 49%, still skip. Two lifts at once (a held
+    joker and a pack) are combined as score multipliers; the two saved states that do it sit near
+    100% either way.
+  - A joker tag on offer, 31 more of the owner's 131 selects (a skewed sample: 24 at Ante 1, against
+    33 of the 131): ×0.924 in the median for an edition Tag, ×0.974 for a Rare, ×0.990 for an
+    Uncommon. 8 verdicts moved, all toward playing (4 skip to close, 4 close to play), 4 where they
+    played and 4 where they skipped, three of those a Foil or Holographic Tag at Ante 1 that now
+    says play (892GTHNB's by 1%). Up on 3: two with four copies of an edition Tag on a nearly full
+    row (the last slot takes the best of those past it, which counted as nothing), a Buffoon Tag's
+    by 0.7%.
+  Read in the Lua for it, the Double Tag card's open facts: a Double copies any tag but a Double
+  (tag.lua `Tag:apply_to_run`); a shop takes at most one Rare or Uncommon Tag for each card it makes
+  (UI_definitions.lua `create_card_for_shop`), counted for the boss, not By Ante 8, where the shops
+  ahead have the room; each copy of a pack tag opens its own pack.
+  Fixtures: `skip_or_play_polychrome_tag_ante1_not_skip` (Z1I5TR1A Ante 1 Small: was skip, now close;
+  they played) and `skip_or_play_held_negative_tags_before_the_boss_not_skip` (35K1TYBU Ante 4 Big,
+  three Negatives held: was skip, now close; they played), beside
+  `skip_or_play_negative_tag_copied_skips` (LK1JWUX3 Ante 2 Small, two Negatives with a Double: skip,
+  their skip), `skip_or_play_holo_tag_ante1_skips` (F9GB99B7 Ante 1 Small: was skip, now close; their
+  skip) and `skip_or_play_foil_tag_after_the_boss_plays` (2BTAA2XK Ante 2 Big: play, their play).
+  Tried and not kept:
+  - All the held tags' jokers counted in one shop: 35K1TYBU's three Negatives read 14.3% through the
+    ante and play, where a shop of two cards makes none, one or two of them (8%, 41%, 51%): 9.4%,
+    close. Found by the task-end review.
+  - The tags' joker free of its price: ×1.02 on 32 selects (×1.007 to ×1.043). Every reader of a
+    joker you don't pay for, or none (the queue's "A joker made or picked for free").
+  - A Negative Tag's joker on this ante's walk: 0 of 3 Small Blind selects moved.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6

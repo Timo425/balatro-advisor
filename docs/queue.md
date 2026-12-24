@@ -30,7 +30,7 @@ Older checks and finished steps: [queue-history.md](queue-history.md). Words lik
 
 **The last direction check** (2026-12-24, main PC, read at 602081d; [in full](queue-history.md#the-direction-check-of-2026-12-24)): 13 newly parked cards read, 4 of them up; 5 placed cards further up, 1 back to parked; no open gap without a card. What it leaves for now:
 
-- *What can start:* 8 cards are claimed. About 10 more share no code with them, and about as many share a file but perhaps not a function: read the claims' `changes:` first. The skip cards (gap 39 (j) first, down to Anaglyph Deck's tags) change the same code and run one after another, once "What's left of gap 21" lands; so do the shop judge cards (`shop_playon.rs`).
+- *What can start:* 8 cards are claimed. About 10 more share no code with them, and about as many share a file but perhaps not a function: read the claims' `changes:` first. The skip cards (gap 39 (j) first, down to Anaglyph Deck's tags) change the same code and run one after another; so do the shop judge cards (`shop_playon.rs`).
 - *"Not beside X"* in a card: they change the same code. While X is claimed, take the next card; once its claim is released the card is free, whatever is left of X here.
 - *Many advice changes land on each other:* before the final checks, `git fetch` and rebase, and run the before side on that base. Cards that measure first don't have this until they find something.
 - *The bot's benchmark:* no rerun (2026-12-24). The last batch, 412d099 (4 of 25 won, mean ante 5.76), was replayed on 602081d's advice for its 7 shortest seeds: 1 plays differently (BAVANG04, one reroll fewer at Ante 2). Later antes and hands inside a blind weren't replayed; the commits since moved few picks there by their own checks. A new batch is worth its hours once the advice cards claimed on 2026-12-24 have landed. Read it then as a new baseline: it also has the bot's card-order fix (89a30d6), and 3 of 412d099's lost runs died on a hand played in the wrong order.
@@ -38,6 +38,7 @@ Older checks and finished steps: [queue-history.md](queue-history.md). Words lik
 - *Not the bot's benchmark:* the LLM runs (BAVANG02's, and the batch started on 2026-12-24), 01b59e6's runs on BAVANG23 with a Blueprint and a Brainstorm added, and the runs set up from saved states for a8cc104 and 57dea21.
 
 Finished since the last direction check:
+What's left of gap 21: the edition tags' joker as the shop makes it, one projection for a tag's jokers
 Gap 27's deck half: tarots that build toward a hand, valued by where the deck is heading
 
 ## Queue
@@ -145,7 +146,7 @@ What it changes: neither the advice nor the bot's own picks; a second way to pla
 
 Where: any (the owner's saved blind selects and shops)
 
-_Moved up 2026-12-24 by the direction check: (j) only ((k) is the card below), the rest stays for later. In the 412d099 batch 10 blinds in 6 of 25 runs were skipped with this ante read at 3% or less either way, and all 6 runs died in that ante, three with $46, $52 and $127 unspent. The owner's word is to play there and keep the shop; how many runs that saves isn't known. Not beside "What's left of gap 21" (the skip-or-play block)._
+_Moved up 2026-12-24 by the direction check: (j) only ((k) is the card below), the rest stays for later. In the 412d099 batch 10 blinds in 6 of 25 runs were skipped with this ante read at 3% or less either way, and all 6 runs died in that ante, three with $46, $52 and $127 unspent. The owner's word is to play there and keep the shop; how many runs that saves isn't known._
 
 _In play: with the ante nearly lost either way, the advice skips for a tag, and money that could have bought a better board is never spent._
 
@@ -196,8 +197,6 @@ Done = (a1)-(a4) done or parked, the Big Blind's lift is sized for the Big, the 
 
 Where: any (saved blind selects; no game needed)
 
-Not beside "What's left of gap 21" (the skip-or-play block).
-
 _In play: at Ante 1 the advice skips the Big Blind for an Investment Tag at 77% to live through the ante against 91%, with no joker and no shop left before the boss. It should skip only when the money is worth that._
 
 Worth: small in count, final when it goes wrong. In the 412d099 batch BAVANG14 and BAVANG15 both died at the Ante 1 boss this way, as in the two full batches before it that skip. On BAVANG15 the owner skipped the Small Blind only, bought Zany Joker after the Big, and won; the bot at 0e95d7f made the same one skip and reached Ante 8. Whether the skip is wrong isn't known: the 77% and 91% themselves have not been shown to read high.
@@ -221,7 +220,7 @@ Where: any (the owner's saved blind selects)
 
 _Moved up 2026-12-23 as a prerequisite of "Every deck: the advice reads its rules, and the bot plays it", on the owner's worry that a gap on their own deck is harder to notice once the work spreads over all decks. In the 412d099 batch 29 of 277 Small and Big Blind choices had one of the three on offer (Coupon 15, Top-up 12, Orbital 2), 22 of them with a Double Tag held._
 
-_Moved up 2026-12-23 by the direction check: 52 of the owner's 451 saved choices get no verdict, and the edition tags just showed the way (412d099). Not beside "What's left of gap 21" or gap 39's card above (the same block)._
+_Moved up 2026-12-23 by the direction check: 52 of the owner's 451 saved choices get no verdict, and the edition tags just showed the way (412d099). Not beside gap 39's card above (the same block)._
 
 _Amended 2026-12-05 by the owner's BAVANG15 run: the Orbital Tag's hand is no longer random once the tag is shown. The game sets it per ante and blind (tag.lua `Tag:set_ability`, `G.GAME.orbital_choices[ante][blind]`, in the save), so value it on that hand. There it was Full House, tripled by two Double Tags (+9 levels), and the owner won on Full Houses._
 
@@ -262,13 +261,13 @@ Where: any (tag.lua, the saved blind selects and shops)
 
 _In play: every skip the deck offers gets an answer, a Double Tag too, and money a skip already won counts in the shops after it._
 
-_Found 2026-12-23 answering the owner: is everything special to Anaglyph Deck covered? Its one rule is a Double Tag at each boss beaten (back.lua `Back:trigger_effect`), so its gaps are all in the tags. The largest, known in gap 21, is being fixed under "What's left of gap 21": at a blind select the advice doesn't count the free jokers that tags you already hold will bring (33 of the 412d099 batch's 137 Big Blind choices, in 17 of 25 runs, held a tag still to act: edition 27, Rare or Uncommon 3, Investment 3; the owner's saves 27 of 219). Not beside that card (the skip-or-play block): start once it has landed, and first check what it covers of (a) and (b)._
+_Found 2026-12-23 answering the owner: is everything special to Anaglyph Deck covered? Its one rule is a Double Tag at each boss beaten (back.lua `Back:trigger_effect`), so its gaps are all in the tags. The largest is done (gap 21): at a blind select the free jokers that the Rare, Uncommon and edition Tags you hold bring count. That covers neither (a) nor (b)._
 
 Worth: in the same batch 55 of 277 choices got no verdict for one of the tags in (c) and (d), 39 of them with a Double held (Standard 14, D6 14, Double 13, Voucher 8, Boss 6); the bot plays there, as the owner did at every one of their 91 (`TAG_SKIPS`). (a): 3 blind selects and 2 shops of the batch, 5 of the owner's 554 shops. (b): about 12 shops in 7 of the batch's runs, 7 of the owner's in 5. (g): Diet Cola was on offer in 8 of the owner's 53 runs and owned in 1; the bot owned it on 1 seed. (e), (f) and how far any verdict moves: not measured.
 
 What's left:
 - (a) An Investment Tag you hold pays its $25 a copy in no walk, in the shop or at a blind select (`Shops::boss_bonus` is set by the tag on offer alone): set it from the held tags where the boss is ahead. Was gap 39 (a5).
-- (b) Other tags still waiting: a Coupon, D6 or Voucher Tag held at a blind select, and in a shop an edition tag the first row didn't use up, which gives the next joker without an edition that a reroll shows its edition, free. Coupon and D6 copies act one a shop (tag.lua, `shop_free` and `shop_d6ed`), so Doubles spread them over the shops that follow: the Coupon card above needs that too.
+- (b) Other tags still waiting: a Coupon, D6 or Voucher Tag held at a blind select, and in a shop an edition tag the first row didn't use up, which gives the next joker without an edition that a reroll shows its edition, free (skip-or-play in a shop leaves it out too and says so: (f) of "What's left of a skip tag's jokers"). Coupon and D6 copies act one a shop (tag.lua, `shop_free` and `shop_d6ed`), so Doubles spread them over the shops that follow: the Coupon card above needs that too.
 - (c) A Double Tag on offer has no value: skipping for it is one more Double to keep. `kept` prices d Doubles against none, so it needs d + 1 against d. It isn't on gap 21's list of tags left out on purpose either.
 - (d) Standard, D6, Voucher and Boss Tags: left out because the owner never skipped for them. With Doubles held a Standard Tag opens that many more Mega Standard Packs. A Boss Tag's copies only roll the boss again, the last one stands, so a Double adds nothing there. Value them from what the advice has (a Standard pack, a reroll's money, a voucher on offer, the boss reroll's value), the cheapest first, and stop where the worth is small.
 - (e) The Doubles still to come: `kept` counts those you hold, not the one each later boss gives. Where copies simply add up, holding or spending today's Doubles costs the same either way; Economy's doubling, the best of several packs and jokers past the free slots don't add up. Measure on 20 saved selects before building anything.
@@ -285,7 +284,7 @@ Where: local (short bot runs on each deck; step 1 is the Lua and the code, and r
 
 After: Anaglyph Deck: the rest of what its tags do (gap 21, gap 39 (a5))
 
-_The owner, 2026-12-23: its place isn't pinned. The next direction check is free to move it by what it is worth in play, but Anaglyph Deck's own gaps stay ahead of it wherever it goes ("if we dilute it to all kinds of decks [...] im much less likely to notice such gaps later"): the three cards above, and "What's left of gap 21"._
+_The owner, 2026-12-23: its place isn't pinned. The next direction check is free to move it by what it is worth in play, but Anaglyph Deck's own gaps stay ahead of it wherever it goes ("if we dilute it to all kinds of decks [...] im much less likely to notice such gaps later"): the three cards above._
 
 _Asked for by the owner 2026-12-23, on README's benchmark picture: "i think we should have a card and modifications to play on any pack or whatever these are called"._
 
@@ -492,7 +491,9 @@ _Seen again 2026-12-23 in the 412d099 batch: 4 Negative jokers the advice ranked
 
 Where: any (the snapshot, `shop_picks` and the shop judge on saved states)
 
-_Moved up 2026-12-23 by the direction check: it reaches most shops (every Buffoon pack), always reading them too low. First measure how far it moves Buffoon packs, the number missing so far. Not beside "What's left of gap 21" (the tags' jokers)._
+_Moved up 2026-12-23 by the direction check: it reaches most shops (every Buffoon pack), always reading them too low. First measure how far it moves Buffoon packs, the number missing so far._
+
+Tried on the skip tags' jokers alone and taken out again, as this card says never one reader alone: not paying the price (measured once on a typical find, before the stickers were read) moved skip over play by ×1.02 on 32 of the owner's blind selects with a joker tag (×1.007 to ×1.043). The tags' jokers now read a pool joker's own value (`pool_own`) with its stickers and edition (`made`), not `long_mult`: price them there, and in `held_money`'s cost.
 
 _Found 2026-12-21 by a8cc104's outside review (Astra's finding 2) and measured while fixing it forward: the joker pool's By Ante 8 (`long_mult`) is each joker bought at its shop price, and every reader of a joker you don't pay for uses it: Judgement and Wraith in a free slot and on a full row (`build_row_pool`), a Buffoon pack's draws (`long_draw`, the pack's own price charged on top), the Rare, Uncommon and Buffoon Tags (`take`), and since 2026-12-23 the edition Tags (`take`, at the shop's rarity odds). The Soul's Legendaries are read at $0. Said in the output for full-row creators (`ROW_SALE_NOTE`)._
 
@@ -751,11 +752,13 @@ Done = the same save gives the same values however the threads run. Claim it by 
 
 Where: any (the code and the owner's saved games; no game needed)
 
-_Moved up 2026-12-23 by the direction check: every full row reads its sales and let-gos against a board with one joker too many. Not beside "What's left of gap 21" (its (d)) or the money split card above (`fill_split`)._
+_Moved up 2026-12-23 by the direction check: every full row reads its sales and let-gos against a board with one joker too many. Not beside the money split card above (`fill_split`)._
 
 Worth: not measured. It's on every row the long run sees full (the owner's history holds 1,785 full rows across shops, blind selects and packs, a checker's count, 2026-12-12; how many the long run sees full not counted), and it reads a let-go, a sale and anything else read against `l0` there against a board with one joker too many, ×1.25 or so on each of yours (the swap's unit on the money's walk read so until 2026-12-12; how far it moves a pick not measured).
 
 _Found 2026-12-12 by "Money past the cap and skip-or-play as the reviews found them" (its first reviewer's finding 1, two checkers confirming in the code): `LongRun::fill_split_with` pushes the benchmark stand-in (×1.25) whenever there's no option, with no slot check, so on a full row `l0` (your board, the baseline every `ratio` without a sale divides by) holds slots+1 jokers. The money's walk past the cap now reads your jokers on a bought joker's footing (`LongRun::swap_ratios`), so that walk no longer sees it, but by a workaround with a second baseline of its own (the second review's finding 1): each of yours read as a copy bought in its place, kept whatever its fate, where `l0` lets it go where the long run does, so one the long run lets go isn't read as its share of your board (how far apart not measured); until 2026-12-13 the copy was also grown as a pool joker (`grown_by_end`), which the pool holds none of yours for, so a growing joker of yours read flat (the independent review: Green Joker about 4x low), since grown as `l0` grows yours; once `l0` is right, `swap_ratios` is retired for `l0` over `sell_base`. Still read against it: the keep-or-let-go's loss (`value.rs` ~1626, `let_go_score / l0`), a sale's long run (~1038), a pair with no sale (`pair_ratio`), a Negative on offer (`long_of(j, None) / l0`), the round-changing parts (~2283). Some of those compare two boards that both hold the stand-in (it cancels), some don't._
+
+One more reader: a Negative bought on a full row with no joker to sell. Not seen: 0 of the 80 saved shops offering a Negative joker (54 the owner's, 26 the bot's; open packs not counted) had such a row.
 
 Background:
 ```
@@ -1090,23 +1093,25 @@ Worth: on LK1JWUX3 a6-r14, Best play's Death target follows the seed: seeds 42 a
 
 What's wrong (hypothesis): the target search (`tarot_values`, its race at 128 rounds, the deck changes' rounds, 300) settles one target a consumable at the analysis' seed. Where two targets are close, the seed decides, and Best play's race then carries that target as fixed. What it changes: first measure on the history's hands holding a tarot that goes on cards: the target at three seeds, and which target is best. `search_against_reference` alone can't say that: Best play builds one use a consumable, on the target `tarot_values` chose, before any race (`uses`, `targets_of`, play.rs:210-226 at b86f4db), so another target never enters the reference; each close target has to be raced as a move of its own on the same rounds (outside review of b86f4db). Then, if it pays, the target's noise counted where two targets are close, or more rounds there (gap 7's "no more rounds where options are close"). Test level 1.
 
-## What's left of gap 21: the edition tags' joker as the shop makes it, one projection for a tag's jokers
+## What's left of a skip tag's jokers: the cards they take in the shop, one projection for them, the walk's eternals (gap 21)
 
-Where: any (the owner's and the bot's saved blind selects with an edition, Rare or Uncommon Tag)
+Where: any (the code; the owner's saved blind selects with a joker tag)
 
-_In play: a skip for a Foil, Holographic, Polychrome or Negative Tag weighed for the joker the shop really gives you._
+_In play: skip-or-play leans a little too far to playing the Big Blind while you hold a joker tag and have money for more._
 
-_Found 2026-12-23 by "Skip-or-play values the edition tags" (gap 21) and its reviews: what it reads as the Rare and Uncommon Tags' joker, or leaves labelled._
-
-Worth: (a) none of the owner's 78 saved blind selects with an edition tag holds a Rare or Uncommon Tag; the bot's saves do on 4 seeds (BAVANG06-9 a4-r7, BAVANG08-5 a4-r8, BAVANG08-11 a4-r6, BAVANG12-6 a1-r0, BAVANG23-4 a3-r4; which tag is on offer not checked). (b)-(e) not measured: (b) up to about $1 of a rental's sale (30% of the jokers at Gold Stake), more where a perishable's 5 rounds or an eternal's place counts.
+Worth: (h) is the largest: with the tags' jokers taking the whole shop, the most it can be, skip over play rises ×1.01 in the median of the owner's 19 Big Blind selects with a joker tag held (×1.23 at most, none of their 13 verdicts moved) and ×1.11 in the median of the bot's 15 (one of 10 verdicts moved, BAVANG10-9 Ante 8, play to skip): playing's chance at the boss with the tags' jokers alone against with the shop's cards too, the fixtures repo's `reviews/skip-tag-jokers-2026-12-23/bound.tsv`; Small Blinds not measured. (b): 0 of 3 Small Blind selects with a Negative Tag moved. (c)-(g): not measured; (c) reads a skip high, (d) is about $1 at most. (f): 52 saved shops hold such a tag with a blind to choose next (48 the owner's).
 
 What's left:
-- (a) A Rare or Uncommon Tag you hold makes the next shop's first joker, and the edition goes on it (UI_definitions.lua `create_card_for_shop`): the skip then gives an edition on that joker, not a joker of its own. Shown as not modelled on the tag's line. The other way round too: an edition tag you hold puts its edition on a Rare Tag's joker, which the Rare arm doesn't count.
-- (b) The tag's joker's stickers: at Gold Stake a shop joker can be eternal, perishable or rental (common_events.lua `create_card`), but the pool reads it plain, the rent alone on the walk; the Rare and Uncommon Tags' joker the same (labelled not modelled in the skip note). `buffoon_pick` sells a rental for half its price where the game gives $1 (card.lua `Card:set_cost`; `value::sell_value` has it right), and a Buffoon pack's pick at half the pack's price, not its own.
-- (c) `LongRun::finds_score` repeats `long_of_pair`'s path for k stand-ins (project, `fill_long_with`, `long_score`, `past_cap`), without `project_with`'s income or `grown_by_end`, which a stand-in doesn't have: one projection for n jokers that both call would keep them together.
-- (d) The shop ranking reads a Negative bought on a full row with no joker to sell against `l0`, whose benchmark find is pushed past the row (the same baseline the edition tags' Negative had until the task-end review; `finds_score` with no find is the board as it is). Rows it can come up on: the bot's eternal-filled ones (bot/shops/BAVANG13-12 a5-r13, BAVANG22-9 a6-r12: full, nothing to sell; whether a Negative joker is offered there not checked).
-- (e) The edition joker's price is the pool's average plus the edition's, rounded; the game adds the edition before the discount and floors each card (card.lua `Card:set_cost`): at most about $1.
-- (f) A Negative's joker isn't on the shops' walk this ante (`edition_tag_pick`: `added` None, as a Negative bought), so where its chance at the boss doesn't beat playing's the skip side walks as your board (`skip_on_board`), where a Foil Tag's joker in the same spot is walked at its chance: the same joker read two ways. Found by the task-end review; not measured.
+- (h) A tag's jokers come on top of a full shop: this ante's chance starts with them, and the walk's first shop then still draws every card, though they take some of them. Tell the walk how many of its first shop's cards the tags took, on both sides.
+- (b) A Negative Tag's joker isn't on this ante's walks (`skip_on_board`, `play_on_board`), where a Foil's is. Of several tags' jokers only the first is on them.
+- (c) On the shops' walks a tag's joker can always be sold, an eternal too (`made_pick`; a bought eternal can't be: `BoardChange::joker`); by Ante 8 several eternal ones are each charged as your first (`slot_held`'s `more`).
+- (d) What a tag's joker sells for leaves out a discount held (Clearance Sale; card.lua `Card:set_cost` takes it before halving). A Buffoon Tag's second pick is a flat $2.50. An Invisible Joker among them frees its slot at once when sold there (`made_pick`'s `locks`).
+- (e) Past the money's cap (`past_lr`) a pool joker's own value is the first long run's (`pool_own`, as its `long_mult`), while the plans and editions it's weighed with are the second's.
+- (f) In a shop the jokers of the tags you hold aren't in this ante's chances, and the page says so: a reroll there can make them, on either side. Goes with (b) of "Anaglyph Deck: the rest of what its tags do".
+- (g) This ante's boss counts the best of the tags' jokers that come, where you could keep several (three Negatives read low), and after the Small Blind only the first shop's.
+- (a) No value known to be wrong: `LongRun::finds_score` repeats `long_of_pair`'s path for several stand-ins, without `project_with`'s income or `grown_by_end`, which a stand-in doesn't have. One projection for n jokers that both call would keep them together. Not beside a claim on `project_with`.
+
+What it changes: skip-or-play's chances, its By Ante 8 and its walks (valuation). Test level 1: snapshots, the owner's joker-tag selects old against new (docs/design-history.md H99).
 
 ## Every tarot and spectral that goes on cards is raced for its targets in every shop
 
@@ -1253,7 +1258,9 @@ Left, each its own measurement first: (a) the order at the moments besides a han
 
 Where: any
 
-Worth: not measured. The charge (`LongRun::slot_held`, 2026-12-11) counts every eternal you hold as filling a weak slot: on a row whose held eternals are among its strongest jokers, an eternal on offer is charged as the k-th weakest slot when it would take a weaker one (reads low). The pool's jokers (what rerolls and Buffoon packs find, the dig list) are never eternal, though a share of the shop's are at Gold Stake: the offer is charged for its slot and what leaving or a pack would find isn't, a second-order lean toward leaving of unknown size. Open-pack picks moved 4 times (BAVANG11 a2-r3-014, BAVANG22 a2-r3-013, a2-r3-015, a3-r5-027, each to another joker in the pack) and the shop judge can't play them. In the game a Rare or Uncommon Tag's joker can be eternal (made in the shop's area), and rerolled and Buffoon-pack jokers roll the same share (`create_card`); the advice prices the tag's joker at the pool's, which its model never makes eternal; a copy of an eternal (Ankh, a charged Invisible Joker) keeps the sticker (`copy_card`), so it holds a slot for good, uncharged and unlabelled. The 6-slot path (`past` in `slot_held`) is run only by its unit test: no saved shop with an eternal on offer has a row past 5 slots (an Antimatter or Black Deck run's).
+A skip tag's joker carries the stake's stickers, eternal, perishable and rental (`sticker_mix`, `LongRun::by_stickers`). The shop ranking's Buffoon packs and rerolls and every walk's finds still draw plain jokers but for their rent on the walk: the eternals and perishables are missing everywhere there, a rental's rent by Ante 8 too, so they likely read high at Gold Stake (not measured). On 37 of the owner's selects with a joker tag on offer the stickers alone took 0% to 6% off skip over play. The shop judge deals plain jokers from packs and rerolls too (`shop_playon.rs`), so it can't prove the change until it deals them with stickers: that comes first. Also here: a Buffoon pack's pick sells for half the pack's price (`buffoon_pick`), not its own.
+
+Worth: not measured. The charge (`LongRun::slot_held`, 2026-12-11) counts every eternal you hold as filling a weak slot: on a row whose held eternals are among its strongest jokers, an eternal on offer is charged as the k-th weakest slot when it would take a weaker one (reads low). The pool's jokers (what rerolls and Buffoon packs find, the dig list) are never eternal, though a share of the shop's are at Gold Stake: the offer is charged for its slot and what leaving or a pack would find isn't, a second-order lean toward leaving of unknown size. Open-pack picks moved 4 times (BAVANG11 a2-r3-014, BAVANG22 a2-r3-013, a2-r3-015, a3-r5-027, each to another joker in the pack) and the shop judge can't play them. In the game a Rare or Uncommon Tag's joker can be eternal (made in the shop's area), and rerolled and Buffoon-pack jokers roll the same share (`create_card`); a copy of an eternal (Ankh, a charged Invisible Joker) keeps the sticker (`copy_card`), so it holds a slot for good, uncharged and unlabelled. The 6-slot path (`past` in `slot_held`) is run only by its unit test: no saved shop with an eternal on offer has a row past 5 slots (an Antimatter or Black Deck run's).
 
 _Counted 2026-12-23: 12 of the 412d099 batch's 25 runs ended with 3 or more eternals, all 4 wins among them and 8 of the 21 losses._
 
@@ -1287,18 +1294,6 @@ Prompt:
 
 Done = the note says whether `large` plays as well as no limit, or why the batch wasn't worth running.
 ```
-
-## The Double Tag facts a cloud session couldn't read in the Lua
-
-Where: any (Balatro.exe's tag.lua)
-
-_Found 2026-12-06 by "Skip-or-play weighs a Double Tag's copies against the Doubles playing keeps (gap 21)", made in a cloud session without the game source: (1) a Double Tag doesn't copy a Double Tag (its description; tag.lua `Tag:apply_to_run` 'tag_add', the check on the tag taken); (2) several Rare or Uncommon Tags against a shop's two joker slots (`store_joker_create`, one tag per card made?); (3) each copy of a pack tag opens its own pack (read for a289c0d on the main PC, and the owner's saves agree: about 10 PlanetPack saves after a Meteor x5 skip; a recheck only). Economy's copies doubling on each other is settled by the owner's saves ($16 with one Double became $64)._
-
-_Read 2026-12-23 on the main PC: (1) holds: a Double Tag copies any tag but `tag_double` (tag.lua `Tag:apply_to_run`, 'tag_add'). (2) One tag per card a shop makes (UI_definitions.lua `create_card_for_shop`), so copies past its slots wait for a reroll or the next shop. (3) holds: each copy opens a pack. Left: (2) in `take`, which the claimed "What's left of gap 21" is changing, and the "not read in the Lua" lines in advise.rs and gap 21._
-
-Worth: (1) changes nothing today (a Double on offer counts no copies either way); (2) moves a Rare or Uncommon Tag's copies (the owner skipped for neither in 36 offers) only where the shop's slots run out; (3) is every pack tag's copies. Small; a Lua read, no code unless one is wrong.
-
-What's wrong: read tag.lua `Tag:apply_to_run` and `store_joker_create` for the three; fix `take` in advise.rs's skip-or-play where one differs, and say it in gap 21.
 
 ## Gap 14: a joker you keep, out of every sell choice
 
