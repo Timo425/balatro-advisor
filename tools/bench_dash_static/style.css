@@ -98,8 +98,8 @@ button, select { font: inherit; max-width: 100%; }
 .chart .point-hit { fill: transparent; stroke: none; pointer-events: all; cursor: help; }
 .chart .empty-message { fill: var(--muted); font-size: 12px; }
 .ante-progress { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0; margin-top: 6px; margin-right: var(--plot-right, 16px); margin-left: var(--plot-left, 50px); }
-.ante-segment { position: relative; min-width: 0; box-shadow: inset -1px 0 #111a2e; }
-.ante-segment:last-child { box-shadow: none; }
+/* The gap between antes is wider than the line between blinds, and lies on the chart's dashed ante line. */
+.ante-segment { position: relative; min-width: 0; padding: 0 2px; }
 .ante-thirds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 6px; overflow: hidden; background: #1f2d47; }
 .ante-third { min-width: 0; border-right: 1px solid #111a2e; background: #1f2d47; cursor: help; }
 .ante-third:last-child { border-right: 0; }
@@ -109,7 +109,6 @@ button, select { font: inherit; max-width: 100%; }
 .ante-third.died { background: var(--bad); }
 .ante-third.won { background: var(--good); }
 .ante-progress.won .ante-third.done, .ante-progress.won .ante-third.skipped { background: var(--good); opacity: 0.45; }
-.ante-number { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; line-height: 11px; text-align: center; }
 .bot-tick { position: absolute; z-index: 2; top: 0; width: 7px; height: 8px; margin-left: -3px; cursor: help; }
 .bot-tick::after { content: ""; position: absolute; left: 3px; top: 0; width: 1px; height: 6px; background: var(--text); opacity: 0.6; }
 .bot-tick.edge-start { margin-left: 0; }

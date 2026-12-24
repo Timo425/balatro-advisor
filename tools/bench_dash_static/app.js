@@ -287,7 +287,7 @@
         const edgeClass = left >= 100 ? " edge-end" : left <= 0 ? " edge-start" : "";
         tick = `<span class="bot-tick${edgeClass}" data-bot-slot="${slot}" style="left:${left.toFixed(2)}%" title="${esc(tooltip)}"></span>`;
       }
-      return `<div class="ante-segment" data-ante="${ante}">${tick}<div class="ante-thirds">${thirds}</div><span class="ante-number">${ante}</span></div>`;
+      return `<div class="ante-segment" data-ante="${ante}">${tick}<div class="ante-thirds">${thirds}</div></div>`;
     }).join("");
     const ownState = progress.won ? "full 8-Ante clear" : isFinished(cell)
       ? `ended at A${cell.status?.ante ?? "?"}` : `live at A${cell.status?.ante ?? "?"}`;
