@@ -225,10 +225,10 @@ def take(rest):
         print(f"Claimed: {name} (pushed {git('rev-parse', '--short', 'HEAD').stdout.strip()}).")
         if not replace:
             title = card or name.replace("-", " ").capitalize()
-            print(f'Now rename this chat to "{title}", so the owner sees which card it runs: in T3 with '
-                  "t3_thread_update (action rename), in a cloud session or elsewhere with the tool that sets the "
-                  "session's title. It may load late: look with ToolSearch before you call it absent, "
-                  "then go on without.")
+            print(f'Before your next step, rename this chat to "{title}", so the owner sees which card it runs: '
+                  "in a cloud session call mcp__claude-code-remote__set_session_title (get_session only reads the "
+                  "title), in T3 t3_thread_update (action rename). Not in your tool list? Load it with ToolSearch "
+                  "first; go on without only if that finds none.")
         return
     sync()
     new = [r for r in claims() if r[0] not in before]

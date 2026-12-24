@@ -49,7 +49,9 @@ class ClaimTest(unittest.TestCase):
         return result.stdout + result.stderr
 
     def test_scope_and_collision(self):
-        self.assertIn('rename this chat to "First card"', self.cli("a", "take", "First card", "-"))
+        taken = self.cli("a", "take", "First card", "-")
+        self.assertIn('rename this chat to "First card"', taken)
+        self.assertIn("set_session_title", taken)  # named: a cloud chat told only "the tool that sets it" read the title and went on
         self.body += "- Note: widened\n"
         self.assertNotIn("rename this chat", self.cli("a", "take", "First card", "-", "--replace"))
         listing = self.cli("b", "list")
