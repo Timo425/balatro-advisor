@@ -1563,8 +1563,8 @@ at the end of this section with the next number.
   on rows that change nothing there. One run at look-ahead 4 timed the shops +35%: its picks and
   lists came out the same as the base's, and the VM was replaced minutes later, so that time is
   the VM's, not the row's. "Not reached": the quick pass in a blind doesn't run that budget. †:
-  no history run; the five timing hands came out identical, but they hold no consumable, and the
-  pool's screen rounds also screen held tarots (`TarotBudget`), so a blind with one may move. §:
+  no history run; the five timing hands came out identical (corrected 2026-12-23, H97: a held
+  tarot isn't screened on the pool's screen rounds, so no hand's quick pass reads them). §:
   on three pairs where a Death's target moved (LK1JWUX3 a6-r14, MXW8ATQD a3-r6, IBGHV1IW a2-r4)
   each judge rates its own side's pick better, +8.1% against +8.6%, +2.7% against +11.5%, +1.8%
   against +3.7%: the judge re-chooses the target by its own deck values, and its lean is largest
@@ -2123,6 +2123,78 @@ at the end of this section with the next number.
   after a rebase that rewrote a test file or a fixture `keep` refuses or leaves it out, and says so. The
   checks' log doesn't say which game or Rust version a run saw: `keep` reads this machine's, and
   refuses one installed since the run, but not a run given another `BALATRO_EXE` or toolchain by hand.
+
+### H97
+
+- **Measured 2026-12-23/24, nothing changed** (a cloud VM, 4 vCPUs, `hostname` vm; the queue card "By
+  Ante 8's rounds, the joker pool's screen and refine and the look-ahead at half", from H89; each
+  run's commit is named below): H89 found four budgets that, halved, moved no pick judged worse. Here
+  each one's error was measured, and none was taken. By Ante 8 on 24 rounds, not 48, came nearest: it
+  moved no pick judged worse, for a tenth less work, but its number is noisier, enough that two unit
+  tests then failed (below). The owner's word is to go all out on the advice, a shallower
+  default "too risky" for now (`owner-view.md`, 2026-12-07), and a speedup with the same answers is
+  queued ("Simulated rounds faster with the same answers").
+  **Against a deep reference** (on 8831a43; 35 of the 144 judge shops, every fourth, Antes 1-5; the
+  same analysis with 480 rounds By Ante 8 and the whole pool on 300; I6XKKH65 a5-r12 stopped as too
+  slow). Errors as shares, over every option of a shop; a rank is read against leaving the same shop,
+  since what shifts every option alike reorders none:
+
+  | | By Ante 8 off: median / 75th / 90th pct | rank against leaving off: median / 75th / 90th | option pairs in another order | first pick another than the reference's | first picks moved from today's (36) | "better than leaving" flipped from today's | simulated decisions a shop |
+  |---|---|---|---|---|---|---|---|
+  | today | 0.5 / 1.4 / 3.0% | 2.3 / 5.1 / 9.4% | 35 of 1,281 | 4 | — | — | — |
+  | By Ante 8 at 24 | 0.7 / 1.8 / 3.8% | 2.5 / 5.3 / 9.2% | 36 | 4, the same | 0 | 3 of 320 options | −9.8% |
+  | the pool's screen at 30 and refine at 6 | as today | 2.3 / 5.9 / 12.5% | 36 | 5 | 3 (not judged) | 3 of 320 | −14.6% |
+
+  What it can't show: the error of the budgets both sides share (300 rounds a blind, the seed, the
+  tarots, planets and packs); and it leans to today's, whose 48 rounds are a tenth of the
+  reference's and whose 12 refined jokers are refined there the same way.
+  **By Ante 8 at 24: not taken.** History check on the full sample (8831a43): 9 of 129 hands moved, none
+  judged worse. The judge before H91 read 5 tie, 4 unclear on the change's code and 7 tie, 2 unclear on
+  the base's; H91's (on 4e6536c) 6 tie, 3 unclear on the change's and 5 tie, 4 unclear on the base's.
+  BAVANG15 a6-r13 turns on the code that judges: down on the change's (−0.32% ± 0.07%, −0.63% ± 0.35%), up on the base's (+0.76% ± 0.03%,
+  +0.67% ± 0.25%). Shop check (8831a43): no first pick of the 144 judge shops moved (4 top-3 lists on
+  108 of them, 2 on the other 36), and on 78 open packs (one a seed, 49 the owner's and 29 the bot's)
+  one did: Odd Todd picked rather than the pack skipped (BAVANG23-2 a1-r1), better by the judge
+  (on 69f3636, +0.026 ± 0.007).
+  Late shops, which that list has none of (on 4e6536c, 24 at Antes 6-8, one a seed, 16 the owner's and 8
+  the bot's): 9.8% fewer simulated decisions, 4 of 956 option pairs in another order, one first pick
+  moved, a Buffoon Pack to leaving (F67C37FV a6-r15), within the judge's error and leaning down
+  (−0.011 ± 0.007). On 12 of them against 480 rounds at 24 a rank is off by 1.1% at the 75th percentile (1.0%
+  at 48), and that pick is the one the reference makes otherwise (none at 48).
+  Skip-or-play: 1 of 32 blind selects offering an edition tag moved (4e6536c, whose edition tags read
+  these rounds: P4NKP4S7 a5-r11, play to close, playing still ahead), none of 40 others (8831a43; 19 of
+  them with a verdict, the rest not modelled or none).
+  The snapshot (69f3636) moves the first choice on 6 of 81 fixtures: four hands between moves both
+  sides list as ties, Uranus and a Jumbo Celestial Pack (a tie on both sides), and a Standard Pack
+  whose lead over leaving, as a share of the higher rank, went from 3.2% to 2.9%, under the 3% margin; on fbb9ed4 five of the same six, of 87. It moves the keep-or-let-go on
+  3 (of 34 that let a joker go), the one decision that tests these rounds directly
+  (`clearly_better_ratio`): on none of the 36 shops, 9 of which list one. Time (`tools/timing.py`,
+  69f3636, load 3.5 at its start): hands 29.9 → 28.9 s (−3%), shops 125.2 → 111.1 s (−11%; −3% by each
+  state's first run, so the −9.8% of simulated decisions is the steadier figure).
+  *Why not.* On 785070b two unit tests fail at 24 (they passed on 69f3636; since, H90 left the second a
+  margin of 0.030 at 48, where it was 0.137), `full_row_judgement_names_its_committed_sale_and_maps_save_index` and
+  `full_row_pack_creators_wraith_wipe_and_mixed_perishable`: The Soul's Legendary reads ×1.039 (more than
+  1.05 asked; ×1.050 at 48), and Wraith wiping a $30 sale reads better than wiping a $2 one. On the
+  tests' joker row with only the card in question on offer, which gives the same readings on their seed, seeds
+  1-12: the averages agree (that $28 costs 0.091 of By Ante 8 at 24 and at 48, The Soul ×1.24 and ×1.25), the
+  spread is wider at 24: 0.048 against 0.032 for the $28, with the wrong sign on 1 seed of 12 against none,
+  0.091 against 0.079 for The Soul. The tests' own seed reads lowest at both counts, and the other 11
+  would pass at both. So the failures look like the wider noise, not a lean; no deep reference was run on that seed.
+  **The pool: kept at 60 and 12.** Halved together (not measured apart), a rank's error grows most
+  where it is largest, and a rule moves: a joker counts as help only from 3 wins in its rounds
+  (`three_wins`), so one only screened would count as none below a 10% chance this ante, not 5%. The
+  screened chances aren't paired with your board's either (theirs on 60 rounds, yours on 300:
+  `measured_p`), where a screened tarot's are (`odds_at`): the queue's "What's left of gap 7".
+  **The look-ahead: kept at 8.** `player_values` (8831a43), 40,000 rounds a board: at 4 futures the
+  simulated player's rounds are worth less on four of the six boards with Blue Seals (−0.0004 to
+  −0.0009 of a round, each by 4 standard errors or more; the chance won down by at most 0.09 points),
+  the other two down by at most 2; none better, there or on the other twelve (8,000 rounds). Small,
+  but H89's 129 hands couldn't show it, and the time it saves is a twentieth of a hand.
+  Corrects H89: the pool's screen rounds don't screen a *held* tarot (`valued_singly` gives it the
+  full budget), so no history check speaks to the screen or the refine.
+  Not measured: the bot's runs; what a tenth less work changes under its work budgets or the page's
+  30 s limit. Raw runs: the fixtures repo's `reviews/half-budgets-2026-12-23/`; the change as it stood:
+  `patches/by-ante-8-24-rounds-2026-12-24.patch`.
 
 ## The parity tier's first run
 
