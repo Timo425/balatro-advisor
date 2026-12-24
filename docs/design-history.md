@@ -2294,7 +2294,7 @@ at the end of this section with the next number.
     ante and play, where a shop of two cards makes none, one or two of them (8%, 41%, 51%): 9.4%,
     close. Found by the task-end review.
   - The tags' joker free of its price: ×1.02 on 32 selects (×1.007 to ×1.043). Every reader of a
-    joker you don't pay for, or none (the queue's "A joker made or picked for free").
+    joker you don't pay for, or none (H102).
   - A Negative Tag's joker on this ante's walk: 0 of 3 Small Blind selects moved.
 
 ### H100
@@ -2417,6 +2417,38 @@ at the end of this section with the next number.
   These overlap and none is shown to cause the gap. Whether saving at $10-19 wins more is open too: gap
   40's judge found the advice's joker buys below the interest line right as far as the next ante's
   boss, which is where it stops (gap 17).
+
+### H102
+
+- **Measured 2026-12-24, nothing built:** a joker you get free read at $0 instead of its shop price
+  (gaps 10, 21). The joker pool's By Ante 8 is each joker bought at its price, and a Buffoon pack's
+  draws, Judgement, Wraith and the joker tags all read it, so each reads low. A Buffoon pack is on
+  offer in 139 of the owner's 551 saved shop visits and 569 of the bot's 2,202; Judgement or Wraith
+  held or on offer in 10 and 56. On 6901547, every shop option that reads the pool's jokers as free
+  read at $0 (the tags' own reading, in skip-or-play, not run again):
+  - The 40 of the 144 judge shops with a Buffoon pack (39) or Judgement (1) on offer: the pack's By
+    Ante 8 ×1.035 in the median (×1.008 to ×1.142), its rank +1.7%, no first pick moved (told
+    by the pack's raised rank; the one shop that flagged, run in full, didn't move). An Arcana or
+    Spectral pack reads Judgement or Wraith among its cards too; those shops weren't run for it
+    (two of the bot's below: its rank +0.1% and +0.4%).
+  - The bot's shops whose advice was kept (320 saves, 214 visits with a Buffoon pack; the pack
+    already first in 181 saves): on 38 visits it stood within 7% of the first pick, 32 of them
+    different shops. Run on 6901547, the first pick changed on 4, on 2 of them to a pack the money
+    doesn't reach. The other two were ties before and after: BAVANG22-9 Ante 3 (Jumbo Arcana Pack to
+    Buffoon Pack, 0.1% apart) and BAVANG23-10 Ante 2 (Photograph to Buffoon Pack, 0.4%). That kept
+    advice is from older commits: a shop close only on today's code isn't among them.
+  - Two ways to do it. A second projection of the pool: about 12% on the time of a shop that reads
+    it (13 runs). The price's worth measured once for each price on a typical find (as a rental's
+    rent is, gap 21): 1.35% (5 runs), and it takes the pack's rank from 1.7-1.9% off the exact one
+    to 0.2% in the median, 5.7% at worst (as it is: 11%); nearer than today's on 71 of 75 readings.
+    Not built because the picks hardly move, not for want of a cheap way.
+  - Not measured: which of the two tied picks plays better (0.1-0.4% is far inside the shop judge's
+    errors). Judgement on a full row (2026-12-21, 7 states): +0.1% to +3.3% on six, +15% on
+    BAVANG08-11 Ante 4 at $16. The tags: ×1.02 on 32 selects, on a typical find before the tags'
+    jokers had stickers.
+  If Buffoon packs turn up lost by a hair where they matter (a benchmark, a check), the cheap way is
+  the one to build, for every reader at once. The patch, scripts and raw runs: the fixtures repo's
+  `patches/free-joker-2026-12-24/`.
 
 ## The parity tier's first run
 

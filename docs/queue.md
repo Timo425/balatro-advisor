@@ -43,6 +43,7 @@ Gap 27's deck half: tarots that build toward a hand, valued by where the deck is
 The bot buys both jokers of a pair
 By Ante 8 against the final bosses: the long run sees the boss the board must beat to win
 The bot's money by ante on today's code: a ledger of what comes in and goes out
+A joker made or picked for free read at the price a shop asks for it: measured, nothing built
 
 ## Queue
 
@@ -429,20 +430,6 @@ What it changes: no decision until step 3 (step 1 changes notes, labels and docs
 3. For each confirmed split, follow both choices to the win boss, the continuation policy fixed when testing the first choice (told apart from a policy-wide on/off comparison; the later offers in old saves are leads only, never the estimate): next-boss survival, stronger buys the open slot made possible, money and sales given up, ante reached, wins; each seed counted once; a weaker second-slot arm only on seeds where it decides differently. Repeated early losses not repaid say the charge is too strong; upgrades through the kept slot with a later survival or win edge that covers the early losses say it pays. Add seeds when the outcomes don't separate the two: no fixed seven-seed result guarantees the power.
 
 Test level 3, after step 2's level-1 screen. Done = the matched decisions, exclusions, per-seed outcomes and their uncertainty written in gap 27, and the charge kept, eased or reverted only as far as they support; otherwise marked provisional with the open comparison named.
-
-## A joker made or picked for free read at the price a shop asks for it (Judgement, Wraith, Buffoon packs, the joker tags)
-
-Where: any (the snapshot, `shop_picks` and the shop judge on saved states)
-
-_Moved up 2026-12-23 by the direction check: it reaches most shops (every Buffoon pack), always reading them too low. First measure how far it moves Buffoon packs, the number missing so far._
-
-Tried on the skip tags' jokers alone and taken out again, as this card says never one reader alone: not paying the price (measured once on a typical find, before the stickers were read) moved skip over play by ×1.02 on 32 of the owner's blind selects with a joker tag (×1.007 to ×1.043). The tags' jokers now read a pool joker's own value (`pool_own`) with its stickers and edition (`made`), not `long_mult`: price them there, and in `held_money`'s cost.
-
-_Found 2026-12-21 by a8cc104's outside review (Astra's finding 2) and measured while fixing it forward: the joker pool's By Ante 8 (`long_mult`) is each joker bought at its shop price, and every reader of a joker you don't pay for uses it: Judgement and Wraith in a free slot and on a full row (`build_row_pool`), a Buffoon pack's draws (`long_draw`, the pack's own price charged on top), the Rare, Uncommon and Buffoon Tags (`take`), and since 2026-12-23 the edition Tags (`take`, at the shop's rarity odds). The Soul's Legendaries are read at $0. Said in the output for full-row creators (`ROW_SALE_NOTE`)._
-
-Worth: on 7 of the 103 full-row creator states (the fastest to analyse, not a random sample), free against priced moved Judgement's By Ante 8 by +0.1%, +0.2%, +0.7%, +0.8%, +2.7%, +3.3% and +15% (BAVANG08-11 a4-r6, $16); under the ranking's square root about half that. Buffoon packs, on most shops, not measured. Reads these options low, never high.
-
-What it changes: the advice (valuation). One pool of By Ante 8 values at $0 beside the priced one, read by every option whose joker is free, never one of them alone (Judgement would gain on a Buffoon pack on the same screen). It costs a projection of each pool joker (0.7-2.3 s a shop measured on the full-row ones): made only where a reader is on screen, timed. Test level 1, with the shop check on the 144 shops (most hold a Buffoon pack).
 
 ## What's left of gap 10: Standard packs against the owner's, and one pack valuation
 
