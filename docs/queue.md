@@ -47,6 +47,7 @@ A joker made or picked for free read at the price a shop asks for it: measured, 
 What's left of gap 16: rent and debt in the long run's money model, and the money cards held
 The shop judge commits full-row Judgement/Wraith/Soul sales instead of peeking
 Fix-forward after 240471b: the shop judge's last illegal uses, and two comparisons that aren't choices (gap 32)
+Gros Michel's break in the long run, and the Cavendish it lets into the shops: measured, nothing built
 
 ## Queue
 
@@ -547,31 +548,6 @@ Worth: Loyalty Card is on offer in 45 saved states on 8 seeds (11 of the owner's
 
 What's wrong: every simulated round starts from the board as it is now (gap 28), Loyalty Card's count with it: this ante's rounds, the next ante's boss and By Ante 8's 48 rounds (`LongRun::long_stats_more`). The count is right for the next blind only; each blind after it is reached some hands later. And the pool's jokers (`Joker::from_key`) have a `hands_played_at_create` of 0 where the game writes the run's hands played on the card as it's made (card.lua `Card:set_ability`). The fix: the save's own count (a new card's: 0) for the next blind; in every round that stands for a later one, the count one further on each simulated round, as `sim::typical_hands_detail` does, so each hand of a round meets each turn as often. One fix for the owned, the offered and the pool's; not the pool's alone at 0, which would read it worthless always. Changes the valuation; test level 1, and the shop judge on the moved picks (it plays rounds on from the shop with the count carried: check that first).
 
-## Gros Michel's break in the long run, and the Cavendish it lets into the shops
-
-Where: any (the owner's and the bot's saved shops)
-
-_Moved up 2026-12-23 by the direction check: a rule of the game the advice ignores on a common joker: owned in 433 of the owner's 6,533 saved states (12 of 53 runs) and 701 of the advisor bot's on the main PC (11 seeds)._
-
-_Found 2026-11-18 by the owner's question after "Shop ranking: this ante's every round read (gap 7)" (5ed99ea): "is the consideration that expiring gros michel adds cavendish into the shop roster in all these kind of shop etc considerations?" The game destroys Gros Michel at a round's end 1 in 6 (`G.GAME.probabilities.normal / extra.odds`) and then sets `pool_flags.gros_michel_extinct`, which lets Cavendish (common, ×3 Mult, 1 in 1000) into the shops and keeps Gros Michel out (card.lua `Card:calculate_joker`, `context.end_of_round`; game.lua `j_gros_michel` `no_pool_flag`, `j_cavendish` `yes_pool_flag`). The advice counts it in one place: a perishable Gros Michel on offer gets a Cavendish credit on its By Ante 8 (advise.rs, the loop after `long_mult`: the break chance in its perishable rounds × the chance a shop shows Cavendish by Ante 8 × Cavendish's By Ante 8). Not counted: (a) the break itself: `LongRun::lasts` checks only a perishable's rounds, no round-end step breaks him (`sim::chained`, `grown_over`) and `grow_antes` has no entry for him, so a Gros Michel held, one on offer without the perishable sticker and one the shops ahead may show (`pool_after`) are valued as +15 Mult to Ante 8 (bought in Ante 2, he's still there by Ante 8 in (5/6)^18, about 4% of runs), with no label; (b) the Cavendish credit for those three; (c) selling him gives up that Cavendish (only the break sets the flag); (d) the shops ahead (`shop_pool`, the money's walk, the outlook) read today's flags, so Cavendish enters only once he has broken (right from then). docs/design.md's register row "Perishable gone by Ante 8 if its rounds < 3 × antes left; Gros Michel breaks 1 in 6 a round" names `value.rs` `lasts` for both, which holds for the perishable part only. The other jokers the game changes at a round's end are counted in the long run (Popcorn's fade and Campfire's reset in `grow_antes`, Turtle Bean's hand size, Hit the Road's reset, Rocket's raises, Egg's sell value) or labelled not modelled (Gift Card, Invisible Joker); between this ante's blinds none of them is played (the gap 28 card). Changes valuation (the long run in `advise/value.rs`, the shop's Cavendish credit in advise.rs): level 1 with the snapshot and the history check on Gros Michel's states (`BAV_HOLDS=j_gros_michel`)._
-
-Worth: in the owner's 2,025 saved shops (51 runs) Gros Michel is held in 146 (12 runs) and on offer in 16 (7 of them perishable, the only ones with the Cavendish credit); he broke in 6 of those 12 runs, and Cavendish then showed in a shop in 2 (41EW553P Ante 3, P4NKP4S7 Ante 5), both bought by the owner and still held at the last saved shop (Ante 5, Ante 7). How far a pick moves (keeping him over a sale or a swap, buying him early): not measured.
-
-Background:
-```
-balatro-advisor (Rust, this folder). The long run values Gros Michel as lasting to Ante 8, though the game breaks him 1 in 6 a round and lets Cavendish into the shops then; only a perishable Gros Michel on offer gets a Cavendish credit (advise.rs, after `long_mult`). The queue card's Found line has the code paths and the game source.
-```
-
-Prompt:
-```
-1. Where we are now: `git log --oneline -15 origin/main`, `LongRun::lasts` and its callers (advise/value.rs), the Cavendish credit after `long_mult` in advise.rs, `grow_antes`, `shop_pool`, the register row on perishables in docs/design.md.
-2. Diagnose: on the owner's shops that hold or offer Gros Michel (this card's Worth names the runs), what keeping him, selling him and buying him read by Ante 8 now and with the break counted, and which picks that would move.
-3. Fix generally: a joker the game destroys at a round's end by chance (card.lua `end_of_round`: Gros Michel, Cavendish, by `extra.odds` and `G.GAME.probabilities.normal`) is valued by its chance to last the rounds left wherever the long run asks whether a joker lasts (held, on offer, the pool), and the joker its end lets into the shops (`yes_pool_flag`) is credited the same way for each, not only for a perishable on offer. Correct the register row.
-4. Prove it per CLAUDE.md step 4 (the snapshot; the history check with `BAV_HOLDS=j_gros_michel`), record (docs/design.md: a known gap or its fix, the register), commit with the `valuation:` prefix and push.
-
-Done = a Gros Michel held, on offer or in the pool is valued with his break and the Cavendish it lets in; the register row is true.
-```
-
 ## The long run's money split decided once per growers, whatever the option's edition (determinism)
 
 Where: any (code and tests)
@@ -847,6 +823,14 @@ _In play: the page no longer tells you to use Immolate first in a shop, or with 
 Worth: small. Of the saved shops and packs none holds Immolate where no hand is dealt (2026-12-23 and 24), so it hasn't been shown yet; a hand with it held wasn't counted.
 
 The tip looks only for Immolate held and The Hermit held or on offer. Immolate needs two cards in hand (card.lua `Card:can_use_consumeable`). Show it only where a hand of two or more is dealt, or word it for the blind. Its unit test (`order_tips_spot_plays_where_order_matters`) checks it in a shop. Test level 1. Found by the review of the shop judge's full-row creators (the fixtures' `reviews/2026-12-24-1500-full-row-creators-judge.md`).
+
+## The long run's text says Gros Michel is read as lasting to Ante 8
+
+Where: any (the text and `cargo test`)
+
+Worth: no pick moves. The owner held him in 147 of 2,105 saved shops (12 of 53 runs), and nothing on the page or in the JSON says the advice reads him as never breaking (docs/design-history.md H104).
+
+What to change: a few words in the long run's assumptions (`long_text` in `crates/core/src/advise.rs`), shown when you hold him or he is on offer without the perishable sticker. Best done with the next change to that text, not in a chat of its own.
 
 ## The bot's patched `buy` on the main PC: a Negative joker into full slots
 

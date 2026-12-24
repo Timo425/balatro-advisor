@@ -2333,7 +2333,7 @@ at the end of this section with the next number.
 
   The two: 2BTAA2XK Ante 5, Hologram over Hanging Chad, which gives up 66% for 47% at the next ante's
   boss; and GA74B7U3 Ante 5, Gros Michel over Abstract Joker, a tie today, where Gros Michel's ×1.19
-  leaves out that he breaks 1 round in 6 (the queue's "Gros Michel's break in the long run"). Which
+  already has him gone in 5 rounds (perishable) and counts the Cavendish his break lets in (H104). Which
   pick is better isn't measured: the shop judge stops at the next ante's boss.
   **What it could be worth:** by its own reading the last row's picks gain 0.4% of the chance to win a
   shop on average (of that chance, not points); 0.1-1.8%, over 3% in 1 to 4 shops, with the
@@ -2508,6 +2508,49 @@ at the end of this section with the next number.
   the bot's: one held in 8 and 34, two at once in none, Temperance in 1 and 9, one held at a blind select
   in 0 and 11, The Fool on sale with a money card to copy in none.
   Scripts, outputs and the scratch patch: the fixtures repo's `patches/gap16-rentals-2026-12-24/`.
+
+### H104
+
+- **Measured 2026-12-24, nothing built:** Gros Michel read by Ante 8 with his break, and with the
+  Cavendish it lets into the shops (gap 18). The game destroys him 1 in 6 at each round's end, and only
+  that break, not a sale, puts Cavendish (×3 Mult) in the shops (card.lua `Card:calculate_joker`,
+  `context.end_of_round`; game.lua `no_pool_flag`, `yes_pool_flag`). The long run holds him to Ante 8;
+  only a perishable one on offer gets anything for Cavendish.
+  **Tried,** on 92ab324: he is gone from the projection once more likely broken than not by Ante 8 (the
+  rule for jokers the rounds use up; at Ante 7 and before), and having him counts his chance to break
+  while you hold him × the chance a later shop shows Cavendish × its worth. Selling him gives that up.
+  Old against new as `analyze` does, one saved shop or open pack for each seed and group (56 states on
+  24 seeds, 23 states the owner's):
+
+  | | states | By Ante 8, new over old | first pick moved |
+  |---|---|---|---|
+  | held: selling him (up = he is worth less) | 19 | ×0.72 to ×3.89, median ×1.01 | 1 |
+  | held, perishable: selling him | 5 | ×0.78 to ×1.00 | 0 |
+  | on offer: him | 24 | ×0.68 to ×1.30, median ×1.08 (up on all 9 at Antes 1-3) | 0 |
+  | on offer, perishable: him | 8 | ×0.98 to ×1.01 | 0 |
+
+  - Why so little: gone by Ante 8 he is worth less, the Cavendish worth more (at Ante 1 25% to show once
+    he has broken, then about ×2.5), and the two pull apart. In the owner's 12 runs that held him he
+    broke in 6, and Cavendish showed in 2, bought both times (the queue card's count, on 51 runs).
+  - The one move: BAVANG24-14 Ante 7, reroll → next round, a tie at a chance near none either way.
+  - A first version moved two more, both its own fault: it valued him on offer as sold after an ante and
+    still credited a break in any round to Ante 8 (41EW553P Ante 1, Ice Cream → Gros Michel; found by the
+    review; BAVANG03-2 Ante 3, a pair with him → him alone). Pairs with him still read low in the
+    corrected one (Raised Fist + Gros Michel ×0.66 → ×0.56): a pair has no plan of selling a joker
+    later, and pays a rental's rent after he is gone.
+  - How often he comes up: held in 147 of the owner's 2,105 saved shops (12 of 53 runs) and on offer in
+    16 (10 runs); in the bot's runs of the advice, 535 and 86 shops (12 and 11 seeds).
+  - What this can't say: 1 of 56 fits a true rate up to about 10%. 9 of the 24 held states are the shop
+    he was just bought in, none an open pack (the owner held him in 41). Not measured: the lean over a
+    run's shops, hands in a blind, the time it adds. The credit counts the shops' own cards only (no
+    rerolls, no Buffoon packs).
+  - Neither patch had the full tests, the snapshot or the history check. The held states ran on the
+    first version without the credit on pairs, which none of them can hold (none has him on offer).
+  Not built because the first pick hardly moves, and proving it (the shop judge, the history check, the
+  reviews) costs hours. If he turns up bought or sold wrongly where it matters, start from the corrected
+  patch and give pairs the plan of selling later first (its note still gives the chances to Ante 8,
+  whichever plan is used). The patches, scripts and raw analyses: the
+  fixtures repo's `patches/gros-michel-2026-12-24/`.
 
 ## The parity tier's first run
 
