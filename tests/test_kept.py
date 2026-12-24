@@ -14,7 +14,7 @@ from unittest import mock
 from tools import kept
 
 LIB = "crates/core/src/lib.rs"
-NOW = 1_800_000_000  # the first run's start; what a run reads is written before it
+NOW = 4_000_000_000  # the first run's start, far ahead of when the test's own files are made; what a run reads is written before it
 
 
 class KeptTest(unittest.TestCase):
@@ -25,6 +25,7 @@ class KeptTest(unittest.TestCase):
         self.enterContext(mock.patch.dict(os.environ, {"TMPDIR": str(self.t), "TMP": str(self.t), "BAV_HISTORY": str(self.history),
                                                        "BALATRO_EXE": str(self.exe)}))
         os.environ.pop("BAV_ONLY", None)
+        self.enterContext(mock.patch.object(kept, "rustc", return_value=None))
         self.enterContext(mock.patch.multiple(kept, REPO=self.repo, FIXTURES=self.fx, KEPT=self.fx / "kept", KEEP_DAYS=10**6))
         self.machine = self.enterContext(mock.patch.object(kept, "machine", return_value="linux-x86_64-rust-1"))
         self.when, self.n = NOW, 0
@@ -54,22 +55,27 @@ class KeptTest(unittest.TestCase):
     def fixture(self, name, state, note="", when=None):
         self.write(self.fx / f"{name}.json", json.dumps({"note": note, "state": {"x": state}}), when)
 
-    def run_check(self, out, check="snapshot", items="ab", end="done", settings="", text="out"):
+    def run_check(self, out, check="snapshot", items="ab", end="done", settings="", text="out", resumed=False):
         """A check's run as stamp.rs logs it, and what it writes"""
         self.n += 1
         self.when += 100
         crate, out = self.repo / "crates/core", self.t / out
         with open(self.t / "balatro-advisor-checks.tsv", "a") as f:
             f.write(f"{self.when}\tstart\t{self.n}\t{check}\t{out}\t{kept.tree_hash(str(crate))}\t{crate}\tc\tclean\tBAV_SOURCE=x {settings}\t{kept.KINDS['snapshot'][1]}\n")
+            f.write(f"{self.when}\tresumed\t{self.n}\t1\n" if resumed else "")
             f.writelines(f"{self.when}\titem\t{self.n}\t{i}\t1.0\n" for i in items)
             if end:
                 f.write(f"{self.when + 1}\tend\t{self.n}\t{end}\n")
         for i in items:
-            self.write(out / f"{i}.json", f'{text} {i} "desc": "{"X4 Mult" if self.exe.exists() else ""}"', self.when + 1)
+            self.write(out / f"{i}.json", json.dumps({text: i, "desc": "X4 Mult" if self.exe.exists() else ""}), self.when + 1)
         return out
 
-    def shop_run(self, out, states, settings=""):
-        folder = self.run_check(out, "shop_picks", "", settings=f"BAV_HISTORY={self.history} {settings}")
+    def said(self, f):
+        """What a file given back says: a snapshot's text and fixture, or a picks.tsv as it is"""
+        return " ".join(next(iter(json.loads(f.read_text()).items()))) if f.suffix == ".json" else f.read_text()
+
+    def shop_run(self, out, states, settings="", **how):
+        folder = self.run_check(out, "shop_picks", "", settings=f"BAV_HISTORY={self.history} {settings}", **how)
         self.write(folder / "picks.tsv", "".join(f"{s}\t1\tleave\tpick of {s}\t\n" for s in states), self.when + 1)
         return folder
 
@@ -88,7 +94,7 @@ class KeptTest(unittest.TestCase):
     def get(self, commit="HEAD", kind="snapshot", wanted=None):
         shutil.rmtree(self.t / "got", ignore_errors=True)
         code, said = self.call(kept.get, commit, kind, self.t / "got", wanted)
-        return code, said, {f.name: f.read_text().split(' "desc')[0] for f in (self.t / "got").glob("*")}
+        return code, said, {f.name: self.said(f) for f in (self.t / "got").glob("*")}
 
     def test_a_finished_run_comes_back_whole_and_is_kept_once(self):
         o = self.run_check("o")
@@ -173,11 +179,11 @@ class KeptTest(unittest.TestCase):
 
     def test_an_output_changed_since_stays_out(self):
         o = self.run_check("o")
-        self.write(o / "a.json", 'edited "desc": "x"', self.when + 60)
+        self.write(o / "a.json", '{"edited": "a", "desc": "x"}', self.when + 60)
         self.keep(o)
         self.assertEqual(list(self.get()[2]), ["b.json"])
         o = self.run_check("o2", items="ab")
-        self.write(o / "a.json", 'older "desc": "x"', self.when - 60)
+        self.write(o / "a.json", '{"older": "a", "desc": "x"}', self.when - 60)
         shutil.rmtree(self.fx / "kept")
         self.keep(o)
         self.assertEqual(list(self.get()[2]), ["b.json"])
@@ -301,6 +307,67 @@ class KeptTest(unittest.TestCase):
         self.assertEqual(self.get(kind="history_picks", wanted=o / "picks.tsv")[0], 1)
         self.write(self.t / "one", "S/2-SelectingHand.jkr")
         self.assertEqual(self.get(kind="history_picks", wanted=self.t / "one")[0], 0)
+
+    def test_a_carried_on_run_read_its_first_items_when_the_killed_one_did(self):
+        for again in (self.t / "list", self.history / "S/1-Shop.jkr"):
+            with self.subTest(again.name):
+                self.write(self.t / "list", "S/1-Shop.jkr\nS/2-SelectingHand.jkr\n")
+                on = f"BAV_SHOP_STATES={self.t / 'list'}"
+                both = ["S/1-Shop.jkr", "S/2-SelectingHand.jkr"]
+                self.shop_run("c" + again.name, both[:1], on, end=None)
+                self.write(again, again.read_text() + "\n", self.when + 50)
+                self.shop_run("c" + again.name, both[:1], on, end=None, resumed=True)
+                said = self.keep(self.shop_run("c" + again.name, both, on, resumed=True))[1]
+                self.assertIn("gone or newer" if again.name == "list" else "left out", said)
+        o = self.shop_run("lost", both, on, resumed=True)
+        self.assertIn("this log doesn't hold", self.keep(o)[1])
+        self.shop_run("fine", both[:1], on, end=None)
+        self.assertIn("kept", self.keep(self.shop_run("fine", both, on, resumed=True))[1])
+
+    def test_a_name_no_fixture_has_is_refused(self):
+        self.keep(self.run_check("o"))
+        for only in ("a,typo", "typo"):
+            with mock.patch.dict(os.environ, {"BAV_ONLY": only}):
+                self.assertIn("mistyped", self.get()[1])
+
+    def test_a_game_or_rust_put_there_since_is_refused(self):
+        o = self.run_check("o")
+        real = kept.changed
+        for f in ("game", "rust"):
+            p = self.exe if f == "game" else self.write(self.t / "rustc", "") or self.t / "rustc"
+            with self.subTest(f), mock.patch.object(kept, "rustc", return_value=self.t / "rustc" if f == "rust" else None), \
+                    mock.patch.object(kept, "changed", side_effect=lambda q, p=p: self.when + 5 if q == p else real(q)):
+                self.assertIn("newer than the run", self.keep(o)[1])
+        self.assertIn("2 kept", self.keep(o)[1])
+
+    def test_a_file_put_there_with_an_old_time_has_changed(self):
+        self.write(self.t / "f", "x", 1000)
+        self.assertGreater(kept.changed(self.t / "f"), 1_700_000_000)
+
+    def test_a_file_cut_short_stays_out(self):
+        o = self.run_check("o")
+        self.write(o / "a.json", '{"out": "a", "desc": "x"', self.when + 1)
+        self.assertIn("1 kept", self.keep(o)[1])
+        self.assertEqual(list(self.get()[2]), ["b.json"])
+
+    def test_an_output_edited_between_parts_stays_out(self):
+        for end in ("done", None):
+            o = f"e{end}"
+            self.run_check(o, items="a", end=end)
+            self.write(self.t / o / "a.json", '{"edited": "a", "desc": "x"}', self.when + 60 if end else self.when + 150)
+            self.keep(self.run_check(o, items="b"))
+            self.assertEqual(list(self.get()[2]), ["b.json"])
+
+    def test_a_second_run_that_differs_is_told(self):
+        self.keep(self.run_check("o"))
+        said = self.keep(self.run_check("o2", text="another"))[1]
+        self.assertIn("NOT THE SAME", said)
+        self.assertEqual(self.get()[2]["a.json"], "out a")
+        self.assertIn("kept already", self.keep(self.run_check("o3"))[1])
+
+    def test_uncommitted_changes_in_what_the_checks_share_are_refused(self):
+        self.write(self.repo / "crates/core/tests/common/stamp.rs", "edited")
+        self.assertIn("uncommitted", self.keep(self.run_check("o"))[1])
 
     def test_a_folder_with_files_is_left_alone(self):
         self.keep(self.run_check("o"))

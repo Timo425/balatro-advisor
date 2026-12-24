@@ -34,7 +34,9 @@ same code share what is kept, so a commit to the docs voids nothing.
 `keep` takes a run from this machine's log of checks (tools/checks.py): finished, on the code the
 tree still holds, that code committed, none of the files it read changed since (told by their times,
 so a file written again with the same bytes counts as changed: it says which), with no setting that
-changes the answers (a seed, a deadline, a budget). A base too old for today's checks, their test files copied in, counts as
+changes the answers (a seed, a deadline, a budget). The log doesn't say which game or Rust version a
+run saw: run `keep` with the `BALATRO_EXE` and toolchain the run had. When its output differs from
+what is kept for the same code and input, it says so and fails. A base too old for today's checks, their test files copied in, counts as
 uncommitted: its sides aren't shared. Packs older than KEEP_DAYS are dropped then: they
 are copies, no evidence, and about 1 MB a snapshot (git's history keeps them).
 """
@@ -117,6 +119,12 @@ def game():
     """The game whose joker texts a snapshot shows: a hash of its exe, or "none" """
     p = game_exe()
     return sha(p.read_bytes()) if p else "none"
+
+
+def changed(path):
+    """When a file last changed: written, or put there with an older time (a copy, a move)"""
+    st = pathlib.Path(path).stat()
+    return max(st.st_mtime, st.st_ctime)
 
 
 def sha(data):
@@ -216,7 +224,7 @@ def why_not(run, kind):
         return f"its tree {root} is gone"
     if tree_hash(run["crate"]) != run["hash"]:
         return f"{root} holds other code now than it ran on"
-    paths = [*CODE, *CARGO, KINDS[kind][1]]
+    paths = [*CODE, *CARGO, KINDS[kind][1], "crates/core/tests/common", "crates/core/build.rs"]
     if git("status", "--porcelain", "--", *paths, cwd=root) != b"":
         return f"{root} has uncommitted changes in what it ran on: commit first"
     return written_since(run, kind)
@@ -225,12 +233,31 @@ def why_not(run, kind):
 def written_since(run, kind):
     """What a run ran on that was written after it started, or None: asked of each run of a folder"""
     root = pathlib.Path(run["crate"]).parent.parent
-    late = [s for s in [*run["sources"], *CARGO] if (root / s).exists() and (root / s).stat().st_mtime > run["when"]]
+    late = [s for s in [*run["sources"], *CARGO] if (root / s).exists() and changed(root / s) > run["when"]]
     if late:
         return f"{late[0]} was written after it started, so what it ran on can't be told: run it again"
-    exe = game_exe() if kind == "snapshot" else None
-    if exe and exe.stat().st_mtime > run["when"]:
-        return f"{exe} is newer than the run"
+    for p in (game_exe() if kind == "snapshot" else None, rustc()):
+        if p and changed(p) > run["when"]:
+            return f"{p} is newer than the run"
+    return None
+
+
+def rustc():
+    """The Rust compiler's own file (rustup's `rustc` is a stand-in that never changes), or None"""
+    try:
+        r = subprocess.run(["rustc", "--print", "sysroot"], capture_output=True, text=True, cwd=REPO)
+    except OSError:
+        return None
+    files = [pathlib.Path(r.stdout.strip(), "bin", n) for n in ("rustc", "rustc.exe")]
+    return next((f for f in files if f.is_file()), None)
+
+
+def began(runs):
+    """When the last run's first item was made: its start, or that of the killed run whose items it
+    carried on (stamp.rs `Partial`), which may be several back. None when that isn't in the log"""
+    for r in reversed(runs):
+        if not r["resumed"]:
+            return r["when"]
     return None
 
 
@@ -268,18 +295,21 @@ def keep_kind(folder, kind, runs):
         for line in f.read_text(encoding="utf-8").splitlines():
             if state_of(line) and "\tload error" not in line and "\tnot found on this machine" not in line:
                 rows.setdefault(state_of(line), {})[line + "\n"] = None  # (a state listed twice: once)
+        since = began(runs)
+        if since is None:
+            die(f"{folder} {kind}: not kept: it carried on a run this log doesn't hold")
         # the files the run read, from its own settings
         env = settings(last)
         names = list(rows)
         if kind == "shop_picks":
             names = pathlib.Path(last["crate"], env["BAV_SHOP_STATES"]) if env.get("BAV_SHOP_STATES") else root / "tests/fixtures/private/shop_judge_states.txt"
-            if not names.is_file() or names.stat().st_mtime > last["when"]:
+            if not names.is_file() or changed(names) > since:
                 die(f"{folder} {kind}: not kept: its list of states {names} is gone or newer than the run")
             names = listed(names)
         files = saves(kind, names, history(env.get("BAV_HISTORY"), last["crate"]), last["crate"])
         for name, lines in rows.items():
             p = files.get(name)
-            if p is None or p.stat().st_mtime > last["when"]:
+            if p is None or changed(p) > since:
                 left.append(name)
             else:
                 items[name] = (sha(p.read_bytes()), "".join(lines))
@@ -293,7 +323,16 @@ def keep_kind(folder, kind, runs):
                 items={n: h for n, (h, _) in sorted(items.items())})
     out = KEPT / f"{kind}-{key}"
     # already there, from this machine or another: only what is new is added
-    have = {n for m, _ in packs(kind, key) if m["machine"] == meta["machine"] and m["game"] == meta["game"] for n, h in m["items"].items() if meta["items"].get(n) == h}
+    have, differ = set(), []
+    for m, read in packs(kind, key):
+        if m["machine"] == meta["machine"] and m["game"] == meta["game"]:
+            same = [n for n, h in m["items"].items() if meta["items"].get(n) == h]
+            have.update(same)
+            theirs = read() if same else {}
+            differ += [f"{n} (kept from {m['commit']} on {m['cpu']}, {m['libc']})" for n in same if theirs[n] != items[n][1]]
+    if differ:
+        die(f"{folder} {kind}: NOT THE SAME as what is kept for this code and input: {', '.join(sorted(differ))}. Nothing kept. "
+            f"Run those again on {commit[:10]} here to tell which is wrong, delete a wrong pack in {out}, and see docs/decisions.md D12's amendment of 2026-12-24")
     new = {n: v for n, v in items.items() if n not in have}
     if not new:
         print(f"{kind} at {commit[:10]}: all {len(items)} kept already")
@@ -311,22 +350,34 @@ def snapshot_items(folder, runs, root):
     """Each fixture's file, when the last run that wrote it is as good as the folder's last one: the
     same code in the same tree, no odd setting, and nothing it read or wrote changed since"""
     last, wrote = runs[-1], {}
-    for r in runs:
+    for i, r in enumerate(runs):
+        # a killed run wrote its files before the folder's next run began
+        until = (r["ended"] or min((q["when"] for q in runs[i + 1:]), default=0)) + 2
         for name in r["items"]:
-            wrote[name] = r
+            wrote[name] = r, until
     has_game = game() != "none"
     items, left, fixtures = {}, [], fixture_files(root / "tests/fixtures/private")
-    for name, r in wrote.items():
+    for name, (r, until) in wrote.items():
         f, fixture = folder / f"{name}.json", fixtures.get(name)
         ok = r["hash"] == last["hash"] and r["crate"] == last["crate"] and not set(settings(r)) - HARMLESS and not written_since(r, "snapshot") \
-            and f.is_file() and r["when"] <= f.stat().st_mtime <= last["ended"] + 2 and fixture is not None and fixture.stat().st_mtime <= r["when"]
+            and f.is_file() and r["when"] <= f.stat().st_mtime <= until and fixture is not None and changed(fixture) <= r["when"]
         text = f.read_text(encoding="utf-8") if ok else ""
+        ok = ok and whole(text)
         # (joker texts filled in: the run saw a game, whatever this shell sees)
         if not ok or bool(re.search(r'"desc": "[^"]', text)) != has_game:
             left.append(name)
             continue
         items[name] = (canonical_state(fixture), text)
     return items, left
+
+
+def whole(text):
+    """A run that died, or a full disk, can leave a file cut short"""
+    try:
+        json.loads(text)
+    except ValueError:
+        return False
+    return True
 
 
 def cpu():
@@ -388,6 +439,9 @@ def get(commit, kind, folder, wanted_file):
         die(f"{folder} isn't empty: another run's files could pass for these")
     if kind == "snapshot":
         only = [x.strip() for x in os.environ.get("BAV_ONLY", "").split(",") if x.strip()]
+        unknown = [o for o in only if not any(o in n for n in fixture_files())]
+        if unknown:
+            die(f"BAV_ONLY: {', '.join(unknown)} is in no fixture's name: mistyped?")
         wanted = {n: canonical_state(f) for n, f in fixture_files().items() if not only or any(o in n for o in only)}
     else:
         # without --for: the default list of shops; for the history, whose sample only the check knows, all there is

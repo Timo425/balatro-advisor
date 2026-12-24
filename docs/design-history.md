@@ -2120,7 +2120,9 @@ at the end of this section with the next number.
 
   **Not covered:** a commit that changes the code but no advice has a key of its own, so its own
   after side has to be kept. Whether a run read the files as they are now is told by their times, so
-  after a rebase that rewrote a test file or a fixture `keep` refuses or leaves it out, and says so.
+  after a rebase that rewrote a test file or a fixture `keep` refuses or leaves it out, and says so. The
+  checks' log doesn't say which game or Rust version a run saw: `keep` reads this machine's, and
+  refuses one installed since the run, but not a run given another `BALATRO_EXE` or toolchain by hand.
 
 ## The parity tier's first run
 

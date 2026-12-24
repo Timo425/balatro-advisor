@@ -494,8 +494,9 @@ the profile from the first ranking.
 `shop_picks` "for the before side (release, in a worktree or before the edit)" are run only for what
 `tools/kept.py get` doesn't give: a finished run's output, kept in the fixtures repo by the code it
 ran on and each item's own input, on the same kind of machine, Rust version and game. Why: a full snapshot is about an hour a
-side on a cloud VM and sessions share their base; the bytes were the same on every Linux machine
-compared (docs/design-history.md H96). Revisit if a snapshot diff against a kept before shows a
+side on a cloud VM and sessions share their base; the outputs were the same on every Linux machine
+compared, byte for byte between two cloud VMs, field by field with the main PC and Colab
+(docs/design-history.md H96). Revisit if a snapshot diff against a kept before shows a
 difference no code change explains: run that fixture on the base here and compare.
 
 Approved by the owner 2026-10-09; the limits amended with D17, approved 2026-10-23; the 2026-11-03
