@@ -32,13 +32,11 @@ last run; two machines at once need two session names (`--session`), so their ru
 Claude Code as the agent (`--agent-cli claude`): the machine gets the CLI at this PC's version and the
 token `claude setup-token` made (one year; the documented sign-in for a machine with no browser), one per
 account in this PC's keyring (`secret-tool lookup service balatro-advisor key claude-code-oauth-token
-account main|secondary`; to replace one, `secret-tool store` with the same attributes). `--claude-account`
-picks it, main by default (claude_main, ~/.claude-main), secondary the other (~/.claude). One subscription
-per task: the account is chosen when the task starts (by which has its quota left), and every run of that
-task stays on it, a benchmark split over several calls of this tool included. When that account runs out,
-the task waits for its quota or stops; it never goes on with the other account (a second subscription used
-to get past one's limit is the pattern Anthropic's Usage Policy could read as bypassing a restriction). The
-next task may start on either. The token never
+account main|secondary`; to replace one, `secret-tool store` with the same attributes). A run
+uses the account of the chat that starts it (main: ~/.claude-main, secondary: ~/.claude), and a chat that names the
+other with `--claude-account` is refused (`claude_account`): no chat spends the other subscription, whichever has
+quota left. Every run of a task stays on its account, a benchmark split over several calls of this tool included; when
+that account runs out, the task waits for its quota or stops. The token never
 goes into a command: the Colab CLI logs every exec cell's code and output on this PC
 (~/.config/colab-cli/history/), so it travels as an uploaded file from RAM to RAM (/dev/shm on both ends;
 an upload logs only its paths), and the run script reads it into botrun's environment as
@@ -453,6 +451,15 @@ def start_setup(session):
 CLAUDE_ACCOUNTS = ("main", "secondary")
 
 
+def claude_account(asked=None):
+    """The account a Claude run uses: the one the calling chat or terminal is signed in with. A chat (CLAUDECODE) that
+    asks for the other is refused; the owner's own terminal may name either."""
+    own = "main" if os.path.realpath(os.environ.get("CLAUDE_CONFIG_DIR") or HOME / ".claude") == os.path.realpath(HOME / ".claude-main") else "secondary"
+    if asked and asked != own and os.environ.get("CLAUDECODE"):
+        sys.exit(f"this chat is on the {own} account and may not use the {asked} one: start it from a chat on {asked}, or leave it to the owner")
+    return asked or own
+
+
 def keyring_token(account):
     r = subprocess.run(["secret-tool", "lookup", "service", "balatro-advisor", "key", "claude-code-oauth-token",
                         "account", account], capture_output=True, text=True)
@@ -778,8 +785,8 @@ def main():
     p.add_argument("--probe", action="store_true", help="with --models: check each run's isolation, no game or model")
     p.add_argument("--models", help="agent runs, one per model (comma-separated), in a row on one machine")
     p.add_argument("--check-claude", action="store_true", help="a CPU machine: is the Claude token accepted? then stopped")
-    p.add_argument("--claude-account", choices=CLAUDE_ACCOUNTS, default="main",
-                   help="whose Claude token an --agent-cli claude run (or --check-claude) uses; one per task, chosen when the task starts, never changed for it")
+    p.add_argument("--claude-account", choices=CLAUDE_ACCOUNTS,
+                   help="whose Claude token an --agent-cli claude run (or --check-claude) uses (default: the calling chat's own account; a chat can't name the other)")
     p.add_argument("--no-dash", action="store_true", help="do not start a main-PC dashboard when benchmark records are pulled")
     p.add_argument("--dash-port", type=int, default=8765, help="preferred main-PC loopback dashboard port")
     p.add_argument("botrun", nargs=argparse.REMAINDER, help="-- then botrun's arguments")
@@ -796,6 +803,7 @@ def main():
     if a.attach:
         start_usage_tracking(DEST / USAGE_SIDECAR)
         return watch(a.session)
+    a.claude_account = claude_account(a.claude_account)
     if a.check_claude:
         return check_claude(a.session if a.session != SESSION else "bavcheck", a.claude_account)
     args = [x for x in a.botrun if x != "--"]

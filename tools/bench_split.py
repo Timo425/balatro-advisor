@@ -5,7 +5,7 @@
     tools/bench_split.py --commit 56b00e3 --seeds BAVANG09,BAVANG10
     tools/bench_split.py --pilot BAVANG15,BAVANG01  # every machine plays every seed; the runs compared move by move
     tools/bench_split.py --agent-model mistral-5-0-nano   # the batch an LLM plays over the advice (Mistral Vibe)
-    tools/bench_split.py --agent-model claude-sonnet-5-5 --colab v5e   # the same with Claude Code, on one of the owner's plans
+    tools/bench_split.py --agent-model claude-sonnet-5-5 --colab v5e   # the same with Claude Code, on this chat's own plan
     tools/bench_split.py --status                 # each split's seeds and machines, nothing started
     tools/bench_split.py --stop-machines          # finished runs home, then every machine of a split stopped
 
@@ -34,8 +34,8 @@ GONE_MAX pauses with no run home the batch stops, for the same command to resume
 its failed seeds again. An LLM's batch rents the high-RAM CPU machines unless told otherwise (the owner's word). Any move that wasn't the model's own choice is told (!!!) as the run comes home. The
 pack for the machines holds the Vibe key, so it goes when the batch is done.
 
-Claude's batch (a `claude-...` model): Claude Code on one of the owner's plans, `--claude-account`, the same one on every
-machine from start to end, its resumes included (one plan a task: tools/colab_run.py). Each run gets the plan's token
+Claude's batch (a `claude-...` model): Claude Code on the plan of the chat that starts it (a chat
+can't name the other: `colab_run.claude_account`), the same one on every machine from start to end, its resumes included. Each run gets the plan's token
 as it starts, through the machine's RAM. All machines use up the plan's one 5-hour window together, and the owner's own
 chats with it, so what it stands at is asked before a seed goes out (one word to Haiku): past FIVE_START of it the
 seeds wait for it to open again and the rented machines go back meanwhile. A run in play waits at 90% where it stands
@@ -874,7 +874,7 @@ def main():
     p.add_argument("--colab", help="v5e, cpu or auto (v5e, else cpu), or one for each machine: v5e,cpu; none: this PC alone (default: auto, an LLM's batch cpu)")
     p.add_argument("--max-units", type=float, default=40, help="hand a Colab machine no seed past this many units (default %(default)s)")
     p.add_argument("--agent-model", metavar="MODEL", help="an LLM plays, choosing over the advice: a Vibe model id, or claude-... for Claude Code")
-    p.add_argument("--claude-account", choices=cr.CLAUDE_ACCOUNTS, help="whose plan a Claude batch uses, from start to end (default main: ~/.claude-main; secondary: ~/.claude)")
+    p.add_argument("--claude-account", choices=cr.CLAUDE_ACCOUNTS, help="whose plan a Claude batch uses, from start to end (default: the calling chat's own; a chat can't name the other. main: ~/.claude-main; secondary: ~/.claude)")
     p.add_argument("--agent-thinking", default="high", choices=["low", "medium", "high", "xhigh", "max"])
     p.add_argument("--status", action="store_true")
     p.add_argument("--stop-machines", action="store_true")
@@ -920,6 +920,7 @@ def main():
     cli = "claude" if agent and a.agent_model.startswith("claude-") else "vibe"
     if a.claude_account and cli != "claude":
         p.error("--claude-account goes with a claude-... model")
+    account = cr.claude_account(a.claude_account) if cli == "claude" else None
     cut = [sp for sp in known if sp.s["pilot"] == bool(a.pilot) and sp.s.get("agent") == agent
            and any(t["state"] in ("waiting", "playing") + (("failed",) if agent else ()) for t in sp.s["tasks"])]
     if cut and not a.commit:  # main may have moved since: a cut split goes on at its own commit
@@ -952,11 +953,11 @@ def main():
             args = ["--bench", "-v"]
         if agent:
             args += ["--strategy", "agent", "--agent-model", agent[0], "--agent-thinking", agent[1], "--agent-cli", cli]
-        sp.begin(label, commit, tasks, args, bool(pilot), dict(zip(SLOTS[1:], kinds)), agent, cli, (a.claude_account or "main") if cli == "claude" else None)
+        sp.begin(label, commit, tasks, args, bool(pilot), dict(zip(SLOTS[1:], kinds)), agent, cli, account)
         sp.say(f"{label}: {len(tasks)} runs, in order {', '.join(dict.fromkeys(s for s, _ in tasks))}")
     else:
-        if a.claude_account and a.claude_account != sp.s["account"]:
-            sys.exit(f"this batch plays on the {sp.s['account']} plan: it goes on there or waits (one plan a task)")
+        if account != sp.s.get("account"):
+            sys.exit(f"this batch plays on the {sp.s['account']} plan and this is {account}: it goes on from a chat on {sp.s['account']}, or waits (one plan a task)")
         sp.again(pilot or longest_first(seeds, all_runs()), dict(zip(SLOTS[1:], kinds)))
         sp.say(f"{label}: resumed, {sp.left()} left to hand out")
     if cli == "claude" and len(slots) > 1:

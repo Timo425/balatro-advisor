@@ -236,6 +236,16 @@ class Batch(Case):
         self.assertIn("unset ${!CLAUDE@} ${!ANTHROPIC@}", other)
         self.assertNotIn("CLAUDE_CONFIG_DIR", other)
 
+    def test_a_chat_uses_its_own_account_and_is_refused_the_other(self):
+        main = str(bs.cr.HOME / ".claude-main")
+        for env, own, other in (({"CLAUDECODE": "1"}, "secondary", "main"), ({"CLAUDECODE": "1", "CLAUDE_CONFIG_DIR": main}, "main", "secondary")):
+            with mock.patch.dict(bs.os.environ, env, clear=True):
+                self.assertEqual((bs.cr.claude_account(), bs.cr.claude_account(own)), (own, own))
+                with self.assertRaises(SystemExit):
+                    bs.cr.claude_account(other)
+        with mock.patch.dict(bs.os.environ, {}, clear=True):  # the owner's own terminal
+            self.assertEqual(bs.cr.claude_account("main"), "main")
+
 
 if __name__ == "__main__":
     unittest.main()
