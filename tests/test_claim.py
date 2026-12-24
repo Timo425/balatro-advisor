@@ -49,7 +49,9 @@ class ClaimTest(unittest.TestCase):
         return result.stdout + result.stderr
 
     def test_scope_and_collision(self):
-        self.cli("a", "take", "First card", "-")
+        self.assertIn('rename this chat to "First card"', self.cli("a", "take", "First card", "-"))
+        self.body += "- Note: widened\n"
+        self.assertNotIn("rename this chat", self.cli("a", "take", "First card", "-", "--replace"))
         listing = self.cli("b", "list")
         self.assertIn("save.rs, gap 24", listing)
         self.assertIn("cloud VM", listing)

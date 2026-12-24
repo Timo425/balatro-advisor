@@ -18,6 +18,7 @@ taken, the card gone from origin/main's queue (cut in the commit that finishes i
   claim.py release <slug>               drop your claim (finished, or stopped with the card amended)
 
 Only the main PC can take, update or release direction-check. Other machines keep picking cards.
+`take` also asks the chat to rename itself to its card.
 `take` refuses a card claimed already, and when another chat pushed first it reports what changed
 and stops: read the claims again and take a card that overlaps none of them (no blind retry).
 The claim's text (the tool writes the Card line):
@@ -222,6 +223,11 @@ def take(rest):
     f.write_text(text, encoding="utf-8")
     if push(f"claim{' widened' if replace else ''}: {name}", retries=3 if replace else 0):
         print(f"Claimed: {name} (pushed {git('rev-parse', '--short', 'HEAD').stdout.strip()}).")
+        if not replace:
+            title = card or name.replace("-", " ").capitalize()
+            print(f'Now rename this chat to "{title}", so the owner sees which card it runs: in T3 with '
+                  "t3_thread_update (action rename; load it with ToolSearch if needed), elsewhere with the "
+                  "chat's own rename tool. No such tool: go on without.")
         return
     sync()
     new = [r for r in claims() if r[0] not in before]
