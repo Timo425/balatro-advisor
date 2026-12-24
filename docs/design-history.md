@@ -2450,6 +2450,60 @@ at the end of this section with the next number.
   the one to build, for every reader at once. The patch, scripts and raw runs: the fixtures repo's
   `patches/free-joker-2026-12-24/`.
 
+### H103
+
+- **Measured 2026-12-24, nothing built** (gap 16's rentals; on 6901547, a cloud VM): are the $1 rentals
+  the advice buys wrong ones? The ones that last: no, it puts them first about as often as the owner buys
+  them. The ones that fade: probably, going by the owner, who buys 2 of 37 where they buy 16 of 38 of
+  the same kinds without rent. Why the advice likes those is open; gap 28 accounts for a few.
+  **How:** every rental the owner's Gold Stake shops offered at Antes 1-3 that the money paid for (140,
+  48 seeds), each at the last save it was on offer in, analysed as the page does (300 simulations, seed
+  42): is it the first option the money pays for, and did the owner buy it? A random 120 of the 296
+  jokers without the sticker the same way, as a control (119 read). The `overrides` command wasn't used: the buys are read from the saves. "Fades": a perishable, Popcorn, Ice
+  Cream, Turtle Bean, Ramen, Seltzer.
+
+  | Antes 1-3 | on offer | advice first | owner bought | both |
+  |---|---|---|---|---|
+  | rentals that last | 103 | 27 | 24 | 19 |
+  | rentals that fade | 37 | 15 | 2 | 2 |
+  | other jokers that last | 81 | 33 | 33 | 23 |
+  | other jokers that fade | 38 | 23 | 16 | 11 |
+
+  *Rent on a short-lived joker is the suspect, not shown:* the owner refuses a fading rental more often
+  than a fading joker without rent (Fisher p 0.0003; where the advice has it first, 2 of 15 against 11
+  of 23, p 0.04), and buys lasting ones alike where first (19 of 27, 23 of 33). How far the option leads
+  leaving is part of it: at ×1 to ×1.5 they bought 0 of 18 fading rentals and 4 of 14 fading others.
+  At Antes 4-8, a random part of the owner's shops with a rental on offer (47 offers, 22 seeds): 7 first,
+  6 bought, 4 both; too few to split by fading.
+  **The judge** (`shop_playon`, 12 trials a policy, to the next ante's boss, rent charged; both bosses
+  against leaving, "spend" / "cap"): the 21 rentals first and bought +0.179 / +0.297, 2 clearly behind
+  under one policy (628NURF2's Gros Michel, M9T2ND47's Gluttonous Joker); the 21 first and turned down
+  +0.001 / +0.038: the 8 that last +0.025 / +0.094, none clearly behind; the 13 that fade -0.014 /
+  +0.004, 4 clearly behind. It doesn't count that a joker on offer perishes, so those read high. The
+  money at the next boss is $5 less in the mean under "cap", bought or turned down; what that is worth
+  later it can't see.
+  **How much is gap 28** (the next ante's boss read on the jokers as they are now): a scratch build counted
+  Popcorn's lost Mult and a perishable's rounds at the bosses ahead, on the 36 states with one of those
+  first. 5 of the 14 rentals and 5 of the 22 others lose the place. Of the 12 rentals turned down among
+  them that is 4: three for their own fading (Popcorn twice, a Scary Face), and a Joker Stencil because
+  the Faceless Joker already held runs out. The other 8 stay first, 6 of them perishables that outlast
+  the next ante's boss: why the owner leaves them the data doesn't say.
+  The ten new picks against the old, the judge counting the bought perishable's rounds too: +1.00 ± 0.33
+  summed (unpaired errors), half of it one shop (GA74B7U3's Abstract Joker to a Jumbo Buffoon Pack,
+  +0.52 ± 0.09); one more clearly better (Popcorn to leaving, +0.06), none clearly worse, 2 the same
+  boards. Three of the ten leave a joker the owner bought.
+  **The bot today** (412d099's batch, 25 runs): 41 of 210 rentals offered in its shops came first, 20 of
+  them fading (8 are Popcorn or gone by the next ante's boss). At Antes 1-3, 10 of its 16 firsts fade and
+  it bought all 10; of the owner's 26 bought there, 2 do. Of the jokers bought in shops (packs left out)
+  rentals are 20% at Antes 1-3 and 32% at 4-8, the owner's 17% and 19%. Held on entering a shop at Antes 2
+  / 3 / 4 / 5: 0.43 / 0.62 / 0.82 / 0.95, the owner 0.26 / 0.51 / 0.72 / 0.87. Shops entered below $0: 6
+  in 4 runs, against 16 in 9 (0e95d7f), 11 in 5 (8faf446) and 18 in 6 (56b00e3) on the same seeds; the
+  last shop below $0 in 1 run, against 7, 4 and 5.
+  **The money cards** (gap 16's Hermit and Temperance), in 2,104 of the owner's shop states and 6,653 of
+  the bot's: one held in 8 and 34, two at once in none, Temperance in 1 and 9, one held at a blind select
+  in 0 and 11, The Fool on sale with a money card to copy in none.
+  Scripts, outputs and the scratch patch: the fixtures repo's `patches/gap16-rentals-2026-12-24/`.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6

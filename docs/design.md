@@ -483,7 +483,7 @@ behind it is a blind spot nobody has written down yet.
   in the 2026-10-30 bot series 6 jokers bought and sold again in the same shop, e.g. Card Sharp
   $6 → $3), gap 16 (rent in the long run: since 2026-11-16 it costs the finds of a board
   with slots to fill, still only planets on a full one, and the sell-later floor holds a
-  rental at ×1.00; a third of the bot's joker buys are $1 rentals, the owner's 14%), gap 36 (a) (money past the cap), gap 21 (held tags in
+  rental at ×1.00; of the jokers bought in shops, packs left out, rentals are 20% of the bot's at Antes 1-3 and 32% later on 412d099, the owner's 17% and 19%, H103), gap 36 (a) (money past the cap), gap 21 (held tags in
   skip-or-play: Anaglyph's Double Tags, counted since 2026-12-05); and the bot skips no blind and uses no tarot (queued).
   Check: the bot's money by ante against the owner's ($8 against $25 at Ante 3, 2026-10-30)
   and its same-shop reversals, both on paired series.
@@ -522,6 +522,9 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
   in [design-history.md](design-history.md). Something new gets the next number: its line here, its
   entry there. Before trying an idea again, search that file for it.
   - *The money: what it buys, what it costs:*
+    - [H103](design-history.md#h103) 2026-12-24 (gaps 16, 28): rentals that last are ranked first about
+      as often as the owner buys them; ones that fade far more often, and gap 28 accounts for few of
+      those, the rest open. Nothing built.
     - [H81](design-history.md#h81) 2026-12-12 (gaps 17, 39): your jokers to swap are read as a copy
       bought in their own place, and no row gets a slot it doesn't have; what the outside review
       found wrong since is the queue's money card.
@@ -2647,8 +2650,16 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    (BAVANG06 a4-r9, a lost board: every option's rank 0) stays ×1.33, since the planets a debt
    costs stop at the main hand's level 1, and on boards in debt for good that floor is reached
    (the other 8 debt boards still at ×1.00 not tried); a debt is paid by selling jokers, which
-   needs (d). (iii) is sound but moved none of the states tried. What is left is the queue's
-   parked card "What's left of gap 16".
+   needs (d). (iii) is sound but moved none of the states tried. Are the advice's rental buys
+   wrong? Measured 2026-12-24 ([H103](design-history.md#h103)) on the owner's shops at Antes 1-3:
+   rentals that last, no (27 of 103 first, the owner bought 24). Rentals that fade (perishables,
+   Popcorn, Ice Cream), probably (15 of 37 first, the owner bought 2; the same kinds without rent, 23
+   first and 16 bought of 38), and 10 of the bot's 16 first there are such. The cause is open: gap 28
+   accounts for a few, and rent on a short-lived joker may be read too cheap. One place to look: a
+   perishable rental on offer is charged its rent for the rounds it has (`held_for`), but one you hold
+   that runs out before Ante 8 costs the long run no rent (`owned_rent`, `lasts`), only the money's walk.
+   What is left is the queue's parked card "What's left of gap 16: rentals that fade, and small reads of
+   rent and money cards".
    Since 2026-11-24 a money consumable (The Hermit, Temperance: `Pays`, their caps from the
    game's data) is valued at its best moment, not only as used now. A shop one pays on the money
    its price leaves (card.lua `Card:use_consumeable`, after `G.FUNCS.buy_from_shop`), and is
@@ -5036,7 +5047,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    I6XKKH65 a3-r6 Spectral Pack → selling Seltzer (2 hands left) −0.23 ± 0.04 → +0.08 ± 0.04
    (worse → better); summing −0.73 → −0.05, every one toward the grower or away from the fader.
    So the chained pick reads better on 2 of 6 and worse on 2, about even in all (the sum's
-   error about ±0.12; and these are the diagnostic's shifted picks, not a fix's): nothing yet
+   error about ±0.12; and these are the diagnostic's shifted picks, not a fix's): nothing in them
    shows the fix worth building, asked of the owner 2026-12-03: parked on their word 2026-12-04 (the queue's card, now among the parked ones). Five shops whose boards
    and offer no round changes (a joker on offer against leaving: 1RVL49LQ a2-r3 and a4-r8,
    CFWUUN7H a3-r7, F9GB99B7 a3-r6, S1XKN84L a2-r5) read the same both ways, each within one
@@ -5048,6 +5059,12 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    the judge draws, the money (each round still paid at the board's own rate). Gap 17's verdicts
    before 2026-12-03 on boards with a joker a round grows or fades were read alone, leaning
    against the grower (on these six by about 0.11 a pick).
+
+   One slice leans the other way since 2026-12-24 ([H103](design-history.md#h103)): the diagnostics
+   above left out what a round's end does. With Popcorn's Mult and a perishable's rounds counted at the
+   bosses ahead, the first pick changed in 10 of the 36 of the owner's shop states at Antes 1-3 that had
+   such a joker first, and the shop judge has the new picks ahead by +1.00 ± 0.33 in all, half of it
+   from one shop. Not built.
 
 29. **Plays that win the round now and are worth the same are shown as one arbitrary pick.**
    When several plays win on the spot and leave the same money, hands and planets, their
