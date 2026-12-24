@@ -371,6 +371,12 @@ _RUN_LINE = re.compile(
     r"^\s*run\s+\d+:\s+(?:ante\s+(?P<ante>\d+)(?P<won>\s+WON)?|restarted after Ante 1)"
     r"\s+·\s+(?P<minutes>[\d.]+)\s+min\s+·\s*(?P<jokers>.*)$")
 _CASH_LINE = re.compile(r"^\s*cash out\s+\$(?P<money>-?\d+)")
+_WAIT_LINE = re.compile(r"^\s*AGENT WAITS: (?P<why>.*), until (?P<until>\d\d:\d\d)\s*$")
+_WAIT_EVERY_MIN = 10  # agent_play._wait says so again this often
+# A seed on this PC with nothing new in its files for this long is reported. The longest normal silence between
+# two decisions was 15 minutes over 2,186 (to 2026-12-25). An analysis says nothing until it ends, and a rare one
+# takes longer (botrun allows 90 minutes), so it is a warning; bench_split itself gives a run up after 100.
+QUIET_S = 20 * 60
 _LEGACY_CACHE = {}
 
 
@@ -393,7 +399,7 @@ def _empty_legacy_status():
 def _empty_legacy_parse():
     normalized = {"points": [], "metric": None, "covered": 0, "unpositioned": 0,
                   "source": "legacy-verbose", "lines": 0}
-    return normalized, [], {"status": _empty_legacy_status(), "decisions": [], "points": []}
+    return normalized, [], {"status": _empty_legacy_status(), "decisions": [], "points": [], "pauses": []}
 
 
 def _parse_legacy(path):
@@ -410,9 +416,19 @@ def _parse_legacy(path):
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return _empty_legacy_parse()
-    records, decisions, anomalies = [], [], []
+    records, decisions, anomalies, pauses = [], [], [], []
     status = _empty_legacy_status()
     for line_number, line in enumerate(lines, 1):
+        wait = _WAIT_LINE.match(line)
+        if wait:
+            last = pauses[-1] if pauses else None
+            if last and last["open"] and (last["why"], last["until"]) == wait.groups():
+                last["lines"] += 1
+            else:
+                pauses.append({**wait.groupdict(), "lines": 1, "open": True})
+            continue
+        if pauses and line.strip():
+            pauses[-1]["open"] = False  # the run went on
         match = _VERBOSE.match(line)
         if match:
             ante, blind, chips, target, hands, discards, move, hand, score, win = match.groups()
@@ -449,7 +465,9 @@ def _parse_legacy(path):
             anomalies.append(line.strip()[:400])
     normalized = normalize_progress(records)
     normalized.update(source="legacy-verbose", lines=len(lines))
-    result = normalized, anomalies, {"status": status, "decisions": decisions, "points": records}
+    for earlier in pauses[:-1]:
+        earlier["open"] = False
+    result = normalized, anomalies, {"status": status, "decisions": decisions, "points": records, "pauses": pauses}
     if len(_LEGACY_CACHE) > 128:
         _LEGACY_CACHE.pop(next(iter(_LEGACY_CACHE)))
     _LEGACY_CACHE[key] = result
@@ -465,6 +483,51 @@ def parse_legacy_log(path):
 def legacy_details(path):
     """Status and decision positions from the same legacy parse, without private agent turns."""
     return copy.deepcopy(_parse_legacy(path)[2])
+
+
+def _clock_near(clock, moment, ahead):
+    """The time "HH:MM" stands for: its first occurrence from `moment` on, or its last one up to it."""
+    hour, minute = map(int, clock.split(":"))
+    day = time.localtime(moment)
+    found = [time.mktime((day.tm_year, day.tm_mon, day.tm_mday + shift, hour, minute, 0, 0, 0, -1)) for shift in (-1, 0, 1)]
+    # a minute's leeway: the log's "until" leaves the seconds out
+    return min(t for t in found if t >= moment - 60) if ahead else max(t for t in found if t <= moment + 60)
+
+
+def pauses_for(record, now):
+    """The waits for the plan's limit in this attempt's log, oldest first, with when each ends or ended.
+
+    `waiting`: it is waiting now, its last word fresh; `cut`: that word was a wait it never came back from. A rented
+    machine's clock may run in another time zone, so its waits have a length but no time (`ends` None)."""
+    moment = _mtime(record.get("_log"))
+    if moment is None:
+        return []
+    out = []
+    here = (record.get("_worker") or "pc") == "pc"
+    for pause in reversed(_parse_legacy(record["_log"])[2]["pauses"]):
+        if not here:
+            out.append({"why": pause["why"], "until": None, "ends": None, "waiting": False, "cut": pause["open"],
+                        "minutes": _WAIT_EVERY_MIN * pause["lines"] - _WAIT_EVERY_MIN // 2, "began": None})
+            continue
+        ends = _clock_near(pause["until"], moment, pause["open"])
+        waiting = bool(pause["open"] and record.get("_live") and now < ends and now - moment <= QUIET_S)
+        cut = pause["open"] and not waiting and (now < ends or not record.get("_live"))
+        if cut:
+            ends = moment
+        about = _WAIT_EVERY_MIN * pause["lines"] - _WAIT_EVERY_MIN // 2  # one line each ten minutes, so give or take five
+        out.append({"why": pause["why"], "until": pause["until"], "ends": ends, "waiting": waiting, "cut": cut, "minutes": about,
+                    "began": moment - (pause["lines"] - 1) * _WAIT_EVERY_MIN * 60 if waiting else ends - about * 60})
+        moment = ends
+    return out[::-1]
+
+
+def quiet_seconds(record, now, pauses=()):
+    """How long a seed played on this PC has written nothing, a wait for the limit left out; None if unknown."""
+    folder = pathlib.Path(record["_folder"]) / "progress.jsonl" if record.get("_folder") else None
+    times = [t for t in (_mtime(record.get("_log")), _mtime(folder), _mtime(agent_log_path(record))) if t is not None]
+    if not times:
+        return None
+    return max(0.0, now - max(times + [pause["ends"] for pause in pauses if pause["ends"]]))
 
 
 def progress_for(record):
@@ -1234,6 +1297,23 @@ def build_payload(source, baseline=None, data_dir=DATA):
         }
         public_cells.append(cell)
         worker_id = worker or "queue"
+        pauses = pauses_for(record, generated_time)
+        for pause in pauses:
+            if pause["waiting"]:
+                cell["paused_until"] = pause["until"]
+                add_anomaly("pause", seed, worker_name, f"{seed}: paused until {pause['until']}: {pause['why']}", pause["began"])
+            else:
+                until = f" until {pause['until']}" if pause["until"] else ""
+                said = (f"stopped while paused{until}" if pause["cut"] else
+                        f"paused for about {pause['minutes']} min{',' if until else ''}{until}")
+                add_anomaly("pause", seed, worker_name, f"{seed}: {said}: {pause['why']}", pause["ends"] or record_moment)
+        quiet = quiet_seconds(record, generated_time, pauses) if state_code == "live" and not remote_live else None
+        if quiet is not None and quiet > QUIET_S and not cell.get("paused_until"):
+            cell["quiet_min"] = int(quiet // 60)
+            # without a log of its own a wait for the limit can't be seen
+            reason = "a hang or a very slow analysis" + (
+                "" if record.get("_log") or description["kind"] == "bot" else ", or a wait for the plan's limit")
+            add_anomaly("stall", seed, worker_name, f"{seed}: nothing logged for {cell['quiet_min']} min, {reason}", generated_time)
         if task.get("tries", 0) > 1:
             add_anomaly("retry", seed, worker_name, f"{seed}: attempt {task['tries']} on {worker_id}",
                         _first_timestamp(task.get("started"), record_moment))

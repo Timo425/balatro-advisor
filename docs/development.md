@@ -134,7 +134,10 @@ The dashboard has no third-party Python or browser dependencies and never writes
 Charts use additive structured `progress` records first: `bot/shops/<run>/progress.jsonl` while live and the
 run's final `progress` array in `runs.jsonl`/split result JSON. Old `-v` stdout is a labelled fallback with
 coverage reported; action logs are never treated as win-chance series, and unavailable metrics say so. A
-remote active worker exposes heartbeat/staleness only until its files come home. Spend uses per-turn notional
+remote active worker exposes heartbeat/staleness only until its files come home. In a split a
+wait for the plan's limit on this PC shows as a pause (on the seed and in the ticker), a Colab machine's once its
+log is home. On this PC 20 minutes without a word are a stall: a hang or, rarely, a very slow analysis; a direct
+`botrun --bench` has no log to read, so there a wait shows as a stall too. Spend uses per-turn notional
 USD when reported, then tokens, otherwise an explicitly approximate shared Mistral account-window EUR delta
 (overlapping runs are never summed); the card is hidden when no honest metric exists.
 

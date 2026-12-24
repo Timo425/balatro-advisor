@@ -25,6 +25,9 @@
   const naturalCompare = (left, right) => String(left).localeCompare(String(right), undefined, { numeric: true });
   const shortSeed = seed => String(seed).match(/(\d+)$/)?.[1] || String(seed).slice(0, 4);
   const isLive = cell => cell.state === "live";
+  // A live seed that isn't moving: waiting for the plan's limit, or silent for longer than a move takes.
+  const heldUp = cell => !isLive(cell) ? "" : cell.paused_until ? `Paused until ${cell.paused_until}`
+    : cell.quiet_min ? `Nothing logged for ${cell.quiet_min} min` : "";
   const isFinished = cell => ["won", "lost", "failed"].includes(cell.state);
   const currentName = data => data.batch.current_name || (data.batch.kind === "llm" ? "LLM" : "New");
 
@@ -165,7 +168,7 @@
     if (cell.state === "won" || cell.state === "lost") {
       ownDetail = `${cell.state === "won" ? "Won" : "Lost"} at Ante ${cell.ante ?? "?"}${cell.minutes ? ` · ${cell.minutes} min` : ""}`;
     } else if (isLive(cell)) {
-      ownDetail = `Live${status.ante ? ` at Ante ${status.ante}` : ""} · ${status.phase || "remote status only"}`;
+      ownDetail = `Live${status.ante ? ` at Ante ${status.ante}` : ""} · ${status.phase || "remote status only"}${heldUp(cell) ? `\n${heldUp(cell)}` : ""}`;
     } else if (cell.state === "failed") {
       ownDetail = `Failed after ${cell.retry} tries`;
     }
@@ -195,14 +198,14 @@
       let status = "·";
       if (cell.state === "won") status = "W";
       else if (cell.state === "lost") status = `L${cell.ante ?? ""}`;
-      else if (isLive(cell)) status = `A${cell.status?.ante ?? cell.ante ?? lastAnte(cell) ?? "?"}`;
+      else if (isLive(cell)) status = `${heldUp(cell) ? "⏸ " : ""}A${cell.status?.ante ?? cell.ante ?? lastAnte(cell) ?? "?"}`;
       else if (cell.state === "failed") status = "X";
       else if (cell.retry) status = `R${cell.retry}`;
       const comparison = savedCell(cell, comparedRun(data))?.comparison;
       const pointClass = { current: "point-n", other: "point-b", tie: "tie" }[comparison] || "";
       const clickable = Boolean(cell.worker && (isLive(cell) || isFinished(cell)) && data.workers.some(worker => worker.id === cell.worker));
       const title = cellTitle(cell, data);
-      return `<div class="seed-tile ${esc(cell.state)}${cell.remote_live ? " remote" : ""} ${pointClass}${clickable ? " clickable" : ""}"
+      return `<div class="seed-tile ${esc(cell.state)}${cell.remote_live ? " remote" : ""}${heldUp(cell) ? " held-up" : ""} ${pointClass}${clickable ? " clickable" : ""}"
         data-key="${esc(cell.key)}" title="${esc(title)}" aria-label="${esc(title)}" ${clickable ? 'role="button" tabindex="0"' : ""}>
         <span class="tile-number">${esc(shortSeed(cell.seed))}</span>
         <span class="tile-status">${esc(status)}</span>
@@ -451,10 +454,10 @@
     const overrides = status.decisions === null || status.decisions === undefined ? "?" : `${status.overrides ?? "?"}/${status.decisions}`;
     const result = cell.state === "won" || cell.state === "lost"
       ? `${cell.state === "won" ? "Won" : "Lost"} · ${status.minutes ?? cell.minutes ?? "?"} min`
-      : cell.state === "failed" ? "Failed" : isLive(cell) ? "Live" : cell.state;
+      : cell.state === "failed" ? "Failed" : isLive(cell) ? heldUp(cell) || "Live" : cell.state;
     return `<div class="status-bar">${[
       statusItem("Ante / blind", location), statusItem("Score / hands", score), statusItem("Money", money(status.money)),
-      statusItem("Jokers", jokers, "jokers"), statusItem("Ov / decisions", overrides), statusItem("Result", result)
+      statusItem("Jokers", jokers, "jokers"), statusItem("Ov / decisions", overrides), statusItem("Result", result, heldUp(cell) ? "held-up" : "")
     ].join("")}</div>`;
   }
 
@@ -505,7 +508,7 @@
       let label = null;
       if (chosen) {
         if (autoSelected) label = `Showing last finished: ${chosen.seed}`;
-        else if (liveSelected) label = `Live · ${chosen.seed}`;
+        else if (liveSelected) label = `${heldUp(chosen) || "Live"} · ${chosen.seed}`;
         else if (remoteWorker) label = `Pinned finished: ${chosen.seed}`;
         else label = `Showing finished: ${chosen.seed}`;
       }

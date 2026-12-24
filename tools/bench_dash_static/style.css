@@ -48,6 +48,7 @@ button, select { font: inherit; max-width: 100%; }
 .seed-tile.won { background: #34d39912; }
 .seed-tile.lost { background: #fb718510; }
 .seed-tile.live { border-color: var(--pc); color: var(--pc); box-shadow: inset 0 0 0 1px #38bdf833; }
+.seed-tile.held-up { border-style: dotted; }
 .seed-tile.point-n { border-color: var(--good); color: var(--good); }
 .seed-tile.point-b { border-color: var(--bad); color: var(--bad); }
 .seed-tile.tie { border-color: var(--warn); color: var(--warn); }
@@ -119,6 +120,7 @@ button, select { font: inherit; max-width: 100%; }
 .status-item { max-width: 100%; padding: 5px 7px; border: 1px solid #1f2d47; border-radius: 5px; background: var(--panel-2); font-size: 10px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .status-item .status-label { display: block; color: var(--muted); font-size: 8px; letter-spacing: 0.04em; text-transform: uppercase; }
 .status-item.jokers { flex: 1 1 200px; }
+.status-item.held-up { border-color: var(--warn); }
 .anomaly-panel { margin-bottom: 4px; }
 .ticker { max-height: 180px; overflow-y: auto; }
 .event { display: grid; grid-template-columns: 86px 105px minmax(0, 1fr); gap: 7px; padding: 5px 7px; border-left: 3px solid var(--border); border-bottom: 1px solid #1d2940; font-size: 10px; }

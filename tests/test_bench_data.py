@@ -1,6 +1,7 @@
 """Read-only benchmark readers and capability payloads. Run: python3 -B -m unittest tests.test_bench_data"""
 import hashlib
 import json
+import os
 import sys
 import tempfile
 import time
@@ -366,6 +367,85 @@ class Payloads(unittest.TestCase):
                 self.assertRegex(event["time"], r"^\d{2}-\d{2} \d{2}:\d{2}$")
                 self.assertNotIn("Searching the web", event["message"])
                 self.assertNotIn('{"query"', event["message"])
+
+    def live_log(self, root, lines, written, state="playing"):
+        """The payload of a split with one seed on this PC, its log last written at `written`."""
+        split = Path(root) / "split"
+        split.mkdir(exist_ok=True)
+        (split / "state.json").write_text(json.dumps({"label": "llm-gold-now", "args": ["--bench", "--agent-model", "claude-sonnet-5-5"],
+            "tasks": [{"seed": "BAVANG01", "state": state, "on": "pc", "id": "BAVANG01.pc.1", "tries": 1}]}))
+        log = split / "BAVANG01.pc.1.log"
+        log.write_text("".join(line + "\n" for line in lines))
+        os.utime(log, (written, written))
+        payload = bd.build_payload({"type": "split", "path": split}, data_dir=Path(root))
+        return payload["cells"][0], [(e["kind"], e["message"], e["timestamp"]) for e in payload["anomalies"]]
+
+    PLAY = "  ante 6 Big Blind: 0/100 · hands 4 discards 2 · play H_8 (High Card 120, win 0.5)"
+
+    def test_a_wait_for_the_limit_is_a_pause_while_it_lasts_and_after(self):
+        def clock(moment):
+            return time.strftime("%H:%M", time.localtime(moment))
+        now = time.time()
+        with tempfile.TemporaryDirectory() as d:
+            until = now + 40 * 60
+            wait = f"  AGENT WAITS: five hour limit 90% used, until {clock(until)}"
+            cell, events = self.live_log(d, [self.PLAY, wait, wait, wait], now - 300)
+            self.assertEqual(cell["paused_until"], clock(until))
+            self.assertEqual([(kind, message) for kind, message, _ in events],
+                             [("pause", f"BAVANG01: paused until {clock(until)}: five hour limit 90% used")])
+            self.assertAlmostEqual(events[0][2], now - 300 - 1200, delta=2)  # three lines, ten minutes apart
+            # over, and the run went on: still told, at its end, and the seed is plainly live again
+            until = now - 30 * 60
+            wait = f"  AGENT WAITS: five hour limit 90% used, until {clock(until)}"
+            cell, events = self.live_log(d, [self.PLAY, wait, wait, self.PLAY], now - 60)
+            self.assertNotIn("paused_until", cell)
+            self.assertNotIn("quiet_min", cell)
+            self.assertEqual([(kind, message) for kind, message, _ in events],
+                             [("pause", f"BAVANG01: paused for about 15 min, until {clock(until)}: five hour limit 90% used")])
+            self.assertAlmostEqual(events[0][2], until, delta=61)
+
+    def test_a_silent_seed_on_this_pc_is_a_stall_but_not_while_it_waits_or_once_it_ended(self):
+        now = time.time()
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(self.live_log(d, [self.PLAY], now - 16 * 60)[1], [])
+            cell, events = self.live_log(d, [self.PLAY], now - 25 * 60 - 5)
+            self.assertEqual((cell["quiet_min"], events[0][:2]),
+                             (25, ("stall", "BAVANG01: nothing logged for 25 min, a hang or a very slow analysis")))
+            self.assertEqual(self.live_log(d, [self.PLAY], now - 3600, state="failed")[1], [])
+            # a wait that ended 25 minutes ago with no word since: the silence counts from its end
+            wait = time.strftime("  AGENT WAITS: limit, until %H:%M", time.localtime(now - 25 * 60))
+            cell, events = self.live_log(d, [self.PLAY, wait], now - 30 * 60)
+            self.assertIn(cell["quiet_min"], (25, 26))
+            self.assertEqual([kind for kind, _, _ in events], ["stall", "pause"])
+
+    def test_a_run_that_died_while_it_waited_is_not_paused(self):
+        now = time.time()
+        clock = time.strftime("%H:%M", time.localtime(now + 3 * 3600))
+        lines = [self.PLAY, f"  AGENT WAITS: limit, until {clock}"]
+        with tempfile.TemporaryDirectory() as d:
+            cell, events = self.live_log(d, lines, now - 3600)  # it would have said so again each ten minutes
+            self.assertNotIn("paused_until", cell)
+            self.assertIn(cell["quiet_min"], (59, 60))
+            self.assertEqual([kind for kind, _, _ in events], ["stall", "pause"])
+            for state in ("failed", "waiting"):  # stopped by hand: no pause with a time still to come
+                _, events = self.live_log(d, lines, now - 300, state=state)
+                self.assertEqual([(kind, message) for kind, message, _ in events],
+                                 [("pause", f"BAVANG01: stopped while paused until {clock}: limit")])
+                self.assertAlmostEqual(events[0][2], now - 300, delta=2)
+
+    def test_a_rented_machines_wait_has_a_length_but_no_clock_time(self):
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "x.log"
+            wait = "  AGENT WAITS: limit, until 03:10"
+            log.write_text("\n".join([self.PLAY, wait, wait, self.PLAY]))
+            pause, = bd.pauses_for({"_log": str(log), "_worker": "a"}, time.time())
+            self.assertEqual((pause["minutes"], pause["until"], pause["ends"], pause["waiting"]), (15, None, None, False))
+
+    def test_a_clock_time_is_found_across_midnight(self):
+        late = time.mktime((2026, 12, 24, 23, 28, 30, 0, 0, -1))
+        self.assertEqual(time.strftime("%d %H:%M", time.localtime(bd._clock_near("00:31", late, True))), "25 00:31")
+        self.assertEqual(time.strftime("%d %H:%M", time.localtime(bd._clock_near("23:28", late, True))), "24 23:28")
+        self.assertEqual(time.strftime("%d %H:%M", time.localtime(bd._clock_near("23:50", late, False))), "23 23:50")
 
     def test_cost_never_sums_overlapping_shared_account_counters(self):
         def cell(start, end, at):
