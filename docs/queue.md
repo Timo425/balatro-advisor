@@ -52,6 +52,7 @@ What's left of gap 32: a card you hold told from holding it, in the shop and at 
 Gap 39 (j): a skip with the ante nearly lost either way (it plays, keeping the shop)
 Gap 30: the dollar's weight in Best play, measured
 The Hook: one card order for every pair it could take
+The long run's money split decided once per growers, whatever the option's edition (determinism)
 
 ## Queue
 
@@ -477,35 +478,11 @@ Worth: Loyalty Card is on offer in 45 saved states on 8 seeds (11 of the owner's
 
 What's wrong: every simulated round starts from the board as it is now (gap 28), Loyalty Card's count with it: this ante's rounds, the next ante's boss and By Ante 8's 48 rounds (`LongRun::long_stats_more`). The count is right for the next blind only; each blind after it is reached some hands later. And the pool's jokers (`Joker::from_key`) have a `hands_played_at_create` of 0 where the game writes the run's hands played on the card as it's made (card.lua `Card:set_ability`). The fix: the save's own count (a new card's: 0) for the next blind; in every round that stands for a later one, the count one further on each simulated round, as `sim::typical_hands_detail` does, so each hand of a round meets each turn as often. One fix for the owned, the offered and the pool's; not the pool's alone at 0, which would read it worthless always. Changes the valuation; test level 1, and the shop judge on the moved picks (it plays rounds on from the shop with the count carried: check that first).
 
-## The long run's money split decided once per growers, whatever the option's edition (determinism)
-
-Where: any (code and tests)
-
-_Moved up 2026-12-23 by the direction check: small, but if it happens the same save gives two answers, and every before-and-after check rests on it not doing so. Show it first; if no test can, record that and close._
-
-Worth: not measured: read from the code, not reproduced. If it happens, the same save gives different values from run to run, in play and in a check's before and after.
-
-_Found 2026-11-09 by a checker reviewing "Big face-down hands: where the rest of an analysis' time goes" (read from the code, not reproduced): `value.rs` `spare_to_events` caches whether spare money goes events first (`spare_choice`) by the growing jokers' keys and Mult only, but the decision also reads the option (a Negative option brings a joker slot in `fill_split`). It runs inside `par_map` over the shop's offers and the pool (`evaluate_candidate`), so with two options that grow from the same events alike, one Negative and one not (or any option whose board differs beyond the key), whichever thread gets there first decides for both: the same save can give different values from run to run. It was so before 2026-11-09 too (the chunks ran at once); since then `par_map` hands items out one at a time, which changes who's first, not that someone is. Changes valuation (`value.rs`): level 1, the snapshot run twice (the same output both times) and a test with the two options._
-
-Background:
-```
-balatro-advisor (Rust, this folder). `LongRun::spare_to_events`, `fill_split`, the `spare_choice` cache; docs/design.md's register row on the projection's spare money, if any.
-```
-
-Prompt:
-```
-1. Read `value.rs` `fill_split`, `spare_to_events` and its cache, and who calls them under `par_map`.
-2. Show the race (a test: two options alike but for the edition, evaluated in either order), then key the decision on everything it reads of the option, or decide it on one board no option changes; generally, not for Negative alone.
-3. Prove it per CLAUDE.md step 4 (the snapshot, twice for determinism), reviewer, record, commit and push.
-
-Done = the same save gives the same values however the threads run. Claim it by the queue header's rule; finishing, delete your claim file.
-```
-
 ## Your board's baseline on a full row holds a typical find past the slots (`l0`)
 
 Where: any (the code and the owner's saved games; no game needed)
 
-_Moved up 2026-12-23 by the direction check: every full row reads its sales and let-gos against a board with one joker too many. Not beside the money split card above (`fill_split`)._
+_Moved up 2026-12-23 by the direction check: every full row reads its sales and let-gos against a board with one joker too many._
 
 Worth: not measured. It's on every row the long run sees full (the owner's history holds 1,785 full rows across shops, blind selects and packs, a checker's count, 2026-12-12; how many the long run sees full not counted), and it reads a let-go, a sale and anything else read against `l0` there against a board with one joker too many, ×1.25 or so on each of yours (the swap's unit on the money's walk read so until 2026-12-12; how far it moves a pick not measured).
 
