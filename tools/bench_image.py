@@ -118,23 +118,33 @@ def panel(d, box, fill=PANEL):
     d.rounded_rectangle(box, 5, fill=fill)
 
 
+# how far a chip's near edge hangs below its sides, by the distance from its middle: seen a little
+# from above, the chips under the top one curve as its face does
+DIP = [2] * 8 + [1, 1, 0]
+
+
 def chip(d, x, y, colours, top, rnd):
-    """One chip from the side, its lower edge at y: CHIP pixels high in the stack."""
+    """One chip, its sides' lower ends at y: CHIP pixels high in the stack."""
     body, dark, mark = colours
-    d.rectangle([x - 10, y - 3, x + 10, y], fill=body)
-    d.line([x - 10, y, x + 10, y], fill=dark)
     shift = rnd.choice((-1, 0, 0, 1))
-    for s in (-6, 6):
-        d.rectangle([x + s + shift - 1, y - 3, x + s + shift + 1, y - 1], fill=mark)
+    for i in range(-10, 11):
+        low = y + DIP[abs(i)]
+        side = mark if min(abs(i - shift - 6), abs(i - shift + 6)) <= 1 else body
+        d.line([x + i, low - 3, x + i, low - 1], fill=side)
+        d.point([x + i, low], fill=dark)
     if top:
-        d.ellipse([x - 10, y - 9, x + 10, y - 2], fill=dark)
-        d.ellipse([x - 10, y - 10, x + 10, y - 3], fill=body)
-        for s in (-9, 8):
-            d.rectangle([x + s, y - 7, x + s + 1, y - 6], fill=mark)
-        for s in (-4, 3):
-            d.rectangle([x + s, y - 10, x + s + 1, y - 9], fill=mark)
-            d.rectangle([x + s, y - 4, x + s + 1, y - 3], fill=mark)
-        d.ellipse([x - 5, y - 8, x + 5, y - 5], fill=dark)
+        face = y - CHIP - 1
+        for i in range(-10, 11):
+            near = DIP[abs(i)]
+            d.line([x + i, face - near - 1, x + i, face + near], fill=body)
+            d.point([x + i, face + near + 1], fill=dark)
+        for v, half in ((-1, 4), (0, 5), (1, 4)):  # the middle
+            d.line([x - half, face + v, x + half, face + v], fill=dark)
+        for i in (-9, 8):
+            d.rectangle([x + i, face - 1, x + i + 1, face], fill=mark)
+        for i in (-4, 3):
+            for v in (-3, 2):
+                d.line([x + i, face + v, x + i + 1, face + v], fill=mark)
 
 
 CHIP = 4
@@ -176,13 +186,13 @@ def draw(rows):
         x, won = 163 + 28 * i + (2 if i == 8 else 0), i == 8
         colours = ((255, 200, 80), (176, 118, 30), WHITE) if won else ((0, 128, 208), (0, 88, 150), (150, 205, 240))
         for k in range(n):
-            chip(d, x, 143 - k * CHIP, colours, k == n - 1, rnd)
+            chip(d, x, 141 - k * CHIP, colours, k == n - 1, rnd)
         text(d, x + 1, 143 - n * CHIP - 16 + (0 if n else 8), str(n), GOLD if won else WHITE, anchor="middle")
         text(d, x + 1, 151, "WON" if won else str(i + 1), GOLD if won else GREY, anchor="middle")
     if llms:
         end = top + 18 + high * len(llms)
         panel(d, [10, top, 410, end + 2])
-        text(d, 72, top + 6, "LLM + ADVICE", GOLD, anchor="middle")
+        text(d, 24, top + 6, "LLM + ADVICE", GOLD)
         for i in range(9):
             text(d, 164 + 28 * i + (2 if i == 8 else 0), top + 6, "WON" if i == 8 else str(i + 1), GOLD if i == 8 else GREY, anchor="middle")
     for k, row in enumerate(llms):
@@ -195,11 +205,12 @@ def draw(rows):
             who = who.split(" ", 1)[1]
         # a second line only where a name alone doesn't tell two rows apart
         more = "GAME VIEW" if "game view" in how else how.upper() if sum(name(r)[0] == name(row)[0] for r in llms) > 1 else ""
-        text(d, 72, y + (2 if more else 7), who, anchor="middle")
+        text(d, 24, y + (2 if more else 7), who)
         if more:
-            text(d, 72, y + 11, more, GREY, anchor="middle")
+            text(d, 24, y + 11, more, GREY)
         for i, n in enumerate(alive(row)):
-            text(d, 164 + 28 * i + (2 if i == 8 else 0), y + 3, str(n), GOLD if i == 8 else WHITE, 2, anchor="middle")
+            won = i == 8  # the wins stand out, the antes are for comparing down a column
+            text(d, 164 + 28 * i + 2 * won, y + (3 if won else 7), str(n), GOLD if won else GREY, 1 + won, anchor="middle")
     return img.resize((W * SCALE, H * SCALE), Image.NEAREST).quantize(64, dither=Image.Dither.NONE)
 
 
