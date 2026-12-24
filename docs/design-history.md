@@ -2711,6 +2711,36 @@ at the end of this section with the next number.
   the raised blind; the review caught it, and a second one the near part's excess there. Scripts, the scratch build and raw outputs: the fixtures repo's
   `patches/gap30-dollar-weight-2026-12-24/`.
 
+### H108
+
+- **2026-12-24: under The Hook, one held order for every pair it could take** (gap 15). The engine
+  arranges what each pair leaves on its own, and Best play showed the costliest pair's order with that
+  pair put last. Where a held ×Mult (Steel, Baron) and a held +Mult (Raised Fist, Shoot the Moon) meet,
+  another pair then left the ×Mult first, and the hand scored less than the score shown.
+  - Before (8ca11ef's engine), every play of the owner's saved hands, the order shown scored as
+    played against the score told: at The Hook, 294 of 15,678 plays short, on 3 of 61 hands, 1 of 16
+    seeds (2BTAA2XK Ante 7, a Steel Ace with Raised Fist), by up to 9%; the highest-scoring play on one
+    of them, by 7%. With The Hook put in place of the blind on all 2,411 hands of up to 12 cards:
+    3,127 of 647,986 plays, 25 hands, 4 seeds, by up to half; the highest-scoring play on 13 hands.
+    What a play surely scores was right in every one, so no sure win shown was false there.
+    The outside review's case (Baron's Kings, Shoot the Moon's Queens), where it wasn't, is in none
+    of them: no saved hand found at The Hook holds either joker, so that branch rests on unit tests.
+  - Now `score::held_for_every_set` scores the order given, the whole hand's own and each pair's over
+    every pair as played, stops at one as good as the engine's arranged score, and else moves one
+    card at a time while that scores more. Best play, its joker-order gates and the CLI's `score`
+    read that order. After it no play of either set falls short. Against every order of 5 held
+    cards (`tests/invariants.rs`, 1,000 random hands on five boards with Baron, Shoot the Moon,
+    Raised Fist and Blackboard): always as good as the best one; on 2 plays no order holds every
+    pair's best. The one-card moves were needed on none of the hands at The Hook and on one with it
+    put in place.
+  - Proof: Best play's pick is the same on the 3 hands (it can move only through the sure score,
+    which didn't on any play). The replay fixtures don't show it: their one hand at The Hook holds no
+    joker that reads held cards, and `expect` has no key for the order of held cards; unit tests do.
+  - Not changed: the simulated round, which arranges the cards after its own pick, the race and a
+    play's chance; what that is worth in later hands and on other boards isn't measured.
+  The measuring tests, their raw output and the script that sums it: the fixtures repo's
+  `patches/gap15-hook-order-2026-12-24-*`.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6

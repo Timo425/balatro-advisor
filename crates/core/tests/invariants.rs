@@ -305,3 +305,54 @@ fn under_the_hook_a_copy_moved_for_the_hand_never_scores_below_the_row() {
         }
     }
 }
+
+#[test]
+fn under_the_hook_what_a_play_is_told_to_score_is_what_its_one_held_order_scores() {
+    // Whichever 2 held cards The Hook takes, the cards sit in the one order set before Play:
+    // what `held_for_every_set` tells (the average over the pairs and the pair that costs most)
+    // is that order's as played, as much as the engine's (each pair arranged on its own), or as
+    // much as any of the 120 orders scores, and surely as much as any does
+    use balatro_advisor::model::Enhancement;
+    let boards: [&[&str]; 5] =
+        [&["j_baron", "j_shoot_the_moon"], &["j_raised_fist", "j_mime"], &["j_baron", "j_raised_fist", "j_shoot_the_moon"], &["j_blueprint", "j_shoot_the_moon", "j_baron"], &["j_blackboard", "j_raised_fist"]];
+    let mut orders: Vec<Vec<usize>> = vec![vec![]];
+    for i in 0..5 {
+        orders = orders.iter().flat_map(|o| (0..=o.len()).map(move |at| [&o[..at], &[i], &o[at..]].concat())).collect();
+    }
+    let mut rng = Rng::new(41);
+    let mut deck = standard_deck();
+    // orders the engine's fell short of; plays no order holds every pair's best for
+    let (mut better, mut short) = (0, 0);
+    let near = |a: f64, b: f64| (a - b).abs() <= 1e-9 * b.abs().max(1.0);
+    for keys in boards {
+        let mut b = sample_board(keys);
+        b.blind.key = "bl_hook".into();
+        for _ in 0..200 {
+            sim::shuffle(&mut deck, &mut rng);
+            let held: Vec<Card> = deck[2..7].iter().map(|c| Card { enhancement: (rng.below(3) == 0).then_some(Enhancement::Steel), ..*c }).collect();
+            let played = &deck[..2];
+            let o = engine::score(&b, played, &held, &mut Unlucky, false);
+            let on = engine::Board { jokers: o.joker_order.as_ref().map_or(b.jokers.clone(), |v| v.iter().map(|&i| b.jokers[i].clone()).collect()), ..b.clone() };
+            let put = |cs: &[Card], order: &Option<Vec<usize>>| order.as_ref().map_or(cs.to_vec(), |v| v.iter().map(|&i| cs[i]).collect::<Vec<_>>());
+            let as_told = |held_order: &Option<Vec<usize>>| {
+                let x = engine::score_as_played(&on, &put(played, &o.played_order), &put(&held, held_order), &mut Unlucky, false);
+                (x.score, x.sure)
+            };
+            let one = engine::held_for_every_set(&b, played, &held, o.clone());
+            let ours = as_told(&one.held_order);
+            let at = format!("{keys:?}: {played:?} held {held:?}");
+            assert_eq!((one.score, one.sure), ours, "{at}");
+            better += (ours.0 > as_told(&o.held_order).0 * (1.0 + 1e-9)) as usize;
+            let all: Vec<(f64, f64)> = orders.iter().map(|v| as_told(&Some(v.clone()))).collect();
+            if ours.0 < o.score * (1.0 - 1e-9) {
+                short += 1;
+                let most = all.iter().map(|x| x.0).fold(0.0, f64::max);
+                assert!(near(ours.0, most), "{at}: {} against {most} in some order", ours.0);
+            }
+            let surest = all.iter().map(|x| x.1).fold(0.0, f64::max).min(o.sure);
+            assert!(ours.1 >= surest * (1.0 - 1e-9), "{at}: surely {surest} in some order, {} told", ours.1);
+        }
+    }
+    println!("{better} orders better than the engine's, {short} plays short of it in every order");
+    assert!(better > 100 && short > 0, "{better}, {short}");
+}

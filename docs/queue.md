@@ -51,6 +51,7 @@ Gros Michel's break in the long run, and the Cavendish it lets into the shops: m
 What's left of gap 32: a card you hold told from holding it, in the shop and at a blind select
 Gap 39 (j): a skip with the ante nearly lost either way (it plays, keeping the shop)
 Gap 30: the dollar's weight in Best play, measured
+The Hook: one card order for every pair it could take
 
 ## Queue
 
@@ -420,20 +421,6 @@ Prompt:
 
 Done = use or keep differs by seed only where gap 4 shows it costs nothing, or gap 4 says what it costs. Claim it by the queue header's rule; finishing, release the claim.
 ```
-
-## The Hook: one card order for every pair it could take (gap 15)
-
-Where: any (unit tests, the snapshot, the history and shop checks; the parity tier only if the engine's scoring changes)
-
-_Moved up 2026-12-23 by the direction check: what Best play calls a sure win can fail there, and The Hook is one of the common bosses in the saves (61 of the owner's saved hands, 16 of 53 runs)._
-
-Worth: not measured: how many of the owner's in-blind states under The Hook hold cards whose order changes the score (a +Mult and a ×Mult held effect: Shoot the Moon's Queens beside Baron's Kings or Steel cards), and how far the order shown falls short there over the pairs. Measure first: on those states, each play's fixed-order scores (`score_as_played` with `Given` for each pair, as the scratch test below) against the engine's.
-
-_Found 2026-12-20 by the outside review (gpt-6.3-astra) of the Astra retrospective's fixes (996fc88..cfc4407; `~/.local/share/balatro-advisor/reviews/2026-12-20-1153-astra-retro-findings-astra.md`), verified by a scratch test on cfc4407. Under The Hook the engine scores each pair it could take with the cards left arranged again (`engine::score` `pressed` → `press_with` → `score_arranged`), while the player sets one order before Play (blind.lua `Blind:press_play` discards, then the hand scores in the order held); the order Best play shows is the costliest pair's arrangement with the pair put last (`press_with`'s `held_order`). So under The Hook a play's score, `sure` and chance assume orders the player can't hold, and the order shown can be worse than one good for every pair. AS AH played, KS KH QS QH QC held, your row Joker, Cavendish, Misprint, Baron, Shoot the Moon, the analysis's Misprint first: shown Q♣ K♠ K♥ Q♠ Q♥; by the engine your row surely 3,624 and the analysis's 3,368, held in the order shown 2,064 and 1,808 (where The Hook takes Q♣ and another Queen, both Kings' ×1.5 then come before the last Queen's +13). At 2,000 needed Best play names the analysis's order (its sure gate, 996fc88, reads the engine's `sure`), giving up a win your row holds in the order shown; Queens before Kings would score every pair as the engine does here._
-
-What it changes: the engine's Hook scoring (one held order for every pair, chosen over them, each pair scored on it as played), so Best play's order shown, its score, `sure` and chance and the simulated round's Hook hands; or, narrower, Best play's shown order and its sure gates (`arranged`, `wins_now`) on that one order. Test: level 1 (a unit test from the case above, the snapshot, the history check on `BAV_HOLDS=bl_hook`; the player bench and the parity tier for an engine change).
-
-Done = under The Hook the card order shown is one the player holds for every pair and what Best play calls a sure win is one in that order, or measured and recorded in gap 15 as not worth it.
 
 ## The simulated player at The Mouth: 25 points under Best play on one hand
 

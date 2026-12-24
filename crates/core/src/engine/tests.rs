@@ -774,6 +774,38 @@ fn the_hook_discards_before_the_hand_scores_and_its_pick_is_a_roll() {
 }
 
 #[test]
+fn under_the_hook_the_held_order_told_is_one_for_every_pair() {
+    // Kings (Baron, ×1.5 each) and Queens (Shoot the Moon, +13 each) held under The Hook: `score`
+    // arranges what each pair leaves, and its order is the costliest pair's with that pair put
+    // last, so another pair leaves a King before a Queen (blind.lua `Blind:press_play` discards,
+    // then state_events.lua `evaluate_play` scores in the order held). Queens first scores every
+    // pair as the engine does. Fails where the order told is one pair's
+    let mut b = board(&["j_joker", "j_cavendish", "j_misprint", "j_baron", "j_shoot_the_moon"]);
+    b.blind.key = "bl_hook".into();
+    let (played, held) = (cards("AS AH"), cards("KS KH QS QH QC"));
+    let as_told = |o: &Outcome, held: &[Card]| {
+        let order = o.held_order.clone().unwrap_or((0..held.len()).collect());
+        let at = |i: &usize| held[*i];
+        let x = score_as_played(&b, &played, &order.iter().map(at).collect::<Vec<_>>(), &mut Unlucky, false);
+        (x.score, x.sure)
+    };
+    let o = score(&b, &played, &held, &mut Unlucky, false);
+    assert!(as_told(&o, &held).1 < o.sure, "the costliest pair's order: {:?} against {}", as_told(&o, &held), o.sure);
+    let one = held_for_every_set(&b, &played, &held, o.clone());
+    assert_eq!((one.score, one.sure, as_told(&one, &held)), (o.score, o.sure, (o.score, o.sure)));
+    assert_eq!(one.held_order, Some(vec![2, 3, 4, 0, 1]));
+    // held that way already: nothing to move
+    let queens_first = cards("QS QH QC KS KH");
+    let o = score(&b, &played, &queens_first, &mut Unlucky, false);
+    assert_eq!(held_for_every_set(&b, &played, &queens_first, o).held_order, None);
+    // without The Hook the engine's own order stands
+    b.blind.disabled = true;
+    let o = score(&b, &played, &held, &mut Unlucky, false);
+    let same = held_for_every_set(&b, &played, &held, o.clone());
+    assert_eq!((same.score, same.held_order), (o.score, o.held_order));
+}
+
+#[test]
 fn the_hooks_pick_asks_no_roll_when_any_cards_would_do() {
     // plain cards held on a board that reads none of them: whichever go, the hand scores the
     // same, so no roll is asked (a floor that rolled nothing is the play's average)

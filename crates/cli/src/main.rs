@@ -284,6 +284,8 @@ fn main() -> Result<()> {
             // held them; otherwise they're scored in the order that scores most (and it's shown)
             let score_fn = if golden_name.is_some() { engine::score_as_played::<dyn engine::Rolls> } else { engine::score::<dyn engine::Rolls> };
             let floor = score_fn(&board, &played, &held, &mut Unlucky, *trace);
+            // (under The Hook, the one order to hold them in whichever cards it takes)
+            let floor = if golden_name.is_some() { floor } else { engine::held_for_every_set(&board, &played, &held, floor) };
             let ceil = score_fn(&board, &played, &held, &mut Lucky, false);
             let mut rng = Rng::new(42);
             let n = 2000;
@@ -575,7 +577,9 @@ fn print_score(board: &Board, played: &[Card], held: &[Card], o: &engine::Outcom
     }
     if o.sure != o.score {
         // The Hook's pick averaged (gap 15); the chips, Mult and trace are the costliest pair's
-        println!("Score: {} on average over the 2 held cards The Hook may take; surely {} ({} × {}, the trace above)", fmt_num(o.score.round()), fmt_num(o.sure), fmt_num(o.chips), fmt_num(o.mult));
+        // (another order of the cards held can surely score less than that pair arranged on its own)
+        let traced = if (o.chips * o.mult).floor() == o.sure { format!(" ({} × {}, the trace above)", fmt_num(o.chips), fmt_num(o.mult)) } else { String::new() };
+        println!("Score: {} on average over the 2 held cards The Hook may take; surely {}{traced}", fmt_num(o.score.round()), fmt_num(o.sure));
     } else {
         println!("Score: {} ({} × {})", fmt_num(o.score), fmt_num(o.chips), fmt_num(o.mult));
     }

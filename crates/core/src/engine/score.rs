@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::hand::{self, HandInfo, HandType, RuleFlags, card_id, is_face, is_suit};
 use super::joker::{Joker, Kind, ACTS_WHEN_SOLD};
-use super::rng::{Lucky, Pick, Rolls, Unlucky};
+use super::rng::{Given, Lucky, Pick, Rolls, Unlucky};
 use crate::model::{Card, Edition, Enhancement, Seal, Suit};
 use crate::sim::RoundStart;
 
@@ -321,6 +321,8 @@ pub struct Outcome {
     pub played_order: Option<Vec<usize>>,
     /// The order to hold the cards kept in hand in, left to right (indices into the held
     /// cards), when it scores more than the order given. `None`: the order given is as good.
+    /// Under The Hook, that of the set of cards told in `hooked`, those last: one order for every
+    /// set is `held_for_every_set`'s.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub held_order: Option<Vec<usize>>,
     /// The order to put the jokers in for this hand, left to right (indices into the board's
@@ -3010,6 +3012,76 @@ fn score_arranged_jokers<T: HandTold, R: Rolls + ?Sized>(
             };
             let jo = need_joker_order.then(|| order[..n].iter().map(|&x| x as usize).collect());
             (T::whole(res), jo)
+        }
+    }
+}
+
+/// `o` (`score` of `played` with every roll failing, `held` kept) told in the one order a player
+/// can hold the cards in before pressing Play, whichever of them the press-play step then takes
+/// (The Hook, gap 15): `score` arranges the cards left anew for each set it could take, and its
+/// `held_order` is one set's. Here `held_order` is one order for every set, `score` and `sure` what
+/// the hand scores in it as played: the first to score as much as `o` of the order given, the whole
+/// hand's own (nothing taken) and each set's; else the best of them, one card moved at a time
+/// while that scores more (Raised Fist goes on another card as cards go, so the order may have to
+/// suit several sets at once). The higher average is better, then the higher `sure`. `o` as it is
+/// where which cards go can't change the hand, or with a card face down (an order chosen here
+/// would read it, gap 25).
+pub fn held_for_every_set(b: &Board, played: &[Card], held: &[Card], o: Outcome) -> Outcome {
+    let k = hook_takes(b, held.len());
+    if !pick_asked(b, held, k) || played.iter().chain(held).any(|c| c.face_down) {
+        return o;
+    }
+    let set = o.joker_order.as_ref().map(|order| in_joker_order(b, order));
+    let b = set.as_ref().unwrap_or(b);
+    let play = in_order(&o.played_order, played);
+    let info = hand::detect(&play, b.rule_flags());
+    let as_played = |order: Vec<usize>| {
+        let cards: Vec<Card> = order.iter().map(|&i| held[i]).collect();
+        let x = score_as_played(b, &play, &cards, &mut Unlucky, false);
+        (order, x.score, x.sure)
+    };
+    let more = |x: f64, y: f64| x > y * (1.0 + 1e-9);
+    type Told = (Vec<usize>, f64, f64);
+    let better = |x: &Told, y: &Told| more(x.1, y.1) || (!more(y.1, x.1) && more(x.2, y.2));
+    let as_good = |x: &Told| !more(o.score, x.1) && !more(o.sure, x.2);
+    let given: Vec<usize> = (0..held.len()).collect();
+    let tell = |x: Told| Outcome { held_order: (x.0 != given).then_some(x.0), score: x.1, sure: x.2, ..o.clone() };
+    let mut best = as_played(given.clone());
+    if as_good(&best) {
+        return tell(best);
+    }
+    let whole = std::iter::once_with(|| score_arranged(b, &play, held, info, &mut Unlucky, false).held_order);
+    let sets = weighted_hook_sets(b, held);
+    let each = sets.iter().map(|(gone, _)| score_detected(b, &play, held, info, &mut Given(gone.to_vec()), false).held_order);
+    for order in whole.chain(each).flatten() {
+        let x = as_played(order);
+        if as_good(&x) {
+            return tell(x);
+        }
+        if better(&x, &best) {
+            best = x;
+        }
+    }
+    // the best single move at a time, until none is better
+    loop {
+        let mut next: Option<Told> = None;
+        for from in 0..held.len() {
+            for to in (0..held.len()).filter(|&to| to != from) {
+                let mut order = best.0.clone();
+                let card = order.remove(from);
+                order.insert(to, card);
+                let x = as_played(order);
+                if better(&x, next.as_ref().unwrap_or(&best)) {
+                    next = Some(x);
+                }
+            }
+        }
+        match next {
+            Some(x) => best = x,
+            None => return tell(best),
+        }
+        if as_good(&best) {
+            return tell(best);
         }
     }
 }

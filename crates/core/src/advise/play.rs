@@ -782,7 +782,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             // one that scores the most on average over them; an exact tie goes to the fewest
             // cards played, then the cards as you see them, as the look-ahead's `canon` breaks it
             // (`tie_key`)
-            let mut plain: Option<(String, f64)> = None;
+            let mut plain: Option<String> = None;
             let pick: Option<(Vec<usize>, Option<OverDraws>)> = if blind_hand {
                 let hands = sim::hidden_hands(&b, &start, ctx.opts.seed, SHOWN_DRAWS);
                 moves_of(&start, &b, ctx.opts.seed)
@@ -806,9 +806,9 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
                     })
                     .map(|(c, d)| (c, Some(d)))
             } else {
-                // with none face down, the play's hand and floor as `sim::best_play` gives them
+                // with none face down, the play's hand as `sim::best_play` gives it
                 sim::best_play(&b, hand).map(|p| {
-                    plain = Some((p.hand.name().to_string(), p.floor));
+                    plain = Some(p.hand.name().to_string());
                     (p.cards, None)
                 })
             };
@@ -853,12 +853,11 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             indices: order.iter().map(|&i| hand_order[i]).collect(),
             hand: match (&over, &plain) {
                 (Some(d), _) if blind => d.name.clone(),
-                (_, Some((h, _))) => h.clone(),
+                (_, Some(h)) => h.clone(),
                 _ => o.hand.name().to_string(),
             },
             score: match (&over, &plain) {
                 (Some(d), _) => d.lo,
-                (_, Some((_, f))) => *f,
                 _ => o.score,
             },
             score_range: over.as_ref().filter(|d| blind || d.lo < d.hi).map(|d| (d.lo, d.hi)),
@@ -999,13 +998,16 @@ pub(super) struct JokerRow<'a> {
 /// jokers aren't your row's, a sale or a consumable before the move, by your row as it then
 /// sits: each joker by which it is, `Joker::id`); and the play's outcome. The
 /// engine arranges the cards (`engine::score`), from the cards in a fixed order, so how your
-/// hand is sorted never changes the score.
+/// hand is sorted never changes the score. Under The Hook the cards kept get one order for
+/// whichever of them it takes, and the outcome's score and sure score are that order's
+/// (`engine::held_for_every_set`, gap 15).
 #[allow(clippy::type_complexity)]
 fn arranged(board: &Board, hand: &[Card], idx: &[usize], hand_order: &[usize], label: &dyn Fn(usize) -> String, row: &JokerRow) -> (Vec<usize>, (Vec<String>, Vec<usize>), (Vec<String>, Vec<usize>), crate::engine::Outcome) {
-    use crate::engine::{score, score_as_played, score_seen_as_they_sit, Lucky, Unlucky};
+    use crate::engine::{held_for_every_set, score, score_as_played, score_seen_as_they_sit, Lucky, Unlucky};
     let rest: Vec<usize> = (0..hand.len()).filter(|i| !idx.contains(i)).collect();
     let cards = |v: &[usize]| v.iter().map(|&i| hand[i]).collect::<Vec<Card>>();
-    let o = score(board, &cards(idx), &cards(&rest), &mut Unlucky, false);
+    // (under The Hook, one order for whichever cards it takes, and what the play scores in it)
+    let o = held_for_every_set(board, &cards(idx), &cards(&rest), score(board, &cards(idx), &cards(&rest), &mut Unlucky, false));
     let pick = |v: &[usize], order: &Option<Vec<usize>>| order.as_ref().map_or(v.to_vec(), |o| o.iter().map(|&k| v[k]).collect());
     let (play, keep) = (pick(idx, &o.played_order), pick(&rest, &o.held_order));
     let on_screen = |v: &[usize]| {
@@ -1035,7 +1037,9 @@ fn arranged(board: &Board, hand: &[Card], idx: &[usize], hand_order: &[usize], l
     // nothing, as the order is chosen, `engine::score`'s `copy_order`), so whether an order is
     // named reads no card you can't see either
     let (pl, kp) = (cards(&play), cards(&keep));
-    let seen = |b: &Board, rolls: &mut dyn crate::engine::Rolls| score_seen_as_they_sit(b, &pl, &kp, rolls);
+    // (under The Hook, the cards in the one order they're held in, as played)
+    let one_order = crate::engine::hook_takes(board, kp.len()) > 0 && !hand.iter().any(|c| c.face_down);
+    let seen = |b: &Board, rolls: &mut dyn crate::engine::Rolls| if one_order { score_as_played(b, &pl, &kp, rolls, false) } else { score_seen_as_they_sit(b, &pl, &kp, rolls) };
     let sit = |b: &Board, rolls: &mut dyn crate::engine::Rolls| seen(b, rolls).score;
     // `b` in the order the engine sets for the play (as it sits with none)
     let set = |b: &Board| -> Board {
@@ -1242,6 +1246,42 @@ mod tests {
     }
 
     #[test]
+    fn best_plays_card_order_under_the_hook_holds_for_every_pair() {
+        // Baron's Kings (×1.5) and Shoot the Moon's Queens (+13) held under The Hook: the hand
+        // shown keeps the Queens left of the Kings, whichever 2 cards it takes, and the play's
+        // score and sure score are what that hand scores (gap 15). Fails where it shows the order
+        // of the costliest pair, with that pair at the right end
+        let row = row_of(&["Joker", "Cavendish", "Misprint", "Baron", "Shoot the Moon"], Some(2000.0));
+        let mut b = Board { jokers: ["j_joker", "j_cavendish", "j_misprint", "j_baron", "j_shoot_the_moon"].iter().zip(1..).map(|(k, id)| jk(k, id)).collect(), ..Board::empty() };
+        b.blind.key = "bl_hook".into();
+        let hand = Card::parse_list("AS AH KS KH QS QH QC").unwrap();
+        let (_, (_, places), _, o) = arranged(&b, &hand, &[0, 1], &[0, 1, 2, 3, 4, 5, 6], &|i| hand[i].label(), &row);
+        assert_eq!(places, vec![0, 1, 4, 5, 6, 2, 3]);
+        let held: Vec<Card> = places[2..].iter().map(|&i| hand[i]).collect();
+        let shown = crate::engine::score_as_played(&b, &hand[..2], &held, &mut crate::engine::Unlucky, false);
+        assert_eq!((o.score, o.sure), (shown.score, shown.sure));
+        assert!(o.sure >= 2000.0, "{}", o.sure);
+    }
+
+    #[test]
+    fn best_plays_card_order_with_raised_fist_under_the_hook_keeps_the_steel_card_last() {
+        // The owner's 2BTAA2XK, Ante 7 (Raised Fist, a Steel Ace held at the left): the +Mult goes
+        // on the lowest card left, whichever 2 The Hook takes, so the Steel Ace's ×1.5 belongs
+        // after every other card. Fails where the order shown is the costliest pair's (the Ace
+        // left where it was)
+        let row = row_of(&["Raised Fist"], None);
+        let mut b = Board { jokers: vec![jk("j_raised_fist", 1)], ..Board::empty() };
+        b.blind.key = "bl_hook".into();
+        let hand = Card::parse_list("10H 10D 5D 5D AS:steel KS JC 9S:glass").unwrap();
+        let (_, (_, places), _, o) = arranged(&b, &hand, &[0, 1, 2, 3], &[0, 1, 2, 3, 4, 5, 6, 7], &|i| hand[i].label(), &row);
+        assert_eq!(places.last(), Some(&4), "{places:?}");
+        let put = |at: &[usize]| at.iter().map(|&i| hand[i]).collect::<Vec<Card>>();
+        let shown = |held: &[usize]| crate::engine::score_as_played(&b, &put(&places[..4]), &put(held), &mut crate::engine::Unlucky, false).score;
+        assert_eq!(o.score, shown(&places[4..]));
+        assert!(shown(&[4, 5, 6, 7]) < o.score);
+    }
+
+    #[test]
     fn best_plays_joker_order_after_a_sale_or_a_new_joker_is_your_rows() {
         // The analysis's row Joker, Cavendish, Blueprint. A move that sells Cavendish first
         // (Verdant Leaf) plays on Joker and Blueprint, which copies nothing at the right end:
@@ -1345,6 +1385,22 @@ mod tests {
         assert_eq!(named(None).1, vec![2, 1, 0, 3]);
         assert_eq!(named(Some(600.0)).1, vec![2, 1, 0, 3]);
         assert!(named(Some(500.0)).0.is_empty());
+        // ... a win on any set is read on the one order the cards are held in: with Raised Fist
+        // and Shoot the Moon no order suits every pair left of these, so your row Joker,
+        // Cavendish, Misprint surely scores 1,392 as held (1,680 with each pair arranged on its
+        // own), the analysis's Misprint, Cavendish, Joker less but more on average over its rolls.
+        // With 1,500 needed there's no sure win to keep and the analysis's is named (fails where
+        // each pair is arranged on its own); with 1,300 there is, and none is
+        let hand = Card::parse_list("AS AH JS:steel QC:steel 3D:steel QS").unwrap();
+        let mut b = Board { jokers: vec![jk("j_misprint", 1), jk("j_cavendish", 2), jk("j_joker", 3), jk("j_raised_fist", 4), jk("j_shoot_the_moon", 5)], ..Board::empty() };
+        b.blind.key = "bl_hook".into();
+        let named = |need: f64| {
+            let mut row = row_of(&["Misprint", "Cavendish", "Joker", "Raised Fist", "Shoot the Moon"], Some(need));
+            row.places = vec![2, 1, 0, 3, 4];
+            arranged(&b, &hand, &[0, 1], &[0, 1, 2, 3, 4, 5], &|i| hand[i].label(), &row).2
+        };
+        assert_eq!(named(1500.0).1, vec![2, 1, 0, 3, 4]);
+        assert!(named(1300.0).0.is_empty());
     }
 
     #[test]
