@@ -1,7 +1,9 @@
 """A Claude agent at its plan's limit: the run waits and no move is made for it; the batch holds its seeds back.
 Run: python3 -m unittest tests.test_claude_limits"""
 import json
+import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -21,7 +23,7 @@ def info(five=0.1, week=0.1, status="allowed", opens=NOW + 3600, week_opens=NOW 
 
 
 class Clock:
-    """time.time and time.sleep for the modules under test: sleeping moves the clock."""
+    """The time module for the modules under test: sleeping moves the clock."""
     now = NOW
 
     def time(self):
@@ -35,7 +37,7 @@ class Case(unittest.TestCase):
     def setUp(self):
         self.clock = Clock()
         for m in (ap.time, cs.time, bs.time):
-            self.enterContext(mock.patch.multiple(m, time=self.clock.time, sleep=self.clock.sleep))
+            self.enterContext(mock.patch.multiple(m, time=self.clock.time, monotonic=self.clock.time, sleep=self.clock.sleep))
         self.enterContext(mock.patch("builtins.print"))
         self.dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
@@ -49,6 +51,39 @@ class Full(Case):
         self.assertEqual(cs.full(info(0.2, status="rejected"))[2], NOW + 3600)
         self.assertIsNotNone(cs.full(info(0.2, isUsingOverage=True)))  # never billed past the plan
         self.assertIsNone(cs.full(info(1.0, opens=NOW - 1)))  # it has opened since
+
+
+class Turn(unittest.TestCase):
+    """cli_session's own reading of what Claude Code prints (the shapes of a real refusal and answer)."""
+
+    def turn(self, *lines):
+        s = cs.Session("claude", "claude-x", "high", Path(self.enterContext(tempfile.TemporaryDirectory())))
+        s.log = self.enterContext((s.out / "log").open("a"))
+        s.proc = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.readline(); print(sys.argv[1], flush=True)", "\n".join(map(json.dumps, lines))],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: (s.proc.wait(), s.proc.stdin.close(), s.proc.stdout.close()))
+        return s, s.turn("hello", timeout=1)
+
+    def test_a_refusal_by_the_plan_is_told_from_a_failed_turn(self):
+        event = {"type": "rate_limit_event", "rate_limit_info": info(1.0, status="rejected")}
+        result = {"type": "result", "subtype": "success", "is_error": True, "api_error_status": 429, "result": "You've hit your 5-hour limit"}
+        s, r = self.turn(event, result)
+        self.assertEqual((r["status"], s.limits["status"]), ("limited", "rejected"))
+        self.assertEqual(self.turn({**result, "api_error_status": 529})[1]["status"], "ended")
+        s, r = self.turn({"type": "rate_limit_event", "rate_limit_info": info(0.4)}, {"type": "result", "is_error": False, "result": "MOVE: 1"})
+        self.assertEqual((r["status"], r["text"], s.limits["unifiedWindows"]["five_hour"]["utilization"]), ("complete", "MOVE: 1", 0.4))
+
+    def test_the_owners_home_is_shut_and_the_program_bound_back(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        real, link, outside = home / "versions/9", home / "bin/claude", Path(self.enterContext(tempfile.TemporaryDirectory())) / "claude"
+        for p in (real, link):
+            p.parent.mkdir()
+        real.touch(), link.symlink_to(real), outside.symlink_to(real)
+        for cli, bound in ((link, [real, link]), (outside, [real])):  # a link that stands can't be bound over
+            with mock.patch.object(cs.shutil, "which", lambda _: str(cli)):
+                box = cs.Session("claude", "claude-x", "high", home / "out", closed=[home])._box()
+            self.assertIn(("--tmpfs", str(home)), list(zip(box, box[1:])))
+            self.assertEqual([Path(c) for a, b, c in zip(box, box[1:], box[2:]) if (a, b) == ("--ro-bind", str(real))], bound)
 
 
 class FakeSession:
@@ -146,6 +181,8 @@ class Batch(Case):
         self.assertFalse(sp.closed())
         self.clock.now += bs.QUOTA_S
         self.assertTrue(sp.closed() and sp.gave_up())
+        sp.done(sp.s["tasks"][0] | {"id": "x", "where": "here"}, {"ante": 3, "won": False, "minutes": 1, "log": [], "ended": "lost"}, "f")
+        self.assertTrue(sp.closed())  # a run that comes home doesn't open it
         sp.again([])
         self.assertFalse(sp.gave_up())
 
@@ -156,6 +193,23 @@ class Batch(Case):
             bs.Colab(sp, "a", 40).step({"s"})
         self.assertIsNone(sp.s["machines"]["a"])
         self.assertEqual(sp.left(), 2)
+
+    def test_a_run_that_holds_the_token_is_not_kept_and_a_pilot_still_ends(self):
+        sp = self.split(info())
+        sp.s["pilot"] = True
+        sp.s["tasks"] = [{"seed": "BAVANG01", "slot": "a", "state": "playing", "tries": 1, "on": "a", "where": "Colab a", "id": "i"}]
+        sp.s["machines"]["a"] = {"session": "s", "kind": "cpu", "phase": "ready", "rented": NOW}
+        tgz = self.dir / "one.tgz"
+        with tarfile.open(tgz, "w:gz") as tar:
+            tar.add(__file__, "bot-colab/runs.jsonl")
+        sha = bs.hashlib.sha256(tgz.read_bytes()).hexdigest()
+        fetch = lambda verb, *a, **k: (bs.shutil.copy(tgz, a[-1]) if verb == "download" else None, "") and (0, "")
+        with mock.patch.object(bs, "sessions", lambda: set()), mock.patch.object(bs.cr, "colab", fetch), \
+                mock.patch.object(bs.cr, "token_in", lambda d: ["runs.jsonl"]), mock.patch.object(bs.Colab, "ask", lambda *a, **k: f"SHA {sha}"):
+            m = bs.Colab(sp, "a", 40)
+            self.assertEqual(m.bring_home(sp.playing("a")), "retry")
+        self.assertEqual((sp.s["tasks"][0]["state"], sp.s["machines"]["a"]), ("failed", None))
+        self.assertFalse((bs.STAGE / "home/s").exists())
 
     def test_each_run_on_a_machine_gets_the_batchs_own_plan(self):
         sp = self.split(info())

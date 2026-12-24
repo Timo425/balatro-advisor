@@ -359,11 +359,11 @@ class Agent:
         if until - time.time() > WAIT_MAX_S:
             self.close()
             raise ModelGone(f"without an answer from {self.model}: {why}, open again {time.strftime('%m-%d %H:%M', time.localtime(until))}")
-        start = time.time()
+        start = time.monotonic()  # as the run's minutes: a suspend of the PC is in neither
         while time.time() < until:
             print(f"  AGENT WAITS: {why}, until {time.strftime('%H:%M', time.localtime(until))}", flush=True)  # each time, so bench_split sees it live
             time.sleep(min(600, max(1, until - time.time())))
-        self.counts["waited"] = round(self.counts.get("waited", 0) + (time.time() - start) / 60, 1)
+        self.counts["waited"] = round(self.counts.get("waited", 0) + (time.monotonic() - start) / 60, 1)
 
     def _limits(self):
         """What the plan's limits stand at, noted in the run's counts; waits while one is nearly used up."""

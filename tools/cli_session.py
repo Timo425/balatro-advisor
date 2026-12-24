@@ -32,7 +32,8 @@ VAULT = Path("/media/timo/Storage/Proton Drive/Obsidian/Obsidian hoidla")
 CLAUDE_DIRS = dict.fromkeys([CLAUDE_DIR, HOME / ".claude", HOME / ".claude-main"])  # every account's folder
 HIDE_ALL = [VAULT, HOME / ".t3/userdata",
             *(d / n for d in CLAUDE_DIRS for n in ("projects", "file-history", "plans", "sessions", "session-env",
-                                                   "tasks", "skills", "CLAUDE.md")),
+                                                   "tasks", "skills", "CLAUDE.md", "history.jsonl", "paste-cache",
+                                                   "drafts", "debug", "jobs", "feedback", ".search-index")),
             HOME / ".gemini/antigravity/brain", HOME / ".gemini/antigravity/conversations",
             HOME / ".gemini/antigravity/conversation_summaries.db", HOME / ".gemini/antigravity/knowledge",
             HOME / ".gemini/antigravity/implicit", HOME / ".gemini/antigravity-cli/brain",
@@ -82,7 +83,9 @@ class Session:
             box += ["--tmpfs", str(Path(c).resolve())]
         if self.closed_dirs and (cli := shutil.which(self.cli)):  # its program, a link into its versions' folder
             real = os.path.realpath(cli)
-            box += ["--ro-bind", real, real, "--ro-bind", real, cli]
+            for p in dict.fromkeys((real, cli)):  # only what was shut: bwrap can't bind over a link that stands
+                if any(Path(c).resolve() in Path(p).parents for c in self.closed_dirs):
+                    box += ["--ro-bind", real, p]
         for w in WRITABLE[self.cli]:
             if w.exists():
                 box += ["--bind", str(w.resolve()), str(w.resolve())]

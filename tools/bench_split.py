@@ -89,7 +89,7 @@ LONELY_S = 3600  # e.g. this PC suspended: an idle v5e costs 3.43 units an hour
 TRIES = 3
 GONE_S = 15 * 60  # the model can't be reached: no seed is handed out for this long
 GONE_MAX = 8  # so many of those with no run home between: the batch stops
-FIVE_START, WEEK_START = 0.65, 0.95  # a plan's window used this far: no further seed (a run took about 8% of one, 2026-12-19)
+FIVE_START, WEEK_START = 0.65, 0.90  # a plan's window used this far: no further seed (a run took about 8% of one and 1-2% of a week, 2026-12-19)
 QUOTA_S = 240  # what a plan stands at is asked again after this long
 CLAUDE_HOME = {"main": cr.HOME / ".claude-main", "secondary": None}  # each account's CLAUDE_CONFIG_DIR (None: unset, ~/.claude)
 CHECKS = 4
@@ -367,7 +367,7 @@ class Split:
             self.say(f"Claude's plan ({self.s['account']}): {used or over[0]}; "
                      + ("no seed goes out until " + time.strftime("%m-%d %H:%M", time.localtime(over[2]))))
             if over[2] - now > agent_play.WAIT_MAX_S:  # a weekly one
-                since["gones"] = GONE_MAX
+                since["week"] = over[2]
             else:
                 since["held"] = over[2] + 60
         self.save()
@@ -378,11 +378,11 @@ class Split:
         return max(0, self.s["since"].get("held", 0) - time.time())
 
     def gave_up(self):
-        return self.s["since"].get("gones", 0) >= GONE_MAX
+        return self.s["since"].get("gones", 0) >= GONE_MAX or "week" in self.s["since"]
 
     def again(self, seeds):
         """A resumed split: its failed seeds have their tries back, and a seed asked for now that it lacks joins it."""
-        for k in ("gone", "gones", "held", "asked"):
+        for k in ("gone", "gones", "held", "asked", "week"):
             self.s["since"].pop(k, None)
         for t in self.s["tasks"]:
             t.update(spent=0, gone=0)
@@ -684,8 +684,8 @@ class Colab:
             tar.extractall(got, filter="data")
         if sp.s.get("cli") == "claude" and (leaked := cr.token_in(got)):
             shutil.rmtree(got)
-            sp.refuse(self.slot)
             self.drop(f"THE RUN HOLDS THE CLAUDE TOKEN ({', '.join(leaked[:3])}): not kept")
+            sp.refuse(self.slot)  # after the drop, which hands the run out again
             return "retry"
         if (got / f"split/{i}.log").is_file():
             shutil.copy2(got / f"split/{i}.log", sp.dir / f"{i}.log")
@@ -975,11 +975,13 @@ def main():
         if sp.gave_up() and not any(t["state"] == "playing" for t in sp.s["tasks"]):
             for m in machines if alive is not None else []:
                 if m.m and m.m["phase"] != "asked":
-                    m.drop("the model can't be reached")
+                    m.drop("no more runs now")
             if not any(m.m for m in machines):
                 drop_key(sp)
                 sp.save()
-                return sp.say(f"STOPPED: the model couldn't be reached {GONE_MAX} times in a row; {sp.left()} seeds left, the same command goes on")
+                week = sp.s["since"].get("week")
+                why = f"Claude's week is nearly used up, open again {time.strftime('%m-%d %H:%M', time.localtime(week))}" if week else f"the model couldn't be reached {GONE_MAX} times in a row"
+                return sp.say(f"STOPPED: {why}; {sp.left()} seeds left, the same command goes on")
         sp.save()
         time.sleep(POLL_S)
     finish(sp)

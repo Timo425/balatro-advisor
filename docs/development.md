@@ -63,8 +63,8 @@ from the advisor's options, with `balatro-advisor whatif` to test a plan, while 
 every hand. `--agent-view game` shows the agent only what the game shows, its moves in a neutral order and no advisor to run, to measure what the advice's reading adds. Each decision, with the advisor's own pick beside it, goes to `bot/agent/<seed>.jsonl`;
 the run's `agent` field in runs.jsonl counts its overrides and fallbacks. Whichever CLI plays, it can't open
 this repo, its other checkouts, saved runs, the owner's notes or earlier chats (`HIDE`, `cli_session.HIDE_ALL`):
-they name what happened on the benchmark's seeds. For Vibe on the owner's PC the whole home folder and drives are
-closed and only what it needs is opened (`CLOSED`); the other CLIs still go by the list. The internet stays open to
+they name what happened on the benchmark's seeds. For Vibe and Claude Code the whole home folder and drives are
+closed and only what it needs is opened (`CLOSED`); Antigravity and Codex still go by the list. The internet stays open to
 it: the CLIs need it; every tool it uses besides commands is in the run's `agent/<run>.jsonl` (`tools`). Mistral Vibe needs the owner's
 setup and the vault's `vibe_run.py` (`BAV_VIBE_RUN`): the main PC, or a Colab machine it sets up
 (`tools/colab_run.py`). `--agent-cli claude` runs Claude Code in its place (`tools/cli_session.py`), on
@@ -92,7 +92,7 @@ that never counts as the bot's, on the high-RAM CPU machines unless `--colab` sa
 reached (allowance, network), the seeds wait 15 minutes at a time and the batch stops after 8 such waits with no run
 home; the same command goes on, failed seeds included. A `claude-...` model plays through Claude Code on one of the
 owner's plans (`--claude-account main|secondary`, the same from start to end): no seed goes out past 65% of the plan's
-5-hour window, a run in play waits at 90% for it to open again and then goes on, and the batch stops at 95% of the week.
+5-hour window, a run in play waits at 90% for it to open again and then goes on, and the batch stops at 90% of the week.
 It works from a worktree of the
 batch's commit, never from the shared checkout. `tools/colab_run.py` is the single rented machine under it.
 
