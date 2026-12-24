@@ -1817,19 +1817,21 @@ Done = the bot rerolls the boss when the advice says to. Claim it by the queue h
 
 Where: any (the owner's and the bot's saved shops and blind selects)
 
-Worth: not measured. (a) is every shop and skip near the end, most at Antes 7-8; (b) has one example, BAVANG15's Double Tag on an Orbital Full House.
+Worth: not measured. (a) is every shop and skip near the end, most at Antes 7-8; (b) has one example, BAVANG15's Double Tag on an Orbital Full House. (c): in the bot's 25 runs at 412d099, 17 of its 98 shop analyses at Antes 7-8 with $50 or more, one a shop visit, of 24 visits (6 seeds, 3 of them lost); the bot left at all 17.
 
 What's wrong (docs/design.md gap 13; docs/design-history.md H100):
 (a) By Ante 8 counts money, rerolls and packs as if the run went on past Ante 8's boss: skips read low and spending high for a board that already beats the bosses ahead. The fixture `skip_or_play_double_tags_kept_economy_plays` waits on it. Best play's half is "Gap 13's horizon at the win ante's boss".
 (b) The owner, 2026-12-05: "every game has like 'win conditions' [...] maybe the advisor should be more aware of win conditions? [...] or if not win conditions, strong jumps in ante 8 boss chances". Turning By Ante 8 into the chance against Ante 8's boss moves few picks at Antes 5-6 (H100); whether the projection sees such a jump at all (a combination that multiplies, not one joker's gain) wasn't looked at.
+(c) Leaving on a tie, late and rich (found 2026-12-25 reading where the LLM batches went against the advice; an analysis, not a known fault). Where leaving can't be told from the options, it's listed first (`rank_options`, D8: "leaving first", as not buying keeps the money for later), so the bot leaves. At Antes 7-8 there is little later left to spend it in. In (c)'s 17 shops a reroll read higher than leaving, by 0.020 on average (0.002 to 0.042); in 11 of them by more than two standard errors of what the rounds show, so the fixed 3% margin (`SHOP_TIE`) is what makes those a tie. In the LLM batch at cd39904 none of 60 such analyses had leaving first: that model walked out earlier, while an option still beat leaving. In the Sonnet batch's BAVANG07 at 27ad520 it was 11 of 34: the model bought or rerolled at 7 of them, for small sums (about $10 at a7-r16), and won, which shows nothing by itself. (a) may pull the other way: By Ante 8 reads spending high there.
 
 Prompt:
 ```
 1. Diagnose (a) first: on saved shops and blind selects at Antes 7-8, how often the top pick or the verdict moves when money left after Ante 8's boss counts nothing. H100's scripts show how an option's rank is read again without a new analysis.
 2. (b): on BAVANG15's Orbital and Double Tag states, what By Ante 8 reads for the jump against what the run's later board scored.
-3. Build only what step 1 or 2 shows moving picks; prove it per docs/workflow.md step 4.
+3. (c), a measurement: play such shops both ways, leaving against the reroll (and the best option tied with it), with `BAV_PLAYON` (crates/core/tests/shop_playon.rs; it stops at the next ante's boss, so Ante 7's shops are the ones it follows to Ante 8's boss, but a plain one, not the finisher; its policy goes on shopping after a reroll where `leave` walks out, and buys no packs, planets or tarots in later shops, which probably reads the money kept low: say how far that decides it). First the bot's, on the main PC under ~/.local/share/balatro-advisor (`-shop.jkr`): `bot-colab-split-412d099-b2/shops/` BAVANG03 a7-r15-064, a7-r16-067, a7-r17-072; BAVANG24 a7-r13-085, a7-r14-091; `bot-colab-split-412d099-a3/shops/BAVANG07/` a7-r17-110, a7-r18-113, a7-r19-125; `bot/shops/BAVANG17-6/a7-r14-064`; `bot/shops/BAVANG23-8/` a7-r14-068, a7-r15-070, a7-r16-075. Then the owner's own late, rich shops, for what they did. One seed's shops count as one situation. If spending wins, does the tie go to leaving only while money still has a shop to be spent in?
+4. Build only what steps 1 to 3 show moving picks; prove it per docs/workflow.md step 4.
 
-Done = (a) and (b) measured, and built or closed with the numbers.
+Done = (a), (b) and (c) measured, and built or closed with the numbers.
 ```
 
 ## What's left of gap 13 (a): boss rerolls past the first, in a blind, and the Boss Tag
