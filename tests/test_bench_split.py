@@ -217,6 +217,131 @@ class Machines(unittest.TestCase):
         self.step()
         self.assertEqual(self.sp.s["machines"]["a"]["kind"], "v5e")
 
+    def drained(self, t):
+        """The run on the machine ends while it is drained: home, the machine stopped, nothing rented, the rest for this PC."""
+        self.step("RUN exit= pid=1 up=yes size=5")
+        self.assertEqual((t["state"], len(self.alive)), ("playing", 1))  # its seed isn't cut
+        with mock.patch.object(bs.Colab, "bring_home", lambda m, t: t.update(state="done") or "home"):
+            self.step("RUN exit=0 pid=1 up= size=9")
+        self.assertEqual((t["state"], self.alive, self.sp.s["machines"]["a"]), ("done", set(), None))
+        self.sp.s["since"].clear()
+        asked = len(self.asked)
+        for _ in range(3):
+            self.step()
+        self.assertEqual((len(self.asked), self.sp.waiting("pc")["seed"]), (asked, "BAVANG02"))
+
+    def test_a_drained_machine_ends_its_seed_and_goes(self):
+        t = self.play()
+        bs.drain(self.sp)
+        self.drained(t)
+
+    def test_a_resume_without_colab_drains_the_machine_it_still_has(self):
+        t = self.play()
+        self.sp.again(["BAVANG01", "BAVANG02"], {"a": "none", "b": "none"})
+        self.drained(t)
+
+    def test_a_drained_machine_with_no_seed_yet_goes_at_once(self):
+        self.machine()  # in its setup
+        bs.drain(self.sp)
+        self.step("SETUP-DONE\nCHECK x 1\nHEAD ccccccc")
+        self.assertEqual((self.alive, self.sp.left()), (set(), 2))
+        (self.sp.dir / "drain").unlink()
+        self.sp.s["since"].clear()
+        with mock.patch.object(bs.cr, "send_parts") as sent:
+            for _ in range(3):  # asked for, not here yet
+                self.step()
+            bs.drain(self.sp)
+            sent.reset_mock()
+            self.step()
+        self.assertEqual((self.alive, self.sp.s["machines"]["a"], sent.called), (set(), None, False))
+
+    def test_a_run_lost_on_a_drained_machine_goes_to_this_pc(self):
+        t = self.play()
+        bs.drain(self.sp)
+        self.alive.clear()
+        self.step()
+        self.step()
+        self.assertEqual((self.sp.s["machines"]["a"], self.sp.waiting("pc")), (None, t))
+
+    def test_a_drained_machine_does_not_begin_a_seed_its_start_never_reached(self):
+        t = self.play()
+        bs.drain(self.sp)
+        with mock.patch.object(bs.Colab, "launch") as launch:
+            self.step("RUN exit= pid= up= size=")
+        self.assertEqual((launch.called, self.alive, self.sp.waiting("pc")), (False, set(), t))
+
+    def test_a_drained_machine_not_seen_to_stop_is_set_up_when_a_resume_wants_it(self):
+        for _ in range(3):  # asked for, not here yet
+            self.step()
+        bs.drain(self.sp)
+        with mock.patch.object(bs.cr, "colab", lambda *a, **k: (1, "no answer")):
+            self.step()
+        self.assertEqual(len(self.alive), 1)
+        (self.sp.dir / "drain").unlink()
+        self.step()
+        self.assertEqual((self.sp.s["machines"]["a"]["phase"], bs.cr.start_setup.called), ("setup", True))
+
+    def test_a_machine_whose_runs_cannot_be_fetched_is_given_up(self):
+        t = self.play()
+        for _ in range(bs.SILENT_S // bs.POLL_S + 1):
+            self.assertEqual(len(self.alive), 1)
+            self.step("RUN exit=0 pid=1 up= size=9\nSHA abc")
+        self.assertEqual((self.alive, t["state"]), (set(), "waiting"))
+
+    def test_a_pilots_drained_seeds_do_not_hold_it_up_and_come_back(self):
+        self.sp.begin("t", "c" * 40, [("BAVANG01", "a")], [], True, {"a": "cpu", "b": "none"})
+        bs.drain(self.sp)
+        self.step()
+        self.assertEqual(self.sp.s["tasks"][0]["state"], "failed")
+        self.sp.again(["BAVANG01"], {"a": "cpu", "b": "none"})
+        self.assertEqual(self.sp.s["tasks"][0]["state"], "waiting")
+
+    def main(self, *argv):
+        """`main` itself on the batch "t", its machines and this PC stood in for; the polls it took."""
+        polls = []
+
+        def poll(_):
+            polls.append(1)
+            self.assertLess(len(polls), 20, "the batch never ends")
+            self.answer = "RUN exit=0 pid=1 up= size=9" if len(polls) > 3 else "RUN exit= pid=1 up=yes size=5"
+
+        def pc(p):
+            if t := self.sp.waiting("pc"):
+                t.update(state="done", won=False, tries=1)
+        self.answer = "RUN exit= pid=1 up=yes size=5"
+        with mock.patch.object(sys, "argv", ["bench_split.py", *argv]), mock.patch.multiple(bs, prepare=lambda sp: None, git=lambda *a, **k: "c" * 40, start_dashboard=lambda *a: None, Split=lambda label: self.sp), \
+                mock.patch.object(bs.agent_play, "bench_label", lambda *a, **k: "t"), mock.patch.object(bs.cr, "start_usage_tracking"), mock.patch.object(bs.time, "sleep", poll), \
+                mock.patch.object(bs.Pc, "step", pc), mock.patch.object(bs.Colab, "bring_home", lambda m, t: t.update(state="done", won=False) or "home"):
+            bs.main()
+        return len(polls)
+
+    def test_a_batch_resumed_without_colab_gets_its_seed_in_play_home_and_ends(self):
+        t = self.play()
+        self.sp.s.update(agent=["mistral-x", "high"], cli="vibe", account=None)
+        self.sp.save()
+        (self.sp.dir / "drain").touch()  # an earlier drain's
+        self.assertGreater(self.main("--agent-model", "mistral-x", "--seeds", "BAVANG01,BAVANG02", "--colab", "none"), 3)
+        self.assertEqual(({x["state"] for x in self.sp.s["tasks"]}, t["on"], self.alive), ({"done"}, "a", set()))
+        self.assertFalse(self.sp.draining())
+
+    def test_drain_colab_reaches_only_a_running_batch(self):
+        with self.assertRaises(SystemExit), mock.patch.object(sys, "argv", ["bench_split.py", "--drain-colab"]):
+            bs.main()
+        self.assertFalse(self.sp.draining())
+        old = bs.Split("old")
+        old.begin("old", "d" * 40, [], [], False, {"a": "cpu", "b": "cpu"})
+        bs.os.utime(old.file, (1, 1))
+        with open(bs.DATA / "split/lock", "w") as lock:
+            bs.fcntl.flock(lock, bs.fcntl.LOCK_EX)
+            with mock.patch.object(sys, "argv", ["bench_split.py", "--drain-colab"]):
+                bs.main()
+                self.assertEqual((self.sp.draining(), old.draining()), (True, False))
+                (self.sp.dir / "drain").unlink()
+                self.sp.s["colab"] = {"a": "none", "b": "none"}  # on this PC alone
+                self.sp.save()
+                bs.main()
+                self.assertFalse(self.sp.draining())
+
     def test_no_pid_that_means_everyone_is_ever_signalled(self):
         with mock.patch.object(bs.os, "killpg") as killpg, mock.patch.object(bs.os, "kill") as kill:
             for pid in (1, 0, -1):

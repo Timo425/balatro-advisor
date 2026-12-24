@@ -7,6 +7,7 @@
     tools/bench_split.py --agent-model mistral-5-0-nano   # the batch an LLM plays over the advice (Mistral Vibe)
     tools/bench_split.py --agent-model claude-sonnet-5-5 --colab v5e   # the same with Claude Code, on this chat's own plan
     tools/bench_split.py --status                 # each split's seeds and machines, nothing started
+    tools/bench_split.py --drain-colab            # the running batch's machines end their seed, then stop; this PC goes on
     tools/bench_split.py --stop-machines          # finished runs home, then every machine of a split stopped
 
 Run detached (it goes on for hours); the same command resumes a cut one: the seeds in play are found
@@ -37,9 +38,11 @@ pack for the machines holds the Vibe key, so it goes when the batch is done.
 Claude's batch (a `claude-...` model): Claude Code on the plan of the chat that starts it (a chat
 can't name the other: `colab_run.claude_account`), the same one on every machine from start to end, its resumes included. Each run gets the plan's token
 as it starts, through the machine's RAM. All machines use up the plan's one 5-hour window together, and the owner's own
-chats with it, so what it stands at is asked before a seed goes out (one word to Haiku): past FIVE_START of it the
-seeds wait for it to open again and the rented machines go back meanwhile. A run in play waits at 90% where it stands
-(agent_play `_wait`). Past WEEK_START of the week the batch stops, for the same command to go on later.
+chats with it, so what it stands at is asked before a seed goes out (one word to Haiku). A run in play waits at 90%
+where it stands (agent_play `_wait`), so this PC starts seeds up to there, less 8% for each in play on Colab; a rented machine, which costs units while it
+waits, gets none past 65% and goes back until the window opens (FIVE_START). The week can't be waited out: a seed starts
+only while it has 2% left for each one in play and itself before 97% (this PC alone: up to 95%), and when there is no
+room for one the batch stops, for the same command to go on later.
 
 This PC plays one thing at a time: a seed starts here only while no other chat plays or tests (`busy`); until
 then the machines go on alone.
@@ -48,6 +51,9 @@ Colab: v5e machines where free, else the high-RAM CPU ones (`--colab v5e|cpu|aut
 `v5e,cpu`). At `--max-units` spent (an estimate from hours and rates) a machine gets no further seed.
 A machine nobody asked anything for LONELY_S, with no run in play, gives itself back (`lifeline.py`): the last
 runs it hadn't sent are lost then and played again. How a machine is set up: tools/colab_run.py.
+Drained (`--drain-colab` beside the running batch, or the batch resumed with `--colab none`), a machine ends the seed it
+plays, sends it home and is stopped; one with no seed in play is stopped at once, none is rented, and this PC plays the
+rest. The batch resumed with `--colab v5e` or `cpu` rents again.
 """
 import argparse
 import atexit
@@ -89,7 +95,9 @@ LONELY_S = 3600  # e.g. this PC suspended: an idle v5e costs 3.43 units an hour
 TRIES = 3
 GONE_S = 15 * 60  # the model can't be reached: no seed is handed out for this long
 GONE_MAX = 8  # so many of those with no run home between: the batch stops
-FIVE_START, WEEK_START = 0.65, 0.90  # a plan's window used this far: no further seed (a run took about 8% of one and 1-2% of a week, 2026-12-19)
+FIVE_START = {"pc": 0.90, "colab": 0.65}  # the 5-hour window used this far: no further seed there (0.90 is where a run in play waits, cli_session.full; a rented machine costs units while it does)
+FIVE_RUN = 0.08  # the most of a 5-hour window a run took (2026-12-19): this PC leaves it to each seed in play on Colab
+WEEK_END, WEEK_RUN = 0.97, 0.02  # the week used this far ends a run in play with no result (cli_session.full), and the most of it a run took
 QUOTA_S = 240  # what a plan stands at is asked again after this long
 CLAUDE_HOME = {"main": cr.HOME / ".claude-main", "secondary": None}  # each account's CLAUDE_CONFIG_DIR (None: unset, ~/.claude)
 CHECKS = 4
@@ -350,32 +358,49 @@ class Split:
         """The model can't be reached: no seed handed out, no machine rented."""
         return self.gave_up() or time.time() - self.s["since"].get("gone", 0) < GONE_S
 
-    def closed(self):
-        """No seed goes out now: the model can't be reached, or its plan is too far used to start one."""
-        if self.paused() or self.held():
-            return True
+    def closed(self, slot):
+        """Seconds until a seed may go out to this slot, 0 when one may now: the model can't be reached, or Claude's
+        plan is too far used. This PC starts one up to where a run in play waits anyway (it pauses there and costs
+        nothing), less what the seeds in play on Colab still need; a rented machine only with room to play it through.
+        The week, which no run can wait out, keeps room for each seed in play and the new one."""
+        if self.paused():
+            return POLL_S
         since, now = self.s["since"], time.time()
-        if self.s.get("cli") != "claude" or now - since.get("asked", 0) < QUOTA_S:
-            return False
-        since["asked"] = int(now)
-        info = claude_limits(self.s["account"])
-        over = cli_session.full(info, FIVE_START, WEEK_START)
-        used = ", ".join(f"{k.replace('_', ' ')} {w.get('utilization', 0):.0%}" for k, w in ((info or {}).get("unifiedWindows") or {}).items())
-        if not used and not over:
-            self.say(f"Claude's plan ({self.s['account']}) didn't say what it stands at; the runs watch it themselves")
-        if over:
-            self.say(f"Claude's plan ({self.s['account']}): {used or over[0]}; "
-                     + ("no seed goes out until " + time.strftime("%m-%d %H:%M", time.localtime(over[2]))))
-            if over[2] - now > agent_play.WAIT_MAX_S:  # a weekly one
-                since["week"] = over[2]
+        if self.s.get("cli") != "claude":
+            return 0
+        if now < since.get(f"held {slot}", 0):
+            return since[f"held {slot}"] - now
+        if now - since.get("asked", 0) >= QUOTA_S:
+            since["asked"], said = int(now), claude_limits(self.s["account"])
+            if said:  # silent: what it last said holds, its windows until they open again
+                since["plan"] = said
             else:
-                since["held"] = over[2] + 60
+                self.say(f"Claude's plan ({self.s['account']}) didn't say what it stands at; the runs watch it themselves")
+            self.save()
+        info = since.get("plan") or {}
+        on = [t["on"] for t in self.s["tasks"] if t["state"] == "playing"]
+        five, beside = FIVE_START["pc" if slot == "pc" else "colab"], sum(x != "pc" for x in on) if slot == "pc" else 0
+        alone = cli_session.full(info, five, WEEK_END - WEEK_RUN)
+        over = alone or cli_session.full(info, five - FIVE_RUN * beside, WEEK_END - WEEK_RUN * (len(on) + 1))
+        if not over:
+            return 0
+        used = ", ".join(f"{k.replace('_', ' ')} {w.get('utilization', 0):.0%}" for k, w in (info.get("unifiedWindows") or {}).items()) or over[0]
+        where = "this PC" if slot == "pc" else f"Colab {slot}"
+        if alone and over[2] - now <= agent_play.WAIT_MAX_S:
+            since[f"held {slot}"] = over[2] + 60
+            self.say(f"Claude's plan ({self.s['account']}): {used}; no seed goes to {where} until {time.strftime('%m-%d %H:%M', time.localtime(over[2] + 60))}")
+        elif alone and not on:  # the week has no room for even one
+            since["week"] = over[2]
+            self.say(f"Claude's plan ({self.s['account']}): {used}; no seed goes out until {time.strftime('%m-%d %H:%M', time.localtime(over[2]))}")
+        elif since.get("beside") != len(on):  # it can fit once those are home: asked again at every poll, told once
+            since["beside"] = len(on)
+            self.say(f"Claude's plan ({self.s['account']}): {used}; no room for a seed on {where} beside the {len(on)} in play")
         self.save()
-        return bool(over)
+        return over[2] + 60 - now
 
-    def held(self):
-        """Seconds until a plan's window opens again, 0 when none is waited for."""
-        return max(0, self.s["since"].get("held", 0) - time.time())
+    def draining(self):
+        """Colab's machines are to end their seeds and go (`--drain-colab` left this file; a resume takes it away)."""
+        return (self.dir / "drain").exists()
 
     def gave_up(self):
         return self.s["since"].get("gones", 0) >= GONE_MAX or "week" in self.s["since"]
@@ -384,8 +409,9 @@ class Split:
         """A resumed split: its failed seeds have their tries back, a seed asked for now that it lacks joins it, and
         its machines are of the kinds asked for now (a batch begun on this PC alone can take Colab's in later)."""
         self.s["colab"] = colab
-        for k in ("gone", "gones", "held", "asked", "week"):
-            self.s["since"].pop(k, None)
+        for k in list(self.s["since"]):
+            if k in ("gone", "gones", "asked", "plan", "week", "beside") or k.startswith("held"):
+                del self.s["since"][k]
         for t in self.s["tasks"]:
             t.update(spent=0, gone=0)
             if t["state"] == "failed" and not self.s["since"].get(f"refused {t['slot']}"):
@@ -478,7 +504,7 @@ class Pc:
                 return sp.back(t, "ended with no result" if ended else "stood still" if pid else "was cut off")
             sp.done(t, r, r["states"])
         t = sp.waiting(self.slot)
-        if t and not sp.closed():
+        if t and not sp.closed(self.slot):
             why = busy()
             if why != sp.s["since"].get("busy"):
                 sp.s["since"]["busy"] = why
@@ -514,6 +540,10 @@ class Colab:
     def dest(self):
         return DATA / f"bot-colab-{self.m['session']}"
 
+    def draining(self):
+        """No seed and no machine for this slot any more: its run in play ends, then its machine is stopped."""
+        return self.sp.s["colab"].get(self.slot) == "none" or self.sp.draining()
+
     def ask(self, script, timeout=120):
         """The script's output on the machine, or None when it didn't run to its end."""
         out = cr.sh(self.m["session"], "touch /root/split/contact 2>/dev/null\n" + script, timeout)
@@ -525,7 +555,7 @@ class Colab:
 
     def rent(self, alive):
         sp, s = self.sp, self.sp.s
-        if time.time() - s["since"].get(f"rent {self.slot}", 0) < RENT_AGAIN_S or units(sp) > self.max_units or sp.closed():
+        if time.time() - s["since"].get(f"rent {self.slot}", 0) < RENT_AGAIN_S or units(sp) > self.max_units or sp.closed(self.slot):
             return
         s["since"][f"rent {self.slot}"] = int(time.time())
         s["rented"] += 1
@@ -563,7 +593,10 @@ class Colab:
                     s["since"].pop(f"rent {self.slot}", None)  # a cpu one in its place, at once
                 s["machines"][self.slot] = None
                 return sp.save()
-        m.update(phase="setup", rented=int(time.time()))
+        m["rented"] = int(time.time())
+        if self.draining():  # still "asked": should the stop not work and a resume want it, its setup begins then
+            return self.drop("drained as it came")
+        m["phase"] = "setup"
         sp.save()
         sp.say(f"{self.where}: rented, session {m['session']}; setting it up")
         cr.send_parts(m["session"], [STAGE / s["label"] / "game.tgz", STAGE / s["label"] / "rest.tgz"])
@@ -594,6 +627,11 @@ class Colab:
     def step(self, alive):
         sp, m = self.sp, self.m
         if not m:
+            if self.draining():
+                for t in sp.s["tasks"]:  # a pilot's, which no other machine plays; given up, for a resume (`again`) to hand out
+                    if t["slot"] == self.slot and t["state"] == "waiting":
+                        t.update(state="failed", where=f"Colab {self.slot}")
+                return
             if sp.waiting(self.slot) and not sp.s["since"].get(f"refused {self.slot}"):
                 self.rent(alive)
             return
@@ -602,6 +640,8 @@ class Colab:
         if m["session"] not in alive:
             return self.drop("the machine is gone", stop=False)
         if m["phase"] == "setup":
+            if self.draining():
+                return self.drop("drained during its setup")
             return self.settle_in() if sp.waiting(self.slot) else self.drop("no seed left for it")
         t = sp.playing(self.slot)
         if t:
@@ -615,6 +655,8 @@ class Colab:
                     self.drop("it answers nothing")
                 return
             if not got["pid"]:  # the start didn't reach it
+                if self.draining():
+                    return self.drop("drained before its run began")
                 return self.launch(t)
             if not got["exit"] and got["up"]:
                 if not sp.stalled(t, got["size"]):
@@ -630,10 +672,12 @@ class Colab:
         t = sp.waiting(self.slot)
         if not t:
             return self.drop("no seed left for it")
+        if self.draining():
+            return self.drop("drained")
         if units(sp) > self.max_units:
             return self.drop(f"about {units(sp):.0f} units spent, over --max-units {self.max_units:g}")
-        if sp.closed():
-            return self.drop("waits for Claude's plan") if sp.held() > 1800 else None  # its hours cost units, its setup 6 minutes
+        if wait := sp.closed(self.slot):
+            return self.drop("waits for Claude's plan") if wait > 1800 else None  # its hours cost units, its setup 6 minutes
         sp.give(self.slot, t, self.where)
         self.launch(t)
 
@@ -682,10 +726,11 @@ class Colab:
             if self.pull_failed != i:
                 sp.say(f"{self.where}: {seed} ended, but couldn't be fetched yet")
             self.pull_failed = i
-            m["unheard"] = m.get("unheard", 0) + 1
-            if m["unheard"] * POLL_S > SILENT_S:
+            m["unfetched"] = m.get("unfetched", 0) + 1  # its own count: the machine answers all the while
+            if m["unfetched"] * POLL_S > SILENT_S:
                 self.drop("its runs can't be fetched")
             return "retry"
+        m["unfetched"] = 0
         with tarfile.open(tgz) as tar:
             tar.extractall(got, filter="data")
         if sp.s.get("cli") == "claude" and (leaked := cr.token_in(got)):
@@ -845,6 +890,15 @@ def status(sp):
             print(f"  machine {slot}: {m['session']} ({m['kind']}), {m['phase']}")
 
 
+def drain(sp):
+    """Asks the running batch to drain its machines: it looks for this file at every poll."""
+    held = [f"{m['session']} ({'plays ' + t['seed'] if (t := sp.playing(slot)) else m['phase']})" for slot, m in sp.s["machines"].items() if m]
+    if not held and set(sp.s["colab"].values()) <= {"none"}:
+        return print(f"{sp.s['label']}: it plays on this PC alone, nothing to drain")
+    (sp.dir / "drain").touch()
+    print(f"{sp.s['label']}: asked to drain {', '.join(held) or 'its machines (none is up now)'}; split.log says when it begins, within minutes")
+
+
 def start_dashboard(sp, port=8765, disabled=False):
     """The orchestrator alone starts a sidecar; pilots and opted-out splits do not."""
     if disabled or sp.s.get("pilot"):
@@ -871,12 +925,13 @@ def main():
     p.add_argument("--commit", help="the revision to play (default: a cut split's own, else origin/main's); it must be on GitHub")
     p.add_argument("--seeds", default=",".join(SEEDS), help="which of BAVANG01-25 (default all)")
     p.add_argument("--pilot", metavar="SEEDS", help="every machine plays all of these, then the runs are compared")
-    p.add_argument("--colab", help="v5e, cpu or auto (v5e, else cpu), or one for each machine: v5e,cpu; none: this PC alone (default: auto, an LLM's batch cpu)")
+    p.add_argument("--colab", help="v5e, cpu or auto (v5e, else cpu), or one for each machine: v5e,cpu; none: this PC alone, a resumed batch's machines drained (default: auto, an LLM's batch cpu)")
     p.add_argument("--max-units", type=float, default=40, help="hand a Colab machine no seed past this many units (default %(default)s)")
     p.add_argument("--agent-model", metavar="MODEL", help="an LLM plays, choosing over the advice: a Vibe model id, or claude-... for Claude Code")
     p.add_argument("--claude-account", choices=cr.CLAUDE_ACCOUNTS, help="whose plan a Claude batch uses, from start to end (default: the calling chat's own; a chat can't name the other. main: ~/.claude-main; secondary: ~/.claude)")
     p.add_argument("--agent-thinking", default="high", choices=["low", "medium", "high", "xhigh", "max"])
     p.add_argument("--status", action="store_true")
+    p.add_argument("--drain-colab", action="store_true", help="the running batch's Colab machines end the seed they play and are stopped, none is rented again; this PC goes on. Nothing is restarted")
     p.add_argument("--stop-machines", action="store_true")
     p.add_argument("--no-dash", action="store_true", help="do not start the read-only live dashboard for this split")
     p.add_argument("--dash-port", type=int, default=8765, help="preferred loopback dashboard port (busy: ephemeral fallback)")
@@ -891,7 +946,11 @@ def main():
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
+        if a.drain_colab:
+            return drain(known[-1])  # the running one saves its state at every poll
         sys.exit("a split is running already (--status)")
+    if a.drain_colab:
+        sys.exit("no batch is running; --stop-machines stops the machines of one that was cut, the batch's own command with --colab none goes on with it and drains them")
     if a.stop_machines:
         for sp in known:
             for slot in SLOTS[1:]:
@@ -942,6 +1001,7 @@ def main():
     if set(seeds) - set(SEEDS):
         p.error("only BAVANG01-25")
     sp = Split(label)
+    (sp.dir / "drain").unlink(missing_ok=True)  # an earlier drain is over: `--colab` says what runs now
     if not sp.s:
         order = longest_first(seeds, all_runs())
         if pilot:
@@ -962,15 +1022,19 @@ def main():
         sp.say(f"{label}: resumed, {sp.left()} left to hand out")
     if cli == "claude" and len(slots) > 1:
         cr.claude_token(sp.s["account"])  # fails before a machine is taken
-    if len(slots) > 1:
+    if len(slots) > 1 or any(sp.s["machines"].values()):
         cr.start_usage_tracking(sp.dir / cr.USAGE_SIDECAR)
     prepare(sp)
     dash_reference = start_dashboard(sp, a.dash_port, a.no_dash)
     if dash_reference:
         atexit.register(finish_dashboard, dash_reference)
-    pc, machines = Pc(sp), [Colab(sp, slot, a.max_units) for slot in slots[1:]]
+    # a slot of kind none too: a machine it still has from before a resume is drained, not forgotten
+    pc, machines, told = Pc(sp), [Colab(sp, slot, a.max_units) for slot in SLOTS[1:]], False
     while any(t["state"] in ("waiting", "playing") for t in sp.s["tasks"]) or any(m.m for m in machines):
         pc.step()
+        if sp.draining() and not told:
+            told = True
+            sp.say("Colab: draining; each machine ends the seed it plays and is stopped, this PC goes on")
         alive = sessions()
         if alive:
             stop_strays(sp, alive)

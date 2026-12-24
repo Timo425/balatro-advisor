@@ -165,26 +165,68 @@ class Batch(Case):
         sp.begin("t", "c" * 40, [("BAVANG01", None), ("BAVANG02", None)], [], False, {"a": "cpu"}, ["claude-x", "high"], "claude", "main")
         return sp
 
-    def test_seeds_are_held_back_until_the_window_opens(self):
+    def test_a_rented_machine_is_held_back_until_the_window_opens(self):
         sp = self.split(info(0.7), info(0.0, opens=NOW + 9 * 3600))
-        self.assertTrue(sp.closed())
-        self.assertTrue(sp.closed())
+        self.assertEqual(sp.closed("a"), 3660)
+        self.clock.now += bs.QUOTA_S
+        self.assertTrue(sp.closed("a"))
         self.assertEqual(self.asked.call_count, 1)  # not asked again meanwhile
         self.clock.now = NOW + 3700
-        self.assertFalse(sp.closed())
-        self.assertFalse(sp.closed())
+        self.assertFalse(sp.closed("a"))
+        self.assertFalse(sp.closed("a"))
         self.assertEqual(self.asked.call_count, 2)
         self.assertEqual(sp.s["since"].get("gones"), None)
 
+    def test_this_pc_starts_seeds_up_to_where_a_run_in_play_waits(self):
+        sp = self.split(info(0.7), info(0.89), info(0.9))
+        self.assertTrue(sp.closed("a"))
+        self.assertFalse(sp.closed("pc"))  # while Colab's are held
+        self.clock.now += bs.QUOTA_S
+        self.assertFalse(sp.closed("pc"))
+        self.clock.now += bs.QUOTA_S
+        self.assertTrue(sp.closed("pc"))
+        self.assertTrue(cs.full(info(0.9)))  # the same line
+
+    def test_this_pc_leaves_a_seed_on_colab_its_share_of_the_window(self):
+        sp = self.split(info(0.85))
+        sp.give("a", sp.s["tasks"][0], "Colab a")
+        self.assertTrue(sp.closed("pc"))
+        sp.s["tasks"][0]["state"] = "done"
+        self.assertFalse(sp.closed("pc"))  # home before the window opened: not held till then
+
+    def test_a_silent_plan_keeps_what_it_last_said(self):
+        sp = self.split(info(0.1, 0.94), None)
+        sp.give("a", sp.s["tasks"][0], "Colab a")
+        self.assertTrue(sp.closed("pc"))
+        self.clock.now += bs.QUOTA_S
+        self.assertTrue(sp.closed("pc"))
+        self.assertEqual(self.asked.call_count, 2)
+
+    def test_a_week_that_opens_soon_holds_no_slot_past_the_seeds_in_play(self):
+        sp = self.split(info(0.1, 0.94, week_opens=NOW + 5 * 3600))
+        sp.give("a", sp.s["tasks"][0], "Colab a")
+        self.assertTrue(sp.closed("pc"))
+        sp.s["tasks"][0]["state"] = "done"
+        self.assertFalse(sp.closed("pc"))
+
     def test_a_nearly_used_week_stops_the_batch_and_a_silent_plan_does_not(self):
         sp = self.split(None, info(0.1, 0.96))
-        self.assertFalse(sp.closed())
+        self.assertFalse(sp.closed("pc"))
         self.clock.now += bs.QUOTA_S
-        self.assertTrue(sp.closed() and sp.gave_up())
+        self.assertTrue(sp.closed("pc") and sp.gave_up())
         sp.done(sp.s["tasks"][0] | {"id": "x", "where": "here"}, {"ante": 3, "won": False, "minutes": 1, "log": [], "ended": "lost"}, "f")
-        self.assertTrue(sp.closed())  # a run that comes home doesn't open it
+        self.assertTrue(sp.closed("pc"))  # a run that comes home doesn't open it
         sp.again([], sp.s["colab"])
         self.assertFalse(sp.gave_up())
+
+    def test_the_week_keeps_room_for_each_seed_in_play(self):
+        sp = self.split(info(0.1, 0.94))
+        sp.give("a", sp.s["tasks"][0], "Colab a")
+        self.assertTrue(sp.closed("pc"))  # 94% and two at 2% each pass 97%
+        self.assertFalse(sp.gave_up())  # it isn't over: alone it fits
+        sp.s["tasks"][0]["state"] = "done"
+        self.assertFalse(sp.closed("pc"))
+        self.assertTrue(cs.full(info(0.1, bs.WEEK_END)))  # where a run in play is ended
 
     def test_a_machine_with_nothing_to_play_goes_back_while_seeds_are_held(self):
         sp = self.split(info(0.7))

@@ -86,13 +86,16 @@ Profile 3 is put back afterwards; the game takes one bot at a time, so it stops 
 `tools/bench_split.py` plays the benchmark batch on the main PC and two rented Colab machines at once: one list
 of seeds, the longest first, each machine taking the next when it is free, each run home as it ends and a lost
 one handed out again. `--pilot BAVANG15` plays a seed on every machine and compares the runs move by move;
-`--status` shows where a batch stands; the same command resumes a cut one. `--agent-model
+`--status` shows where a batch stands; the same command resumes a cut one; `--drain-colab` beside a running batch lets
+its Colab machines end their seeds and stops them, while this PC plays on (so does resuming it with `--colab none`). `--agent-model
 mistral-5-0-nano` has an LLM choose over the advice instead of the bot, a batch of its own (`llm-gold-...`)
 that never counts as the bot's, on the high-RAM CPU machines unless `--colab` says otherwise. When the model can't be
 reached (allowance, network), the seeds wait 15 minutes at a time and the batch stops after 8 such waits with no run
 home; the same command goes on, failed seeds included. A `claude-...` model plays through Claude Code on the
-plan of the chat that starts the batch, the same from start to end (a chat that names the other account is refused): no seed goes out past 65% of the plan's
-5-hour window, a run in play waits at 90% for it to open again and then goes on, and the batch stops at 90% of the week.
+plan of the chat that starts the batch, the same from start to end (a chat that names the other account is refused): a run in
+play waits at 90% of the plan's 5-hour window for it to open again and then goes on; this PC starts seeds up to there
+(8% less for each seed in play on Colab), a Colab machine up to 65% (waiting costs units). A seed starts only while the week has room for it before 97%, 2% for
+each in play (this PC alone: up to 95%); with none for even one the batch stops.
 It works from a worktree of the
 batch's commit, never from the shared checkout. `tools/colab_run.py` is the single rented machine under it.
 
