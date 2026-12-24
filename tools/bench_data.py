@@ -7,6 +7,7 @@ Structured ``progress`` records are preferred; old ``-v`` stdout is an explicitl
 labelled fallback.  Nothing here creates a directory or writes a batch file.
 """
 import collections
+import copy
 import json
 import os
 import pathlib
@@ -216,6 +217,27 @@ def _number(value):
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
+def _mtime(path):
+    if not path:
+        return None
+    try:
+        return pathlib.Path(path).stat().st_mtime
+    except OSError:
+        return None
+
+
+def _first_timestamp(*values):
+    for value in values:
+        number = _number(value)
+        if number is not None and number > 0:
+            return float(number)
+    return None
+
+
+def _event_time(timestamp):
+    return time.strftime("%m-%d %H:%M", time.localtime(timestamp))
+
+
 def _win(value):
     number = _number(value)
     if number is not None:
@@ -245,7 +267,7 @@ def blind_slot(record):
 def normalize_progress(records):
     """Versioned points on a fixed 24-blind scale, with an honest metric name."""
     clean, unpositioned = [], 0
-    for record in records or []:
+    for action_index, record in enumerate(records or []):
         if not isinstance(record, dict):
             continue
         try:
@@ -262,6 +284,7 @@ def normalize_progress(records):
         win = _win(record.get("win", record.get("p_win")))
         ratio = score / target if score is not None and target and target > 0 else None
         clean.append({**record, "ante": ante, "slot": slot, "blind_index": (ante - 1) * 3 + slot,
+                      "action_index": record.get("action_index", action_index),
                       "score": score, "target": target, "win": win, "ratio": ratio})
     groups = collections.defaultdict(list)
     for point in clean:
@@ -269,7 +292,7 @@ def normalize_progress(records):
     out = []
     for index, points in groups.items():
         for i, point in enumerate(points):
-            fraction = (i + 1) / (len(points) + 1)
+            fraction = (i + 0.5) / len(points)
             out.append({**point, "fraction": fraction, "x": index + fraction})
     out.sort(key=lambda p: (p["x"], p.get("time") or 0))
     metric = "advisor win chance" if any(p["win"] is not None for p in out) else "projected score / target" if any(p["ratio"] is not None for p in out) else None
@@ -282,39 +305,104 @@ def normalize_progress(records):
 _VERBOSE = re.compile(
     r"^\s*ante\s+(\d+)\s+(.+?):\s*([\d.]+)/([\d.]+)\s+·\s+hands\s+(\d+)\s+discards\s+(\d+)\s+·\s+"
     r"(.*?)\s+\((.*?)\s+([\d.]+),\s+win\s+([^)]+)\)\s*$")
+_RUN_LINE = re.compile(
+    r"^\s*run\s+\d+:\s+(?:ante\s+(?P<ante>\d+)(?P<won>\s+WON)?|restarted after Ante 1)"
+    r"\s+·\s+(?P<minutes>[\d.]+)\s+min\s+·\s*(?P<jokers>.*)$")
+_CASH_LINE = re.compile(r"^\s*cash out\s+\$(?P<money>-?\d+)")
+_LEGACY_CACHE = {}
 
 
-def parse_legacy_log(path):
-    """The old print-only win line; action logs are deliberately not accepted."""
+def _legacy_slot(blind):
+    """Verbose logs name Small/Big explicitly; every other blind name is a boss."""
+    text = str(blind or "").lower()
+    if "small" in text:
+        return 0
+    if "big" in text:
+        return 1
+    return 2
+
+
+def _empty_legacy_status():
+    return {"ante": None, "blind": None, "slot": None, "phase": "starting", "money": None,
+            "score": None, "target": None, "hands": None, "discards": None, "jokers": [],
+            "minutes": None, "won": None}
+
+
+def _empty_legacy_parse():
+    normalized = {"points": [], "metric": None, "covered": 0, "unpositioned": 0,
+                  "source": "legacy-verbose", "lines": 0}
+    return normalized, [], {"status": _empty_legacy_status(), "decisions": [], "points": []}
+
+
+def _parse_legacy(path):
+    """Parse old verbose stdout once, including status and log-ordered decisions."""
+    path = pathlib.Path(path)
     try:
-        lines = pathlib.Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+        stat = path.stat()
     except OSError:
-        return {"points": [], "metric": None, "covered": 0, "unpositioned": 0, "source": "legacy-verbose", "lines": 0}, []
-    records, anomalies = [], []
-    positions, next_slot = {}, {}
-    for line in lines:
+        return _empty_legacy_parse()
+    key = (str(path.resolve()), stat.st_mtime_ns, stat.st_size)
+    if key in _LEGACY_CACHE:
+        return _LEGACY_CACHE[key]
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return _empty_legacy_parse()
+    records, decisions, anomalies = [], [], []
+    status = _empty_legacy_status()
+    for line_number, line in enumerate(lines, 1):
         match = _VERBOSE.match(line)
         if match:
             ante, blind, chips, target, hands, discards, move, hand, score, win = match.groups()
-            ante_number = int(ante)
-            key = (ante_number, blind)
-            if key not in positions:
-                known = next((index for name, index in SLOTS.items() if name in blind.lower()), None)
-                slot = next_slot.get(ante_number) if known is None else known
-                positions[key] = (slot, known is None)
-                if slot is not None:
-                    next_slot[ante_number] = max(next_slot.get(ante_number, 0), slot + 1)
-            slot, inferred = positions[key]
+            ante_number, slot = int(ante), _legacy_slot(blind)
             action = re.search(r"\b(play|discard)\b", move)
-            records.append({"v": 1, "ante": ante_number, "blind": blind, "slot": slot, "slot_inferred": inferred,
-                            "chips": float(chips), "target": float(target), "hands": int(hands), "discards": int(discards),
-                            "action": action.group(1) if action else "move", "hand": hand,
-                            "score": float(score), "win": _win(win)})
+            point = {"v": 1, "ante": ante_number, "blind": blind, "slot": slot,
+                     "chips": float(chips), "target": float(target), "hands": int(hands),
+                     "discards": int(discards), "action": action.group(1) if action else "move",
+                     "hand": hand, "score": float(score), "win": _win(win),
+                     "line": line_number, "action_index": len(records)}
+            records.append(point)
+            status.update(ante=ante_number, blind=blind, slot=slot, phase="blind",
+                          score=float(chips), target=float(target), hands=int(hands), discards=int(discards))
+        else:
+            decision = parse_agent_line(line)
+            if decision:
+                decision.update(line=line_number, index=len(decisions))
+                decisions.append(decision)
+                status.update(ante=decision["ante"], money=decision["money"],
+                              phase="blind select" if decision["screen"] == "blind" else decision["screen"])
+            else:
+                cash = _CASH_LINE.match(line)
+                ending = _RUN_LINE.match(line)
+                if cash:
+                    status.update(money=int(cash.group("money")), phase="cash out")
+                elif ending:
+                    ante = ending.group("ante")
+                    status.update(minutes=float(ending.group("minutes")), phase="ended",
+                                  jokers=[joker.strip() for joker in ending.group("jokers").split(",") if joker.strip()],
+                                  won=bool(ending.group("won")) if ante else None)
+                    if ante:
+                        status["ante"] = int(ante)
         if re.search(r"error|timed out|!!!|session didn't start|not followed", line, re.I):
             anomalies.append(line.strip()[:400])
     normalized = normalize_progress(records)
     normalized.update(source="legacy-verbose", lines=len(lines))
-    return normalized, anomalies
+    result = normalized, anomalies, {"status": status, "decisions": decisions, "points": records}
+    if len(_LEGACY_CACHE) > 128:
+        _LEGACY_CACHE.pop(next(iter(_LEGACY_CACHE)))
+    _LEGACY_CACHE[key] = result
+    return result
+
+
+def parse_legacy_log(path):
+    """The old print-only win line; action logs are deliberately not accepted."""
+    normalized, anomalies, _ = _parse_legacy(path)
+    return copy.deepcopy(normalized), copy.deepcopy(anomalies)
+
+
+def legacy_details(path):
+    """Status and decision positions from the same legacy parse, without private agent turns."""
+    return copy.deepcopy(_parse_legacy(path)[2])
 
 
 def progress_for(record):
@@ -349,6 +437,98 @@ def align_metrics(current, baseline):
         baseline.update(points=[], metric=None, covered=0, source="incompatible metric")
 
 
+def _same_run_record(left, right):
+    """Whether a split summary and a canonical record describe the same attempt."""
+    a_time, b_time = _number(left.get("time")), _number(right.get("time"))
+    if a_time is not None and b_time is not None:
+        return a_time == b_time
+    for key in ("ante", "won"):
+        if left.get(key) is not None and right.get(key) is not None and left.get(key) != right.get(key):
+            return False
+    a_minutes, b_minutes = _number(left.get("minutes")), _number(right.get("minutes"))
+    return a_minutes is None or b_minutes is None or abs(a_minutes - b_minutes) <= 0.11
+
+
+def _ending_match(record, status):
+    """Match a canonical result to a verbose log's final `run ...` line."""
+    if status.get("phase") != "ended":
+        return 0
+    score = 0
+    ante, ending_ante = _number(record.get("ante")), _number(status.get("ante"))
+    if ante is not None:
+        if ending_ante != ante:
+            return 0
+        score += 4
+    minutes, ending_minutes = _number(record.get("minutes")), _number(status.get("minutes"))
+    if minutes is not None and ending_minutes is not None:
+        if abs(minutes - ending_minutes) > 0.11:
+            return 0
+        score += 2
+    won = record.get("won")
+    if isinstance(won, bool) and isinstance(status.get("won"), bool):
+        if won != status["won"]:
+            return 0
+        score += 1
+    return score
+
+
+def attach_saved_logs(records, data_dir=DATA):
+    """Resolve exact-label split logs for saved records, including local retries.
+
+    A split can retain an earlier failed remote attempt in state.json while the
+    canonical series' latest record came from a later local replay.  Match the
+    final run line instead of assuming the state's first task is the right log.
+    """
+    records = dict(records or {})
+    split_root = pathlib.Path(data_dir) / "split"
+    if not split_root.is_dir():
+        return records
+    splits = []
+    for state_path in sorted(split_root.glob("*/state.json")):
+        state = read_json(state_path)
+        if state:
+            splits.append((state_path.parent, state))
+    for seed, original in records.items():
+        if original.get("_log"):
+            continue
+        record = dict(original)
+        best = None
+        for split_dir, state in splits:
+            if state.get("label") != record.get("label"):
+                continue
+            tasks = [task for task in state.get("tasks") or [] if task.get("seed") == seed]
+            by_log = {f"{task.get('id')}.log": task for task in tasks if task.get("id")}
+            candidates = {split_dir / name for name in by_log}
+            candidates.update(path for path in split_dir.glob("*.log")
+                              if path.name.startswith(f"{seed}."))
+            for path in candidates:
+                if not path.is_file():
+                    continue
+                task = by_log.get(path.name) or {}
+                summary = read_json(split_dir / f"{task.get('id', 'none')}.json") if task else None
+                if summary and _same_run_record(summary, record):
+                    score = 100
+                elif task.get("state") == "playing" and record.get("_live"):
+                    score = 90
+                else:
+                    score = _ending_match(record, legacy_details(path)["status"])
+                if not score:
+                    continue
+                try:
+                    modified = path.stat().st_mtime
+                except OSError:
+                    continue
+                record_time = _number(record.get("time"))
+                proximity = -abs(modified - record_time) if record_time is not None else 0
+                rank = (score, proximity, modified)
+                if best is None or rank > best[0]:
+                    best = rank, path
+        if best:
+            record["_log"] = str(best[1])
+            records[seed] = record
+    return records
+
+
 _AGENT_LINE = re.compile(r"^\s*AGENT\s+(\w+)\s+a(\d+)\s+\$(-?\d+):\s*(.*?)\s{2}\[(.*?); advisor: (.*)\]\s*$")
 
 
@@ -378,9 +558,14 @@ def decisions_for(record):
             lines = pathlib.Path(record["_log"]).read_text(encoding="utf-8", errors="replace").splitlines()
         except OSError:
             lines = []
-        records = [decision for line in lines if (decision := parse_agent_line(line))]
+        records = []
+        for line_number, line in enumerate(lines, 1):
+            decision = parse_agent_line(line)
+            if decision:
+                decision.update(line=line_number, index=len(records))
+                records.append(decision)
     out, tools = [], []
-    fields = ("time", "screen", "ante", "round", "money", "pick", "advisor", "fallback", "override")
+    fields = ("time", "screen", "ante", "round", "money", "pick", "advisor", "fallback", "override", "line", "index")
     for raw in records:
         for turn in raw.get("turns") or []:
             tools.extend(str(tool)[:400] for tool in turn.get("tools") or [])
@@ -396,6 +581,257 @@ def decisions_for(record):
             decision = {key: raw.get(key) for key in fields if key in raw}
         out.append(decision)
     return out, tools
+
+
+def tool_events_for(record):
+    """Tool strings with their own agent-record timestamps, never model replies."""
+    path = agent_log_path(record)
+    records = read_jsonl(path) if path and path.is_file() else []
+    events = []
+    for raw in records:
+        for turn in raw.get("turns") or []:
+            tools = turn.get("tools") or []
+            if not isinstance(tools, list):
+                continue
+            for tool in tools:
+                if not isinstance(tool, str):
+                    continue
+                events.append({"time": _first_timestamp(raw.get("time"), turn.get("time"), _mtime(path)),
+                               "tool": tool[:400]})
+    return events
+
+
+def _tool_anomaly(seed, tool):
+    text = re.sub(r"\s+", " ", str(tool)[:400]).strip()
+    lower = text.lower()
+    if "searching the web" in lower or "web_search" in lower or lower.startswith("search:"):
+        query = re.search(r"Searching the web:\s*'([^']+)'", text, re.I)
+        if not query:
+            query = re.search(r'"query"\s*:\s*"([^"]+)"', text)
+        if not query:
+            query = re.search(r"'query'\s*:\s*'([^']+)'", text)
+        detail = re.sub(r"\s+", " ", query.group(1)).strip()[:240] if query else "query not exposed"
+        return "search", f"{seed} web search: {detail}"
+    return "tool", f"{seed}: tool: {text}"
+
+
+def _ordered_events(points, decisions):
+    """Interleave points and decisions by log line, or by timestamp for structured data."""
+    if not points or not decisions:
+        return None
+    if all(_number(item.get("line")) is not None for item in [*points, *decisions]):
+        events = [(float(point["line"]), 0, index, point) for index, point in enumerate(points)]
+        events.extend((float(decision["line"]), 1, index, decision) for index, decision in enumerate(decisions))
+    elif all(_number(item.get("time")) is not None for item in [*points, *decisions]):
+        events = [(float(point["time"]), 0, index, point) for index, point in enumerate(points)]
+        events.extend((float(decision["time"]), 1, index, decision) for index, decision in enumerate(decisions))
+    else:
+        return None
+    return sorted(events, key=lambda event: (event[0], event[1], event[2]))
+
+
+def _decision_contexts(points, decisions):
+    """Boundary after each decision and the last point before it, on the 24-blind scale."""
+    events = _ordered_events(points, decisions)
+    contexts = {}
+    if events is None:
+        for index, decision in enumerate(decisions):
+            try:
+                ante = max(1, min(MAX_ANTE, int(decision.get("ante") or 1)))
+            except (TypeError, ValueError):
+                ante = 1
+            raw_slot = decision.get("slot")
+            slot = raw_slot if isinstance(raw_slot, int) and not isinstance(raw_slot, bool) and 0 <= raw_slot <= 2 else None
+            text = f"{decision.get('pick') or ''} {decision.get('advisor') or ''}".lower()
+            if slot is None:
+                slot = next((number for name, number in SLOTS.items() if name in text), None)
+            if slot is None and decision.get("blind"):
+                slot = _legacy_slot(decision["blind"])
+            if slot is None:
+                contexts[index] = None, None  # a global round counter is not a blind slot
+                continue
+            boundary = max(0, min(24, (ante - 1) * 3 + slot + 1))
+            previous = next((point for point in reversed(points) if point["blind_index"] < boundary), None)
+            contexts[index] = boundary, previous
+        return contexts
+    expected, previous = 0, None
+    for _, kind, index, item in events:
+        if kind == 0:
+            expected = item["blind_index"] + 1
+            previous = item
+            continue
+        decision = item
+        try:
+            ante = max(1, min(MAX_ANTE, int(decision.get("ante") or 1)))
+        except (TypeError, ValueError):
+            ante = 1
+        ante_start = (ante - 1) * 3
+        expected = max(expected, ante_start)
+        text = f"{decision.get('pick') or ''} {decision.get('advisor') or ''}".lower()
+        if "small blind" in text:
+            target = ante_start
+        elif "big blind" in text:
+            target = ante_start + 1
+        elif "boss blind" in text:
+            target = ante_start + 2
+        else:
+            target = expected
+        target = max(0, min(23, target))
+        if decision.get("screen") == "blind":
+            boundary = target
+            expected = target + 1 if str(decision.get("pick") or "").lower().startswith("skip") else target
+        else:
+            boundary = expected
+        contexts[index] = max(0, min(24, boundary)), previous
+    return contexts
+
+
+def _override_pins(points, decisions):
+    """Whitelisted advisor → choice pins at log-derived blind boundaries."""
+    contexts = _decision_contexts(points, decisions)
+    pins = []
+    fields = ("time", "screen", "ante", "round", "money", "pick", "advisor", "fallback", "override")
+    blind_names = ("Small Blind", "Big Blind", "Boss Blind")
+    for index, decision in enumerate(decisions):
+        if not (decision.get("override") or decision.get("fallback")):
+            continue
+        boundary, previous = contexts.get(index, (None, None))
+        pin = {key: decision.get(key) for key in fields if key in decision}
+        if boundary is None:
+            pin.update(boundary=None, after_ante=None, after_blind=None)
+            pins.append(pin)
+            continue
+        after_slot = boundary - 1
+        if previous and previous.get("blind_index") == after_slot:
+            after_ante, after_blind = previous.get("ante"), previous.get("blind")
+        elif after_slot >= 0:
+            after_ante, after_blind = after_slot // 3 + 1, blind_names[after_slot % 3]
+        else:
+            after_ante = after_blind = None
+        pin.update(boundary=boundary, after_ante=after_ante, after_blind=after_blind)
+        pins.append(pin)
+    return pins
+
+
+def _run_status(record, task, progress, decisions, details):
+    """The latest logged blind/status, with final summary fields taking precedence."""
+    status = copy.deepcopy((details or {}).get("status") or _empty_legacy_status())
+    points = (progress or {}).get("points") or []
+    if status.get("phase") == "starting" and points:
+        last = points[-1]
+        chips = _number(last.get("chips"))
+        status.update(ante=last.get("ante"), blind=last.get("blind"), slot=last.get("slot"),
+                      phase="blind" if record.get("_live") or task.get("state") == "playing" else "ended",
+                      score=chips if chips is not None else last.get("score"), target=last.get("target"),
+                      hands=last.get("hands"), discards=last.get("discards"), money=last.get("money"))
+    agent = record.get("agent") or {}
+    status["decisions"] = agent.get("decisions", len(decisions) if decisions else None)
+    status["overrides"] = agent.get("overrides", sum(bool(d.get("override")) for d in decisions))
+    for key in ("won", "minutes"):
+        value = record.get(key)
+        if value is None:
+            value = task.get(key)
+        if value is not None:
+            status[key] = value
+    if record.get("jokers") or task.get("jokers"):
+        status["jokers"] = record.get("jokers") or task.get("jokers")
+    history = record.get("shop_money") or []
+    if history and isinstance(history[-1], (list, tuple)) and len(history[-1]) >= 2:
+        money = _number(history[-1][1])
+        if money is not None:
+            status["money"] = money
+    if status.get("ante") is None:
+        status["ante"] = record.get("ante") if record.get("ante") is not None else task.get("ante")
+    finished = not record.get("_live") and task.get("state") not in ("playing", "waiting")
+    if finished and status.get("phase") == "starting":
+        status["phase"] = "ended"
+    if status.get("won") is None:
+        status["won"] = record.get("won") if record.get("won") is not None else task.get("won")
+    return status
+
+
+def _played_blinds(points):
+    played = {}
+    for point in points or []:
+        played.setdefault(point["blind_index"], point)
+    return played
+
+
+def _blind_progress(points, status, state, ante, won):
+    """Small/Big/Boss completion, active blind, and ending blind on the fixed scale."""
+    played = _played_blinds(points)
+    won = bool(won) or state == "won"
+    finished = state in ("won", "lost", "failed")
+    blind_names = ("Small Blind", "Big Blind", "Boss Blind")
+    if won:
+        frontier = 23
+    elif finished:
+        final_ante, slot = ante or status.get("ante"), status.get("slot")
+        if final_ante is not None and slot is not None:
+            frontier = (int(final_ante) - 1) * 3 + int(slot)
+        else:
+            frontier = max(played, default=-1)
+    else:
+        frontier = max(played, default=-1)
+    frontier = max(-1, min(23, frontier))
+    slots = {}
+    for slot in range(frontier + 1):
+        point = played.get(slot)
+        blind = point.get("blind") if point else blind_names[slot % 3]
+        if won:
+            blind_state = "won" if slot == 23 else ("done" if point else "skipped")
+        elif finished and slot == frontier:
+            blind_state = "died"
+        elif state == "live" and slot == frontier and status.get("phase") == "blind":
+            blind_state = "active"
+        elif point:
+            blind_state = "done"
+        else:
+            blind_state = "skipped"
+        slots[str(slot)] = {"state": blind_state, "blind": blind}
+    if state == "live" and (frontier < 0 or status.get("phase") != "blind"):
+        next_slot = frontier + 1
+        if next_slot < 24:
+            slots[str(next_slot)] = {"state": "active", "blind": blind_names[next_slot % 3], "next": True}
+    return {"slots": slots, "frontier": frontier, "won": won}
+
+
+def _bot_mark(points, status, ante, won):
+    """The baseline's ending-blind tick, using its own log rather than the current run."""
+    played = _played_blinds(points)
+    blind_names = ("Small Blind", "Big Blind", "Boss Blind")
+    if won:
+        slot, offset = 23, 1.0
+        point = played.get(slot)
+        blind = point.get("blind") if point else status.get("blind") or blind_names[slot % 3]
+    else:
+        offset = 0.5
+        final_ante, blind_slot_number = ante or status.get("ante"), status.get("slot")
+        blind = status.get("blind")
+        if final_ante is not None and blind_slot_number is not None:
+            slot = (int(final_ante) - 1) * 3 + int(blind_slot_number)
+        elif played:
+            slot = max(played)
+            blind = played[slot].get("blind")
+        else:
+            slot = (int(final_ante or 1) - 1) * 3 + 2
+            blind = blind_names[slot % 3]
+        slot = max(0, min(23, slot))
+    return {"slot": slot, "offset": offset, "ante": slot // 3 + 1,
+            "blind": blind or blind_names[slot % 3], "won": bool(won)}
+
+
+def _natural_key(value):
+    return tuple((0, int(part)) if part.isdigit() else (1, part)
+                 for part in re.split(r"(\d+)", str(value or "")) if part)
+
+
+def _worker_name(worker, state):
+    if worker == "pc":
+        return "This PC"
+    if worker in (state.get("machines") or {}) or re.fullmatch(r"[A-Za-z]", str(worker)):
+        return f"Colab {worker}"
+    return f"Worker {worker}"
 
 
 def _cell_key(task, pilot):
@@ -492,49 +928,115 @@ def _state(record, task):
     return "won" if record.get("won") else "lost" if record.get("ante") is not None else "queued"
 
 
-def _comparison(record, baseline):
+def _comparison_detail(record, baseline):
     if not baseline or record.get("won") is None or baseline.get("won") is None:
-        return None
+        return None, None
     if bool(record.get("won")) != bool(baseline.get("won")):
-        return "current" if record.get("won") else "baseline"
+        return ("current" if record.get("won") else "baseline"), "W"
     if record.get("won"):
-        return "tie"
+        return "tie", "tie"
     a, b = record.get("ante"), baseline.get("ante")
-    return "current" if (a or 0) > (b or 0) else "baseline" if (b or 0) > (a or 0) else "tie"
+    if (a or 0) > (b or 0):
+        return "current", "deeper"
+    if (b or 0) > (a or 0):
+        return "baseline", "deeper"
+    return "tie", "tie"
+
+
+def _comparison(record, baseline):
+    return _comparison_detail(record, baseline)[0]
 
 
 def _public_record(record):
-    return {key: record.get(key) for key in ("won", "ante", "minutes", "ended", "errors", "jokers", "shop_money", "not_followed", "agent")
+    return {key: record.get(key) for key in ("time", "won", "ante", "minutes", "ended", "errors", "jokers", "shop_money", "not_followed", "agent")
             if key in record}
 
 
 def _cost(cells):
+    """Keep the documented primary metric and any independent secondary spend metric."""
     records = [record for _, _, record in cells]
     usd = [_number((r.get("agent") or {}).get("usd")) for r in records]
-    if any(value is not None for value in usd):
-        return {"value": round(sum(v or 0 for v in usd), 4), "unit": "USD", "label": "notional CLI cost", "approximate": False}
     tokens = [_number((r.get("agent") or {}).get("tokens")) for r in records]
-    if any(value is not None for value in tokens):
-        return {"value": int(sum(v or 0 for v in tokens)), "unit": "tokens", "label": "reported tokens", "approximate": False}
     samples = []
     for record in records:
         pair = (record.get("agent") or {}).get("budget_used_eur") or []
         values = [_number(v) for v in pair]
         if len(values) >= 2 and values[0] is not None and values[-1] is not None:
             samples.append((record.get("time") or 0, values[0], values[-1]))
+    account = None
     if samples:
         ordered = sorted(samples, key=lambda sample: sample[0])
         delta = ordered[-1][2] - ordered[0][1]
         if delta >= 0:
-            return {"value": round(delta, 3), "unit": "EUR", "approximate": True,
-                    "label": "shared account-window delta; overlapping runs are not summed",
-                    "open": any(record.get("_live") for _, _, record in cells)}
-    return None
+            account = {"value": round(delta, 3), "unit": "EUR", "approximate": True,
+                       "label": "shared account-window delta; overlapping runs are not summed",
+                       "open": any(record.get("_live") for _, _, record in cells)}
+    result = None
+    if any(value is not None for value in usd):
+        result = {"value": round(sum(v or 0 for v in usd), 4), "unit": "USD",
+                  "label": "notional CLI cost", "approximate": False}
+    elif any(value is not None for value in tokens):
+        result = {"value": int(sum(v or 0 for v in tokens)), "unit": "tokens",
+                  "label": "reported tokens", "approximate": False}
+    elif account:
+        result = dict(account)
+    if result and account and result["unit"] != "EUR":
+        result["account_eur"] = account
+    if result and result["unit"] != "tokens" and any(value is not None for value in tokens):
+        result["tokens"] = int(sum(v or 0 for v in tokens))
+    return result
+
+
+def _compact_count(value, unit):
+    number = float(value)
+    if unit == "tokens":
+        suffixes = {1_000: "k", 1_000_000: "M", 1_000_000_000: "B"}
+        for threshold in (1_000_000_000, 1_000_000, 1_000):
+            if abs(number) < threshold:
+                continue
+            if threshold < 1_000_000_000 and abs(round(number / threshold, 1)) >= 1000:
+                threshold *= 1000  # 999,999 rounds up to 1M, never 1000k
+            scaled = f"{number / threshold:.1f}".rstrip("0").rstrip(".")
+            return f"{scaled}{suffixes[threshold]} {unit}"
+        return f"{int(number)} {unit}"
+    return f"{number:.4f}".rstrip("0").rstrip(".") + f" {unit}"
+
+
+def _cost_card(cost):
+    if cost["unit"] == "EUR":
+        value = f"≈€{cost['value']:.2f}{'+' if cost.get('open') else ''}"
+    else:
+        value = _compact_count(cost["value"], cost["unit"])
+    details, tooltip = [], [cost["label"]]
+    if cost.get("tokens") is not None:
+        details.append(_compact_count(cost["tokens"], "tokens"))
+        tooltip.append("reported tokens")
+    account = cost.get("account_eur")
+    if account:
+        details.append(f"≈€{account['value']:.2f}{'+' if account.get('open') else ''} · account window")
+        tooltip.append(account["label"])
+    elif cost["unit"] == "EUR":
+        details.append("shared account window")
+    return {"id": "cost", "label": "SPEND", "value": value,
+            "detail": " · ".join(details) or cost["label"], "tooltip": "; ".join(dict.fromkeys(tooltip))}
+
+
+def _mean_ante(records):
+    values = [_number(record.get("ante")) for record in records]
+    values = [value for value in values if value is not None]
+    return sum(values) / len(values) if values else None
+
+
+def _mean_text(value):
+    return f"{value:.2f}" if value is not None else "—"
 
 
 def build_payload(source, baseline=None, data_dir=DATA):
     """A JSON-safe, capability-driven snapshot; all batch inputs are read-only."""
     loaded = load_source(source, data_dir)
+    generated_time = time.time()
+    state_mtime = _first_timestamp(_mtime(loaded["split_dir"] / "state.json") if loaded["split_dir"] else None,
+                                   generated_time)
     label, state, cells = loaded["label"], loaded["state"], loaded["cells"]
     current_records = [record for _, _, record in cells if not record.get("_live")
                        and (record.get("label") or record.get("ante") is not None or record.get("won") is not None)]
@@ -548,98 +1050,182 @@ def build_payload(source, baseline=None, data_dir=DATA):
         baseline_records, warnings = choose_baseline(current_records, all_records, label, seeds, baseline, state)
     else:
         baseline_records, warnings = baseline, compatibility(current_records, list(baseline.values()), state)
+    if baseline_records:
+        baseline_records = attach_saved_logs(baseline_records, data_dir)
     baseline_label = next((r.get("label") for r in (baseline_records or {}).values() if r.get("label")), None) if baseline_records else None
     description["warnings"] = warnings
-    public_cells, anomalies, comparisons = [], [], collections.Counter()
+    public_cells, anomalies = [], []
+
+    def add_anomaly(kind, seed, worker, message, timestamp):
+        moment = _first_timestamp(timestamp, state_mtime, generated_time)
+        anomalies.append({"time": _event_time(moment), "timestamp": moment, "kind": kind,
+                          "seed": seed or "batch", "worker": worker or "queue",
+                          "message": re.sub(r"\s+", " ", str(message)).strip()})
+
+    comparisons, comparison_kinds = collections.Counter(), collections.Counter()
+    empty_progress = {"points": [], "metric": None, "covered": 0, "unpositioned": 0, "source": "none"}
     for key, task, record in cells:
         seed = task.get("seed") or record.get("seed")
         base = (baseline_records or {}).get(seed)
+        state_code = _state(record, task)
+        worker = record.get("_worker") or task.get("on") or task.get("slot") or None
+        if worker == "?":
+            worker = None
+        worker_name = _worker_name(worker, state) if worker else "queue"
+        summary_path = (loaded["split_dir"] / f"{task.get('id', 'none')}.json"
+                        if loaded["split_dir"] and task.get("id") else None)
+        record_moment = _first_timestamp(record.get("time"), _mtime(summary_path), _mtime(record.get("_log")),
+                                         task.get("started"), state_mtime, generated_time)
         progress = progress_for(record)
-        base_progress = progress_for(base) if base else {"points": [], "metric": None, "covered": 0, "unpositioned": 0, "source": "none"}
+        base_progress = progress_for(base) if base else copy.deepcopy(empty_progress)
         if base:
             align_metrics(progress, base_progress)
-        decisions, tools = decisions_for(record)
-        overrides = [{**d, "boundary": (int(d.get("ante") or 1) - 1) * 3 + blind_slot(d) + 1}
-                     for d in decisions if d.get("override") or d.get("fallback")]
-        comparison = _comparison(record, base) if _state(record, task) in ("won", "lost") and base else None
+        details = legacy_details(record["_log"]) if record.get("_log") else None
+        base_details = legacy_details(base["_log"]) if base and base.get("_log") else None
+        decisions, _ = decisions_for(record)
+        tool_events = tool_events_for(record)
+        status = _run_status(record, task, progress, decisions, details)
+        base_status = _run_status(base, base.get("_task") or {"state": "done"}, base_progress, [], base_details) if base else None
+        pin_decisions = decisions
+        if progress.get("source") == "legacy-verbose" and (details or {}).get("decisions"):
+            pin_decisions = details["decisions"]  # shared line numbers with the verbose points
+        overrides = _override_pins(progress.get("points") or [], pin_decisions)
+        unpositioned = sum(pin.get("boundary") is None for pin in overrides)
+        if unpositioned:
+            add_anomaly("warning", seed, worker_name,
+                        f"{seed}: {unpositioned} overrides had no shared log order and were not pinned", record_moment)
+        comparison, comparison_kind = (_comparison_detail(record, base)
+                                       if state_code in ("won", "lost") and base else (None, None))
         if comparison:
             comparisons[comparison] += 1
-        worker = record.get("_worker") or task.get("on") or task.get("slot") or "?"
-        remote_live = bool(record.get("_live") and worker != "pc" and not record.get("_folder") and not record.get("_log"))
+            if comparison_kind in ("W", "deeper"):
+                comparison_kinds[f"{comparison_kind}_{comparison}"] += 1
+        remote_live = bool(record.get("_live") and worker and worker != "pc"
+                           and not record.get("_folder") and not record.get("_log"))
         cell = {
-            "key": key, "seed": seed, "worker": worker, "state": _state(record, task),
+            "key": key, "seed": seed, "worker": worker, "state": state_code,
             "won": record.get("won"), "ante": record.get("ante"), "minutes": record.get("minutes"),
             "run_id": task.get("id") or pathlib.PurePosixPath(str(record.get("_folder") or seed)).name,
             "remote_live": remote_live, "content": bool(record.get("_folder") or record.get("_log") or record.get("progress")),
             "record": _public_record(record), "progress": progress, "baseline_progress": base_progress,
-            "overrides": overrides, "comparison": comparison,
+            "status": status, "ante_progress": _blind_progress(progress.get("points") or [], status, state_code,
+                                                                 record.get("ante"), record.get("won")),
+            "overrides": overrides, "comparison": comparison, "comparison_kind": comparison_kind,
             "baseline": _public_record(base) if base else None,
+            "baseline_mark": _bot_mark(base_progress.get("points") or [], base_status,
+                                       base.get("ante"), base.get("won")) if base else None,
             "retry": task.get("tries") or 0,
         }
         public_cells.append(cell)
+        worker_id = worker or "queue"
         if task.get("tries", 0) > 1:
-            anomalies.append(f"{seed}: attempt {task['tries']} on {worker}")
+            add_anomaly("retry", seed, worker_name, f"{seed}: attempt {task['tries']} on {worker_id}",
+                        _first_timestamp(task.get("started"), record_moment))
         if record.get("errors"):
-            anomalies.append(f"{seed}: {record['errors']} logged errors")
+            add_anomaly("error", seed, worker_name, f"{seed}: {record['errors']} logged errors", record_moment)
         for item in record.get("not_followed") or []:
-            anomalies.append(f"{seed}: not_followed: {item}")
+            add_anomaly("not_followed", seed, worker_name, f"{seed}: not_followed: {item}", record_moment)
         agent = record.get("agent") or {}
         if agent.get("fallbacks"):
-            anomalies.append(f"{seed}: {agent['fallbacks']} advisor fallbacks")
+            add_anomaly("error", seed, worker_name, f"{seed}: {agent['fallbacks']} advisor fallbacks", record_moment)
         for item in agent.get("unasked") or []:
-            anomalies.append(f"{seed}: not asked: {item}")
-        anomalies.extend(f"{seed}: tool: {tool}" for tool in tools)
+            add_anomaly("error", seed, worker_name, f"{seed}: not asked: {item}", record_moment)
+        for event in tool_events:
+            kind, message = _tool_anomaly(seed, event["tool"])
+            add_anomaly(kind, seed, worker_name, message, _first_timestamp(event.get("time"), record_moment))
         if record.get("_log"):
             _, logged = parse_legacy_log(record["_log"])
-            anomalies.extend(f"{seed}: {line}" for line in logged[-10:])
+            log_moment = _first_timestamp(_mtime(record["_log"]), record_moment)
+            for line in logged[-10:]:
+                add_anomaly("error", seed, worker_name, f"{seed}: {line}", log_moment)
         exit_file = loaded["split_dir"] / f"{task.get('id', 'none')}.exit" if loaded["split_dir"] and task.get("id") else None
         if exit_file and exit_file.is_file():
             try:
                 code = int(exit_file.read_text().strip())
                 if code:
-                    anomalies.append(f"{seed}: exit {code}" + (" (model gone)" if code == 75 else ""))
+                    add_anomaly("error", seed, worker_name,
+                                f"{seed}: exit {code}" + (" (model gone)" if code == 75 else ""),
+                                _first_timestamp(_mtime(exit_file), record_moment))
             except ValueError:
-                anomalies.append(f"{seed}: unreadable exit marker")
+                add_anomaly("error", seed, worker_name, f"{seed}: unreadable exit marker",
+                            _first_timestamp(_mtime(exit_file), record_moment))
         if remote_live:
             machine = state.get("machines", {}).get(worker) or {}
             heard = machine.get("heard") or machine.get("asked") or task.get("started")
-            age = int(time.time() - heard) if heard else None
+            age = max(0, int(generated_time - heard)) if heard else None
             cell["heartbeat_age"] = age
+            try:
+                cell["remote_mark"] = int(task.get("mark"))
+            except (TypeError, ValueError):
+                cell["remote_mark"] = None
             if age is None or age > 180:
-                anomalies.append(f"{seed}: remote heartbeat {'unknown' if age is None else f'{age}s old'}")
+                add_anomaly("stall", seed, worker_name,
+                            f"{seed}: remote heartbeat {'unknown' if age is None else f'{age}s old'}", generated_time)
     for path in {pathlib.Path(r["_source"]) for r in all_records if r.get("_source")}:
         for problem in read_problems(path):
             if not problem.get("tail"):
-                anomalies.append(f"read {pathlib.Path(path).name}: {problem['error']}")
-    done = [c for c in public_cells if c["state"] in ("won", "lost")]
-    wins = sum(c["state"] == "won" for c in done)
-    mean_ante = sum(c["ante"] or 0 for c in done) / len(done) if done else None
-    compared = [c for c in done if c["baseline"]]
-    base_wins = sum(bool(c["baseline"].get("won")) for c in compared)
-    base_mean = sum(c["baseline"].get("ante") or 0 for c in compared) / len(compared) if compared else None
-    current_name = "Nano" if description["kind"] == "llm" else "New"
+                add_anomaly("error", "batch", "local logs", f"read {pathlib.Path(path).name}: {problem['error']}",
+                            _first_timestamp(_mtime(path), generated_time))
+    public_cells.sort(key=lambda cell: (_natural_key(cell["seed"]), _natural_key(cell["worker"]), cell["key"]))
+    done = [cell for cell in public_cells if cell["state"] in ("won", "lost")]
+    wins = sum(cell["state"] == "won" for cell in done)
+    mean_ante = _mean_ante(done)
+    compared = [cell for cell in done if cell["baseline"]]
+    paired_base_wins = sum(bool(cell["baseline"].get("won")) for cell in compared)
+    paired_base_mean = _mean_ante([cell["baseline"] for cell in compared])
+    model = str(description.get("model") or "")
+    current_name = ("Nano" if "nano" in model.lower() else model or "LLM") if description["kind"] == "llm" else "New"
+    description["current_name"] = current_name
+    baseline_name = "Bot" if baseline_label and baseline_label.startswith("bench-") else "Base"
+    paired_tooltip = (f"Same {len(compared)} seeds: {current_name} mean Ante {_mean_text(mean_ante)} vs "
+                      f"{baseline_name} {_mean_text(paired_base_mean)} (W {wins}–{paired_base_wins})")
     cards = [{"id": "done", "label": "DONE", "value": f"{len(done)}/{len(public_cells)}", "detail": f"{wins} wins"},
              {"id": "current", "label": current_name.upper(), "value": f"{wins}/{len(done)} wins",
-              "detail": f"mean Ante {mean_ante:.2f}" if mean_ante is not None else "mean Ante —"}]
+              "detail": f"mean Ante {_mean_text(mean_ante)}", "tooltip": paired_tooltip}]
+    baseline_info = None
     if baseline_records:
-        cards.append({"id": "baseline", "label": "BASELINE", "value": f"{base_wins}/{len(compared)} wins",
-                      "detail": f"mean Ante {base_mean:.2f}" if base_mean is not None else "mean Ante —"})
-        cards.append({"id": "h2h", "label": "HEAD-TO-HEAD", "value": f"{current_name} {comparisons['current']}–{comparisons['baseline']} {('Bot' if baseline_label and baseline_label.startswith('bench-') else 'Base')}",
-                      "detail": f"{len(compared)} paired · {comparisons['tie']} ties"})
+        full = [record for record in baseline_records.values()
+                if record.get("won") is not None or record.get("ante") is not None]
+        full_wins = sum(bool(record.get("won")) for record in full)
+        full_mean = _mean_ante(full)
+        latest = max(full, key=lambda record: record.get("time") or 0, default={})
+        baseline_info = {"label": baseline_label, "commit": str(latest.get("commit") or "")[:7] or None,
+                         "wins": full_wins, "done": len(full), "mean_ante": full_mean}
+        cards.append({"id": "baseline", "label": "BASELINE", "value": f"{full_wins}/{len(full)} wins",
+                      "detail": f"mean Ante {_mean_text(full_mean)}", "tooltip": paired_tooltip})
+        cards.append({"id": "h2h", "label": "HEAD-TO-HEAD",
+                      "value": f"{current_name} {comparisons['current']}–{comparisons['baseline']} {baseline_name}",
+                      "detail": f"W {comparison_kinds['W_current']}–{comparison_kinds['W_baseline']} · "
+                                f"deeper {comparison_kinds['deeper_current']}–{comparison_kinds['deeper_baseline']} · "
+                                f"{comparisons['tie']} ties",
+                      "tooltip": f"{len(compared)} paired finished seeds"})
     cost = _cost(cells)
     if cost:
-        cards.append({"id": "cost", "label": "SPEND", "value": f"{cost['value']:g} {cost['unit']}", "detail": cost["label"]})
+        cards.append(_cost_card(cost))
     workers = []
-    for worker in dict.fromkeys(c["worker"] for c in public_cells):
-        rows = [c for c in public_cells if c["worker"] == worker]
-        workers.append({"id": worker, "name": "This PC" if worker == "pc" else f"Worker {worker}",
-                        "kind": "remote" if any(c["remote_live"] for c in rows) else "local",
-                        "active": any(c["state"] == "live" for c in rows), "cells": [c["key"] for c in rows]})
+    worker_ids = sorted({cell["worker"] for cell in public_cells if cell["worker"]}
+                        | {worker for worker in (state.get("machines") or {}) if worker},
+                        key=lambda worker: (worker != "pc", _natural_key(worker)))
+    for worker in worker_ids:
+        rows = [cell for cell in public_cells if cell["worker"] == worker]
+        remote = worker != "pc" and (worker in (state.get("machines") or {})
+                                     or any(cell["remote_live"] for cell in rows)
+                                     or str(worker).startswith("colab"))
+        workers.append({"id": worker, "name": _worker_name(worker, state),
+                        "kind": "remote" if remote else "local",
+                        "active": any(cell["state"] == "live" for cell in rows),
+                        "cells": [cell["key"] for cell in rows]})
     capabilities = {"baseline": bool(baseline_records), "cost": bool(cost),
-                    "progress": any(c["progress"]["covered"] for c in public_cells),
-                    "overrides": any(c["overrides"] for c in public_cells),
-                    "live": loaded["active"], "remote": any(c["remote_live"] for c in public_cells)}
-    return {"batch": description, "baseline": {"label": baseline_label} if baseline_label else None,
+                    "progress": any(cell["progress"]["covered"] for cell in public_cells),
+                    "overrides": any(pin.get("boundary") is not None for cell in public_cells for pin in cell["overrides"]),
+                    "live": loaded["active"], "remote": any(cell["remote_live"] for cell in public_cells)}
+    unique = {}
+    for event in anomalies:
+        key = event["kind"], event["seed"], event["worker"], event["message"]
+        if key not in unique or event["timestamp"] > unique[key]["timestamp"]:
+            unique[key] = event
+    anomalies = sorted(unique.values(), key=lambda event: event["timestamp"], reverse=True)[:100]
+    return {"batch": description, "baseline": baseline_info,
             "capabilities": capabilities, "cards": cards, "cells": public_cells, "workers": workers,
-            "anomalies": list(dict.fromkeys(anomalies))[-100:], "cost": cost,
-            "generated": int(time.time())}
+            "anomalies": anomalies, "cost": cost,
+            "generated": int(generated_time)}

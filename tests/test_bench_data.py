@@ -66,7 +66,7 @@ class Readers(unittest.TestCase):
         self.assertEqual(got["metric"], "advisor win chance")
         self.assertEqual(got["covered"], 2)
         self.assertIsNone(got["points"][2]["value"])  # no ratio is substituted into a win-chance series
-        self.assertEqual([round(p["x"], 5) for p in got["points"]], [0.33333, 0.66667, 1.5])
+        self.assertEqual([round(p["x"], 5) for p in got["points"]], [0.25, 0.75, 1.5])
         ratio = bd.normalize_progress([{"ante": 2, "blind": "Boss", "score": 50, "target": 200}])
         self.assertEqual((ratio["metric"], ratio["points"][0]["value"], ratio["points"][0]["x"]),
                          ("projected score / target", 0.25, 5.5))
@@ -101,17 +101,23 @@ class Readers(unittest.TestCase):
             decisions, _ = bd.decisions_for(record)
             self.assertEqual([d["pick"] for d in decisions], ["new"])
 
-    def test_proper_boss_names_follow_sequence_and_unknown_fragments_are_not_misplotted(self):
+    def test_proper_boss_names_use_the_boss_slot_without_sequence_inference(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "legacy.log"
-            line = lambda blind: f"  ante 1 {blind}: 0/100 · hands 4 discards 2 · play H_8 (High Card 120, win 0.5)\n"
-            path.write_text(line("Small Blind") + line("Big Blind") + line("The Wall"))
+            line = lambda ante, blind: (f"  ante {ante} {blind}: 0/100 · hands 4 discards 2 · "
+                                        "play H_8 (High Card 120, win 0.5)\n")
+            path.write_text("".join(line(ante, blind) for ante, blind in [
+                (1, "Big Blind"), (1, "The Manacle"), (2, "Big Blind"), (2, "The Needle"),
+                (3, "The House"), (4, "The Fish"), (5, "The Wheel"), (6, "The Wall")]))
             got, _ = bd.parse_legacy_log(path)
-            self.assertEqual([p["blind_index"] for p in got["points"]], [0, 1, 2])
-            path.write_text(line("The Wall"))
+            self.assertEqual(got["covered"], 8)
+            self.assertEqual(got["unpositioned"], 0)
+            self.assertEqual((got["points"][-1]["ante"], got["points"][-1]["blind"],
+                              got["points"][-1]["blind_index"]), (6, "The Wall", 17))
+            path.write_text(line(1, "The Wall"))
             fragment, _ = bd.parse_legacy_log(path)
-            self.assertEqual(fragment["points"], [])
-            self.assertEqual(fragment["unpositioned"], 1)
+            self.assertEqual(fragment["unpositioned"], 0)
+            self.assertEqual(fragment["points"][0]["blind_index"], 2)
             self.assertEqual(bd.normalize_progress([{"ante": 1, "slot": 3, "win": 0.5}])["unpositioned"], 1)
 
     def test_a_common_ratio_fallback_is_explicit_when_metrics_differ(self):
@@ -135,7 +141,7 @@ class Payloads(unittest.TestCase):
                 "label": "llm-gold-current", "commit": "def5678", "args": ["--bench", "-v"], "pilot": False,
                 "machines": {}, "tasks": [{"seed": s, "slot": None, "state": "waiting", "tries": 0} for s in seeds]}))
             payload = bd.build_payload({"type": "split", "path": split}, data_dir=data)
-            self.assertEqual(payload["baseline"], {"label": "bench-gold-old"})
+            self.assertEqual(payload["baseline"]["label"], "bench-gold-old")
             self.assertTrue(payload["capabilities"]["baseline"])
             self.assertEqual([c["state"] for c in payload["cells"]], ["queued", "queued"])
             self.assertEqual(payload["anomalies"], [])
@@ -153,7 +159,8 @@ class Payloads(unittest.TestCase):
             now = int(time.time())
             tasks = [
                 {"seed": "BAVANG02", "state": "playing", "on": "pc", "id": "BAVANG02.pc.2", "tries": 2, "started": now},
-                {"seed": "BAVANG03", "state": "playing", "on": "a", "id": "BAVANG03.a.1", "tries": 1, "started": now},
+                {"seed": "BAVANG03", "state": "playing", "on": "a", "id": "BAVANG03.a.1", "tries": 1,
+                 "started": now, "mark": "24156"},
             ]
             (split / "state.json").write_text(json.dumps({"label": "bench-gold-x", "args": ["--bench", "-v"],
                 "machines": {"a": {"heard": now}}, "tasks": tasks}))
@@ -166,6 +173,8 @@ class Payloads(unittest.TestCase):
             self.assertTrue(remote["remote_live"])
             self.assertFalse(remote["content"])
             self.assertIn("heartbeat_age", remote)
+            self.assertEqual(remote["remote_mark"], 24156)
+            self.assertEqual([worker["name"] for worker in payload["workers"]], ["This PC", "Colab a"])
 
     def test_pilot_cells_are_keyed_by_seed_and_worker(self):
         with tempfile.TemporaryDirectory() as d:
@@ -190,7 +199,7 @@ class Payloads(unittest.TestCase):
             write_runs(current, [run("bench-gold-new", "BAVANG01", at=2)])
             payload = bd.build_payload({"type": "label", "label": "bench-gold-new", "directory": str(current)},
                                        baseline="bench-gold-old", data_dir=data)
-            self.assertEqual(payload["baseline"], {"label": "bench-gold-old"})
+            self.assertEqual(payload["baseline"]["label"], "bench-gold-old")
             self.assertEqual(payload["cells"][0]["comparison"], "tie")
 
     def test_label_less_sidecars_do_not_become_phantom_live_cells(self):
@@ -228,7 +237,42 @@ class Payloads(unittest.TestCase):
             self.assertEqual((override["advisor"], override["pick"]), ("leave", "buy"))
             for key in ("turns", "moves", "reply", "tokens", "commands"):
                 self.assertNotIn(key, override)
-            self.assertTrue(any("fetch: web" in item for item in payload["anomalies"]))
+            self.assertTrue(any("fetch: web" in event["message"] for event in payload["anomalies"]))
+
+    def test_anomaly_events_are_clean_deduplicated_and_newest_first(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            bot = root / "bot"
+            record = run("llm-gold-x", "BAVANG01", at=400, errors=2)
+            write_runs(bot, [record])
+            (bot / "shops/BAVANG01").mkdir(parents=True)
+            (bot / "agent").mkdir()
+            records = [
+                {"time": 1_800_000_100, "turns": [{"tools": ['search: {"query": "Older query"}']}]},
+                {"time": 1_800_000_200, "turns": [{"tools": ['search: {"query": "Older query"}']}]},
+                {"time": 1_800_000_300, "turns": [{"tools": [
+                    "search: Searching the web: 'Newer query' {\"query\": \"Newer query\"}", "fetch: web"]}]},
+            ]
+            (bot / "agent/BAVANG01.jsonl").write_text("".join(json.dumps(item) + "\n" for item in records))
+            payload = bd.build_payload({"type": "label", "label": "llm-gold-x", "directory": str(bot)},
+                                       baseline="none", data_dir=root)
+            events = payload["anomalies"]
+            self.assertEqual(len(events), 4)
+            self.assertEqual([event["timestamp"] for event in events],
+                             sorted((event["timestamp"] for event in events), reverse=True))
+            self.assertEqual((events[0]["kind"], events[0]["timestamp"]), ("error", 1_800_000_400.0))
+            searches = [event for event in events if event["kind"] == "search"]
+            self.assertEqual([event["timestamp"] for event in searches], [1_800_000_300.0, 1_800_000_200.0])
+            self.assertEqual([event["message"] for event in searches],
+                             ["BAVANG01 web search: Newer query", "BAVANG01 web search: Older query"])
+            fetch = next(event for event in events if event["kind"] == "tool")
+            self.assertEqual(fetch["message"], "BAVANG01: tool: fetch: web")
+            for event in events:
+                self.assertEqual((event["worker"], event["seed"]), ("This PC", "BAVANG01"))
+                self.assertEqual(event["time"], time.strftime("%m-%d %H:%M", time.localtime(event["timestamp"])))
+                self.assertRegex(event["time"], r"^\d{2}-\d{2} \d{2}:\d{2}$")
+                self.assertNotIn("Searching the web", event["message"])
+                self.assertNotIn('{"query"', event["message"])
 
     def test_cost_never_sums_overlapping_shared_account_counters(self):
         def cell(start, end, at):
@@ -242,6 +286,104 @@ class Payloads(unittest.TestCase):
         usd = bd._cost([("s", {}, {"agent": {"usd": 1.25, "tokens": 99, "budget_used_eur": [1, 2]}})])
         self.assertEqual((usd["value"], usd["unit"]), (1.25, "USD"))
         self.assertIsNone(bd._cost([("s", {}, {"agent": {"budget_used_eur": [None, None]}})]))
+
+    def test_unordered_override_is_not_positioned_from_a_global_round_counter(self):
+        points = bd.normalize_progress([{"ante": 1, "slot": "big", "win": 0.5, "line": 1}])["points"]
+        decisions = [{"time": 123, "screen": "shop", "ante": 2, "round": 7,
+                      "pick": "buy Hack", "advisor": "leave the shop", "override": True}]
+        pins = bd._override_pins(points, decisions)
+        self.assertIsNone(pins[0]["boundary"])
+        self.assertIsNone(pins[0]["after_ante"])
+
+    def test_compact_token_counts_promote_a_rounded_thousand(self):
+        self.assertEqual(bd._compact_count(999_999, "tokens"), "1M tokens")
+        self.assertEqual(bd._compact_count(999_499, "tokens"), "999.5k tokens")
+        self.assertEqual(bd._compact_count(999_999_999, "tokens"), "1B tokens")
+        self.assertEqual(bd._compact_count(56_539_319, "tokens"), "56.5M tokens")
+
+    def test_legacy_replay_baseline_workers_summaries_and_spend_regressions(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            data, current, saved = root / "data", root / "data/split/current", root / "data/split/saved"
+            current.mkdir(parents=True)
+            saved.mkdir(parents=True)
+
+            def verbose(ante, blind):
+                return (f"  ante {ante} {blind}: 0/100 · hands 4 discards 2 · "
+                        "play H_8 (High Card 120, win 0.5)\n")
+
+            old = run("bench-gold-old", "BAVANG22", ante=5, won=False, at=1, minutes=49.5)
+            replay = run("bench-gold-old", "BAVANG22", ante=6, won=False, at=2, minutes=76.9)
+            won = run("bench-gold-old", "BAVANG01", ante=8, won=True, at=1, minutes=80)
+            write_runs(data / "bot", [old, replay, won])
+            (saved / "state.json").write_text(json.dumps({
+                "label": "bench-gold-old", "commit": "abc1234", "args": ["--bench", "-v"],
+                "machines": {}, "tasks": [{"seed": "BAVANG22", "state": "done", "on": "a",
+                                            "id": "BAVANG22.a.1", "ante": 5, "won": False}]}))
+            (saved / "BAVANG22.a.1.json").write_text(json.dumps(old))
+            (saved / "BAVANG22.a.1.log").write_text(
+                verbose(5, "The Wall") + "run 1: ante 5 · 49.5 min · Old Joker\n")
+            (saved / "BAVANG22.pc.2.log").write_text(
+                verbose(1, "Big Blind") + verbose(6, "Small Blind") +
+                "run 1: ante 6 · 76.9 min · Splash, Hack\n")
+
+            agent = {"model": "mistral-5-0-nano", "decisions": 2, "overrides": 2,
+                     "tokens": 56_539_319, "budget_used_eur": [12.752, 14.546]}
+            summary = run("llm-gold-current", "BAVANG22", ante=6, won=False, at=30,
+                          minutes=58.9, agent=agent)
+            (current / "BAVANG22.a.1.json").write_text(json.dumps(summary))
+            points = [(1, "Big Blind"), (1, "The Manacle"), (2, "Big Blind"), (2, "The Needle"),
+                      (3, "The House"), (4, "The Fish"), (5, "The Wheel"), (6, "The Wall")]
+            log = verbose(*points[0])
+            log += "  AGENT shop a1 $5: buy Hack  [override; advisor: leave the shop]\n"
+            log += "  AGENT pack a1 $5: pick Hack  [override; advisor: pick Joker]\n"
+            log += "".join(verbose(*point) for point in points[1:])
+            log += "run 1: ante 6 · 58.9 min · Splash, Hack\n"
+            (current / "BAVANG22.a.1.log").write_text(log)
+            agent_dir = root / "remote/agent"
+            agent_dir.mkdir(parents=True)
+            structured = [
+                {"time": 1_800_000_001, "screen": "shop", "ante": 1, "round": 6, "money": 5,
+                 "pick": "buy Hack", "advisor": "leave the shop", "override": True, "fallback": False,
+                 "turns": [{"tools": ["fetch: web"]}]},
+                {"time": 1_800_000_002, "screen": "pack", "ante": 1, "round": 7, "money": 5,
+                 "pick": "pick Hack", "advisor": "pick Joker", "override": True, "fallback": False, "turns": []},
+            ]
+            (agent_dir / "BAVANG22.jsonl").write_text("".join(json.dumps(record) + "\n" for record in structured))
+            (current / "state.json").write_text(json.dumps({
+                "label": "llm-gold-current", "commit": "cd3990401234567",
+                "args": ["--bench", "-v", "--strategy", "agent"], "machines": {"a": {"heard": 1_800_000_030}},
+                "tasks": [{"seed": "BAVANG22", "slot": None, "state": "done", "tries": 1, "on": "a",
+                           "id": "BAVANG22.a.1", "ante": 6, "won": False, "minutes": 58.9,
+                           "folder": str(root / "remote/shops/BAVANG22")},
+                          {"seed": "BAVANG01", "slot": None, "state": "waiting", "tries": 0}]}))
+
+            payload = bd.build_payload({"type": "split", "path": current},
+                                       baseline="bench-gold-old", data_dir=data)
+            self.assertEqual([cell["seed"] for cell in payload["cells"]], ["BAVANG01", "BAVANG22"])
+            self.assertEqual([worker["id"] for worker in payload["workers"]], ["a"])
+            self.assertEqual(payload["workers"][0]["name"], "Colab a")
+            queued, cell = payload["cells"]
+            self.assertEqual((queued["state"], queued["worker"]), ("queued", None))
+            self.assertEqual((cell["progress"]["covered"], cell["progress"]["unpositioned"]), (8, 0))
+            self.assertEqual((cell["status"]["ante"], cell["status"]["blind"], cell["status"]["phase"]),
+                             (6, "The Wall", "ended"))
+            self.assertEqual(cell["ante_progress"]["slots"]["17"]["state"], "died")
+            self.assertEqual([pin["boundary"] for pin in cell["overrides"]], [2, 2])
+            self.assertTrue(any("fetch: web" in event["message"] for event in payload["anomalies"]))  # structured JSONL was read
+            self.assertEqual(cell["baseline_progress"]["source"], "legacy-verbose")
+            self.assertEqual(cell["baseline_progress"]["covered"], 2)  # the L6 replay, not the L5 error attempt
+            self.assertEqual((cell["baseline_mark"]["ante"], cell["baseline_mark"]["blind"]),
+                             (6, "Small Blind"))
+
+            cards = {card["id"]: card for card in payload["cards"]}
+            self.assertEqual(cards["baseline"]["value"], "1/2 wins")
+            self.assertEqual(cards["baseline"]["detail"], "mean Ante 7.00")
+            self.assertIn("Same 1 seeds", cards["baseline"]["tooltip"])
+            self.assertEqual(cards["h2h"]["detail"], "W 0–0 · deeper 0–0 · 1 ties")
+            self.assertEqual(cards["cost"]["value"], "56.5M tokens")
+            self.assertIn("≈€1.79", cards["cost"]["detail"])
+            self.assertNotIn("e+", cards["cost"]["value"] + cards["cost"]["detail"])
 
     def test_payload_construction_leaves_the_whole_input_tree_untouched(self):
         with tempfile.TemporaryDirectory() as d:

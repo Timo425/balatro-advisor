@@ -3,31 +3,44 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
   <title>Benchmark dashboard</title>
   <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
 </head>
 <body>
   <main id="app">
-    <header class="topline">
+    <header class="topbar">
       <div>
         <h1>Benchmark live</h1>
-        <div id="batch" class="muted">connecting…</div>
+        <p id="batch" class="subtitle">connecting…</p>
       </div>
-      <div id="refresh" class="badge">read-only</div>
+      <div id="refresh" class="updated">Connecting…</div>
     </header>
+
     <div id="warnings" class="warnings" hidden></div>
-    <section id="cards" class="cards" aria-label="Batch totals"></section>
-    <section class="board" aria-label="Seeds">
-      <div class="section-head"><h2>Seeds</h2><span class="muted" id="board-note"></span></div>
-      <div id="seeds" class="seed-grid"></div>
+    <section class="panel scoreboard" aria-labelledby="score-heading">
+      <div class="section-heading">
+        <h2 id="score-heading">Seed board</h2>
+        <span class="section-note"><span id="board-note"></span> · <span id="seed-legend">Blue live · green current · red baseline · amber tie</span></span>
+      </div>
+      <div id="score" class="score-cards"></div>
+      <div id="seed-strip" class="seed-grid"></div>
     </section>
-    <section id="workers" class="workers" aria-label="Workers"></section>
-    <section class="ticker" aria-label="Anomalies">
-      <div class="section-head"><h2>Anomalies</h2><span class="muted">latest first</span></div>
-      <div id="anomalies" class="muted">none</div>
+
+    <section id="lanes" class="lanes" aria-label="Worker lanes">
+      <div class="panel loading">Loading local logs…</div>
     </section>
-    <footer class="footer">Loopback only · 10 s refresh · structured progress first; legacy verbose fallback is labelled</footer>
+
+    <section class="panel anomaly-panel" aria-labelledby="anomaly-heading">
+      <div class="section-heading">
+        <h2 id="anomaly-heading">Anomaly ticker</h2>
+        <span class="section-note">errors · not_followed · stalls/pauses · retries · searches</span>
+      </div>
+      <div id="ticker" class="ticker"></div>
+    </section>
+    <footer class="footer">Loopback read-only · 10 s refresh · hover charts for metric/source · structured progress first; legacy verbose labelled</footer>
+    <noscript>JavaScript is required for the 10-second refresh and SVG charts.</noscript>
   </main>
-  <script src="/app.js"></script>
 </body>
 </html>
