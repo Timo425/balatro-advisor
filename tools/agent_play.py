@@ -360,7 +360,11 @@ class Agent:
         for attempt in range(2):
             if self.session is None or not self.session.alive():
                 try:
-                    intro = self._start()
+                    try:
+                        intro = self._start()
+                    except (self.NotStarted, OSError) as e:  # Vibe hung once as it set its mode (2026-12-24), the next start fine
+                        print(f"  the agent's session didn't start ({e}): once more", flush=True)
+                        intro = self._start()
                 except (self.NotStarted, OSError) as e:  # OSError: the sandbox ended before Vibe answered
                     # a run the agent can't take part in isn't this experiment: stop it rather than play the advisor's picks
                     raise ModelGone(f"the agent's {self.cli} session didn't start: {e}")

@@ -101,6 +101,20 @@ class NotTheModels(unittest.TestCase):
             self.ask(a)
         self.assertEqual(stop.exception.code, play.GONE)  # bench_split pauses on it
 
+    def test_a_start_that_fails_once_is_tried_again_and_twice_is_a_model_gone(self):
+        play, a = self.agent(iter(["MOVE: 0"]))
+        fails = iter([True, False, True, True])
+
+        def start(session):
+            if next(fails):
+                raise a.NotStarted("timeout")
+            return session
+        a.Session.start = start
+        self.assertEqual(self.ask(a), 0)
+        a.session = None
+        with self.assertRaises(play.ModelGone):
+            self.ask(a)
+
     def test_the_move_a_reply_ends_on_is_played(self):
         play, a = self.agent(iter(["MOVE: 0 would keep the money, but\nMOVE: 1\nWHY: the tag\nPLAN: ="]))
         self.assertEqual((self.ask(a), a.moves[-1][2]), (1, "the tag"))
