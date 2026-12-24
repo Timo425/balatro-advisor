@@ -8,6 +8,38 @@ next chat needs. Nothing here is a card or a rule; a finished card itself is in 
 
 **Where it lived before (for digging).** Until 2026-12-04 the queue was the owner's Obsidian note `Arvutimängud/Balatro/advisor-queue.md` (started 2026-10-22; every edit is in the vault's git backup, vault note `Linux/Linux Mint/obsidian-git-setup.md`), with local chats' claims as files in the vault's `Arvutimängud/Balatro/advisor-active/` and cloud sessions' claims and finished-card results in the private fixtures repo's `cloud-outbox/` (its git log). A card cut before then, and the claims and results of that time, are found there, not in this repo's history. The Obsidian note is now a read-only copy of this file (`tools/queue-copy.sh`). Why it moved: docs/decisions.md D23.
 
+## The direction check of 2026-12-24
+
+Main PC, read at 602081d. 13 titles finished since 2026-12-23:
+
+- The workflow's search and record steps name the design archive
+- The history judge leans to the depth it runs at
+- What a shop's "shop options" step spends a third of the shop on
+- Best play's round cap at 3,200
+- Bot runs on rented Colab machines: the pilot, then a batch split between them and the main PC
+- Fix-forward after 682b2bc: the hand planets go to by Ante 8 read without this ante's boss; what a price costs by Ante 8 traced (gap 12, gap 17)
+- The hands' times played valued (gap 18's rest)
+- Typical hands moved on by the engine's own after-hand step
+- The live page says less: every text cut to what the player acts on
+- Copy-joker boards' analysis time: score a copy's moves only where they can change the hand
+- A joker's sale as a board step: Invisible Joker's copy in the row, its charge grown (gap 33's "Left", gap 36 (e))
+- A check's before-side reused when its code was already run
+- By Ante 8's rounds, the joker pool's screen and refine and the look-ahead at half, where no pick is judged worse
+
+**Benchmark.** no rerun (2026-12-24). The last batch, 412d099 (4 of 25 won, mean ante 5.76), was replayed on 602081d's advice for its 7 shortest seeds: 1 plays differently (BAVANG04, one reroll fewer at Ante 2). Later antes and hands inside a blind weren't replayed; the commits since moved few picks there by their own checks. A new batch is worth its hours once the advice cards claimed on 2026-12-24 have landed. Read it then as a new baseline: it also has the bot's card-order fix (89a30d6), and 3 of 412d099's lost runs died on a hand played in the wrong order.
+
+**Timing.** On timo-PC at 602081d, with other work running (load 11.7 at the start): hands 20.4 of 40 s, shops 68.4 of 165 s, both inside the ceilings (17.9 and 65.3 s at 99e2c86).
+
+**The owner's play.** None since BAVANG15 (triaged).
+
+**Moved up, from parked:** Loyalty Card's turn (a joker on sale read as nearly worthless in all 45 saved states offering it); the history judge on each pick's own target (above gap 4's card, whose picks it can't judge today); a blind's quick pass without the planets you don't hold (hands 12% sooner on the cloud VM); what the live page can't say yet (the owner's own ask).
+
+**Moved up, already placed:** gap 39 (j) and then (k), ahead of the other skip cards (10 near-hopeless skips in 6 of the batch's 25 runs, all 6 dead that ante; 2 more runs dead at Ante 1 after a skip for money); By Ante 8 against the final bosses (9 of 25 runs reached Ante 8, 5 lost there); the bot's money by ante; the bot's refused Negative jokers (4 in 3 of 25 runs).
+
+**Down:** what's left of gap 31: its count is done, 3 refusals in 2 of 25 runs.
+
+**Left where they are.** The other nine newly parked cards: rare (an Invisible Joker on offer; the fix-forwards after ba61986, 390a87b and f25c77d), not shown better (Supernova in Best play), texts (after b86f4db), covered by gap 4's card first (Best play's tarot target), or speed to look at again once the simulated rounds are faster (the tarots raced in every shop, the rounds past 1,024). "Every deck" keeps its place: it waits for Anaglyph Deck's tags wherever it stands. Claimed cards weren't moved.
+
 ## The direction check of 2026-12-23
 
 Main PC, read at ff33367, on the owner's word: is the queue ready for 10-20 cloud sessions at once? It wasn't: above "Found along the way" no card a cloud session could take was free. 10 titles finished since 2026-12-22:
