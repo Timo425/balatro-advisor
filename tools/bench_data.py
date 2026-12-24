@@ -9,6 +9,7 @@ labelled fallback.  Nothing here creates a directory or writes a batch file.
 import collections
 import copy
 import json
+import math
 import os
 import pathlib
 import re
@@ -874,7 +875,8 @@ def load_split(split_dir, data_dir=DATA):
             cells.append((seed, task, {**record, "_task": task, "_worker": record.get("_machine"), "_live": False}))
     active = any(t.get("state") in ("waiting", "playing") for t in state.get("tasks") or []) or any(state.get("machines", {}).values())
     return {"label": label, "state": state, "records": list(canonical.values()), "cells": cells,
-            "active": active, "pilot": bool(state.get("pilot")), "split_dir": split_dir, "all_records": records}
+            "active": active, "pilot": bool(state.get("pilot")), "split_dir": split_dir,
+            "usage_dir": split_dir, "all_records": records}
 
 
 def load_canonical(label, data_dir=DATA, directory=None):
@@ -907,7 +909,8 @@ def load_canonical(label, data_dir=DATA, directory=None):
         cells.extend(live.values())
     return {"label": label, "state": {}, "records": list(selected.values()), "cells": cells,
             "active": any(record.get("_live") for _, _, record in cells), "pilot": False,
-            "split_dir": None, "all_records": all_records}
+            "split_dir": None, "usage_dir": pathlib.Path(directory) if directory else None,
+            "all_records": all_records}
 
 
 def load_source(source, data_dir=DATA):
@@ -950,6 +953,51 @@ def _comparison(record, baseline):
 def _public_record(record):
     return {key: record.get(key) for key in ("time", "won", "ante", "minutes", "ended", "errors", "jokers", "shop_money", "not_followed", "agent")
             if key in record}
+
+
+def _colab_usage_records(directory):
+    """Valid account samples in append order; missing and corrupt optional data stay quiet."""
+    if not directory:
+        return []
+    records = []
+    for raw in read_jsonl(pathlib.Path(directory) / "colab_usage.jsonl"):
+        balance = _number(raw.get("balance"))
+        if balance is None or not math.isfinite(balance):
+            continue
+        rate = _number(raw.get("rate_per_hr"))
+        if rate is not None and (not math.isfinite(rate) or rate < 0):
+            rate = None
+        active = _number(raw.get("active_assignments"))
+        if active is not None and (not math.isfinite(active) or active < 0 or int(active) != active):
+            active = None
+        timestamp = _number(raw.get("ts"))
+        records.append({"ts": float(timestamp) if timestamp is not None and math.isfinite(timestamp) else None,
+                        "balance": float(balance),
+                        "rate_per_hr": float(rate) if rate is not None else None,
+                        "active_assignments": int(active) if active is not None else None})
+    return records
+
+
+def _colab_usage_card(directory):
+    records = _colab_usage_records(directory)
+    if not records:
+        return None
+    first, latest = records[0], records[-1]
+    delta = max(0.0, first["balance"] - latest["balance"])
+    topped_up = any(later["balance"] > earlier["balance"] for earlier, later in zip(records, records[1:]))
+    details = [f"−{delta:.2f} CU session"]
+    if topped_up:
+        details.append("top-up")
+    if latest["rate_per_hr"] is not None:
+        details.append(f"{latest['rate_per_hr']:.2f} CU/hr")
+    tooltip = (f"Account-wide Colab: first {first['balance']:.2f} CU, latest {latest['balance']:.2f} CU; "
+               "session delta is first − latest in this batch folder, clamped at 0")
+    if topped_up:
+        tooltip += "; top-up detected during the session"
+    if latest["active_assignments"] is not None:
+        tooltip += f"; active assignments: {latest['active_assignments']}"
+    return {"id": "colab", "label": "COLAB", "value": f"{latest['balance']:.2f} CU",
+            "detail": " · ".join(details), "tooltip": tooltip}
 
 
 def _cost(cells):
@@ -1202,6 +1250,9 @@ def build_payload(source, baseline=None, data_dir=DATA):
     cost = _cost(cells)
     if cost:
         cards.append(_cost_card(cost))
+    usage_card = _colab_usage_card(loaded.get("usage_dir"))
+    if usage_card:
+        cards.append(usage_card)
     workers = []
     worker_ids = sorted({cell["worker"] for cell in public_cells if cell["worker"]}
                         | {worker for worker in (state.get("machines") or {}) if worker},

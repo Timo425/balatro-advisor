@@ -33,6 +33,7 @@ button, select { font: inherit; max-width: 100%; }
 .score-card .value { display: block; margin-top: 2px; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .score-card .detail { color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
 .score-card.has-tooltip { cursor: help; }
+.score-card.colab .value { color: var(--pc); }
 #refresh { border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--muted); font-size: 11px; }
 
 .seed-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(36px, 1fr)); gap: 4px; width: 100%; min-width: 0; }

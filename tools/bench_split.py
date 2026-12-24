@@ -693,7 +693,7 @@ class Colab:
         if not r:
             return "none"
         self.dest().mkdir(parents=True, exist_ok=True)
-        shutil.copytree(got / "bot-colab", self.dest(), dirs_exist_ok=True)
+        shutil.copytree(got / "bot-colab", self.dest(), dirs_exist_ok=True, ignore=cr.USAGE_IGNORE)
         shutil.rmtree(got)
         sp.done(t, r, self.dest() / "shops" / pathlib.PurePosixPath(r["states"]).name)
         return "home"
@@ -955,6 +955,8 @@ def main():
         sp.say(f"{label}: resumed, {sp.left()} left to hand out")
     if cli == "claude" and len(slots) > 1:
         cr.claude_token(sp.s["account"])  # fails before a machine is taken
+    if len(slots) > 1:
+        cr.start_usage_tracking(sp.dir / cr.USAGE_SIDECAR)
     prepare(sp)
     dash_reference = start_dashboard(sp, a.dash_port, a.no_dash)
     if dash_reference:

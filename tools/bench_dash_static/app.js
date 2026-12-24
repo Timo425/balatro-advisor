@@ -69,7 +69,7 @@
   function renderCards(data) {
     const root = byId("score");
     root.style.setProperty("--card-count", Math.max(1, data.cards.length));
-    root.innerHTML = data.cards.map(card => `<div class="score-card${card.tooltip ? " has-tooltip" : ""}" title="${esc(card.tooltip || card.detail || "")}">
+    root.innerHTML = data.cards.map(card => `<div class="score-card${card.id === "colab" ? " colab" : ""}${card.tooltip ? " has-tooltip" : ""}" title="${esc(card.tooltip || card.detail || "")}">
       <span class="label">${esc(card.label)}</span>
       <span class="value">${esc(card.value)}</span>
       <span class="detail">${esc(card.detail)}</span>

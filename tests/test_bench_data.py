@@ -6,9 +6,11 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import bench_data as bd  # noqa: E402
+import colab_run as cr  # noqa: E402
 
 
 def run(label, seed, ante=3, won=False, at=1, **more):
@@ -396,6 +398,91 @@ class Payloads(unittest.TestCase):
             before = tree_hash(root)
             bd.build_payload({"type": "split", "path": split}, data_dir=data)
             self.assertEqual(tree_hash(root), before)
+
+
+class ColabUsage(unittest.TestCase):
+    def test_sidecar_parsing_skips_corrupt_records_and_summarizes_latest(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "colab_usage.jsonl"
+            path.write_text("".join((json.dumps({"ts": 1, "balance": 100, "rate_per_hr": 3.43, "active_assignments": 1}) + "\n",
+                                      "{corrupt\n",
+                                      json.dumps({"ts": 2, "balance": "98"}) + "\n",
+                                      json.dumps({"ts": 3, "balance": 96.5, "rate_per_hr": 0.26, "active_assignments": 2}) + "\n",
+                                      '{"ts":')))
+            records = bd._colab_usage_records(d)
+            self.assertEqual(len(records), 2)
+            self.assertEqual((records[0]["balance"], records[-1]["balance"]), (100, 96.5))
+            card = bd._colab_usage_card(d)
+            self.assertEqual(card["value"], "96.50 CU")
+            self.assertEqual(card["detail"], "−3.50 CU session · 0.26 CU/hr")
+            self.assertIn("Account-wide", card["tooltip"])
+            self.assertIn("active assignments: 2", card["tooltip"])
+
+    def test_top_up_clamps_negative_delta_and_is_disclosed(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "colab_usage.jsonl"
+            rows = [{"ts": 1, "balance": 100, "rate_per_hr": 3.43, "active_assignments": 1},
+                    {"ts": 2, "balance": 125, "rate_per_hr": 3.43, "active_assignments": 1},
+                    {"ts": 3, "balance": 110, "rate_per_hr": 0.26, "active_assignments": 0}]
+            path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            card = bd._colab_usage_card(d)
+            self.assertEqual(card["value"], "110.00 CU")
+            self.assertEqual(card["detail"], "−0.00 CU session · top-up · 0.26 CU/hr")
+            self.assertIn("top-up detected", card["tooltip"])
+            rows[-1]["balance"] = 90
+            path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            card = bd._colab_usage_card(d)
+            self.assertEqual(card["detail"], "−10.00 CU session · top-up · 0.26 CU/hr")
+            self.assertIn("top-up detected", card["tooltip"])
+
+    def test_missing_corrupt_and_nonfinite_sidecars_produce_no_card(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(bd._colab_usage_card(d))
+            path = Path(d) / "colab_usage.jsonl"
+            path.write_text('{corrupt\n[]\n{"balance": NaN}\n{"balance": "90"}\n')
+            self.assertIsNone(bd._colab_usage_card(d))
+
+    def test_payload_adds_colab_only_when_valid_and_never_calls_cli_or_network(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            data, split = root / "data", root / "split"
+            write_runs(data / "bot", [run("bench-gold-old", "BAVANG01", at=1)])
+            split.mkdir()
+            (split / "state.json").write_text(json.dumps({"label": "bench-gold-new", "args": ["--bench"],
+                "machines": {}, "tasks": [{"seed": "BAVANG01", "state": "waiting", "tries": 0}]}))
+            source = {"type": "split", "path": split}
+            with mock.patch.object(cr, "colab", side_effect=AssertionError("dashboard invoked Colab")), \
+                    mock.patch("subprocess.run", side_effect=AssertionError("dashboard spawned a process")), \
+                    mock.patch("subprocess.Popen", side_effect=AssertionError("dashboard spawned a process")), \
+                    mock.patch("urllib.request.urlopen", side_effect=AssertionError("dashboard used the network")), \
+                    mock.patch("http.client.HTTPSConnection", side_effect=AssertionError("dashboard used the network")):
+                before = bd.build_payload(source, baseline="none", data_dir=data)
+                self.assertNotIn("colab", {card["id"] for card in before["cards"]})
+                rows = [{"ts": 1, "balance": 100, "rate_per_hr": 3.43, "active_assignments": 1},
+                        {"ts": 2, "balance": 97.5, "rate_per_hr": 0.26, "active_assignments": 1}]
+                (split / "colab_usage.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+                tree_before = tree_hash(root)
+                after = bd.build_payload(source, baseline="none", data_dir=data)
+                self.assertEqual(tree_hash(root), tree_before)
+                self.assertEqual(after["cards"][:-1], before["cards"])
+                self.assertEqual(after["cards"][-1]["id"], "colab")
+                self.assertEqual(after["cards"][-1]["value"], "97.50 CU")
+                self.assertEqual(after["cards"][-1]["detail"], "−2.50 CU session · 0.26 CU/hr")
+                (split / "colab_usage.jsonl").write_text("{corrupt\n")
+                corrupt = bd.build_payload(source, baseline="none", data_dir=data)
+                self.assertEqual(corrupt["cards"], before["cards"])
+
+    def test_standalone_directory_uses_its_own_sidecar(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            canonical = root / "bot-colab-test"
+            write_runs(canonical, [run("bench-gold-local", "BAVANG01", at=1)])
+            (canonical / "colab_usage.jsonl").write_text(json.dumps(
+                {"ts": 1, "balance": 42.5, "rate_per_hr": 0.26, "active_assignments": 1}) + "\n")
+            payload = bd.build_payload({"type": "label", "label": "bench-gold-local", "directory": canonical},
+                                       baseline="none", data_dir=root)
+            card = next(card for card in payload["cards"] if card["id"] == "colab")
+            self.assertEqual((card["value"], card["detail"]), ("42.50 CU", "−0.00 CU session · 0.26 CU/hr"))
 
 
 if __name__ == "__main__":

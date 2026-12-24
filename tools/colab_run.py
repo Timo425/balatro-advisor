@@ -70,14 +70,18 @@ machine (2026-12-18).
 """
 import argparse
 import atexit
+import json
+import math
 import os
 import pathlib
+import re
 import shlex
 import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
@@ -94,6 +98,10 @@ VIBE_VERSION = max((p.name for p in (HOME / ".t3/tools/mistral-vibe").glob("[0-9
 SESSION = "bavrun"
 PROBE = False  # --probe
 POLL_S = 180
+USAGE_INTERVAL_S = 180
+USAGE_TIMEOUT_S = 5
+USAGE_SIDECAR = "colab_usage.jsonl"
+USAGE_IGNORE = shutil.ignore_patterns(USAGE_SIDECAR)
 DASH_REFERENCES = {}
 DASH_DISABLED = False
 DASH_PORT = 8765
@@ -272,14 +280,127 @@ os.execvpe(a[i], a[i:], env)
 '''
 
 
-def colab(*args, timeout=600, stdin=None):
+def colab(*args, timeout=600, stdin=None, null_stdin=False):
     """A `colab` command: (exit code, output). A call that hangs (seen 2026-12-19: an exec that never
     started on the machine) comes back as code 124 and "colab timed out", for the caller to retry."""
+    kwargs = {"capture_output": True, "text": True, "timeout": timeout}
+    if null_stdin:
+        kwargs["stdin"] = subprocess.DEVNULL  # usage sampling must never answer an OAuth/keyring prompt
+    else:
+        kwargs["input"] = stdin
     try:
-        r = subprocess.run(["colab", *args], input=stdin, capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(["colab", *args], **kwargs)
     except subprocess.TimeoutExpired:
         return 124, f"colab {args[0]} timed out"
     return r.returncode, (r.stdout + r.stderr).strip()
+
+
+def parse_colab_usage(output):
+    """The three numeric lines of `colab usage`, or None when its shape changed."""
+    if not isinstance(output, str):
+        return None
+    number = r"(-?\d+(?:\.\d+)?)"
+    patterns = (rf"Current balance:\s*{number}\s+compute units",
+                rf"Usage rate:\s*{number}/hr",
+                r"Active assignments:\s*(\d+)")
+    matches = [re.search(pattern, output, re.I) for pattern in patterns]
+    if not all(matches):
+        return None
+    balance, rate = (float(matches[index].group(1)) for index in (0, 1))
+    if not math.isfinite(balance) or not math.isfinite(rate):
+        return None
+    return {"balance": balance, "rate_per_hr": rate, "active_assignments": int(matches[2].group(1))}
+
+
+def sample_colab_usage(path, timeout=USAGE_TIMEOUT_S):
+    """Best-effort one-line account sample; no output or failure escapes into the batch."""
+    try:
+        code, output = colab("usage", timeout=timeout, null_stdin=True)
+        if code:
+            return False
+        parsed = parse_colab_usage(output)
+        if parsed is None:
+            return False
+        record = {"ts": time.time(), **parsed}
+        path = pathlib.Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as sidecar:
+            sidecar.write(json.dumps(record, separators=(",", ":")) + "\n")
+        return True
+    except Exception:
+        return False
+
+
+def spawn_usage_sample(path, timeout=USAGE_TIMEOUT_S):
+    """One detached final sample: no batch wait, terminal, output, or credential-bearing argument."""
+    try:
+        subprocess.Popen([sys.executable, str(pathlib.Path(__file__).resolve()), "--usage-sample-only",
+                          str(pathlib.Path(path)), str(float(timeout))],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True, close_fds=True)
+        return True
+    except Exception:
+        return False
+
+
+class UsageTracker:
+    """Daemon start/periodic samples and a detached exit sample; batch threads never wait."""
+
+    def __init__(self, path, interval=USAGE_INTERVAL_S, timeout=USAGE_TIMEOUT_S):
+        self.path = pathlib.Path(path)
+        self.interval = max(0.01, float(interval))
+        self.timeout = max(0.05, float(timeout))
+        self._wake = threading.Event()
+        self._lock = threading.Lock()
+        self._closed = False
+        self._thread = None
+
+    def _sample(self):
+        try:
+            sample_colab_usage(self.path, timeout=self.timeout)
+        except Exception:
+            pass
+
+    def _run(self):
+        try:
+            while not self._wake.is_set():
+                self._sample()
+                self._wake.wait(self.interval)
+        except Exception:
+            return
+
+    def start(self):
+        try:
+            with self._lock:
+                if self._closed or (self._thread and self._thread.is_alive()):
+                    return self
+                self._wake.clear()
+                self._thread = threading.Thread(target=self._run, name="colab-usage", daemon=True)
+                self._thread.start()
+        except Exception:
+            self._thread = None
+        return self
+
+    def close(self):
+        try:
+            with self._lock:
+                if self._closed:
+                    return
+                self._closed = True
+                self._wake.set()
+            spawn_usage_sample(self.path, timeout=self.timeout)
+        except Exception:
+            pass
+
+
+def start_usage_tracking(path):
+    """Start optional account sampling and final-on-exit registration, contained completely."""
+    try:
+        tracker = UsageTracker(path).start()
+        atexit.register(tracker.close)
+        return tracker
+    except Exception:
+        return None
 
 
 def sh_retried(session, script, timeout=120, tries=3):
@@ -435,7 +556,7 @@ def pack(clis, commit, series):
     root.mkdir(parents=True)
     pack_game(root)
     if DEST.exists():
-        shutil.copytree(DEST, root / "bot-colab")
+        shutil.copytree(DEST, root / "bot-colab", ignore=USAGE_IGNORE)
     (root / "setup.sh").write_text(setup_script(commit, clis))
     (root / "run.sh").write_text(RUN.replace("{runs}", run_lines(series, PROBE)).replace("{token_env}", TOKEN_READ))
     if PROBE:
@@ -514,7 +635,7 @@ def pull(session):
             print(colab("stop", "-s", session)[1].splitlines()[-1])
             sys.exit(f"the pull holds the Claude token ({', '.join(leaked[:5])}): nothing kept, the machine stopped")
         DEST.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(got / "bot-colab", DEST, dirs_exist_ok=True)
+        shutil.copytree(got / "bot-colab", DEST, dirs_exist_ok=True, ignore=USAGE_IGNORE)
         print(f"runs pulled into {DEST}")
         if '"strategy": "agent"' in (DEST / "runs.jsonl").read_text() if (DEST / "runs.jsonl").is_file() else False:
             print("An LLM run: record it as a row in the vault note Arvutimängud/Balatro/advisor-bot-benchmark.md, "
@@ -668,8 +789,12 @@ def main():
     PROBE = a.probe
     DASH_DISABLED, DASH_PORT = a.no_dash, a.dash_port
     if a.stop:
-        return pull_and_stop(a.session)
+        try:
+            return pull_and_stop(a.session)
+        finally:
+            spawn_usage_sample(DEST / USAGE_SIDECAR)
     if a.attach:
+        start_usage_tracking(DEST / USAGE_SIDECAR)
         return watch(a.session)
     if a.check_claude:
         return check_claude(a.session if a.session != SESSION else "bavcheck", a.claude_account)
@@ -699,6 +824,7 @@ def main():
         (c, [x if bare[i - 1:i] != ["--label"] else f"{x}-{m}" for i, x in enumerate(bare)] + ["--agent-cli", c, "--agent-model", m])
         for c, m in entries]
     models = [m for _, m in entries]
+    start_usage_tracking(DEST / USAGE_SIDECAR)
     parts = pack(clis, commit, series)
     code, listed = colab("sessions")
     if f"[{a.session}]" in listed:
@@ -731,4 +857,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 4 and sys.argv[1] == "--usage-sample-only":
+        sample_colab_usage(sys.argv[2], timeout=float(sys.argv[3]))
+    else:
+        main()
