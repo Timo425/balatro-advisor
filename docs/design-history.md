@@ -1445,7 +1445,7 @@ at the end of this section with the next number.
   test; Straight boards were called a lead, on a split of 13 picks from 7 seeds with a hand type that
   names Straight where hardly one was played; boards where skipping ranks under 0.05 were called as good
   as lost, and 4 of those 8 picks are in runs the owner won. Not measured: what a deck shape is worth by
-  Ante 8 (the queue's "Gap 27's deck half"). Rows, scripts and what wasn't kept: the fixtures repo's
+  Ante 8 (since: H98). Rows, scripts and what wasn't kept: the fixtures repo's
   `patches/deck-shaping-count-2026-12-21.*`.
 
 ### H88
@@ -2195,6 +2195,55 @@ at the end of this section with the next number.
   Not measured: the bot's runs; what a tenth less work changes under its work budgets or the page's
   30 s limit. Raw runs: the fixtures repo's `reviews/half-budgets-2026-12-23/`; the change as it stood:
   `patches/by-ante-8-24-rounds-2026-12-24.patch`.
+
+### H98
+
+- **Measured 2026-12-24, nothing built** (gap 27's deck half; on 602081d, a cloud VM): is a tarot that
+  shapes the deck worth more by Ante 8 when the steps still to come are counted? The advice reads each
+  one alone, on the deck as it is.
+  **How:** the 80 packs of the count of 2026-12-21 (H87) where the owner took a card that shapes the
+  deck (27 runs, Antes 2-8). In the 67 that offered a tarot or seal with a certain effect on chosen
+  cards, each such card was used first, on the targets the advice's race picks and on those that go
+  furthest toward the shape (the owner's own targets weren't played). Then 3, 6 or 12 later steps were
+  played on the deck with it and on the deck without it, from the same draws (they part once the decks
+  differ in size, as after The Hanged Man). A step is the one of three random tarots that goes furthest
+  toward the shape (Death, Strength, The Hanged Man, the suit tarots). Shapes: the two commonest suits,
+  the three commonest ranks, the fullest window of five ranks; after a first card, the two of these that
+  read best without it. Scored on the advice's projection to Ante 8 (`LongRun::deck_stats_n`; without
+  what `deck_value` adds to it: Blue Seal planets, the cards' money, Glass breaking), the planets on
+  today's main hand or the hand the shape builds; the best chosen on half the rounds and read on the
+  other half. 800 rounds a deck, or 100 on each of 8 built ones. In log points (1 is about 1%; 38 is
+  46%), the errors with a run's packs taken together.
+
+  | taken first | read alone | change with 3 later steps | with 6 | with 12 |
+  |---|---|---|---|---|
+  | a card that shapes the deck (104) | +2.3 | +0.2 ± 0.3 | +0.6 ± 0.3 | +0.5 ± 0.4 |
+  | of them, it could step toward a shape played (63) | | +0.5 ± 0.3 | +0.7 ± 0.4 | +0.9 ± 0.5 |
+  | an enhancement or a seal (81) | +2.3 | −0.1 ± 0.2 | +0.2 ± 0.2 | +0.5 ± 0.4 |
+
+  Death shows nothing (0.0 ± 0.4 with 6, 29 cards). The Hanged Man alone reads +2.2 ± 1.1 (18 cards),
+  the other six +0.3 ± 0.2: a lead at most, one of seven cards looked at. The rank takes the square
+  root, so 0.7 is about 0.35% of an option's rank.
+  In the 60 packs where the owner's own card was one of these, analysed again on the same code, the
+  advice leads with it in 25, reads it within 3% of its best in 11 and lower in 24. Of those 24, which
+  need 7.6 to 422 points of By Ante 8 to come level, none gets within 3% on its own change against the
+  leader's with 3 or 6 later steps, and one does with 12 (BAVANG15 a6-r12's Strength: 7.7 of the 11.9 it
+  needs). Of the 11 already shown as ties, 3 would come level with 6; of the 25
+  led, 3 would lose the lead. A single pack's change is noisy by
+  about 3 points.
+  Aiming the first card at the shape instead of where the race puts it reads 1.5 ± 0.7 lower with six
+  steps after it.
+  **Can the measure see steps build on each other?** Yes: the later steps alone add 6.9, 16.0 and 37.6
+  after 3, 6 and 12, so 2.3 a step at first and 3.6 a step from the seventh on; toward Spades on a plain
+  Ante 3 deck (BLZMQ7NJ a3-r6) 3, 15 and 47 after 6, 12 and 24. The owner's 11 runs at Ante 8 or later
+  had used 2-15 cards that shape the deck, 8 at the median, 0.3-1.6 an ante.
+  **What it can't show:** the later steps go where the shape says, not where the race would put them,
+  which reads better for the first card, so a deck built by the race may gain more; the simulated player
+  plays the shaped deck, and may play one worse than a person; the later jokers are stand-ins, none
+  bought for the shape; survival on the way isn't counted; Standard packs' cards and spectrals with
+  random results weren't tried. One analysis seed. Why the owner takes these cards more often than the
+  advice is still open (H87: part of it luck in the odds).
+  Scripts, the scratch diff and every output: the fixtures repo's `patches/gap27-deck-heading-2026-12-24*`.
 
 ## The parity tier's first run
 

@@ -556,9 +556,11 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
     - [H90](design-history.md#h90) 2026-12-23 (gaps 12, 17): the hand planets go to by Ante 8 is read
       on a boss's round without its rule, not off this ante's boss; what a price costs by Ante 8 swings with the
       money held, traced and left to its card.
+    - [H98](design-history.md#h98) 2026-12-24 (gap 27): a tarot that shapes the deck is worth about
+      the same by Ante 8 with later steps toward the shape as read alone: nothing built.
     - [H87](design-history.md#h87) 2026-12-21 (gaps 27, 7, 2): the owner's deck-shaping tarot and
       spectral picks counted against the advice's: it agrees less often there, part of it luck in
-      the odds; through the next boss its leaders mostly do better; nothing built, Ante 8 not measured.
+      the odds; through the next boss its leaders mostly do better; nothing built (Ante 8: H98).
     - [H84](design-history.md#h84) 2026-12-21 (gap 12): Paint Brush's extra card is counted, and
       its price takes most of it back; the picks there judged mixed (2 better, 2 worse, 6 within).
     - [H80](design-history.md#h80) 2026-12-11 (gap 27): from the second one on, an eternal on offer
@@ -4751,10 +4753,18 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    register: "Standard counted as 0"), though for a Straight deck it's the easiest way to add
    the ranks the shape needs (easier than for Four of a Kind: any rank in the window helps).
    Raised in play 2026-10-11 (Ante 5, The Order, Devious Joker and Card Sharp, a Death in an
-   Arcana pack: "no target" next to A♥ K♥ Q♥ J♥ and low cards in hand). The general fix, the
-   same as for jokers: the projection draws the deck changes the run is likely to find (the
-   tarots, spectrals and Standard pack cards in its pool, at their odds by the ante they'd
-   arrive), so a step is worth what it adds to where the deck is heading.
+   Arcana pack: "no target" next to A♥ K♥ Q♥ J♥ and low cards in hand). The general fix first named here,
+   the projection drawing the deck changes still to come so a step counts for where the deck is
+   heading, was measured 2026-12-24 and not built ([H98](design-history.md#h98)). On the packs
+   where the owner took a card that shapes the deck, such a card taken first (a suit tarot, Death,
+   Strength, The Hanged Man) is worth 0.6% ± 0.3% more by Ante 8 on average with six later steps
+   toward the deck's best shape than read alone, half that in the rank; Death nothing. In 24 packs
+   the advice ranks the owner's card over 3% under its best: six later steps bring none of them
+   within 3%, twelve bring one. Steps do build on each other, but slowly: about 2.3% each for the
+   first three, 3.6% each from the seventh to the twelfth, and the owner's runs that reach Ante 8
+   used eight such cards (the median), toward any shape. Read through the simulated player and the
+   long run's stand-in jokers, the later steps placed by the shape, not by the race; not measured:
+   spectrals with random results, a Standard pack's cards, jokers bought for the shape.
    Counted against the owner 2026-12-21 (at f6b8c4b's advice; rows and scripts in the fixtures
    repo's `patches/deck-shaping-count-2026-12-21.*`): their history shows 286 picks from Tarot
    and Spectral packs (41 seeds; over 30 are a Mega pack's second pick), 232 of them with a card on offer
@@ -4783,16 +4793,14 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    advice ranked Strength (0.694) under skipping (0.718) and its leader The Hierophant (0.757), and
    played out Strength adds 2.5% to the last blind's score on the owner's cards and 2.7% on the
    advice's, The Hierophant 1.4% (this ante's boss +0.3, −0.5 and −0.1 points). Not compared: the
-   10 led by another spectral, a money tarot or skipping. What a deck shape is worth by Ante 8 is
-   not measured: the judges stop at the next ante's boss, and runs would need the bot building
-   toward one first. The Straight split given here on 2026-12-21 (4 of 13 within 3%, every other
+   10 led by another spectral, a money tarot or skipping. The Straight split given here on 2026-12-21 (4 of 13 within 3%, every other
    board 42 of 67) is no lead for Straight decks: p is 0.06 before counting that six hand types
    were looked at (0.38 after), 3 of its 9 picks outside are one seed's (BLZMQ7NJ), and the hand
    type is the one with the largest share of the simulated points, which on an early board names a
    hand hardly played (Straights played by the pick: 0 on 35K1TYBU and MXW8ATQD, 1 on Q815VJET, 2
    on PSU5PB8E, all at level 1). Within Death and Strength alone the split is wider (8 of 9 outside
-   against 7 of 25, p 0.004), but on those same 7 seeds, by that same hand type, and found by looking. The queue's "Gap 27's deck half"
-   holds what's left.
+   against 7 of 25, p 0.004), but on those same 7 seeds, by that same hand type, and found by looking. Later steps
+   don't explain the difference as measured in H98 (above); what does, past luck in the odds (gap 7), is open.
    An eternal's slot is held for good, yet was compared only with the stand-ins (until the Done
    2026-12-11 lines below): fixture
    `shop_mail_in_eternal_full_board` (BAVANG09 a3-r8 at 0b4af1a: Mail-In Rebate, eternal, first

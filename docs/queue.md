@@ -38,6 +38,7 @@ Older checks and finished steps: [queue-history.md](queue-history.md). Words lik
 - *Not the bot's benchmark:* the LLM runs (BAVANG02's, and the batch started on 2026-12-24), 01b59e6's runs on BAVANG23 with a Blueprint and a Brainstorm added, and the runs set up from saved states for a8cc104 and 57dea21.
 
 Finished since the last direction check:
+Gap 27's deck half: tarots that build toward a hand, valued by where the deck is heading
 
 ## Queue
 
@@ -426,22 +427,6 @@ What it changes: no decision until step 3 (step 1 changes notes, labels and docs
 3. For each confirmed split, follow both choices to the win boss, the continuation policy fixed when testing the first choice (told apart from a policy-wide on/off comparison; the later offers in old saves are leads only, never the estimate): next-boss survival, stronger buys the open slot made possible, money and sales given up, ante reached, wins; each seed counted once; a weaker second-slot arm only on seeds where it decides differently. Repeated early losses not repaid say the charge is too strong; upgrades through the kept slot with a later survival or win edge that covers the early losses say it pays. Add seeds when the outcomes don't separate the two: no fixed seven-seed result guarantees the power.
 
 Test level 3, after step 2's level-1 screen. Done = the matched decisions, exclusions, per-seed outcomes and their uncertainty written in gap 27, and the charge kept, eased or reverted only as far as they support; otherwise marked provisional with the open comparison named.
-
-## Gap 27's deck half: tarots that build toward a hand, valued by where the deck is heading
-
-Where: any (bot runs for the proof)
-
-_Moved up 2026-12-23 by the direction check: what it waited for is done (the bot buys shop tarots that go on cards, d816bc2). The owner takes such a card in 80 of the 232 pack picks that offer one and the advice often ranks it lower. Not beside "The hands' times played valued" (the projection); measure what it can be worth before building._
-
-_In play: one Death or Strength looks like nothing much, though a few of them together make the deck._
-
-_Found 2026-12-21 by "Tarots and spectrals that shape the deck toward one hand: the owner's picks against the advice's": docs/design.md gap 27, "Counted against the owner 2026-12-21". Amended 2026-12-22: not a lead about Straight decks (there: why that split doesn't hold up), and moved below the card it waits on._
-
-Worth: by Ante 8 not measured, and that is all this card is about. What is known: the owner took such a card in 80 of the 232 pack picks that offered one; 34 read more than 3% under the advice's best, 26 of them where skipping ranks 0.05 or more, 9% short at the median (part of it luck: gap 7). Through the next ante's boss the advice's leader mostly does better.
-
-What's wrong: each deck change is valued alone, on the deck as it is. The change: gap 27's general fix, the projection drawing the deck changes the run is likely to find (tarots, spectrals, Standard pack cards at their odds).
-
-Proof: the shop judge stops before the effect shows, so whole runs, on the seeds where the change moves the bot's picks. What the bot must act on first: it picks a pack's tarot or spectral that goes on cards, on the cards the advice names, but leaves a shop's (`tools/botrun.py` `why_not_tarot`), and the projection's finds come from shops too: the card in the `After:` line.
 
 ## By Ante 8 against the final bosses: the long run sees the boss the board must beat to win
 
