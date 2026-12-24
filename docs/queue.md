@@ -41,6 +41,7 @@ Finished since the last direction check:
 What's left of gap 21: the edition tags' joker as the shop makes it, one projection for a tag's jokers
 Gap 27's deck half: tarots that build toward a hand, valued by where the deck is heading
 The bot buys both jokers of a pair
+By Ante 8 against the final bosses: the long run sees the boss the board must beat to win
 
 ## Queue
 
@@ -428,29 +429,6 @@ What it changes: no decision until step 3 (step 1 changes notes, labels and docs
 
 Test level 3, after step 2's level-1 screen. Done = the matched decisions, exclusions, per-seed outcomes and their uncertainty written in gap 27, and the charge kept, eased or reverted only as far as they support; otherwise marked provisional with the open comparison named.
 
-## By Ante 8 against the final bosses: the long run sees the boss the board must beat to win
-
-Where: any (the owner's and the bot's saved shops)
-
-_Moved up 2026-12-24 by the direction check: 9 of the 412d099 batch's 25 runs reached Ante 8 and 5 of them lost there, 3 to Violet Vessel (their last skip-or-play read 0%, 1% and 24%); 3 of the owner's 10 that got there lost too. Step 2 says what it could be worth before anything is built. Not beside "Loyalty Card's turn in the rounds ahead" or "Gros Michel's break in the long run" once either builds (`LongRun`)._
-
-_In play: what you buy at Antes 5 and 6 is read for a stronger board, not for whether it can beat the last boss._
-
-_Amended 2026-12-05 by the owner's BAVANG15 run: at Ante 6 with $72 the shop's top was leaving, and the owner asked "does the advisor show in some way how strong my joker board is for ante 8 boss? because if the eye is 78%, ante 8 must be rough and i should dig a bit more". They also named "win conditions" (a Double Tag on an Orbital Full House, Blackboard): the jumps in the Ante 8 boss's chance a run steers toward. Both are this card's question, the second seen from the page: where the board stands against the boss it must beat._
-
-_Found 2026-11-22 by "The next ante's boss read as the game draws it", from the owner's words of 2026-11-19 ("a better player than me or the bot could already anticipate earlier which of the ante 8 blinds they actually have chance to beat and play these odds and prepare accordingly"). Since that card the next ante's boss is the one the game draws (at Ante 7 a showdown boss, Violet Vessel 1 time in 5), but at Antes 5-6 only the long run (By Ante 8) could see a final boss the board can't beat, and it plays its rounds with no boss and no target (`value.rs` `long_spec`): what it values is strength, not getting through Ante 8's boss. docs/design.md gap 13's general fix (the projection's horizon is the run's end) is the same work (gap 13 (b)). Changes valuation (the long run)._
-
-Worth: 10 of the owner's 52 runs reached Ante 8 (7 won, 3 not: GA74B7U3 lost at Amber Acorn; tools/status.py 2026-11-22); the bot's runs on recent code end there on 2 of 3 seeds (Q815VJET at Violet Vessel). How far a pick at Antes 5-6 moves: not measured.
-
-Prompt:
-```
-1. Read docs/design.md gap 13 (its general fix and (b)), `value.rs` `LongRun` and `long_spec`, `next_boss_pool` and `Scores::mixed` (the next ante read over the bosses the game can draw).
-2. Diagnose first (CLAUDE.md "Refining the advice" step 2): on the owner's and the bot's shops at Antes 5-6, how By Ante 8 ranks options against a projection that must also get through Ante 8's boss (the five showdown bosses, each as likely); say what it can be worth at most before building.
-3. If worth it: the long run's horizon is the run's end, its last round Ante 8's boss over the showdown pool, and what's past it counts nothing; prove per step 4 (its effect lies past the next ante's boss: runs on seeds that reach Ante 8).
-
-Done = By Ante 8 values getting through Ante 8's boss, or the card closed with the evidence that it moves nothing. Claim it by the queue header's rule; finishing, delete your claim file.
-```
-
 ## The bot's money by ante on today's code: a ledger of what comes in and goes out
 
 Where: any (the batch's runs, in the data repo)
@@ -672,7 +650,7 @@ Worth: The Mouth in the owner's saved in-blind states: not counted; one state me
 
 Where: any (the snapshot, `shop_picks` on the shops that offer or own one)
 
-_Moved up 2026-12-24 by the direction check: a joker on sale read as nearly worthless by mistake, not by a close call, in all 45 saved states that offer it (8 seeds). Not beside the card below or "By Ante 8 against the final bosses" once either builds (`LongRun`)._
+_Moved up 2026-12-24 by the direction check: a joker on sale read as nearly worthless by mistake, not by a close call, in all 45 saved states that offer it (8 seeds). Not beside the card below once either builds (`LongRun`)._
 
 _In play: a plain Loyalty Card in the shop is read as if its ×4 never came, so the advice tells you to pass on a joker worth about half your score again; one you own, or one the shops could still show, reads strong or worthless by where its count stands now._
 
@@ -686,7 +664,7 @@ What's wrong: every simulated round starts from the board as it is now (gap 28),
 
 Where: any (the owner's and the bot's saved shops)
 
-_Moved up 2026-12-23 by the direction check: a rule of the game the advice ignores on a common joker: owned in 433 of the owner's 6,533 saved states (12 of 53 runs) and 701 of the advisor bot's on the main PC (11 seeds). Not beside "By Ante 8 against the final bosses" once either builds (`LongRun`)._
+_Moved up 2026-12-23 by the direction check: a rule of the game the advice ignores on a common joker: owned in 433 of the owner's 6,533 saved states (12 of 53 runs) and 701 of the advisor bot's on the main PC (11 seeds)._
 
 _Found 2026-11-18 by the owner's question after "Shop ranking: this ante's every round read (gap 7)" (5ed99ea): "is the consideration that expiring gros michel adds cavendish into the shop roster in all these kind of shop etc considerations?" The game destroys Gros Michel at a round's end 1 in 6 (`G.GAME.probabilities.normal / extra.odds`) and then sets `pool_flags.gros_michel_extinct`, which lets Cavendish (common, ×3 Mult, 1 in 1000) into the shops and keeps Gros Michel out (card.lua `Card:calculate_joker`, `context.end_of_round`; game.lua `j_gros_michel` `no_pool_flag`, `j_cavendish` `yes_pool_flag`). The advice counts it in one place: a perishable Gros Michel on offer gets a Cavendish credit on its By Ante 8 (advise.rs, the loop after `long_mult`: the break chance in its perishable rounds × the chance a shop shows Cavendish by Ante 8 × Cavendish's By Ante 8). Not counted: (a) the break itself: `LongRun::lasts` checks only a perishable's rounds, no round-end step breaks him (`sim::chained`, `grown_over`) and `grow_antes` has no entry for him, so a Gros Michel held, one on offer without the perishable sticker and one the shops ahead may show (`pool_after`) are valued as +15 Mult to Ante 8 (bought in Ante 2, he's still there by Ante 8 in (5/6)^18, about 4% of runs), with no label; (b) the Cavendish credit for those three; (c) selling him gives up that Cavendish (only the break sets the flag); (d) the shops ahead (`shop_pool`, the money's walk, the outlook) read today's flags, so Cavendish enters only once he has broken (right from then). docs/design.md's register row "Perishable gone by Ante 8 if its rounds < 3 × antes left; Gros Michel breaks 1 in 6 a round" names `value.rs` `lasts` for both, which holds for the perishable part only. The other jokers the game changes at a round's end are counted in the long run (Popcorn's fade and Campfire's reset in `grow_antes`, Turtle Bean's hand size, Hit the Road's reset, Rocket's raises, Egg's sell value) or labelled not modelled (Gift Card, Invisible Joker); between this ante's blinds none of them is played (the gap 28 card). Changes valuation (the long run in `advise/value.rs`, the shop's Cavendish credit in advise.rs): level 1 with the snapshot and the history check on Gros Michel's states (`BAV_HOLDS=j_gros_michel`)._
 
@@ -946,6 +924,7 @@ What's left:
 (a) BAVANG15's items that need the core to say something new, not a text: (1) Best play doesn't say whether the hand wins the blind or is still short ("that would help a lot here"): the page isn't given the chips scored so far; (2) at Verdant Leaf only the sale shows, not that keeping every joker was raced and lost (`play.rs` `leaf_sales`); (3) the Orbital Tag's line says "the hand named on the tag": the save has it (tag.lua `Tag:set_ability`, `G.GAME.orbital_choices`), the state doesn't read it.
 (b) What the options' order follows. The table's win chance is your board against the boss as each row leaves it; the ranking counts what the shops ahead still buy (`survive`). On BAVANG15's Ante 2 shop a reroll shows 73% and Ante 8 score +10%, below "next round" at 46% and ±0%, marked too close to call: by the ranking's own chance they are 62.4% and 62.6% (785070b). Both readers of the shops stumbled on it (the fixtures' `reviews/2026-12-24-live-page-says-less/`). To try: show the ranking's chance in that column. A Standard Pack at ×1.08 6th, under leaving at ×1.00, with every win chance at 100% (LK1JWUX3 a3-r5, 2026-11-23) isn't diagnosed.
 (c) "Left" leaves out what the joker sold for its room pays when a joker is bought (`money_after` counts only a sale a tarot needs, `committed_sale`): a Certificate at $1 with Green Joker's $2 sale shows $51 of $52, not $53. Whether the ranking misses it too: not looked at.
+(d) How strong the board is for Ante 8's boss (the owner, BAVANG15 Ante 6 with $72: "does the advisor show in some way how strong my joker board is for ante 8 boss?"). The projection can't be shown as it is: from Ante 5 it reads about a quarter of what boards reach (docs/design-history.md H100), so a number needs that put right and its spread said.
 Changes what the page says, not what the advice picks: level 1.
 
 ## One click on the live page: "this advice looks wrong" saves a fixture

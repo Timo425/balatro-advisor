@@ -552,6 +552,9 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
     - [H16](design-history.md#h16) 2026-10-24 (gap 17): over-buying on the owner's runs: not shown,
       and reopened when the bot's rent turned up (H26).
   - *Shop ranking, skip-or-play and packs:*
+    - [H100](design-history.md#h100) 2026-12-24 (gap 13): By Ante 8 read as the chance against the
+      final bosses would move the pick in 6 of 72 shops at Antes 5-6, 2 of them clearly: nothing
+      built.
     - [H99](design-history.md#h99) 2026-12-24 (gap 21): a skip tag's joker is read with the stickers
       the stake gives it, and the joker tags you hold count for the side whose shop makes them first;
       a tag's joker free of its price: not for these tags alone, not kept.
@@ -2014,7 +2017,11 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    where the chance is steep (gap 28: the blinds before it aren't played first); (b) the
    owner's "anticipate earlier" (2026-11-19): at Antes 5-6 only the long run (By Ante 8) could
    see a final boss the board can't beat, and it plays rounds with no boss and no target
-   (`long_spec`): its horizon is this gap's general fix.
+   (`long_spec`). Measured 2026-12-24 and not built: read as the chance against the five final
+   bosses it would move the pick in 6 of 72 shops, 2 by over 3%
+   ([H100](design-history.md#h100)). A later try has to know that the projection is about a quarter
+   of what boards reach by Ante 8 as seen from Ante 5 (the ranking reads only its ratios), and that
+   three of the five bosses are only a target in the simulation (gap 15).
 14. **You can't keep a joker out of the sell choices.** Every choice that makes room (a shop
    joker replacing one, a pack's joker, the rescue list, skip-or-play's Buffoon pack) may sell
    any joker that isn't eternal; a joker you're finishing for a reason the advice doesn't
