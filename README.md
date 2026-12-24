@@ -51,6 +51,20 @@ October 2026. For context, the author wins about 1 in 7 Gold Stake runs on this 
 help. With 25 seeds a few runs either way can be luck. One run, cut off by the bot's own time limit, was
 played again from its start with a longer one.
 
+**An LLM choosing over the advice** (experimental): a language model picks the blinds, shops and packs
+from the advisor's options. It can test a plan with the advisor's own commands and look rules up on the
+web; the advisor still plays every hand. The same 25 seeds:
+
+| Who chooses | Won | Reached Ante 8 | Mean ante | Batch |
+|---|---|---|---|---|
+| The advisor's top choice | 4 of 25 | 9 of 25 | 5.76 | 23 December 2026, 412d099 |
+| Mistral 5 Nano, high thinking | 2 of 25 | 6 of 25 | 5.36 | 24 December 2026, cd39904 |
+
+The gap is within luck, and the two aren't quite alike: the advice changed a little in between, and the
+first batch had a since-fixed fault in the order it played cards, which lost it three hands shown as sure
+wins. The model went against the advisor's first choice about 1 time in 5. This way of playing isn't
+packaged for other machines yet.
+
 **Speed** on a 6-core AMD Ryzen 5 5600: a first answer for a hand appears in ~5 s (full analysis
 in ~30 s), and a shop takes ~35 s. The advisor window updates live with its best answer so far.
 
