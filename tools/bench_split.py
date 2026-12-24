@@ -147,6 +147,11 @@ def all_runs():
             for f in [DATA / "bot/runs.jsonl", *sorted(DATA.glob("bot-*/runs.jsonl"))] for r in read_runs(f)]
 
 
+def logged(label):
+    """The seeds with a result under this label, on whichever machine."""
+    return {r["seed"] for r in all_runs() if r.get("label") == label and not r.get("void")}
+
+
 def longest_first(seeds, runs):
     """The seeds by the most minutes each took in the last three full batches without a budget or
     a baseline's switch; one never played first of all (its length isn't known)."""
@@ -285,8 +290,9 @@ class Split:
         return sum(t["state"] == "waiting" for t in self.s["tasks"])
 
     def back(self, t, why):
-        """A run that gave no result: its seed is the next one handed out, up to TRIES (twice that when it is the
-        model that couldn't be reached, which also pauses the handing out)."""
+        """A run that gave no result: its seed is the next one handed out, up to TRIES. When it is the model that
+        couldn't be reached, the handing out pauses and the seed goes last, up to twice TRIES: an outage is then
+        shared by all the seeds and ends none of them, and one whose own run loses the model each time still ends."""
         gone = self.gone(t)
         if gone and not self.paused():
             self.s["since"].update(gone=int(time.time()), gones=self.s["since"].get("gones", 0) + 1)
@@ -298,7 +304,7 @@ class Split:
                  + (f"; no seed goes out for {GONE_S // 60} minutes" if gone else ""))
         if t["state"] == "waiting" and t["slot"] is None:
             self.s["tasks"].remove(t)
-            self.s["tasks"].insert(0, t)
+            self.s["tasks"].insert(len(self.s["tasks"]) if gone else 0, t)
         self.save()
 
     def gone(self, t):
@@ -321,10 +327,11 @@ class Split:
         for k in ("gone", "gones"):
             self.s["since"].pop(k, None)
         for t in self.s["tasks"]:
+            t.update(spent=0, gone=0)
             if t["state"] == "failed" and not self.s["since"].get(f"refused {t['slot']}"):
-                t.update(state="waiting", spent=0, gone=0)
+                t["state"] = "waiting"
         if not self.s["pilot"]:
-            has = {t["seed"] for t in self.s["tasks"]}
+            has = {t["seed"] for t in self.s["tasks"]} | logged(self.s["label"])
             self.s["tasks"] += [{"seed": s, "slot": None, "state": "waiting", "tries": 0} for s in seeds if s not in has]
         self.save()
 
@@ -420,6 +427,8 @@ class Pc:
                 self.start(t)
 
     def kill(self, pid):
+        if pid <= 1:  # killpg(1) signals every process of this user: a test's made-up pid ended the owner's session twice (2026-12-24)
+            raise ValueError(f"pid {pid} is no run of ours")
         os.killpg(pid, signal.SIGTERM)
         for p, argv in procs():  # its game and its analysis run in sessions of their own
             if argv[0] == str(cr.NATIVE / "love/bin/love") or (argv[0] == "balatro-advisor" and os.path.realpath(f"/proc/{p}/exe") == str(ADVISOR)):
@@ -831,8 +840,8 @@ def main():
             tasks = [(s, slot) for s in order for slot in slots]
             args = ["--deck", "ANAGLYPH", "--stake", "GOLD", "--label", label, "-v"]  # --bench's own settings, its label aside
         else:
-            logged = {r["seed"] for r in all_runs() if r.get("label") == label and not r.get("void")}
-            tasks = [(s, None) for s in order if s not in logged]
+            played = logged(label)
+            tasks = [(s, None) for s in order if s not in played]
             args = ["--bench", "-v"]
         if agent:
             args += ["--strategy", "agent", "--agent-model", agent[0], "--agent-thinking", agent[1]]

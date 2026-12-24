@@ -203,7 +203,19 @@ class Machines(unittest.TestCase):
         self.assertIsNone(self.sp.playing("a"))
         self.sp.s["since"]["gone"] -= bs.GONE_S
         self.step()
-        self.assertEqual(self.sp.playing("a")["seed"], "BAVANG01")
+        self.assertEqual(self.sp.playing("a")["seed"], "BAVANG02")  # the other seeds first: an outage uses up no one seed
+
+    def test_a_resume_leaves_out_a_seed_played_outside_the_split(self):
+        (bs.DATA / "bot").mkdir()
+        (bs.DATA / "bot/runs.jsonl").write_text(json.dumps({"seed": "BAVANG03", "label": "t"}) + "\n")
+        self.sp.again(["BAVANG01", "BAVANG03", "BAVANG04"])
+        self.assertEqual([t["seed"] for t in self.sp.s["tasks"]], ["BAVANG01", "BAVANG02", "BAVANG04"])
+
+    def test_no_pid_that_means_everyone_is_ever_signalled(self):
+        with mock.patch.object(bs.os, "killpg") as killpg, mock.patch.object(bs.os, "kill") as kill:
+            for pid in (1, 0, -1):
+                self.assertRaises(ValueError, bs.Pc(self.sp).kill, pid)
+        self.assertFalse(killpg.called or kill.called)
 
     def test_a_model_gone_for_long_stops_the_batch_until_a_run_comes_home(self):
         self.sp.s["since"]["gones"] = bs.GONE_MAX
