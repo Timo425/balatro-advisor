@@ -45,6 +45,8 @@ By Ante 8 against the final bosses: the long run sees the boss the board must be
 The bot's money by ante on today's code: a ledger of what comes in and goes out
 A joker made or picked for free read at the price a shop asks for it: measured, nothing built
 What's left of gap 16: rent and debt in the long run's money model, and the money cards held
+The shop judge commits full-row Judgement/Wraith/Soul sales instead of peeking
+Fix-forward after 240471b: the shop judge's last illegal uses, and two comparisons that aren't choices (gap 32)
 
 ## Queue
 
@@ -343,48 +345,6 @@ Prompt:
 
 Done = path A's measure of what the odds move recorded in gap 6, with the leads fixed or recorded as not worth it, or path B's verdict (the cause, or not enough evidence); and one resolution for the last hand's reach estimates and enhanced_1h3d's −0.3 closed, or measured and recorded there as not worth it.
 ```
-
-## The shop judge commits full-row Judgement/Wraith/Soul sales instead of peeking
-
-Where: any (shop judge tests only, no live game needed)
-
-_Moved up 2026-12-23 by the direction check: the shop judge decides whether every shop card below was right, and it can't score the full-row Judgement, Wraith and Soul picks, the last batch's most common refusal (Judgement picked with no free slot in 6 of 25 runs). Take the next card, "Fix-forward after 240471b", in the same claim._
-
-_Amended 2026-12-22 by the fix-forward after 68fcaa5: one of these three into a full row that no sale can free is no longer played (`Judge::cant_use`); the peeking below is as it was._
-
-_Found 2026-12-20 while landing "The bot makes room for Judgement and uses The Emperor" (`a8cc104`): `crates/core/tests/shop_playon.rs` `place()` still handles full-row created jokers (`c_judgement`, `c_wraith`, `c_soul`) by peeking at the random joker and swapping only `if a > cur`, instead of committing to selling one slot-freeing joker before seeing the roll (`card.lua:1557-1562`) and wiping cash including sale proceeds to `$0` on `c_wraith` (`card.lua:1462`). In addition, `shop_picks.rs` emits `tarot:<key>:<cost>` without the committed sale identity and records rank-1 across all options even on open pack screens (where an underlying shop action like `reroll` or `Arcana Pack` is unactionable on the pack screen). As a result, `shop_judge` overstates full-row Judgement/Wraith/Soul on strong boards and could not score the 15 full-row creator moves in `a8cc104`'s 103-state targeted shop check._
-
-Worth: 52 full-row Judgement states across 2,802 owner-history shop/pack states and 73–75 across saved bot shops; blocks `shop_judge` from scoring full-row Judgement/Wraith/Soul valuation changes (15 of 16 targeted moves in `a8cc104`). How far it moves a judge verdict on strong boards: not measured. In the 412d099 batch 4 of 25 runs sold a joker for one: Judgement in BAVANG09 and 17, Wraith in BAVANG04 and 16; a Soul was ranked under Death once (BAVANG03).
-
-What it changes: `tests/shop_playon.rs` and `tests/shop_picks.rs` only (no advice or bot change): carry committed-sale identity into the judge input, commit the slot-freeing sale before rolling the created joker in `place()` (matching `card.lua:1557-1562`), drop any `c_wraith` sale proceeds when cash zeroes (`card.lua:1462`), keep a dud sellable for its sell value if it loses to the post-sale board, and filter open-pack judge picks to actionable pack choices. Test level: unit test in `shop_playon.rs` plus `shop_judge` on `a8cc104`'s moved full-row Judgement/Wraith/Soul states.
-
-Also there (found 2026-12-22 fixing a8cc104 forward):
-
-- The judge's packs (`deal`) turn a card into The Soul (Arcana and Spectral packs) or Black Hole (Spectral) 0.3% of the time, as the game does, but take each card's value from the one analysis at the start (`Judge::tarot`), which now values those two only where they're on offer or held (`advise.rs` `tarot_values`), so neither is ever picked. The analysis the judge reads has to value every card `deal` can give.
-- The states to judge once it can: the 16 of the 103 full-row ones that moved between b31703f and a8cc104, the same with 99e2c86's change on 7900249 (the packs' lists have changed since, 295eb3a and 9aa1710: take today's picks). 12 leave Judgement for another pick, 2 go to The Soul or Wraith, 1 to Judgement (99e2c86's message has the direction wrong: "15 of them to"). The sixteenth, 545MMUWQ a5-r14's Temperance -> The Fool, isn't a creator's: The Fool copies The Wheel of Fortune, whose score against the next ante's boss (about 55%, your board's 50%) it showed as your board's before a8cc104.
-
-## Fix-forward after 240471b: the shop judge's last illegal uses, and two comparisons that aren't choices (gap 32)
-
-Where: any (`crates/core/tests/shop_playon.rs`, `crates/core/tests/shop_picks.rs`; items 4 and 5 also a line each in `crates/core/src/advise.rs`)
-
-_Moved up 2026-12-23 by the direction check: the same two test files as the card above, best done in one go with it. Not beside it in another chat._
-
-_In play: nothing today. It keeps the judge, which says whether a change of the shop advice was better, from counting what a player can't do or wouldn't notice._
-
-_Parked 2026-12-23 by the three-provider review of 3d949d4 and 240471b (reports: `~/.local/share/balatro-advisor/reviews/2026-12-23-1620-240471b-gap32-*.md`). What that work set out to fix holds; these are what it left. Same code as "The shop judge commits full-row Judgement/Wraith/Soul sales instead of peeking" above: best done in one go with it._
-
-Worth: small. Of 10,055 saved shop and pack states (321 run folders, 2026-12-23), 58 are a Buffoon, Celestial or Standard pack with a held card that needs a hand (item 2; 18 folders, of 1,537 such packs). None has Immolate held where no hand is dealt or sold in the shop (item 1), and none holds a Negative consumable (item 5). Item 3 needs a base from an 11-hour window of 2026-12-22, item 4 a hand of one card: not counted. No verdict already recorded is known to change.
-
-What's wrong (lines at 240471b; 1, 4 and 5 reproduced with a scratch test, 2 and 3 read off the task's own logs):
-1. A held card that needs a hand is played after the option's steps (`Judge::as_usable`, shop_playon.rs:577) but before the rest of the same shop (`Visit::Rest`, :1584). Immolate's $20 (:754) can so pay for jokers and rerolls in a shop you've left by the time you can use it; one bought (`tarot:c_immolate`) the same. Pay it once this shop is done, before the next blind's cash. Whether the rest of the shop is picked knowing the card's change to your deck is a modelling choice: a player would know; say which in the module's doc. Test: $0, a $5 reroll, Immolate held: nothing bought or rerolled with its money.
-2. Under a pack that deals no hand, using such a card and holding it are the same act: it waits for a blind. The judge still plays "use it in a blind" against "never use it" (892GTHNB a5-r11's Magician) and would count a move between the two rows as better or worse. In the held cards' list on those packs give it no judged option, with the reason said (`shop_picks::judge_option`): the card 3d949d4 finished had asked for such uses to be declined. An Arcana or Spectral pack saved before its hand is dealt does deal one (`Screen::deals_hand`): not among these. On the shop's own screen, where it stands among the shop's rows, it stays judged against a buy or a reroll, but a move between it and leaving is the same non-choice as on those packs (you leave holding the card either way) and isn't to count (added 2026-12-23: Neon's challenge to the frame reached this far, and the review's answer had left it out).
-3. For code from 9f586b8 to 9aa1710 the judge can't tell whether a tag pack's held list was led by the skip or by a card, plays it as the skip and counts the difference: `emperor_charm` a2-r3, where The Empress led on both sides, reads "1 better, +0.022" (judge3.log in the task's evidence). Make such a list not judged, and drop what only words it (`STAND_IN`'s use in `side`, `Side::shown` for it, "the skip or, told from nothing, X"). Keep `nothing_there` and `fill_unseen`: the missing list and the money-card guard are right.
-4. Familiar, Grim, Incantation and Immolate need more than one card in hand (card.lua `Card:can_use_consumeable`, `#G.hand.cards > 1`). `spectral_value` (advise.rs:7442) asks that of Sigil and Ouija only, so with one card in hand the advice values the other four and the judge plays them. Ask it of all six there; the judge then follows.
-5. A Negative consumable (Perkeo's) takes its slot with it when used (card.lua `Card:remove_from_deck`). `Judge::free_slots` (shop_playon.rs:564) counts the slot free: 3 held in 3 with one Negative, that one used, and The Fool is played where the game has 2 in 2. `advise.rs` `emperor_makes` (:1365) has the same slip for a held Negative Emperor; `value.rs` `consumable_slots` already leaves the Negatives out.
-
-Test level 1: `cargo test` with a test for each item, clippy, and the snapshot (expected: nothing moves). No history or shop check unless it does.
-
-Done = the five fixed or, for one not worth its code, said in the module's doc; docs/design.md gap 32's paragraph on legal uses matches; committed and pushed.
 
 ## What's left of gap 32
 
@@ -878,6 +838,16 @@ Done = one click on the page saves the questionable state as a fixture with the 
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
 
+## The tip "Use Immolate before The Hermit" where Immolate can't be used
+
+Where: any (`order_tips` in `crates/core/src/advise.rs`)
+
+_In play: the page no longer tells you to use Immolate first in a shop, or with one card in hand, where the game doesn't let you._
+
+Worth: small. Of the saved shops and packs none holds Immolate where no hand is dealt (2026-12-23 and 24), so it hasn't been shown yet; a hand with it held wasn't counted.
+
+The tip looks only for Immolate held and The Hermit held or on offer. Immolate needs two cards in hand (card.lua `Card:can_use_consumeable`). Show it only where a hand of two or more is dealt, or word it for the blind. Its unit test (`order_tips_spot_plays_where_order_matters`) checks it in a shop. Test level 1. Found by the review of the shop judge's full-row creators (the fixtures' `reviews/2026-12-24-1500-full-row-creators-judge.md`).
+
 ## The bot's patched `buy` on the main PC: a Negative joker into full slots
 
 Where: local (the main PC's own bot setup: BotMods and the native one)
@@ -1171,7 +1141,7 @@ Where: any (`crates/core/src/advise.rs`, `model.rs`, `whatif.rs`, `crates/cli/sr
 
 _In play: Familiar, Grim and Incantation are valued on the cards the game can really give; a tarot or spectral named for one of two Stones means the right one._
 
-_Parked 2026-12-23 by the outside review of 390a87b (Astra and Neon; reports: `~/.local/share/balatro-advisor/reviews/2026-12-23-1835-390a87b-stone-cards-*.md`). What 390a87b set out to do holds: the advice and `whatif` no longer read or name a Stone's hidden rank and suit. These are what it left. Item 1 was there before it. "Fix-forward after 240471b", item 4, changes the same three spectrals: not beside it._
+_Parked 2026-12-23 by the outside review of 390a87b (Astra and Neon; reports: `~/.local/share/balatro-advisor/reviews/2026-12-23-1835-390a87b-stone-cards-*.md`). What 390a87b set out to do holds: the advice and `whatif` no longer read or name a Stone's hidden rank and suit. These are what it left. Item 1 was there before it._
 
 Worth: small. Of 16,868 saved states (6,533 the owner's, 10,335 the bots'; 2026-12-23): Familiar, Grim or Incantation held, in the pack or in the shop in 42 (12 the owner's on 10 seeds, 30 the bots' on 22), item 1; two Stones alike but for a bonus or The Pillar's mark in 126 (81 the owner's on 2 seeds, 45 the bots' on 2), with one of them in hand in 26 (one seed), item 2; The Tower held or in the pack with a Stone in the deck in 30 (16 on 5 seeds, 14 on 8), none of them with The Pillar as the ante's boss, item 2's second half; a Stone in an open pack with none in the deck in 29 (15 and 14), 2 of them with a tarot held that would change it, item 4. Items 3 and 5 are commands typed by hand, and no saved state has a Stone with a Vampire. How far any of it moves a pick: not measured.
 
