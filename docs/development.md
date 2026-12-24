@@ -97,6 +97,35 @@ batch's commit, never from the shared checkout. `tools/colab_run.py` is the sing
 the owner's runs, kind by kind, up to its first shop of each ante; with `--against <label>` against another
 batch, with a seed or `--run <folder>` one run round by round. It reads saves only (half a minute a batch).
 
+**Benchmark dashboard:** main-local `tools/botrun.py --bench` and `tools/bench_split.py` start a separate,
+read-only loopback sidecar by default; `tools/colab_run.py` starts one when a benchmark record is pulled home.
+`--no-dash` opts out, and `--dash-port N` chooses the preferred port (a busy port falls back to an ephemeral
+one). Per-attempt and remote commands set `BAV_DASH_AUTO=0` (so older pinned commits need no new flag); pilots do not auto-start. The clickable URL is
+printed only to terminal stdout, never through `split.log` or batch metadata. Its first `/?token=...` visit
+sets an HttpOnly, `SameSite=Strict` cookie named for the actual bound port and redirects to `/`, so reloads,
+static files and `/api/data` need no second token. `tools/bench_dash.py list` prints running URLs;
+`tools/bench_dash.py stop --label LABEL` signals only the verified dashboard PID.
+
+Attach to an already-running or finished batch without changing it:
+
+```sh
+tools/bench_dash.py attach --split ~/.local/share/balatro-advisor/split/LABEL
+tools/bench_dash.py attach --label bench-gold-COMMIT --baseline SAVED_LABEL
+tools/bench_dash.py attach --label LABEL --directory /path/to/bot --baseline none
+```
+
+The default baseline is the latest complete compatible non-agent bot series (settings and the documented
+comparison breaks included); an explicit baseline is an exact label, and `none` hides comparison cards and ghost lines. Runtime state is under
+`~/.cache/balatro-advisor-dash` (directory `0700`, token `0600`), outside the batch and hidden from agents.
+The dashboard has no third-party Python or browser dependencies and never writes batch data.
+
+Charts use additive structured `progress` records first: `bot/shops/<run>/progress.jsonl` while live and the
+run's final `progress` array in `runs.jsonl`/split result JSON. Old `-v` stdout is a labelled fallback with
+coverage reported; action logs are never treated as win-chance series, and unavailable metrics say so. A
+remote active worker exposes heartbeat/staleness only until its files come home. Spend uses per-turn notional
+USD when reported, then tokens, otherwise an explicitly approximate shared Mistral account-window EUR delta
+(overlapping runs are never summed); the card is hidden when no honest metric exists.
+
 ## Before sides already run
 
 `tools/kept.py get <commit> snapshot <new folder>` copies a check's output at that commit from a run

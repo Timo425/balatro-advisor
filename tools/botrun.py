@@ -206,6 +206,7 @@ higher line restarts winners. A small sample. Above it reach barely orders how f
 At Ante 1 the reach can't tell starts apart (no scoring joker yet), so the rule waits for Ante 2.
 """
 import argparse
+import atexit
 import errno
 import json
 import os
@@ -224,6 +225,10 @@ VERBOSE = False
 ANALYSIS_S = 0.0  # the advisor's share of a run's time
 NOT_FOLLOWED = []  # the advisor's top choices the bot couldn't take, this run
 FOR_BLIND = []  # consumables bought in a shop to use at the next blind's start (`NEEDS_HAND`), this run
+PROGRESS = []  # structured hand projections, independent of `-v`; additive run metadata only
+PROGRESS_FILE = None  # this run's kept folder / progress.jsonl, while a run is active
+CURRENT_SEED = None
+CURRENT_LABEL = None
 AGENT = None  # `--strategy agent`: tools/agent_play.py's Agent, deciding blinds, shops and packs
 HOME = pathlib.Path.home()
 WINDOWS = sys.platform == "win32"
@@ -684,6 +689,25 @@ MOVE_USES = 4
 NAMED_LOGGED = set()
 
 
+def record_progress(gs, bp, blind_key, blind):
+    """Append one additive projection record; a sidecar failure never changes play."""
+    global PROGRESS_FILE
+    round_state = gs.get("round") or {}
+    point = {"v": 1, "time": int(time.time()), "seed": CURRENT_SEED, "label": CURRENT_LABEL,
+             "ante": gs.get("ante_num"), "round": gs.get("round_num"), "blind": blind.get("name") or blind_key,
+             "slot": blind_key, "action": bp.get("action"), "hand": bp.get("hand"),
+             "score": bp.get("score"), "target": blind.get("score"), "win": bp.get("p_win"),
+             "chips": round_state.get("chips"), "hands": round_state.get("hands_left"),
+             "discards": round_state.get("discards_left"), "money": gs.get("money")}
+    PROGRESS.append(point)
+    if PROGRESS_FILE is not None:
+        try:
+            with open(PROGRESS_FILE, "a") as f:
+                f.write(json.dumps(point) + "\n")
+        except (OSError, TypeError, ValueError):
+            PROGRESS_FILE = None  # the in-memory/final record remains; the game is unaffected
+
+
 def play_hand(sims, log):
     gs = rpc("gamestate")
     # a spectral bought in the shop to use on a hand (`NEEDS_HAND`): at the blind's start, as its
@@ -759,6 +783,9 @@ def play_hand(sims, log):
     bp = a.get("best_play")
     gs = rpc("gamestate")
     hand = cards(gs, "hand")
+    blind_key, blind = next(((key, b) for key, b in (gs.get("blinds") or {}).items()
+                             if isinstance(b, dict) and b.get("status") == "CURRENT"), ("?", {}))
+    record_progress(gs, bp or {}, blind_key, blind)
     # a held one whose own value names cards in this hand that Best play doesn't use first: held
     # (`tarot_to_use`), logged once a blind
     for c in cards(gs, "consumables"):
@@ -771,7 +798,6 @@ def play_hand(sims, log):
         idx = list(range(min(5, len(hand))))
         rpc("play", cards=idx)
         return
-    blind = next((b for b in (gs.get("blinds") or {}).values() if isinstance(b, dict) and b.get("status") == "CURRENT"), {})
     if VERBOSE:
         prefix = f"sell {sale_label(bp)}, " if wants_sale(bp) else ""
         print(f"  ante {gs['ante_num']} {blind.get('name', '?')}: {gs['round'].get('chips')}/{blind.get('score', '?')} · "
@@ -2075,6 +2101,28 @@ def bench_settings(args, p):
         args.label = agent_play.bench_label(c, args.agent_model, args.agent_thinking, args.agent_view, args.agent_cli)
 
 
+def start_benchmark_dashboard(args):
+    """Main-local --bench only; remote and per-attempt processes always opt out."""
+    if not args.bench or getattr(args, "no_dash", False) or os.environ.get("BAV_BOT_DIR") or os.environ.get("BAV_DASH_AUTO") == "0":
+        return None
+    try:
+        import bench_dash
+        return bench_dash.ensure_for_local(OUT, args.label, data_dir=OUT.parent,
+                                           port=getattr(args, "dash_port", 8765), active=True, owner_pid=os.getpid())
+    except Exception as e:
+        print(f"dashboard not started for {args.label}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+        return None
+
+
+def finish_benchmark_dashboard(reference):
+    if reference:
+        try:
+            import bench_dash
+            bench_dash.finish_dashboard(reference)
+        except Exception as e:
+            print(f"dashboard finish marker failed: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+
+
 def bench_done(label):
     """The seeds this machine already logged under the benchmark's label."""
     f = OUT / "runs.jsonl"
@@ -2111,9 +2159,10 @@ def blind_cards(log, gs):
 
 
 def one_run(args, n, seed=None):
-    global ANALYSIS_S, KEEP_DIR
+    global ANALYSIS_S, KEEP_DIR, PROGRESS_FILE, CURRENT_SEED, CURRENT_LABEL
     ANALYSIS_S = 0.0
     NOT_FOLLOWED.clear()
+    PROGRESS.clear()
     TIME_LIMITED.clear()
     FOR_BLIND.clear()
     NAMED_LOGGED.clear()
@@ -2138,6 +2187,19 @@ def one_run(args, n, seed=None):
         if AGENT:
             AGENT.begin(seed if KEEP_DIR.name == seed else KEEP_DIR.name)
         rpc("start", deck=args.deck, stake=args.stake, seed=seed)
+    CURRENT_SEED, CURRENT_LABEL = seed, args.label
+    PROGRESS_FILE = KEEP_DIR / "progress.jsonl"
+    if resume:  # keep the earlier attempts' points in the final record too
+        try:
+            for line in PROGRESS_FILE.read_text(encoding="utf-8").splitlines():
+                try:
+                    point = json.loads(line)
+                    if isinstance(point, dict):
+                        PROGRESS.append(point)
+                except ValueError:
+                    continue
+        except OSError:
+            pass
     for _ in range(60):  # the last run's game-over screen can outlast the start
         if rpc("gamestate")["state"] in (("SHOP", "BLIND_SELECT", "SMODS_BOOSTER_OPENED") if resume else ("BLIND_SELECT",)):
             break
@@ -2216,6 +2278,7 @@ def one_run(args, n, seed=None):
         "ended": "game crashed" if crashed else "won" if won(gs) else "game over" if gs["state"] == "GAME_OVER" else "errors" if not restarted else "restart",
         "errors": sum(1 for l in log if l.startswith("error")), "shop_money": shop_money, "ante2_reach": ante2_reach, "skips": skips, "never_skip": args.never_skip, "label": args.label, "advisor_seed": ADVISOR_SEED, "sims": args.sims, "commit": commit(), "game": GAME,
         "not_followed": NOT_FOLLOWED[:],
+        "progress": PROGRESS[:],
         "blind_cards": blind_cards(log, gs),
         **({"resumed_from": str(KEEP_DIR / AGENT.resumed_from)} if resume else {}),
         **({"agent": {"model": args.agent_model, "thinking": args.agent_thinking, "view": args.agent_view,
@@ -2227,6 +2290,7 @@ def one_run(args, n, seed=None):
     }
     with open(OUT / "runs.jsonl", "a") as f:
         f.write(json.dumps(result) + "\n")
+    PROGRESS_FILE = None  # no late hand from another caller may write into this finished run
     print(f"run {n + 1}: {'restarted after Ante 1' if restarted else f'ante {best_ante}'}{' WON' if result['won'] else ''} · {result['minutes']} min · {', '.join(result['jokers'])}")
     return result
 
@@ -2285,6 +2349,10 @@ def main():
                         "the same command resumes a cut batch. Run it in a worktree of the commit with that worktree's own advisor first "
                         "on PATH (the vault note's command): the shared checkout moves and gets reinstalled under a long batch. "
                         "Its other settings but --budget and --never-skip can't be changed")
+    p.add_argument("--no-dash", action="store_true",
+                   help="do not start the read-only benchmark dashboard for this run (internal attempts use BAV_DASH_AUTO=0)")
+    p.add_argument("--dash-port", type=int, default=8765,
+                   help="preferred loopback port for the --bench dashboard; a busy port falls back to an ephemeral one")
     p.add_argument("--max-minutes", type=float, default=None,
                    help="start no run past this many minutes (a part of a long series; --bench resumes it)")
     args = p.parse_args()
@@ -2300,6 +2368,9 @@ def main():
         p.error("--budget takes small, large or a number of simulated decisions")
     BUDGET = args.budget
     OUT.mkdir(parents=True, exist_ok=True)
+    dash_reference = start_benchmark_dashboard(args)
+    if dash_reference:
+        atexit.register(finish_benchmark_dashboard, dash_reference)
     if args.strategy == "agent":
         global AGENT
         import agent_play  # only here: tools/botcheck.py loads this file alone at a past commit
@@ -2339,6 +2410,7 @@ def main():
     finally:
         if started_from is not None:
             stop_game(started_from)
+        finish_benchmark_dashboard(dash_reference)
 
 
 if __name__ == "__main__":

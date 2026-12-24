@@ -69,6 +69,7 @@ Never `pkill -f` on the machine: it matched the notebook cell's own shell once a
 machine (2026-12-18).
 """
 import argparse
+import atexit
 import os
 import pathlib
 import shlex
@@ -93,6 +94,10 @@ VIBE_VERSION = max((p.name for p in (HOME / ".t3/tools/mistral-vibe").glob("[0-9
 SESSION = "bavrun"
 PROBE = False  # --probe
 POLL_S = 180
+DASH_REFERENCES = {}
+DASH_DISABLED = False
+DASH_PORT = 8765
+DASH_REGISTERED = False
 
 SETUP = r"""#!/bin/bash
 # The machine's setup, run detached; its log is /root/setup.log, its last line SETUP-DONE or SETUP-FAILED.
@@ -173,7 +178,7 @@ rm -rf /tmp/work
 
 RUN = r"""#!/bin/bash
 export PYTHONUNBUFFERED=1 PATH=/root/.cargo/bin:/root/.local/bin:$PATH BALATRO_EXE=/root/game/Balatro.exe
-export BAV_BOT_DIR=/root/bot-colab BAV_VIBE_RUN=/root/vibe-run/vibe_run.py
+export BAV_BOT_DIR=/root/bot-colab BAV_VIBE_RUN=/root/vibe-run/vibe_run.py BAV_DASH_AUTO=0
 {token_env}
 cd /root/balatro-advisor
 {runs}"""
@@ -441,10 +446,44 @@ def pack(clis, commit, series):
     return tar_parts(root, STAGE)
 
 
+def finish_dashboards():
+    """Mark pulled batch sidecars inactive without affecting the machine or run."""
+    for reference in list(DASH_REFERENCES.values()):
+        try:
+            import bench_dash
+            bench_dash.finish_dashboard(reference)
+        except Exception as e:
+            print(f"dashboard finish marker failed: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+
+
+def maybe_start_dashboards():
+    """Start one main-PC sidecar per exact benchmark label pulled from this session."""
+    global DASH_REGISTERED
+    if DASH_DISABLED or not DEST:
+        return
+    try:
+        import bench_dash
+        import bench_data
+        records = bench_data.machine_records(DEST.parent, directory=DEST)
+        labels = sorted({r.get("label") for r in records if (r.get("label") or "").startswith(("bench-gold-", "llm-gold-"))})
+        for label in labels:
+            if label in DASH_REFERENCES:
+                continue
+            reference = bench_dash.ensure_for_local(DEST, label, data_dir=DEST.parent, port=DASH_PORT, active=True, owner_pid=os.getpid())
+            if reference:
+                DASH_REFERENCES[label] = reference
+                if not DASH_REGISTERED:
+                    atexit.register(finish_dashboards)
+                    DASH_REGISTERED = True
+    except Exception as e:
+        print(f"dashboard not started for {DEST}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+
+
 def pull_and_stop(session):
     pull(session)
     print(colab("stop", "-s", session)[1].splitlines()[-1])
     print(colab("sessions")[1])
+    finish_dashboards()
 
 
 def pull(session):
@@ -480,6 +519,8 @@ def pull(session):
         if '"strategy": "agent"' in (DEST / "runs.jsonl").read_text() if (DEST / "runs.jsonl").is_file() else False:
             print("An LLM run: record it as a row in the vault note Arvutimängud/Balatro/advisor-bot-benchmark.md, "
                   "\"LLM runs outside the benchmark\" (the repo CLAUDE.md's rule).")
+
+    maybe_start_dashboards()
 
 
 def token_in(folder):
@@ -618,11 +659,14 @@ def main():
     p.add_argument("--check-claude", action="store_true", help="a CPU machine: is the Claude token accepted? then stopped")
     p.add_argument("--claude-account", choices=CLAUDE_ACCOUNTS, default="main",
                    help="whose Claude token an --agent-cli claude run (or --check-claude) uses; one per task, chosen when the task starts, never changed for it")
+    p.add_argument("--no-dash", action="store_true", help="do not start a main-PC dashboard when benchmark records are pulled")
+    p.add_argument("--dash-port", type=int, default=8765, help="preferred main-PC loopback dashboard port")
     p.add_argument("botrun", nargs=argparse.REMAINDER, help="-- then botrun's arguments")
     a = p.parse_args()
-    global DEST, PROBE
+    global DEST, PROBE, DASH_DISABLED, DASH_PORT
     DEST = DATA / f"bot-colab-{a.session}"
     PROBE = a.probe
+    DASH_DISABLED, DASH_PORT = a.no_dash, a.dash_port
     if a.stop:
         return pull_and_stop(a.session)
     if a.attach:

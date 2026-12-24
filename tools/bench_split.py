@@ -42,6 +42,7 @@ A machine nobody asked anything for LONELY_S, with no run in play, gives itself 
 runs it hadn't sent are lost then and played again. How a machine is set up: tools/colab_run.py.
 """
 import argparse
+import atexit
 import collections
 import contextlib
 import fcntl
@@ -97,7 +98,7 @@ for f in sorted(pathlib.Path(sys.argv[2]).glob("*.jkr")):
 
 # play.sh <run id> <botrun's arguments>: one run, detached; its log, pid and exit code in the split folder
 PLAY = r"""#!/bin/bash
-export PYTHONUNBUFFERED=1 {env}
+export PYTHONUNBUFFERED=1 BAV_DASH_AUTO=0 {env}
 unset BAV_GAME
 id=$1; shift
 echo $$ > {split}/$id.pid
@@ -765,6 +766,27 @@ def status(sp):
             print(f"  machine {slot}: {m['session']} ({m['kind']}), {m['phase']}")
 
 
+def start_dashboard(sp, port=8765, disabled=False):
+    """The orchestrator alone starts a sidecar; pilots and opted-out splits do not."""
+    if disabled or sp.s.get("pilot"):
+        return None
+    try:
+        import bench_dash
+        return bench_dash.ensure_for_split(sp.dir, data_dir=DATA, port=port, active=True, owner_pid=os.getpid())
+    except Exception as e:
+        print(f"dashboard not started for {sp.s.get('label')}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+        return None
+
+
+def finish_dashboard(reference):
+    if reference:
+        try:
+            import bench_dash
+            bench_dash.finish_dashboard(reference)
+        except Exception as e:
+            print(f"dashboard finish marker failed: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     p.add_argument("--commit", help="the revision to play (default: a cut split's own, else origin/main's); it must be on GitHub")
@@ -776,6 +798,8 @@ def main():
     p.add_argument("--agent-thinking", default="high", choices=["low", "medium", "high", "xhigh", "max"])
     p.add_argument("--status", action="store_true")
     p.add_argument("--stop-machines", action="store_true")
+    p.add_argument("--no-dash", action="store_true", help="do not start the read-only live dashboard for this split")
+    p.add_argument("--dash-port", type=int, default=8765, help="preferred loopback dashboard port (busy: ephemeral fallback)")
     a = p.parse_args()
     known = [Split(f.parent.name) for f in sorted((DATA / "split").glob("*/state.json"), key=lambda f: f.stat().st_mtime)]
     if a.status:
@@ -851,6 +875,9 @@ def main():
         sp.again(pilot or longest_first(seeds, all_runs()))
         sp.say(f"{label}: resumed, {sp.left()} left to hand out")
     prepare(sp)
+    dash_reference = start_dashboard(sp, a.dash_port, a.no_dash)
+    if dash_reference:
+        atexit.register(finish_dashboard, dash_reference)
     pc, machines = Pc(sp), [Colab(sp, slot, a.max_units) for slot in slots[1:]]
     while any(t["state"] in ("waiting", "playing") for t in sp.s["tasks"]) or any(m.m for m in machines):
         pc.step()
@@ -875,6 +902,7 @@ def main():
         sp.save()
         time.sleep(POLL_S)
     finish(sp)
+    finish_dashboard(dash_reference)
 
 
 if __name__ == "__main__":
