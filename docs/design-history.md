@@ -2643,6 +2643,74 @@ at the end of this section with the next number.
   play).
   Scripts and every output: the fixtures repo's `patches/gap39j-2026-12-24/`.
 
+### H107
+
+- **Measured 2026-12-24, nothing built** (gap 30; on 92ab324, a cloud VM): does Best play sell win chance
+  too cheaply for money? It seldom gets the chance, and the trades it makes aren't shown wrong. One
+  part of the price reads several times what the judge finds on the blind the gap was raised on; why is open.
+  **Two dollar terms.** Money counts by Ante 8 (`dollar_gain`) and, in the full pass, in this ante's
+  blinds still ahead (`value::Ahead::dollar`; none in the quick pass, which knows no shop). The next
+  ante's boss is in neither; the shop ranking counts it.
+  **The full pass** on the 77 hands with a blind still ahead among the history check's 129 (350 states),
+  and the 7 saves of the blind the gap was raised on: the pick against the four moves shown beside it
+  and the three likeliest it raced, on the same 2,048 fresh rounds. A trade: a move at least 0.5 points
+  likelier to win, by over 2 standard errors.
+
+  | | hands | a dollar, middle hand | trades |
+  |---|---|---|---|
+  | the sample (35 seeds), without the raised blind's one | 76 | 0.9% of a won round (the 61 with round money; 90th percentile 2.1%) | 1, for growth (4.9 points) |
+  | the raised blind (I6XKKH65 a5-r11, $7) | 7 saves, 6 positions | 2.3% | 2 for money, 1 more inside the tie margin, 1 for the cards The Pillar would debuff |
+
+  Few of the 76 could trade: in 57 the pick wins at least 99.5%, so nothing can be 0.5 points likelier;
+  of the other 19 (15 seeds) 7 have round money and a part in the ante's blinds ahead.
+  The two: 4.5 points for $3.98 and 1.6 for $1.97; the third 1.5 for $1.08 (another move there is 2.3
+  points likelier for $2.07, and money alone doesn't decide against it). That's 0.8% to 1.4% of the
+  chance a dollar. All three turn on the near part: at nothing it leaves the likelier move ahead,
+  the far part doesn't. Where the quick pass's pick was compared (3 positions), it is the likelier move.
+  **Is that price right?** From the shop after that blind, `shop_playon`'s `leave` with more money (48
+  trials, the chance through this boss and the next ante's, 0.33 to 0.40 as it was):
+
+  | | $5 more | $10 more | a dollar |
+  |---|---|---|---|
+  | "spend" | +0.034 ± 0.016 | +0.061 ± 0.017 | 1.7%, 1.5% |
+  | "spend8" | +0.027 ± 0.015 | +0.023 ± 0.012 | 1.6%, 0.7% |
+  | "cap" (keeps its interest) | +0.030 ± 0.014 | +0.043 ± 0.013 | 1.5%, 1.1% |
+
+  The trades cost about that, so they aren't shown wrong; it is one shop, and the errors are a
+  quarter to a half of each figure. But the gain is nearly all at the *next* ante's boss, which Best
+  play doesn't count. At this ante's boss the judge finds $10 worth 0% ("spend"), 1.5% ("spend8") and
+  3.8% ("cap") of the chance; Best play's near part reads +12% to +15% through this ante's blinds. Too
+  high there, or the setups differ: open. The shop was entered with $28 and the hands played at $7;
+  the judge has one shop before the boss, the near part two; and the dollars given up lie below $28, not above.
+  On 10 other shops of the owner's (Antes 1-7, 24 trials, 48 on two), $10 more:
+
+  | | this ante's boss, summed over the 10 | both bosses, a shop |
+  |---|---|---|
+  | the judge, "spend" | +0.36 | +0.084 ± 0.011 |
+  | the judge, "cap" (keeps its interest) | +0.08 | +0.040 ± 0.008 |
+  | the shop ranking's own leaving | +0.28 | +0.094 |
+
+  ("spend8": +0.35 and +0.068 ± 0.011.) The ± is the trials' noise; shop to shop "spend" runs from
+  0.00 to +0.19, and one shop (Z1I5TR1A a2-r4) is 0.21 of its 0.36. The ranking had read 13 shops; the
+  judge played the first 10, and the 3 left out gained less. What money does past the next ante's boss can't be played on.
+  **By Ante 8's part** (quick pass, 129 hands, 40 seeds): $1 is 0.7% of a won round in the middle, 0.1% to 2.4%
+  from the 10th to the 90th percentile; 1.8% at Ante 1, 0.3-0.8% after. Linear in the middle: +$1,
+  +$2, +$5 and +$20 at 1.15, 1.13, 1.08 and 0.83 times +$10's rate (+$1's 10th to 90th percentile: 0.3 to 2.7).
+  The full pass reads it apart by over 5% on 30 of the 76 hands: lower on 22 (0.9% at Ante 1), higher on 8, most of them at $49 or more.
+  **The quick pass's trades**, the 40 of the 129 hands at risk, 4,096 rounds: 5; one for money (BLZMQ7NJ a6-r17, a boss: 1.4
+  points for $1.37), 2 for growth (GA74B7U3 a6-r16, 4.5 points; Q84UC3NR a3-r7, 3.9), 2 under a point
+  for neither alone. The money one is the far part's alone, and the full pass makes the same pick at the
+  same weight. The other boss hands weren't compared on the full pass, but for two whose pick was read.
+  **Bot runs** (398 on Gold Stake, 25 seeds, some of them repeats): $10 more in the last shop before a Small Blind goes with
+  +0.05 ± 0.12 in the log-odds of getting through this ante and the next, the advice's own two chances
+  held fixed: too wide to say more. `calibration.jsonl`, which the card named, has the shops' money
+  but 24 lost blinds: not used.
+  **A trap:** the chances shown beside the pick rest on fewer rounds where a move was dropped early. As
+  shown, GA74B7U3 a5-r12's pick gave up 5.8 points; on the same rounds, none.
+  **First measured on the quick pass alone**, which has only one of the two terms and read "no trade" on
+  the raised blind; the review caught it, and a second one the near part's excess there. Scripts, the scratch build and raw outputs: the fixtures repo's
+  `patches/gap30-dollar-weight-2026-12-24/`.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6

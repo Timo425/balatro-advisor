@@ -50,6 +50,7 @@ Fix-forward after 240471b: the shop judge's last illegal uses, and two compariso
 Gros Michel's break in the long run, and the Cavendish it lets into the shops: measured, nothing built
 What's left of gap 32: a card you hold told from holding it, in the shop and at a blind select
 Gap 39 (j): a skip with the ante nearly lost either way (it plays, keeping the shop)
+Gap 30: the dollar's weight in Best play, measured
 
 ## Queue
 
@@ -420,18 +421,6 @@ Prompt:
 Done = use or keep differs by seed only where gap 4 shows it costs nothing, or gap 4 says what it costs. Claim it by the queue header's rule; finishing, release the claim.
 ```
 
-## Gap 30: the dollar's weight in Best play, measured
-
-Where: any
-
-_Moved up 2026-12-23 by the direction check: one unmeasured number sits in every Best play choice between safety and money. Measure it first._
-
-_Carded 2026-12-05: docs/design.md gap 30 (raised in play 2026-10-11) had no card since the queue began._
-
-Worth: not measured. The weight sets every Best play trade of win chance for round money (`play.rs` `dollar_gain`, the register's "A dollar in Best play", linear and unmeasured); the gap's I6XKKH65 discard gave up 2 points of a 99% round for $1.30.
-
-What's wrong: gap 30. Measure the weight from what money turned into (`calibration.jsonl`) or on the runs that survive, then check it on saved states where a move trades win chance for money. Changes the advice: CLAUDE.md step 4, the history check on those states.
-
 ## The Hook: one card order for every pair it could take (gap 15)
 
 Where: any (unit tests, the snapshot, the history and shop checks; the parity tier only if the engine's scoring changes)
@@ -793,6 +782,21 @@ Prompt:
 
 Done = (a1)-(a4) done or parked, the Big Blind's lift is sized for the Big, the play side carries what the Small leaves, both sides' walks start in the shop you're in, and (d) is judged.
 ```
+
+## What's left of gap 30: what $10 buys before this ante's boss, read high where you're poor
+
+Where: any (the owner's saved hands and shops)
+
+_In play: with little money and a blind still ahead, Best play's full answer can give up win chance now for a few dollars, counting on what they buy before the boss._
+
+Worth: small in count. On the raised blind (I6XKKH65 a5-r11, $7) it decides 2 of 6 positions, up to 4.5 points for $4, and one more inside the tie margin; none of the other 76 hands with a blind ahead (docs/design-history.md H107), of which 19 could have. The same reading (the shops' lift for $10 more) is the shop ranking's.
+
+(a) First: `value::Ahead::dollar` reads $10 there as +12% to +15% through the ante's blinds, and the shop judge finds 0% to 4% at the boss from the shop after. Not traced. The setups differ: money held ($7 in the blind, $28 in the shop), shops before the boss (two, one), and dollars taken away rather than added. Play leaving that shop on with $4 and $10 less, then with the walk's money and shops matched (`patches/gap30-dollar-weight-2026-12-24/`, `gap30_judge`), before changing anything. On 10 other shops the ranking's lift for $10 was in line with the judge's "spend" policy and over three times its "cap".
+(b) Neither pass counts what money does at the next ante's boss, where the judge found most of its worth. If (a) comes down, this may have to go in with it: the two errors cancel on the raised blind.
+(c) The quick pass counts only the part by Ante 8. Don't give it the near part before (a): where compared, its pick was the likelier one.
+(d) The moves shown beside the pick show their chance on fewer rounds where they were dropped early, so a worse move can read 100% beside a 94% pick (GA74B7U3 a5-r12, the quick pass): the page could leave the number out or play those moves on.
+
+Changes the advice (Best play's goals) but for (d), the page's text. Test level 1.
 
 ## The tip "Use Immolate before The Hermit" where Immolate can't be used
 
@@ -1576,7 +1580,7 @@ _Amended 2026-12-03 by "Counts a round moves that jokers read, valued (gap 18)" 
 
 _Amended 2026-12-22 by "Glass cards break in the simulated round" (measured, nothing changed; docs/design-history.md H86): also (f) what a play destroys or changes in the deck isn't counted: a scored Glass card breaks 1 time in 4, and Vampire strips enhancements. Glass: 5 to 7 of the owner's saved hands score one with a play as sure beside it, for about 2 points of a later blind at most, through the next boss (the largest of 13 rounds' estimates, no bound); past it, and Vampire's: not measured. Corrected 2026-12-22 (H86's correction, a decided pass on 110 of the 119 hands and `LongRun::deck_value`): 20 sure hands before the run's last boss score one (15 rounds, 10 seeds), a break costing a median 0.4% of the run's worth By Ante 8 a hand (at most 2.4%) counted for how long a Glass lasts (0.9% and 3.4% if it lasted all run); in 5 rounds Best play calls a move that scores none tied with its pick (4 of cards in sight, 1 with a face-down card), the break costing −0.2% to 3.4% there, 2 past the 1% tie margin. Glass Joker on offer (3 saved, each beside one Glass card) moves no first pick at ×1.15, first in all 3 at ×1.75, the run-average of about ×1.4 its break gives by Ante 8 not probed; one owned: none saved, none built. Corrected again 2026-12-22 (H86's second correction; the first pass's projection had no growth and no arranged jokers, its readings one block each, and a tie in the round's chance isn't Best play's): through Best play's own projection, a sure hand's break costs a median 0.4% By Ante 8 (at most 2.1%; 0.8% and 3.2% if it lasted all run), and counted in Best play's own values a move scoring none leads past the 1% tie margin in 2 of the 15 rounds where both moves end the round (LVZ4W3KB a4-r10, 7JR7ZTZ6 a7-r22, by 1.4-2% of the round's worth, all tied before); F67C37FV a7-r17 (−1.35%) and 7JR7ZTZ6's moment with The World aren't settled, the glass-free move playing on with the Glass in hand, which the stand-in doesn't charge; it leans ahead within the margin in 5 more hands. 7JR7ZTZ6's 4 saved hands are 3 moments: 1 lists a play of a card in sight beside the pick, 2 only plays of face-down cards. Glass Joker on offer at ×1.4: 8th, 2nd and 2nd, no first pick moves. One owned, added to 4 saved Glass hands (at ×1.75 the broken card kept and 3 rows a joker past their slots, so high): one break in lifts the blinds after the round (The Mark 1% → 46% on LVZ4W3KB, The Eye 63% → 93% on F67C37FV) and a round not yet won 3.3% → 30% from the hand (41EW553P a5-r12), none of which Best play counts. The step it waits on has landed (5423f8f: the simulated round values the deck it ends with), and it has to agree with `glass_presence`, which already discounts the Glass a choice adds. The step itself: a roll in the hand's pass (`Rolls::chance`), the cards destroyed carried in `Outcome` to `Board::after_hand` (Glass Joker and Caino read them), one path for every such card; the parity tier's `GLASS` group then goes._
 
-_Also (docs/design.md gap 18, "The hands' times played"): (g) Obelisk's hands played aren't carried to Ante 8 or counted for a play. Which hand leads is a threshold, so it needs the runs' own leads kept apart; their mean was tried and not kept. Worth: owned on 63 of the owner's 6,533 saved states (2 of 53 runs) and 20 of the advisor bot's (1 seed); how far a pick should move, not measured. (h) A Supernova the shop could still offer is read on today's count, and says so: by how much, not measured. (i) Best play's quick pass counts no shop ahead, so a joker's change can read far too much in this ante's blinds still ahead (`value::Ahead`; one play for Supernova +157% of the run there, +9% on the full pass): whether it misleads the other jokers' shifts, not measured._
+_Also (docs/design.md gap 18, "The hands' times played"): (g) Obelisk's hands played aren't carried to Ante 8 or counted for a play. Which hand leads is a threshold, so it needs the runs' own leads kept apart; their mean was tried and not kept. Worth: owned on 63 of the owner's 6,533 saved states (2 of 53 runs) and 20 of the advisor bot's (1 seed); how far a pick should move, not measured. (h) A Supernova the shop could still offer is read on today's count, and says so: by how much, not measured. (i) Best play's quick pass counts no shop ahead, so a joker's change can read far too much in this ante's blinds still ahead (`value::Ahead`; one play for Supernova +157% of the run there, +9% on the full pass): it can for Ride the Bus: +1 Mult at 25% of a won round on the quick pass, 10% on the full one (GA74B7U3 a5-r12); how often, not measured. (j) Growth bought with win chance: GA74B7U3 a6-r16 (Ride the Bus, both passes, 4.5 to 4.9 points) and Q84UC3NR a3-r7 (Ride the Bus and Seltzer, the quick pass, 3.9), of 40 of the owner's hands at risk (docs/design-history.md H107). Whether the growth pays that back isn't measured: play both moves on through the next ante's boss._
 
 Worth: the owner's saved games hold 102 hand states with Loyalty Card or Seltzer (of 6,298 saved states; the gate change moved none of their picks, 2026-12-02), and 21 of the 134 sampled hand states hold a consumable; Ice Cream's states not counted. In `player_values` the gate is reached about 600 times in 9,000 rounds (387 open, 236 shut, every decision the same under the gate before and after). How far a pick moves by what's below: not measured; a wrong opening adds one paired 8-future test behind `paired_pick` (mostly time, an alternative can still be taken on noise), a wrong shut (a) loses the look-ahead's line.
 
