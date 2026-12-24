@@ -75,3 +75,6 @@ run data a cloud card waits on) runs it itself before the owner starts one.
   file and releasing the claim, stop — don't start another card or ask for more work unless the owner asks.
 - **Both repos push to main** (`git fetch`, rebase, `git push origin HEAD:main`), no PR, even if
   started on a branch. Anything that landed on a branch merges as "A cloud session's PR" says.
+  The session's own `claude/*` branch may stay behind: a local chat's start deletes it once every
+  commit is in main and the last is a day old (`tools/prune-branches.sh`). One with unmerged commits
+  stays, so docs cite commits on main, never a branch's.

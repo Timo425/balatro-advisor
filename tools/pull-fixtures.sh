@@ -90,6 +90,9 @@ if [ -n "$pull" ]; then
   fi
 fi
 
+# Branches cloud sessions left on GitHub, once all in main and a day old
+[ "${CLAUDE_CODE_REMOTE:-}" = true ] || timeout 45 bash "${CLAUDE_PROJECT_DIR:-.}/tools/prune-branches.sh"
+
 # The vault's read-only copy of docs/queue.md (writes only on the main PC)
 [ "${CLAUDE_CODE_REMOTE:-}" = true ] || bash "${CLAUDE_PROJECT_DIR:-.}/tools/queue-copy.sh"
 
