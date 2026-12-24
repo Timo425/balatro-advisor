@@ -226,8 +226,9 @@ def take(rest):
         if not replace:
             title = card or name.replace("-", " ").capitalize()
             print(f'Now rename this chat to "{title}", so the owner sees which card it runs: in T3 with '
-                  "t3_thread_update (action rename; load it with ToolSearch if needed), elsewhere with the "
-                  "chat's own rename tool. No such tool: go on without.")
+                  "t3_thread_update (action rename), in a cloud session or elsewhere with the tool that sets the "
+                  "session's title. It may load late: look with ToolSearch before you call it absent, "
+                  "then go on without.")
         return
     sync()
     new = [r for r in claims() if r[0] not in before]
