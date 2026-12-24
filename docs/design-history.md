@@ -1989,6 +1989,66 @@ at the end of this section with the next number.
   0.050 (26 jokers) against 0.112 on the others, so much of it looks like the discards (suggestive: 4
   fixtures). A typical hand that discards is a simulated round, which the page has beside it.
 
+### H94
+
+- **Done 2026-12-23** (the queue card "Copy-joker boards' analysis time", gap 37's cost): copy boards,
+  The Hook and Verdant Leaf cheaper with every output the same. Profiled first (perf on real saves,
+  then instructions counted by callgrind on `whatif`, since the cloud VM's times swing by 10-20%
+  between equal runs). What went, most of it work done twice:
+  - The Hook (`score.rs` `pressed_core`): the pairs that leave the same cards read score once
+    (`HeldReads`), on one discarded board where the cards taken can't matter (`Discarded`); the gate's
+    pass on the order kept is the hand's own where nothing was rolled (`pressed_in_order`); the pairs
+    are told apart without formatting each card (about a fifth of a profile's samples on a Hook hand).
+  - A copy joker's moves are listed once a row of jokers (`CopyPlan`), and score the cards once for
+    the moves that change nothing on them (`CopyMove::cards`).
+  - Verdant Leaf's sale (`sim.rs` `leaf_choice`, 51% of a profile's samples on a shop before it): its 8 deals don't
+    read the hand held, so the rounds of a start share them (`leaf_deals`).
+  - Everywhere: a pass carries 8 jokers' states inline, not 16; a caller that wants the score alone
+    isn't given the rest (`HandTold`); Raised Fist's card is looked for once a pass.
+
+  Measured on the cloud VM (`vm`, 4 vCPU), against 8831a43, from the row "The Leaf in force" on
+  against ac6822c; every output the same:
+
+  | Save, no limit (hands on the quick pass, shops in full) | CPU s, old → new |
+  |---|---|
+  | The Hook played, Blueprint: 2BTAA2XK a7-r20, a round's first hand | 2,504 → 819 |
+  | ... two later hands of it | 422 → 197, 343 → 137 |
+  | a shop with The Hook ahead, Blueprint: 2BTAA2XK a7-r19 | 2,478 → 1,103 |
+  | a shop with the Leaf ahead, Blueprint: P6TPNC3T a8-r21 | 531 → 338 |
+  | a Big Blind hand, Blueprint: P6TPNC3T a7-r18 | 194 → 149 |
+  | shops, Brainstorm or Blueprint: BAVANG16-12 a5-r13, BAVANG02 a8-r17, BAVANG24-14 a7-r20 (its Blueprint debuffed) | 457 → 341, 409 → 320, 138 → 129 |
+  | hands after the Leaf was lifted: 2BTAA2XK a8-r22 (two), P6TPNC3T a8-r22 | 24 → 18, 12.3 → 11.1, 4.2 → 4.4 |
+  | The Leaf in force, Blueprint: P6TPNC3T a8-r22, 2BTAA2XK a8-r22; no copy joker: BAVANG02-11 a8-r18, BAVANG15 a8-r15 | 674 → 602, 282 → 176; 2,001 → 1,356, 28 → 27 |
+  | The Hook played, Blackboard, no copy joker: GA74B7U3 a1-r3, F67C37FV a4-r11 (two) | 2,286 → 470; 2,319 → 1,387, 1,657 → 894 |
+  | a Small Blind with The Hook ahead, Blueprint: 2BTAA2XK a7-r18 | 1,563 → 726 |
+  | shops with no copy joker in the row (the pool's Blueprint and Brainstorm still tried): I6XKKH65 a4-r8, BLZMQ7NJ a4-r10 | 505 → 392, 246 → 259 |
+
+  One run a build on most (the best of 2 on the last row), the rows before "The Leaf in force" beside
+  other checks: a difference under about 20% is within the noise.
+  **A long row paid for it at first:** a 10-joker row without a copy (F67C37FV a8-r21) ran slower on the
+  first version though it ran 3% fewer instructions: ×1.23 in one run, ×1.11 (best of 4), ×1.00 (8
+  pairs), ×1.08 (10 pairs), ×1.06 (6 pairs side by side), and ×1.04-1.10 on `whatif` with four builds at
+  once (±0.03). Not the shorter buffer (the same at 16); with `make_pass` and `run_cards_phase` inlined by
+  hint, as the compiler had done before the new callers, ×1.02 ± 0.03 beside a control (a second copy of
+  the base) at 0.98-1.02, the gains elsewhere the same. That the inlining was the cause is what it
+  suggests, not shown further.
+  The default timing set (no copy joker, against ac6822c, load over 2 at its start): hands 39.0 → 37.2 s,
+  shops 137.5 → 138.0 s, no change its noise there can tell.
+
+  The Hook with Baron, Shoot the Moon or Brainstorm rests on the random tests alone: no saved hand
+  under it has one.
+
+  Tried and dropped, each within 1% in instructions: each joker's effect in the main phase worked out
+  once for all the moves; a move going on from the row's played cards instead of scoring them again.
+  Not tried of the card's own list: skipping a target by what it gave on the row's own pass, or one the
+  copy can't copy (`blueprint_compat`): a move also shifts the other jokers' places and the copy's own
+  edition, so "gave nothing" isn't "changes nothing" without more; a copy's best target remembered
+  per hand type and cards held; the order search scoring a copy joker in every slot though each hand
+  moves it anyway, and its tie-break run in parallel. **What's left:** on a Blueprint board without The
+  Hook or the Leaf (P6TPNC3T a7-r18, a `whatif`) the moves' cards still take 18% of the instructions,
+  and the main phase, the row's own included, 23%. These leads are on the queue's "Simulated rounds
+  faster with the same answers".
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6

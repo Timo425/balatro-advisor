@@ -775,46 +775,37 @@ fn effective_place_in_order(b: &Board, order: &[u8], slot: usize) -> Option<usiz
 }
 
 #[inline]
-fn same_mask_seq(b: &Board, base_mask: u64, alt_order: &[u8], alt_mask: u64) -> bool {
-    if base_mask == 0 && alt_mask == 0 {
-        return true;
-    }
-    if base_mask.count_ones() != alt_mask.count_ones() {
+fn same_mask_seq(b: &Board, (one, mut one_mask): (&[u8], u64), (other, mut other_mask): (&[u8], u64)) -> bool {
+    if one_mask.count_ones() != other_mask.count_ones() {
         return false;
     }
-    let mut bm = base_mask;
-    let mut am = alt_mask;
-    while bm != 0 {
-        let bs = bm.trailing_zeros() as usize;
-        bm &= bm - 1;
-        let as_ = am.trailing_zeros() as usize;
-        am &= am - 1;
-        let b_copy = matches!(b.jokers[bs].kind, Kind::Blueprint | Kind::Brainstorm);
-        let a_orig = alt_order[as_] as usize;
-        let a_copy = matches!(b.jokers[a_orig].kind, Kind::Blueprint | Kind::Brainstorm);
-        if b_copy != a_copy {
-            return false;
-        }
-        let b_eff = if b_copy { effective_place(b, bs) } else { Some(bs) };
-        let a_eff = if a_copy { effective_place_in_order(b, alt_order, as_) } else { Some(a_orig) };
-        if b_eff != a_eff {
+    // the joker that acts in a slot, and whether a copy has its effect there
+    let acts = |order: &[u8], slot: usize| {
+        let copy = matches!(b.jokers[order[slot] as usize].kind, Kind::Blueprint | Kind::Brainstorm);
+        (copy, effective_place_in_order(b, order, slot))
+    };
+    while one_mask != 0 {
+        let (x, y) = (one_mask.trailing_zeros() as usize, other_mask.trailing_zeros() as usize);
+        one_mask &= one_mask - 1;
+        other_mask &= other_mask - 1;
+        if acts(one, x) != acts(other, y) {
             return false;
         }
     }
     true
 }
 
-/// Whether `alt_order` runs the exact same sequence of `(effective_joker, is_copy)` in every
-/// pre-Main context (`Before`, `PlayRepetition`, `PlayIndividual`, `HeldIndividual`,
-/// `HeldRepetition`) as the identity order on `b`. When true, the post-card-phase state before
-/// the `Main` joker loop is bit-for-bit identical and only the `Main` loop differs.
+/// Whether two joker orders of `b` (each with its `BoardMeta`) run the exact same sequence of
+/// `(effective_joker, is_copy)` in every pre-Main context (`Before`, `PlayRepetition`,
+/// `PlayIndividual`, `HeldIndividual`, `HeldRepetition`). When true, the post-card-phase state
+/// before the `Main` joker loop is bit-for-bit identical and only the `Main` loop differs.
 #[inline]
-fn same_pre_main(b: &Board, base: &BoardMeta, alt_order: &[u8], alt: &BoardMeta) -> bool {
-    same_mask_seq(b, base.before_mask, alt_order, alt.before_mask)
-        && same_mask_seq(b, base.play_rep_mask, alt_order, alt.play_rep_mask)
-        && same_mask_seq(b, base.play_ind_mask, alt_order, alt.play_ind_mask)
-        && same_mask_seq(b, base.held_ind_mask, alt_order, alt.held_ind_mask)
-        && same_mask_seq(b, base.held_rep_mask, alt_order, alt.held_rep_mask)
+fn same_pre_main(b: &Board, (one, m): (&[u8], &BoardMeta), (other, o): (&[u8], &BoardMeta)) -> bool {
+    same_mask_seq(b, (one, m.before_mask), (other, o.before_mask))
+        && same_mask_seq(b, (one, m.play_rep_mask), (other, o.play_rep_mask))
+        && same_mask_seq(b, (one, m.play_ind_mask), (other, o.play_ind_mask))
+        && same_mask_seq(b, (one, m.held_ind_mask), (other, o.held_ind_mask))
+        && same_mask_seq(b, (one, m.held_rep_mask), (other, o.held_rep_mask))
 }
 
 /// Iterator over joker indices to query for a context (either set bits of a mask, or `0..n` on
@@ -846,101 +837,98 @@ impl Iterator for JokerMaskIter {
 const INLINE_JOKERS: usize = 16;
 const IDENTITY_JORDER: [u8; INLINE_JOKERS] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
-/// Stack-backed list of inline joker permutations (`copy_arrangements_inline`) to avoid heap
-/// allocation on boards with `<= 16` jokers.
-#[allow(clippy::large_enum_variant)]
-enum CopyOrders {
-    Inline { buf: [[u8; INLINE_JOKERS]; 32], len: usize },
-    Heap(Vec<[u8; INLINE_JOKERS]>),
+/// One order a copy joker's move makes (`copy_arrangements`), with what every hand scored on
+/// it reads of the board
+struct CopyMove {
+    order: [u8; INLINE_JOKERS],
+    meta: BoardMeta,
+    /// The moves with one number run the same jokers in the same order on the cards
+    /// (`same_pre_main`), so a hand's cards score once for all of them; `ROW_CARDS`: as the row
+    cards: usize,
 }
 
-impl CopyOrders {
-    fn new() -> Self {
-        CopyOrders::Inline { buf: [[0; INLINE_JOKERS]; 32], len: 0 }
-    }
+/// `CopyMove::cards` of a move that leaves what the row does on the cards
+const ROW_CARDS: usize = 0;
 
-    fn as_slice(&self) -> &[[u8; INLINE_JOKERS]] {
-        match self {
-            CopyOrders::Inline { buf, len } => &buf[..*len],
-            CopyOrders::Heap(v) => v,
-        }
-    }
-
-    fn push_unique(&mut self, order: [u8; INLINE_JOKERS], n: usize) {
-        if self.as_slice().iter().any(|existing| existing[..n] == order[..n]) {
-            return;
-        }
-        match self {
-            CopyOrders::Inline { buf, len } if *len < buf.len() => {
-                buf[*len] = order;
-                *len += 1;
-            }
-            CopyOrders::Inline { buf, len } => {
-                let mut v = Vec::with_capacity(*len + 8);
-                v.extend_from_slice(&buf[..*len]);
-                v.push(order);
-                *self = CopyOrders::Heap(v);
-            }
-            CopyOrders::Heap(v) => v.push(order),
-        }
-    }
+/// The moves of a board's copy jokers. It holds for every board with these jokers in these places
+/// (`PlanKey`): one is made, then read for each of the hands a simulated round scores on it
+struct CopyPlan {
+    moves: Vec<CopyMove>,
 }
 
-/// Zero-allocation equivalent of `copy_arrangements` for boards with `<= INLINE_JOKERS` jokers,
-/// producing the exact same arrangements in the exact same order.
-fn copy_arrangements_inline(b: &Board) -> CopyOrders {
-    let mut out = CopyOrders::new();
-    if b.blind.active("bl_final_acorn") {
-        return out;
-    }
-    let n = b.jokers.len();
-    debug_assert!(n <= INLINE_JOKERS);
-    for (c, jk) in b.jokers.iter().enumerate() {
-        if jk.debuff || !matches!(jk.kind, Kind::Blueprint | Kind::Brainstorm) {
-            continue;
+/// All a `CopyPlan` reads of a board: each joker's kind and whether it's debuffed, in the row's
+/// order, how many there are, whether Amber Acorn hides them, and the rules in force
+#[derive(Clone, Copy, PartialEq)]
+struct PlanKey {
+    jokers: [u8; INLINE_JOKERS],
+    n: usize,
+    hidden: bool,
+    flags: RuleFlags,
+}
+
+/// How many plans a thread keeps: a round's board, that board with a joker gone (Ramen eaten,
+/// one sold), and the ones compared with it (a budget: a plan dropped is made again)
+const PLANS_KEPT: usize = 8;
+
+thread_local! {
+    static COPY_PLANS: std::cell::RefCell<std::collections::VecDeque<(PlanKey, std::rc::Rc<CopyPlan>)>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
+}
+
+impl CopyPlan {
+    /// The plan of `b` (at most `INLINE_JOKERS` jokers), whose `meta` is known
+    fn of(b: &Board, meta: &BoardMeta) -> std::rc::Rc<CopyPlan> {
+        let mut key = PlanKey { jokers: [0; INLINE_JOKERS], n: b.jokers.len(), hidden: b.blind.active("bl_final_acorn"), flags: meta.flags };
+        for (at, jk) in key.jokers.iter_mut().zip(&b.jokers) {
+            const { assert!((Kind::Other as usize) < 128) };
+            *at = jk.kind as u8 | (jk.debuff as u8) << 7;
         }
-        for t in (0..n).filter(|&t| t != c && !b.jokers[t].debuff) {
-            let mut o = IDENTITY_JORDER;
-            if jk.kind == Kind::Blueprint {
-                // remove c, then insert c just before t
-                let mut k = 0usize;
-                for i in 0..n {
-                    if i == c {
-                        continue;
-                    }
-                    if i == t {
-                        o[k] = c as u8;
-                        k += 1;
-                    }
-                    o[k] = i as u8;
-                    k += 1;
-                }
+        COPY_PLANS.with(|plans| {
+            let mut plans = plans.borrow_mut();
+            if let Some((_, plan)) = plans.iter().find(|(k, _)| *k == key) {
+                return plan.clone();
+            }
+            let plan = std::rc::Rc::new(CopyPlan::make(b, meta));
+            plans.truncate(PLANS_KEPT - 1);
+            plans.push_front((key, plan.clone()));
+            plan
+        })
+    }
+
+    fn make(b: &Board, meta: &BoardMeta) -> CopyPlan {
+        let n = b.jokers.len();
+        let mut moves: Vec<CopyMove> = vec![];
+        let mut cards = ROW_CARDS + 1;
+        for to in copy_arrangements(b) {
+            let mut order = IDENTITY_JORDER;
+            for (at, &i) in order.iter_mut().zip(&to) {
+                *at = i as u8;
+            }
+            let own = BoardMeta::of_order(b, meta, &order[..n]);
+            let as_before = if same_pre_main(b, (&IDENTITY_JORDER[..n], meta), (&order[..n], &own)) {
+                Some(ROW_CARDS)
             } else {
-                // Brainstorm: move t to slot 0, keeping the rest in order
-                o[0] = t as u8;
-                let mut k = 1usize;
-                for i in 0..n {
-                    if i == t {
-                        continue;
-                    }
-                    o[k] = i as u8;
-                    k += 1;
-                }
-            }
-            if o[..n] != IDENTITY_JORDER[..n] {
-                out.push_unique(o, n);
-            }
+                moves.iter().find(|m| same_pre_main(b, (&m.order[..n], &m.meta), (&order[..n], &own))).map(|m| m.cards)
+            };
+            let at = as_before.unwrap_or_else(|| {
+                cards += 1;
+                cards - 1
+            });
+            moves.push(CopyMove { order, meta: own, cards: at });
         }
+        CopyPlan { moves }
     }
-    out
 }
 
-/// Stack-allocated joker state buffer for boards of up to 16 jokers (zero heap allocation in the
-/// scoring hot path), with a `Vec` fallback for larger boards.
+/// How many jokers' states a pass carries inline: a result is moved many times a hand, so the
+/// buffer is no longer than the rows most boards have (five slots, and some with Negative jokers)
+const INLINE_STATES: usize = 8;
+
+/// Stack-allocated joker state buffer for boards of up to `INLINE_STATES` jokers (zero heap
+/// allocation in the scoring hot path), with a `Vec` fallback for larger boards.
 #[derive(Debug, Clone)]
 #[allow(clippy::large_enum_variant)]
 enum JokerStates {
-    Inline { buf: [JokerState; INLINE_JOKERS], len: usize },
+    Inline { buf: [JokerState; INLINE_STATES], len: usize },
     Heap(Vec<JokerState>),
 }
 
@@ -948,8 +936,8 @@ impl JokerStates {
     #[inline]
     fn from_board(b: &Board) -> Self {
         let n = b.jokers.len();
-        if n <= INLINE_JOKERS {
-            let mut buf = [JokerState::default(); INLINE_JOKERS];
+        if n <= INLINE_STATES {
+            let mut buf = [JokerState::default(); INLINE_STATES];
             for (slot, j) in buf.iter_mut().zip(&b.jokers) {
                 *slot = JokerState { mult: j.mult, x_mult: j.x_mult, extra_chips: j.extra.chips };
             }
@@ -1114,6 +1102,8 @@ struct Pass<'a, 'r, R: Rolls + ?Sized> {
     held_order: Option<Vec<usize>>,
     /// `Outcome::held_used`
     held_used: bool,
+    /// Raised Fist's card, once looked for (`Pass::lowest_held`)
+    lowest: Option<Option<(usize, bool)>>,
 }
 
 /// Saved state at the boundary between the card phase (`Before` / `Played` / `Held`) and the
@@ -1146,6 +1136,32 @@ struct MainOut {
     score: f64,
     earned: f64,
     held_used: bool,
+}
+
+/// What a scored hand is told as: every field (`PassResult`), or what the simulated rounds read
+/// (`ScoreEval`), which needs none of the state copied out
+trait HandTold {
+    fn whole(res: PassResult) -> Self;
+    /// the hand whose `Main` loop from `pre` gave `m`
+    fn main(pre: PreMain, m: MainOut) -> Self;
+}
+
+impl HandTold for PassResult {
+    fn whole(res: PassResult) -> PassResult {
+        res
+    }
+    fn main(pre: PreMain, m: MainOut) -> PassResult {
+        pre.into_pass_result(m)
+    }
+}
+
+impl HandTold for ScoreEval {
+    fn whole(res: PassResult) -> ScoreEval {
+        res.into_eval()
+    }
+    fn main(pre: PreMain, m: MainOut) -> ScoreEval {
+        ScoreEval { hand: pre.info.hand, score: m.score, sure: m.score, unbalanced: m.unbalanced, held_used: m.held_used }
+    }
 }
 
 impl PreMain<'_> {
@@ -1819,7 +1835,7 @@ pub fn score_pressed<R: Rolls + ?Sized>(b: &Board, played: &[Card], held: &[Card
         return score_arranged_core(b, &meta, played, held, info, rolls, trace).into_outcome();
     }
     if b.jokers.len() <= INLINE_JOKERS {
-        let (res, jo) = score_arranged_jokers(b, &meta, played, held, info, rolls, trace, true);
+        let (res, jo) = score_arranged_jokers::<PassResult, _>(b, &meta, played, held, info, rolls, trace, true);
         let mut o = res.into_outcome();
         o.joker_order = jo;
         return o;
@@ -2093,16 +2109,39 @@ pub fn joker_order_before_press(b: &Board, played: &[Card], held: &[Card]) -> Op
 /// `copy_order`), then under The Hook kept only where the hand with its discard averaged floors no
 /// lower than the row (`copy_order`'s `gate`)
 fn hand_joker_order(b: &Board, meta: &BoardMeta, played: &[Card], held: &[Card], info: HandInfo) -> Option<Vec<usize>> {
+    hand_joker_order_floor(b, meta, played, held, info).0
+}
+
+/// `hand_joker_order`, with the hand pressed on the order it gives (the jokers by their places in
+/// it), every roll failing and the step's pick averaged, where the gate scored it and no roll was
+/// asked for
+fn hand_joker_order_floor(b: &Board, meta: &BoardMeta, played: &[Card], held: &[Card], info: HandInfo) -> (Option<Vec<usize>>, Option<Pressed>) {
     let order = if b.jokers.len() <= INLINE_JOKERS {
-        score_arranged_jokers(b, meta, played, held, info, &mut Unlucky, false, true).1
+        score_arranged_jokers::<ScoreEval, _>(b, meta, played, held, info, &mut Unlucky, false, true).1
     } else {
         copy_order(b, &|bb: &Board, r: &mut dyn Rolls, t: bool| score_seen(bb, played, held, info, r, t), None).0
     };
     let k = hook_takes(b, held.len());
     if k == 0 {
-        return order;
+        return (order, None);
     }
-    order.filter(|order| gate_keeps(b, order, &|bb: &Board, r: &mut dyn Rolls, t: bool| pressed(bb, played, held, info, r, t, k, false)))
+    let Some(order) = order else {
+        return (None, None);
+    };
+    let floor = |bb: &Board, meta: &BoardMeta| {
+        let mut watched = Asked { inner: &mut Unlucky, asked: false };
+        let p = pressed_core(bb, meta, played, held, info, &mut watched, false, k, false, None, false);
+        (p, watched.asked)
+    };
+    let on = in_joker_order(b, &order);
+    let ((row, row_asked), (set, set_asked)) = (floor(b, meta), floor(&on, &BoardMeta::of(&on)));
+    // `gate_keeps`' test
+    let same_jokers = order.iter().zip(set.res.js.iter()).all(|(&i, st)| row.res.js[i] == *st);
+    if set.res.score >= row.res.score && set.res.dollars >= row.res.dollars && same_jokers {
+        (Some(order), (!set_asked).then_some(set))
+    } else {
+        (None, (!row_asked).then_some(row))
+    }
 }
 
 /// `score_pressed` with the jokers in `order` (indices into `b.jokers`, as
@@ -2184,11 +2223,31 @@ pub fn hook_takes(b: &Board, held: usize) -> usize {
 /// Every set of `hook_takes` held cards of `n` (indices, ascending), each as likely as the game's
 /// pick; none without a press-play discard
 pub fn hook_sets(b: &Board, n: usize) -> Vec<Vec<usize>> {
-    match hook_takes(b, n) {
-        0 => vec![],
-        1 => (0..n).map(|i| vec![i]).collect(),
-        _ => (0..n).flat_map(|i| (i + 1..n).map(move |j| vec![i, j])).collect(),
+    hook_set_places(hook_takes(b, n), n).map(|v| v.to_vec()).collect()
+}
+
+/// One of `hook_sets` (`k` of them in it: 1 or 2)
+#[derive(Clone, Copy)]
+struct HookSet {
+    places: [usize; 2],
+    k: usize,
+}
+
+impl std::ops::Deref for HookSet {
+    type Target = [usize];
+    fn deref(&self) -> &[usize] {
+        &self.places[..self.k]
     }
+}
+
+/// Every set of `k` (at most 2) of `n` held cards, in the order `hook_sets` gives them
+fn hook_set_places(k: usize, n: usize) -> impl Iterator<Item = HookSet> {
+    let last = move |i: usize| match k {
+        0 => i..i,
+        1 => i..i + 1,
+        _ => i + 1..n,
+    };
+    (0..n).flat_map(move |i| last(i).map(move |j| HookSet { places: [i, j], k }))
 }
 
 /// Whether which held cards the press-play step takes can change the hand scored (its score,
@@ -2243,116 +2302,300 @@ fn discard_counts(b: &Board) -> bool {
 /// board after it: a card Trading Card destroys.
 #[allow(clippy::too_many_arguments)]
 fn pressed<R: Rolls + ?Sized>(b: &Board, played: &[Card], held: &[Card], info: HandInfo, rolls: &mut R, trace: bool, k: usize, as_played: bool) -> Outcome {
+    pressed_core(b, &BoardMeta::of(b), played, held, info, rolls, trace, k, as_played, None, false).into_outcome()
+}
+
+/// `pressed`'s result before it's told as an `Outcome`
+struct Pressed {
+    res: PassResult,
+    sure: f64,
+    hooked: Vec<usize>,
+    eaten: Vec<usize>,
+}
+
+impl Pressed {
+    fn into_eval(self) -> ScoreEval {
+        ScoreEval { sure: self.sure, ..self.res.into_eval() }
+    }
+
+    fn into_outcome(self) -> Outcome {
+        Outcome { sure: self.sure, hooked: self.hooked, eaten: self.eaten, ..self.res.into_outcome() }
+    }
+}
+
+/// Whether the press-play step's pick of `k` of `held` is asked for (`Rolls::pick`)
+fn pick_asked(b: &Board, held: &[Card], k: usize) -> bool {
+    k < held.len() && hook_pick_matters(b, held)
+}
+
+/// `pressed` on a board whose `meta` is known, `pick` the step's pick where it's drawn already.
+/// `score_only`: what a `ScoreEval` tells is wanted, so the jokers' numbers aren't averaged (they're
+/// left as one set gives them)
+#[allow(clippy::too_many_arguments)]
+fn pressed_core<R: Rolls + ?Sized>(b: &Board, meta: &BoardMeta, played: &[Card], held: &[Card], info: HandInfo, rolls: &mut R, trace: bool, k: usize, as_played: bool, pick: Option<Pick>, score_only: bool) -> Pressed {
     let n = held.len();
-    let mut o = if !(k < n && hook_pick_matters(b, held)) {
-        press_with(b, played, held, info, rolls, trace, &(0..k).collect::<Vec<_>>(), as_played)
+    let mut p = if !pick_asked(b, held, k) {
+        let gone: Vec<usize> = (0..k).collect();
+        let step = Discarded::of(b, meta, held, &gone);
+        let res = press_with(&step, played, held, info, rolls, trace, &gone, as_played);
+        Pressed::of(b, &step, held, res, &gone, trace)
     } else {
-        match rolls.pick(n, k) {
-            Pick::These(v) => press_with(b, played, held, info, rolls, trace, &v, as_played),
+        match pick.unwrap_or_else(|| rolls.pick(n, k)) {
+            Pick::These(gone) => {
+                let step = Discarded::of(b, meta, held, &gone);
+                let res = press_with(&step, played, held, info, rolls, trace, &gone, as_played);
+                Pressed::of(b, &step, held, res, &gone, trace)
+            }
             pick => {
-                // every set of `k` once, weighted by how many sets have the same cards
-                let mut sets: Vec<(Vec<usize>, Vec<Card>, f64)> = vec![];
-                for v in hook_sets(b, n) {
-                    let mut c: Vec<Card> = v.iter().map(|&i| held[i]).collect();
-                    c.sort_by_key(|x| x.order_key());
-                    match sets.iter_mut().find(|s| s.1 == c) {
-                        Some(s) => s.2 += 1.0,
-                        None => sets.push((v, c, 1.0)),
+                let sets = weighted_hook_sets(b, held);
+                // what the discard does, made once where it can't depend on which cards go
+                let shared = (!discard_reads_cards(b, k)).then(|| Discarded::of(b, meta, held, &sets[0].0));
+                // each set's score, money and jokers added up by its weight as it's scored, with
+                // the set that costs most (`sure`) or the one that costs least kept whole
+                let (mut w, mut score, mut dollars) = (NO_SUM, NO_SUM, NO_SUM);
+                let mut js = [[NO_SUM; 3]; INLINE_JOKERS];
+                let mut js_past: Vec<[f64; 3]> = vec![[NO_SUM; 3]; b.jokers.len().saturating_sub(INLINE_JOKERS)];
+                let mut sure = f64::NAN;
+                let mut one: Option<(usize, PassResult, Option<Discarded>)> = None;
+                let mut add = |weight: f64, one_score: f64, one_dollars: f64, one_js: &[JokerState]| {
+                    w += weight;
+                    score += one_score * weight;
+                    dollars += one_dollars * weight;
+                    for (sum, st) in js.iter_mut().chain(js_past.iter_mut()).zip(one_js) {
+                        sum[0] += st.mult * weight;
+                        sum[1] += st.x_mult * weight;
+                        sum[2] += st.extra_chips * weight;
+                    }
+                };
+                // sets that leave the same cards read score the same on one board: scored once,
+                // where that pass asked for no roll (`HeldReads`)
+                let reads = shared.as_ref().and_then(|_| HeldReads::of(b, played, held));
+                let mut scored: Vec<(HeldLeft, f64, f64, Option<JokerStates>)> = vec![];
+                for (i, (gone, weight)) in sets.iter().enumerate() {
+                    let left = reads.as_ref().map(|r| r.left(gone));
+                    if let Some((_, s, d, st)) = left.and_then(|l| scored.iter().find(|x| x.0 == l)) {
+                        // (no better than that first one: the set kept stays)
+                        add(*weight, *s, *d, st.as_deref().unwrap_or_default());
+                        continue;
+                    }
+                    let own = shared.is_none().then(|| Discarded::of(b, meta, held, gone));
+                    let step = own.as_ref().or(shared.as_ref()).expect("one of the two is made");
+                    let mut watched = Asked { inner: &mut *rolls, asked: false };
+                    let mut res = press_with(step, played, held, info, &mut watched, false, gone, as_played);
+                    let asked = watched.asked;
+                    step.tell(b, &mut res);
+                    add(*weight, res.score, res.dollars, if score_only { &[] } else { &res.js });
+                    if let Some(left) = left.filter(|_| !asked) {
+                        scored.push((left, res.score, res.dollars, (!score_only).then(|| res.js.clone())));
+                    }
+                    if i == 0 || res.score < sure {
+                        sure = res.score;
+                    }
+                    let better = one.as_ref().is_none_or(|(_, o, _)| if pick == Pick::Best { res.score > o.score } else { res.score < o.score });
+                    if better {
+                        one = Some((i, res, own));
                     }
                 }
-                let outs: Vec<(Outcome, f64)> = sets.iter().map(|(v, _, w)| (press_with(b, played, held, info, rolls, false, v, as_played), *w)).collect();
-                // the set that costs most (`sure`), the one that costs least
-                let by = |better: &dyn Fn(f64, f64) -> bool| (0..outs.len()).fold(0, |a, i| if better(outs[i].0.score, outs[a].0.score) { i } else { a });
-                let (worst, best) = (by(&|x, y| x < y), by(&|x, y| x > y));
-                let sure = outs[worst].0.score;
-                let one = if pick == Pick::Best { best } else { worst };
+                let (i, res, own) = one.expect("a pick is asked for only with a set to take");
+                let step = own.as_ref().or(shared.as_ref()).expect("one of the two is made");
+                let gone = &sets[i].0;
                 // the outcome of that set (traced when asked), with the average's score and money
-                let mut o = if trace { press_with(b, played, held, info, rolls, true, &sets[one].0, as_played) } else { outs[one].0.clone() };
+                let res = if trace {
+                    let mut traced = press_with(step, played, held, info, rolls, true, gone, as_played);
+                    step.tell(b, &mut traced);
+                    traced
+                } else {
+                    res
+                };
+                let mut p = Pressed::told(step, held, res, gone, trace);
                 if pick == Pick::Average {
-                    let w: f64 = outs.iter().map(|x| x.1).sum();
-                    let avg = |f: &dyn Fn(&Outcome) -> f64| outs.iter().map(|x| f(&x.0) * x.1).sum::<f64>() / w;
-                    let dollars = avg(&|x| x.dollars);
-                    o.score = avg(&|x| x.score);
-                    o.money += dollars - o.dollars;
-                    o.dollars = dollars;
+                    let dollars = dollars / w;
+                    p.res.score = score / w;
+                    p.res.money += dollars - p.res.dollars;
+                    p.res.dollars = dollars;
                     // each joker's numbers too (what it grew by, Castle's suit, Hit the Road's
                     // Jacks; the same jokers in every set)
-                    for (j, st) in o.jokers.iter_mut().enumerate() {
-                        st.mult = avg(&|x| x.jokers[j].mult);
-                        st.x_mult = avg(&|x| x.jokers[j].x_mult);
-                        st.extra_chips = avg(&|x| x.jokers[j].extra_chips);
+                    for (sum, st) in js.iter().chain(&js_past).zip(p.res.js.iter_mut()).filter(|_| !score_only) {
+                        *st = JokerState { mult: sum[0] / w, x_mult: sum[1] / w, extra_chips: sum[2] / w };
                     }
                 }
-                o.sure = sure;
-                o
+                p.sure = sure;
+                p
             }
         }
     };
     // other cards held is another discard (`Outcome::held_used`): when which go reads them, or how
     // many go changes the jokers
-    o.held_used |= hook_pick_matters(b, held) || discard_counts(b);
-    o
+    p.res.held_used |= hook_pick_matters(b, held) || discard_counts(b);
+    p
 }
 
-/// The Hook's discard of `gone` (indices into `held`), then the score of what's left
-#[allow(clippy::too_many_arguments)]
-fn press_with<R: Rolls + ?Sized>(b: &Board, played: &[Card], held: &[Card], info: HandInfo, rolls: &mut R, trace: bool, gone: &[usize], as_played: bool) -> Outcome {
-    let mut kept_buf = [0usize; 16];
-    let mut rest_buf = [Card::new(crate::model::Rank(2), Suit::Spades); 16];
-    let (kept_vec, rest_vec);
-    let (kept, rest): (&[usize], &[Card]) = if held.len() <= 16 {
-        let mut klen = 0usize;
-        for (i, &c) in held.iter().enumerate() {
-            if !gone.contains(&i) {
-                kept_buf[klen] = i;
-                rest_buf[klen] = c;
-                klen += 1;
+/// What a sum starts from: −0, which leaves the first term as it is (`Iterator::sum`'s own start)
+const NO_SUM: f64 = -0.0;
+
+/// Every set of held cards the press-play step could take (`hook_sets`), those with the same
+/// cards once, weighted by how many they are
+fn weighted_hook_sets(b: &Board, held: &[Card]) -> Vec<(HookSet, f64)> {
+    let sets = hook_set_places(hook_takes(b, held.len()), held.len()).map(|v| (v, 1.0));
+    // no two held cards alike (most hands): no two sets are
+    if !held.iter().enumerate().any(|(i, c)| held[..i].contains(c)) {
+        return sets.collect();
+    }
+    let mut out: Vec<(HookSet, Vec<Card>, f64)> = vec![];
+    for (v, _) in sets {
+        let mut c: Vec<Card> = v.iter().map(|&i| held[i]).collect();
+        c.sort_by(Card::order_cmp);
+        match out.iter_mut().find(|s| s.1 == c) {
+            Some(s) => s.2 += 1.0,
+            None => out.push((v, c, 1.0)),
+        }
+    }
+    out.into_iter().map(|(v, _, w)| (v, w)).collect()
+}
+
+/// Which of the held cards a pass reads, by place, on a board that stays the same whichever of
+/// them the press-play step takes: two sets that leave the same ones (`HeldLeft`) score the same,
+/// since a held card nothing reads adds no step to the pass and moves none (`Pass::held_ops`,
+/// `Ops::best_order`)
+struct HeldReads {
+    /// read whatever else is held: a Steel card, a Queen with Shoot the Moon, a King with Baron
+    always: u64,
+    /// Raised Fist: the places of each rank held, the lowest first (Stone cards in none). It reads
+    /// the cards of the lowest one left, all of them: which one it goes on is told by their order
+    ranks: Vec<u64>,
+    /// Blackboard: the cards that aren't black; only whether one is left counts
+    not_black: u64,
+}
+
+/// What a set leaves of the cards read (`HeldReads`): their places, and whether one of those that
+/// aren't black is left
+type HeldLeft = (u64, bool);
+
+impl HeldReads {
+    /// None where a pass may read more than this tells: a face-down card (the orders are chosen on
+    /// what shows, `score_arranged_core_order`), a joker on held cards not named here (Reserved
+    /// Parking, which rolls for each face card)
+    fn of(b: &Board, played: &[Card], held: &[Card]) -> Option<HeldReads> {
+        if held.len() > 64 || played.iter().chain(held).any(|c| c.face_down) {
+            return None;
+        }
+        let places = |f: &dyn Fn(&Card) -> bool| held.iter().enumerate().filter(|(_, c)| f(c)).fold(0u64, |m, (i, _)| m | 1 << i);
+        let mut r = HeldReads { always: places(&|c| !c.debuff && c.enhancement == Some(Enhancement::Steel)), ranks: vec![], not_black: 0 };
+        for j in b.jokers.iter().filter(|j| !j.debuff) {
+            match j.kind {
+                Kind::ShootTheMoon => r.always |= places(&|c| card_id(c, 0) == 12),
+                Kind::Baron => r.always |= places(&|c| card_id(c, 0) == 13),
+                Kind::RaisedFist => {
+                    let ranked = |c: &Card| c.enhancement != Some(Enhancement::Stone);
+                    let mut ranks: Vec<u8> = held.iter().filter(|c| ranked(c)).map(|c| c.rank.0).collect();
+                    ranks.sort_unstable();
+                    ranks.dedup();
+                    r.ranks = ranks.iter().map(|&x| places(&|c| ranked(c) && c.rank.0 == x)).collect();
+                }
+                Kind::Blackboard => {
+                    let smeared = b.has(Kind::Smeared);
+                    r.not_black = places(&|c| !is_black(c, smeared));
+                }
+                k if HELD_INDIVIDUAL.contains(&k) => return None,
+                _ => {}
             }
         }
-        (&kept_buf[..klen], &rest_buf[..klen])
-    } else {
-        kept_vec = (0..held.len()).filter(|i| !gone.contains(i)).collect::<Vec<_>>();
-        rest_vec = kept_vec.iter().map(|&i| held[i]).collect::<Vec<_>>();
-        (&kept_vec, &rest_vec)
-    };
-    let discard_mutates = discard_reads_cards(b, gone.len()) || discard_counts(b);
-    let (mut o, out_cards) = if !discard_mutates && !trace {
-        let o = if as_played {
-            pass(b, played, rest, info, rolls, false, false)
-        } else {
-            score_arranged(b, played, rest, info, rolls, false)
-        };
-        (o, Vec::new())
-    } else {
+        Some(r)
+    }
+
+    /// What the set `gone` leaves of them
+    fn left(&self, gone: &[usize]) -> HeldLeft {
+        let kept = gone.iter().fold(u64::MAX, |m, &i| m & !(1 << i));
+        let lowest = self.ranks.iter().map(|places| places & kept).find(|&left| left != 0).unwrap_or(0);
+        (self.always & kept | lowest, self.not_black & kept != 0)
+    }
+}
+
+/// A Club or a Spade as Blackboard reads the cards held (card.lua `Card:is_suit` with `flush_calc`)
+fn is_black(c: &Card, smeared: bool) -> bool {
+    is_suit(c, Suit::Clubs, false, true, smeared) || is_suit(c, Suit::Spades, false, true, smeared)
+}
+
+/// The board the press-play step's discard leaves for the hand to score on (`Board::discard_by`)
+struct Discarded<'b> {
+    board: std::borrow::Cow<'b, Board>,
+    meta: BoardMeta,
+    money: f64,
+    eaten: Vec<usize>,
+}
+
+impl<'b> Discarded<'b> {
+    /// The Hook's discard of `gone` (indices into `held`); `meta`: `b`'s
+    fn of(b: &'b Board, meta: &BoardMeta, held: &[Card], gone: &[usize]) -> Discarded<'b> {
+        if !discard_reads_cards(b, gone.len()) && !discard_counts(b) {
+            return Discarded { board: std::borrow::Cow::Borrowed(b), meta: *meta, money: 0.0, eaten: vec![] };
+        }
         let mut after = b.clone();
         let out: Vec<Card> = gone.iter().map(|&i| held[i]).collect();
         let (money, eaten) = after.discard_eating(&out, true);
-        let mut o = if as_played {
-            pass(&after, played, rest, info, rolls, trace, false)
-        } else {
-            score_arranged(&after, played, rest, info, rolls, trace)
-        };
-        o.dollars += money;
-        if !eaten.is_empty() {
-            let mut left = o.jokers.into_iter();
-            o.jokers = b
-                .jokers
-                .iter()
-                .enumerate()
-                .map(|(k, j)| if eaten.contains(&k) { JokerState { mult: j.mult, x_mult: j.x_mult, extra_chips: j.extra.chips } } else { left.next().unwrap_or_default() })
-                .collect();
-            o.eaten = eaten;
-        }
-        (o, out)
-    };
-    // the order to hold the cards in, as indices into every held card (the ones gone last)
-    o.held_order = o.held_order.map(|ord| ord.iter().map(|&i| kept[i]).chain(gone.iter().copied()).collect());
-    if trace && !out_cards.is_empty() {
-        let labels: Vec<String> = out_cards.iter().map(Card::label).collect();
-        o.trace.insert(0, Step { source: format!("The Hook discards {}", labels.join(" ")), chips: 0.0, mult: 0.0 });
+        // (what a joker is and where it sits, all `BoardMeta` reads, changes only by one eaten)
+        let meta = if eaten.is_empty() { *meta } else { BoardMeta::of(&after) };
+        Discarded { board: std::borrow::Cow::Owned(after), meta, money, eaten }
     }
-    o.hooked = gone.to_vec();
-    o
+
+    /// The hand scored on this board told of `b`, the board before the discard: its money added,
+    /// a joker eaten back in its place with its state as it was
+    fn tell(&self, b: &Board, res: &mut PassResult) {
+        res.dollars += self.money;
+        if !self.eaten.is_empty() {
+            let left = std::mem::replace(&mut res.js, JokerStates::from_board(b));
+            let mut left = left.iter().copied();
+            for (_, st) in res.js.iter_mut().enumerate().filter(|(k, _)| !self.eaten.contains(k)) {
+                *st = left.next().unwrap_or_default();
+            }
+        }
+    }
+}
+
+impl Pressed {
+    /// The hand `press_with` scored after `step`'s discard of `gone`
+    fn of(b: &Board, step: &Discarded, held: &[Card], mut res: PassResult, gone: &[usize], trace: bool) -> Pressed {
+        step.tell(b, &mut res);
+        Pressed::told(step, held, res, gone, trace)
+    }
+
+    /// `of`, with the pass told of the board before the discard already (`Discarded::tell`)
+    fn told(step: &Discarded, held: &[Card], mut res: PassResult, gone: &[usize], trace: bool) -> Pressed {
+        // the order to hold the cards in, as indices into every held card (the ones gone last)
+        if let Some(ord) = res.held_order.take() {
+            let kept: Vec<usize> = (0..held.len()).filter(|i| !gone.contains(i)).collect();
+            res.held_order = Some(ord.iter().map(|&i| kept[i]).chain(gone.iter().copied()).collect());
+        }
+        if trace && !gone.is_empty() {
+            let labels: Vec<String> = gone.iter().map(|&i| held[i].label()).collect();
+            res.trace.insert(0, Step { source: format!("The Hook discards {}", labels.join(" ")), chips: 0.0, mult: 0.0 });
+        }
+        Pressed { sure: res.score, res, hooked: gone.to_vec(), eaten: step.eaten.clone() }
+    }
+}
+
+/// The hand scored with what the discard of `gone` (indices into `held`) leaves, on the board it
+/// leaves (`step`)
+#[allow(clippy::too_many_arguments)]
+fn press_with<R: Rolls + ?Sized>(step: &Discarded, played: &[Card], held: &[Card], info: HandInfo, rolls: &mut R, trace: bool, gone: &[usize], as_played: bool) -> PassResult {
+    let mut rest_buf = [Card::new(crate::model::Rank(2), Suit::Spades); 16];
+    let rest_vec;
+    let rest: &[Card] = if held.len() <= 16 {
+        let mut len = 0usize;
+        for (_, &c) in held.iter().enumerate().filter(|(i, _)| !gone.contains(i)) {
+            rest_buf[len] = c;
+            len += 1;
+        }
+        &rest_buf[..len]
+    } else {
+        rest_vec = held.iter().enumerate().filter(|(i, _)| !gone.contains(i)).map(|(_, &c)| c).collect::<Vec<_>>();
+        &rest_vec
+    };
+    if as_played {
+        pass_with_order(&step.board, &step.meta, &IDENTITY_JORDER, false, played, rest, info, rolls, trace, false, false)
+    } else {
+        score_arranged_core(&step.board, &step.meta, played, rest, info, rolls, trace)
+    }
 }
 
 /// Scores `played` (in play order) with `held` staying in hand (in hand order), as the game
@@ -2398,7 +2641,7 @@ fn score_detected_with_meta<R: Rolls + ?Sized>(
         return pressed(b, played, held, info, rolls, trace, hook, false);
     }
     if hook == 0 && b.jokers.len() <= INLINE_JOKERS {
-        let (res, jo) = score_arranged_jokers(b, meta, played, held, info, rolls, trace, true);
+        let (res, jo) = score_arranged_jokers::<PassResult, _>(b, meta, played, held, info, rolls, trace, true);
         let mut o = res.into_outcome();
         o.joker_order = jo;
         return o;
@@ -2407,13 +2650,12 @@ fn score_detected_with_meta<R: Rolls + ?Sized>(
     // (`hand_joker_order`: the hand without its discard, a face-down card doing nothing), then
     // the hand pressed in it
     if hook > 0 && b.jokers.len() <= INLINE_JOKERS {
-        let order = hand_joker_order(b, meta, played, held, info);
-        let mut o = match &order {
-            None => pressed(b, played, held, info, rolls, trace, hook, false),
-            Some(order) => back_to_row(pressed(&in_joker_order(b, order), played, held, info, rolls, trace, hook, false), order),
+        let (order, p) = pressed_in_order(b, meta, played, held, info, rolls, trace, hook, false);
+        let o = p.into_outcome();
+        return match order {
+            None => o,
+            Some(order) => Outcome { joker_order: Some(order.clone()), ..back_to_row(o, &order) },
         };
-        o.joker_order = order;
-        return o;
     }
     let seen = |bb: &Board, r: &mut dyn Rolls, t: bool| score_seen(bb, played, held, info, r, t);
     let face_down = played.iter().chain(held).any(|c| c.face_down);
@@ -2424,9 +2666,27 @@ fn score_detected_with_meta<R: Rolls + ?Sized>(
     }, seen, hook > 0)
 }
 
+/// The hand under the press-play step on a board with a copy joker (at most `INLINE_JOKERS`
+/// jokers): the order set before Play (`hand_joker_order`), and the hand pressed in it, its jokers
+/// by their places in that order (`score_only`: `pressed_core`)
+#[allow(clippy::too_many_arguments)]
+fn pressed_in_order<R: Rolls + ?Sized>(b: &Board, meta: &BoardMeta, played: &[Card], held: &[Card], info: HandInfo, rolls: &mut R, trace: bool, k: usize, score_only: bool) -> (Option<Vec<usize>>, Pressed) {
+    let (order, floor) = hand_joker_order_floor(b, meta, played, held, info);
+    let set = order.as_ref().map(|order| in_joker_order(b, order));
+    let (on, on_meta) = set.as_ref().map_or((b, *meta), |set| (set, BoardMeta::of(set)));
+    // the gate's pass on that order is this one where it asked for no roll and the step's
+    // pick, drawn here first as the hand pressed draws it, is averaged as the gate's
+    let mut pick = None;
+    let floor = floor.filter(|_| !trace && (!pick_asked(on, held, k) || *pick.insert(rolls.pick(held.len(), k)) == Pick::Average));
+    let p = floor.unwrap_or_else(|| pressed_core(on, &on_meta, played, held, info, rolls, trace, k, false, pick, score_only));
+    (order, p)
+}
+
 /// Zero-allocation fast scoring path returning only the scalar fields needed by simulation search
 /// (`best_play_among`, `mean_score`, `play_reach`, `burn_scores`).
 /// Uses the exact same `score_arranged_core` / `score_detected_with_meta` rules as `score_detected`.
+/// `meta` is taken as `b`'s own on every path (`BoardMeta::of`): one made on another board holds only
+/// where that board has the same jokers, debuffs and places.
 pub(crate) fn score_eval_with_meta<R: Rolls + ?Sized>(
     b: &Board,
     meta: &BoardMeta,
@@ -2440,8 +2700,14 @@ pub(crate) fn score_eval_with_meta<R: Rolls + ?Sized>(
         return score_arranged_core(b, meta, played, held, info, rolls, false).into_eval();
     }
     if hook == 0 && b.jokers.len() <= INLINE_JOKERS {
-        let (res, _) = score_arranged_jokers(b, meta, played, held, info, rolls, false, false);
-        return res.into_eval();
+        return score_arranged_jokers(b, meta, played, held, info, rolls, false, false).0;
+    }
+    if b.jokers.len() <= INLINE_JOKERS {
+        return if meta.has_copy {
+            pressed_in_order(b, meta, played, held, info, rolls, false, hook, true).1.into_eval()
+        } else {
+            pressed_core(b, meta, played, held, info, rolls, false, hook, false, None, true).into_eval()
+        };
     }
     let o = score_detected_with_meta(b, meta, played, held, info, rolls, false);
     ScoreEval {
@@ -2453,13 +2719,56 @@ pub(crate) fn score_eval_with_meta<R: Rolls + ?Sized>(
     }
 }
 
+/// The cards' part of a hand as some of the moves run it (`score_arranged_jokers`)
+struct CardsPart<'a> {
+    /// which moves (`CopyMove::cards`)
+    cards: usize,
+    /// the state after it, every roll failing, and whether it asked for one; none where it
+    /// proposes a card order, checked as played on each move (`score_arranged_core_order`)
+    floor: Option<PreMain<'a>>,
+    asked: bool,
+    /// the same with every roll succeeding, once wanted
+    ceiling: Option<Option<PreMain<'a>>>,
+}
+
+impl<'a> CardsPart<'a> {
+    fn of(b: &'a Board, mv: &CopyMove, played: &'a [Card], held: &'a [Card], info: HandInfo) -> CardsPart<'a> {
+        let mut p = Probe { asked: false };
+        let floor = exact_cards(b, mv, played, held, info, &mut p);
+        CardsPart { cards: mv.cards, floor, asked: p.asked, ceiling: None }
+    }
+}
+
+/// The state after the cards' part of a hand on `mv`'s joker order; none where it proposes a card
+/// order or the blind blocks the hand
+fn exact_cards<'a>(b: &'a Board, mv: &CopyMove, played: &'a [Card], held: &'a [Card], info: HandInfo, rolls: &mut dyn Rolls) -> Option<PreMain<'a>> {
+    match pass_pre_main(b, &mv.meta, &mv.order, true, played, held, info, rolls, true, false) {
+        PreMainStep::Ready(pre) if pre.proposed == (None, None) => Some(pre),
+        _ => None,
+    }
+}
+
+/// The best of the moves scored so far (`score_arranged_jokers`), by its measure `m`
+struct BestMove<'p> {
+    m: f64,
+    mv: &'p CopyMove,
+    asked: bool,
+    hand: MoveHand,
+}
+
+/// A hand scored on a move: from its cards' part on, or whole
+enum MoveHand {
+    Main(MainOut),
+    Whole(Box<PassResult>),
+}
+
 /// Zero-clone copy-joker arrangement search for boards with `<= INLINE_JOKERS` jokers and no Hook
 /// press-play discard. Evaluates the exact same `copy_arrangements` in the exact same order as
 /// `jokers_arranged`, using an inline `[u8; 16]` joker permutation instead of cloning `Board` /
-/// `back_to_row`, and reusing the base post-card-phase state (`PreMain`) for any alternative whose
-/// pre-Main joker sequence (`same_pre_main`) is identical.
+/// `back_to_row`, and reusing one post-card-phase state (`PreMain`) for all the orders, the row's
+/// included, whose pre-Main joker sequence (`same_pre_main`) is identical.
 #[allow(clippy::too_many_arguments)]
-fn score_arranged_jokers<R: Rolls + ?Sized>(
+fn score_arranged_jokers<T: HandTold, R: Rolls + ?Sized>(
     b: &Board,
     meta: &BoardMeta,
     played: &[Card],
@@ -2468,11 +2777,10 @@ fn score_arranged_jokers<R: Rolls + ?Sized>(
     rolls: &mut R,
     trace: bool,
     need_joker_order: bool,
-) -> (PassResult, Option<Vec<usize>>) {
-    let alts = copy_arrangements_inline(b);
-    let alts_slice = alts.as_slice();
-    if alts_slice.is_empty() {
-        return (score_arranged_core(b, meta, played, held, info, rolls, trace), None);
+) -> (T, Option<Vec<usize>>) {
+    let plan = CopyPlan::of(b, meta);
+    if plan.moves.is_empty() {
+        return (T::whole(score_arranged_core(b, meta, played, held, info, rolls, trace)), None);
     }
     let n = b.jokers.len();
     let has_face_down = played.iter().chain(held).any(|c| c.face_down);
@@ -2492,7 +2800,7 @@ fn score_arranged_jokers<R: Rolls + ?Sized>(
                 } else {
                     score_arranged_core(b, meta, played, held, info, rolls, trace)
                 };
-                return (res, None);
+                return (T::whole(res), None);
             }
             PreMainStep::Ready(pre_unlucky) if pre_unlucky.proposed == (None, None) => {
                 let mut base_probe = Probe { asked: pre_unlucky_asked };
@@ -2525,106 +2833,85 @@ fn score_arranged_jokers<R: Rolls + ?Sized>(
                     floor_score
                 };
 
-                #[allow(clippy::large_enum_variant)]
-                enum BestWin {
-                    MainOnly {
-                        m: f64,
-                        order: [u8; INLINE_JOKERS],
-                        meta: BoardMeta,
-                        asked: bool,
-                        out: MainOut,
-                    },
-                    Full {
-                        m: f64,
-                        order: [u8; INLINE_JOKERS],
-                        meta: BoardMeta,
-                        asked: bool,
-                        res: PassResult,
-                    },
-                }
-
-                let mut best: Option<BestWin> = None;
-                for &order in alts_slice {
-                    let alt_meta = BoardMeta::of_order(b, meta, &order[..n]);
-                    let bar = match &best {
-                        None => base_measure,
-                        Some(BestWin::MainOnly { m, .. }) | Some(BestWin::Full { m, .. }) => *m,
-                    };
-                    if same_pre_main(b, meta, &order[..n], &alt_meta) {
-                        let mut p = Probe { asked: pre_unlucky_asked };
-                        let out = pre_unlucky.run_main(&alt_meta, &order, true, &mut p);
-                        // Pre-Main was identical and Main never mutates `js`, so `o.js == floor.js`
-                        // holds automatically.
-                        if out.score >= floor_score && out.earned >= floor_dollars {
-                            let m = if p.asked {
-                                let ceil = if !pre_unlucky_asked {
-                                    pre_unlucky.run_main(&alt_meta, &order, true, &mut Lucky).score
-                                } else {
-                                    // `pre_unlucky_asked` is true here, so `base_asked` was true and already populated `pre_lucky_opt`.
-                                    match pre_lucky_opt.as_ref().and_then(|x| x.as_ref()) {
-                                        Some(pl) => pl.run_main(&alt_meta, &order, true, &mut Lucky).score,
-                                        None => score_arranged_core_order(b, &alt_meta, &order, true, played, held, info, &mut Lucky, false).score,
-                                    }
-                                };
-                                (out.score + ceil) / 2.0
-                            } else {
-                                out.score
-                            };
-                            if m > bar * (1.0 + 1e-9) {
-                                best = Some(BestWin::MainOnly { m, order, meta: alt_meta, asked: p.asked, out });
-                            }
-                        }
+                // The cards' part once for each way the moves run it (`CopyMove::cards`): the row's
+                // above, another's when its first move is scored
+                let mut others: Vec<CardsPart> = Vec::new();
+                let mut best: Option<BestMove> = None;
+                for mv in &plan.moves {
+                    let (pre, pre_asked, ceiling) = if mv.cards == ROW_CARDS {
+                        (Some(&pre_unlucky), pre_unlucky_asked, &mut pre_lucky_opt)
                     } else {
-                        let mut p = Probe { asked: false };
-                        let o = score_arranged_core_order(b, &alt_meta, &order, true, played, held, info, &mut p, false);
-                        if o.score >= floor_score && o.dollars >= floor_dollars && o.js == pre_unlucky.js {
-                            let m = if p.asked {
-                                let ceil = score_arranged_core_order(b, &alt_meta, &order, true, played, held, info, &mut Lucky, false).score;
-                                (o.score + ceil) / 2.0
-                            } else {
-                                o.score
-                            };
-                            if m > bar * (1.0 + 1e-9) {
-                                best = Some(BestWin::Full { m, order, meta: alt_meta, asked: p.asked, res: o });
-                            }
+                        let at = others.iter().position(|x| x.cards == mv.cards).unwrap_or_else(|| {
+                            others.push(CardsPart::of(b, mv, played, held, info));
+                            others.len() - 1
+                        });
+                        let part = &mut others[at];
+                        (part.floor.as_ref(), part.asked, &mut part.ceiling)
+                    };
+                    let whole = |r: &mut dyn Rolls| score_arranged_core_order(b, &mv.meta, &mv.order, true, played, held, info, r, false);
+                    let mut p = Probe { asked: false };
+                    let (score, dollars, same_js, hand) = match pre {
+                        Some(pre) => {
+                            p.asked = pre_asked;
+                            let out = pre.run_main(&mv.meta, &mv.order, true, &mut p);
+                            // (Main never changes `js`)
+                            (out.score, out.earned, mv.cards == ROW_CARDS || pre.js == pre_unlucky.js, MoveHand::Main(out))
                         }
+                        None => {
+                            let o = whole(&mut p);
+                            (o.score, o.dollars, o.js == pre_unlucky.js, MoveHand::Whole(Box::new(o)))
+                        }
+                    };
+                    let keeps = score >= floor_score && dollars >= floor_dollars && same_js;
+                    if !keeps {
+                        continue;
+                    }
+                    let m = if !p.asked {
+                        score
+                    } else {
+                        let ceil = match pre {
+                            Some(pre) if !pre_asked => pre.run_main(&mv.meta, &mv.order, true, &mut Lucky).score,
+                            Some(_) => match ceiling.get_or_insert_with(|| exact_cards(b, mv, played, held, info, &mut Lucky)) {
+                                Some(lucky) => lucky.run_main(&mv.meta, &mv.order, true, &mut Lucky).score,
+                                None => whole(&mut Lucky).score,
+                            },
+                            None => whole(&mut Lucky).score,
+                        };
+                        (score + ceil) / 2.0
+                    };
+                    if m > best.as_ref().map_or(base_measure, |x| x.m) * (1.0 + 1e-9) {
+                        best = Some(BestMove { m, mv, asked: p.asked, hand });
                     }
                 }
 
-                return match best {
-                    None => {
-                        let res = if !base_asked && !trace {
-                            pre_unlucky.into_pass_result(floor_main)
-                        } else if !pre_unlucky_asked && !trace {
-                            let out = pre_unlucky.run_main(meta, &IDENTITY_JORDER, false, rolls);
-                            pre_unlucky.into_pass_result(out)
-                        } else {
-                            score_arranged_core(b, meta, played, held, info, rolls, trace)
-                        };
-                        (res, None)
-                    }
-                    Some(BestWin::MainOnly { order, meta: win_meta, asked, out, .. }) => {
-                        let res = if !asked && !trace {
-                            pre_unlucky.into_pass_result(out)
-                        } else if !pre_unlucky_asked && !trace {
-                            let out = pre_unlucky.run_main(&win_meta, &order, true, rolls);
-                            pre_unlucky.into_pass_result(out)
-                        } else {
-                            score_arranged_core_order(b, &win_meta, &order, true, played, held, info, rolls, trace)
-                        };
-                        let jo = need_joker_order.then(|| order[..n].iter().map(|&x| x as usize).collect());
-                        (res, jo)
-                    }
-                    Some(BestWin::Full { order, meta: win_meta, asked, res: win_res, .. }) => {
-                        let res = if !asked && !trace {
-                            win_res
-                        } else {
-                            score_arranged_core_order(b, &win_meta, &order, true, played, held, info, rolls, trace)
-                        };
-                        let jo = need_joker_order.then(|| order[..n].iter().map(|&x| x as usize).collect());
-                        (res, jo)
-                    }
+                let Some(BestMove { mv, asked, hand, .. }) = best else {
+                    let res = if !base_asked && !trace {
+                        T::main(pre_unlucky, floor_main)
+                    } else if !pre_unlucky_asked && !trace {
+                        let out = pre_unlucky.run_main(meta, &IDENTITY_JORDER, false, rolls);
+                        T::main(pre_unlucky, out)
+                    } else {
+                        T::whole(score_arranged_core(b, meta, played, held, info, rolls, trace))
+                    };
+                    return (res, None);
                 };
+                // the cards' part it was scored on, and whether that asked for a roll
+                let part = if mv.cards == ROW_CARDS {
+                    Some((pre_unlucky, pre_unlucky_asked))
+                } else {
+                    others.into_iter().find(|x| x.cards == mv.cards).and_then(|x| Some((x.floor?, x.asked)))
+                };
+                let res = match (hand, part) {
+                    (MoveHand::Main(out), Some((pre, _))) if !asked && !trace => T::main(pre, out),
+                    (MoveHand::Main(_), Some((pre, false))) if !trace => {
+                        let out = pre.run_main(&mv.meta, &mv.order, true, rolls);
+                        T::main(pre, out)
+                    }
+                    (MoveHand::Whole(o), _) if !asked && !trace => T::whole(*o),
+                    _ => T::whole(score_arranged_core_order(b, &mv.meta, &mv.order, true, played, held, info, rolls, trace)),
+                };
+                let jo = need_joker_order.then(|| mv.order[..n].iter().map(|&x| x as usize).collect());
+                return (res, jo);
             }
             PreMainStep::Ready(_) => {}
         }
@@ -2655,8 +2942,7 @@ fn score_arranged_jokers<R: Rolls + ?Sized>(
     let base_asked = base_probe.asked;
     let base_measure = if base_asked { (floor.score + measure(meta, &IDENTITY_JORDER, false, true, &mut Probe { asked: false }).score) / 2.0 } else { floor.score };
     let mut best: Option<(f64, [u8; INLINE_JOKERS], BoardMeta, bool, PassResult)> = None;
-    for &order in alts_slice {
-        let alt_meta = BoardMeta::of_order(b, meta, &order[..n]);
+    for &CopyMove { order, meta: alt_meta, .. } in &plan.moves {
         let mut p = Probe { asked: false };
         let o = measure(&alt_meta, &order, true, false, &mut p);
         let bar = best.as_ref().map_or(base_measure, |x| x.0);
@@ -2674,7 +2960,7 @@ fn score_arranged_jokers<R: Rolls + ?Sized>(
             } else {
                 score_arranged_core(b, meta, played, held, info, rolls, trace)
             };
-            (res, None)
+            (T::whole(res), None)
         }
         Some((_, order, win_meta, asked, win_res)) => {
             let res = if !asked && !trace && !has_face_down {
@@ -2683,7 +2969,7 @@ fn score_arranged_jokers<R: Rolls + ?Sized>(
                 score_arranged_core_order(b, &win_meta, &order, true, played, held, info, rolls, trace)
             };
             let jo = need_joker_order.then(|| order[..n].iter().map(|&x| x as usize).collect());
-            (res, jo)
+            (T::whole(res), jo)
         }
     }
 }
@@ -2927,7 +3213,10 @@ fn pass_pre_main<'a, R: Rolls + ?Sized>(
     make_pass(b, meta, jorder, permuted, played, held, info, rolls, false, arrange, mask_down).run_pre_main()
 }
 
+// (`always`, here and on `run_cards_phase`: left to the compiler, the callers the copy moves and The
+// Hook added kept both out of line, and a long row without a copy joker ran slower, H94)
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 fn make_pass<'a, 'r, R: Rolls + ?Sized>(
     b: &'a Board,
     meta: &BoardMeta,
@@ -2963,6 +3252,7 @@ fn make_pass<'a, 'r, R: Rolls + ?Sized>(
         level,
         trace: trace.then(Vec::new),
         held_used: false,
+        lowest: None,
         arrange,
         played_order: None,
         held_order: None,
@@ -3187,6 +3477,7 @@ impl<'a, R: Rolls + ?Sized> Pass<'a, '_, R> {
 
     /// Runs the pre-Main phases (`Before`, `Played`, `Held`), returning `Err` if the blind blocked
     /// the hand or `Ok((chips, mult))` ready for the `Main` joker loop.
+    #[inline(always)]
     fn run_cards_phase(&mut self) -> Result<(f64, f64), ()> {
         if self.b.blind.active("bl_tooth") {
             self.dollars -= self.played.len() as f64;
@@ -3515,6 +3806,22 @@ impl<'a, R: Rolls + ?Sized> Pass<'a, '_, R> {
         !(self.mask_down && c.face_down)
     }
 
+    /// The held card Raised Fist goes on (the lowest base id among the non-Stone ones, ties to the
+    /// last one), and whether another has its rank
+    fn lowest_held(&mut self) -> Option<(usize, bool)> {
+        if let Some(found) = self.lowest {
+            return found;
+        }
+        let mut best: Option<(usize, u8, bool)> = None;
+        for (i, h) in self.held.iter().enumerate() {
+            // a masked pass's face-down card isn't read (`shows`)
+            if h.enhancement != Some(Enhancement::Stone) && self.shows(h) && best.is_none_or(|(_, bid, _)| bid >= h.rank.0) {
+                best = Some((i, h.rank.0, best.is_some_and(|(_, bid, _)| bid == h.rank.0)));
+            }
+        }
+        *self.lowest.insert(best.map(|(i, _, tied)| (i, tied)))
+    }
+
     /// A face card, as the pass reads it: in a masked pass (`mask_down`) a face-down one only
     /// with Pareidolia, which makes every card one (card.lua `Card:is_face`), so you know it
     fn face(&self, c: &Card, idx: usize) -> bool {
@@ -3619,19 +3926,9 @@ impl<'a, R: Rolls + ?Sized> Pass<'a, '_, R> {
                         Some(if c.debuff { NONE } else { Eff { dollars: x.dollars, ..NONE } })
                     }
                     Kind::RaisedFist => {
-                        // lowest base id among non-Stone held cards; ties go to the last one (>=)
-                        let mut best: Option<(usize, u8)> = None;
-                        let mut tied = false;
-                        for (i, h) in self.held.iter().enumerate() {
-                            // a masked pass's face-down card isn't read (`shows`)
-                            if h.enhancement != Some(Enhancement::Stone) && self.shows(h) && best.is_none_or(|(_, bid)| bid >= h.rank.0) {
-                                tied = best.is_some_and(|(_, bid)| bid == h.rank.0);
-                                best = Some((i, h.rank.0));
-                            }
-                        }
+                        let (bi, tied) = self.lowest_held()?;
                         // which card it goes on depends on the order only when the lowest rank is tied
                         self.reads_place |= tied;
-                        let (bi, _) = best?;
                         (bi == hi).then(|| {
                             if c.debuff { NONE } else { Eff { h_mult: 2.0 * self.held[bi].rank.chips(), ..NONE } }
                         })
@@ -3996,11 +4293,7 @@ impl<R: Rolls + ?Sized> MainRunner<'_, R> {
             Kind::DriversLicense if b.driver_tally >= 16 => xm(x.n),
             Kind::Blackboard => {
                 self.held_used = true;
-                let all_black = self.held.iter().all(|h| {
-                    self.shows(h)
-                        && (is_suit(h, Suit::Clubs, false, true, self.meta.flags.smeared)
-                            || is_suit(h, Suit::Spades, false, true, self.meta.flags.smeared))
-                });
+                let all_black = self.held.iter().all(|h| self.shows(h) && is_black(h, self.meta.flags.smeared));
                 if all_black { xm(x.n) } else { None }
             }
             Kind::Stencil if b.joker_slots - (b.jokers.len() as i64) > 0 => xm(x_mult),
@@ -4104,9 +4397,224 @@ mod copy_fast_tests {
         let face_down = played.iter().chain(held).any(|c| c.face_down);
         let hand = |bb: &Board, r: &mut dyn Rolls, t: bool| match hook {
             0 => score_arranged(bb, played, held, info, r, t),
-            k => pressed(bb, played, held, info, r, t, k, false),
+            k => pressed_each(bb, played, held, info, r, t, k, false),
         };
         jokers_arranged(b, rolls, trace, &hand, (face_down || hook > 0).then_some(&seen as &HandPass), hook > 0)
+    }
+
+    /// A random board, hand and held cards: jokers from the groups that read, change or copy what
+    /// the shortcuts share (held cards, discards, rolls, money), enhanced and debuffed cards,
+    /// duplicates, now and then a face-down one
+    fn random_hand(rng: &mut Rng) -> (Board, Vec<Card>, Vec<Card>) {
+        const KEYS: &[&str] = &[
+            "j_blueprint", "j_brainstorm", "j_blueprint", "j_raised_fist", "j_shoot_the_moon", "j_baron", "j_mime",
+            "j_blackboard", "j_reserved_parking", "j_smeared", "j_ramen", "j_green_joker", "j_mail", "j_castle",
+            "j_hit_the_road", "j_yorick", "j_faceless", "j_trading", "j_misprint", "j_bull", "j_matador",
+            "j_photograph", "j_hanging_chad", "j_vampire", "j_midas_mask", "j_wee", "j_lucky_cat", "j_space",
+            "j_business", "j_bloodstone", "j_cavendish", "j_joker", "j_baseball", "j_pareidolia", "j_hiker",
+        ];
+        let mut at = |n: usize| rng.range(0, n as i64 - 1) as usize;
+        let mut b = Board::empty();
+        for _ in 0..2 + at(8) {
+            let mut j = mk_joker(KEYS[at(KEYS.len())]);
+            j.edition = [None, None, None, Some(Edition::Foil), Some(Edition::Holo), Some(Edition::Polychrome)][at(6)];
+            j.debuff = at(12) == 0;
+            j.mult = [0.0, 1.0, 14.0][at(3)];
+            j.x_mult = [1.0, 1.01, 2.3][at(3)];
+            b.jokers.push(j);
+        }
+        b.dollars = at(30) as f64;
+        b.mail_rank = Some(2 + at(13) as u8);
+        b.castle_suit = Some(Suit::ALL[at(4)]);
+        b.plasma = at(5) == 0;
+        b.probability = [1.0, 2.0, 5.0][at(3)];
+        let down = at(6) == 0;
+        let mut cards = |n: usize| -> Vec<Card> {
+            (0..n)
+                .map(|_| Card {
+                    enhancement: [None, None, None, Some(Enhancement::Steel), Some(Enhancement::Lucky), Some(Enhancement::Glass), Some(Enhancement::Stone), Some(Enhancement::Wild), Some(Enhancement::Mult)][at(9)],
+                    edition: [None, None, None, None, Some(Edition::Holo), Some(Edition::Polychrome)][at(6)],
+                    seal: [None, None, None, Some(Seal::Red)][at(4)],
+                    debuff: at(8) == 0,
+                    face_down: down && at(4) == 0,
+                    ..Card::new(Rank([2, 3, 11, 12, 13, 13, 12, 2, 14][at(9)]), Suit::ALL[at(4)])
+                })
+                .collect()
+        };
+        let played = cards(5);
+        let held = cards(9);
+        let (n, m) = (1 + at(5), at(10));
+        (b, played[..n].to_vec(), held[..m].to_vec())
+    }
+
+    /// `pressed` with nothing shared, an independent side for the tests: every set of held cards the
+    /// step could take discarded on a board of its own (`Board::discard_eating`, always run) and
+    /// scored there, sets with the same cards counted once by their weight
+    #[allow(clippy::too_many_arguments)]
+    fn pressed_each<R: Rolls + ?Sized>(b: &Board, played: &[Card], held: &[Card], info: HandInfo, rolls: &mut R, trace: bool, k: usize, as_played: bool) -> Outcome {
+        let n = held.len();
+        let one_set = |gone: &[usize], rolls: &mut R, trace: bool| {
+            let kept: Vec<usize> = (0..n).filter(|i| !gone.contains(i)).collect();
+            let rest: Vec<Card> = kept.iter().map(|&i| held[i]).collect();
+            let out: Vec<Card> = gone.iter().map(|&i| held[i]).collect();
+            let mut after = b.clone();
+            let (money, eaten) = after.discard_eating(&out, true);
+            let mut o = if as_played { pass(&after, played, &rest, info, rolls, trace, false) } else { score_arranged(&after, played, &rest, info, rolls, trace) };
+            o.dollars += money;
+            let mut left = o.jokers.into_iter();
+            o.jokers = b
+                .jokers
+                .iter()
+                .enumerate()
+                .map(|(i, j)| if eaten.contains(&i) { JokerState { mult: j.mult, x_mult: j.x_mult, extra_chips: j.extra.chips } } else { left.next().unwrap() })
+                .collect();
+            o.eaten = eaten;
+            o.held_order = o.held_order.map(|ord| ord.iter().map(|&i| kept[i]).chain(gone.iter().copied()).collect());
+            if trace && !out.is_empty() {
+                let labels: Vec<String> = out.iter().map(Card::label).collect();
+                o.trace.insert(0, Step { source: format!("The Hook discards {}", labels.join(" ")), chips: 0.0, mult: 0.0 });
+            }
+            o.hooked = gone.to_vec();
+            o
+        };
+        let pick = (k < n && hook_pick_matters(b, held)).then(|| rolls.pick(n, k));
+        let mut o = match pick {
+            None => one_set(&(0..k).collect::<Vec<_>>(), rolls, trace),
+            Some(Pick::These(v)) => one_set(&v, rolls, trace),
+            Some(pick) => {
+                let mut sets: Vec<(Vec<usize>, Vec<Card>, f64)> = vec![];
+                for v in (0..n).flat_map(|i| (i + 1..n).map(move |j| vec![i, j])) {
+                    let mut c: Vec<Card> = v.iter().map(|&i| held[i]).collect();
+                    c.sort_by_key(|x| x.order_key());
+                    match sets.iter_mut().find(|s| s.1 == c) {
+                        Some(s) => s.2 += 1.0,
+                        None => sets.push((v, c, 1.0)),
+                    }
+                }
+                let outs: Vec<Outcome> = sets.iter().map(|s| one_set(&s.0, rolls, false)).collect();
+                let by = |better: &dyn Fn(f64, f64) -> bool| (0..outs.len()).fold(0, |a, i| if better(outs[i].score, outs[a].score) { i } else { a });
+                let (worst, best) = (by(&|x, y| x < y), by(&|x, y| x > y));
+                let one = if pick == Pick::Best { best } else { worst };
+                let mut o = if trace { one_set(&sets[one].0, rolls, true) } else { outs[one].clone() };
+                if pick == Pick::Average {
+                    let w: f64 = sets.iter().map(|s| s.2).sum();
+                    let avg = |f: &dyn Fn(&Outcome) -> f64| outs.iter().zip(&sets).map(|(x, s)| f(x) * s.2).sum::<f64>() / w;
+                    let dollars = avg(&|x| x.dollars);
+                    o.score = avg(&|x| x.score);
+                    o.money += dollars - o.dollars;
+                    o.dollars = dollars;
+                    for (j, st) in o.jokers.iter_mut().enumerate() {
+                        *st = JokerState { mult: avg(&|x| x.jokers[j].mult), x_mult: avg(&|x| x.jokers[j].x_mult), extra_chips: avg(&|x| x.jokers[j].extra_chips) };
+                    }
+                }
+                o.sure = outs[worst].score;
+                o
+            }
+        };
+        o.held_used |= hook_pick_matters(b, held) || discard_counts(b);
+        o
+    }
+
+    /// Every field of an outcome, numbers as they print (exact, -0 told from 0)
+    fn told(o: &Outcome) -> String {
+        let trace: Vec<_> = o.trace.iter().map(|s| (&s.source, s.chips, s.mult)).collect();
+        format!(
+            "{:?}",
+            ((o.hand, &o.scoring, o.chips, o.mult, o.unbalanced, o.score), (o.dollars, o.debuffed_hand, trace, o.money, &o.jokers, o.level.level, o.held_used), (&o.played_order, &o.held_order, &o.joker_order, &o.hooked, &o.eaten, o.sure))
+        )
+    }
+
+    /// The Hook's hand scored with what its sets leave shared (`HeldReads`, `Discarded`) is to the
+    /// last bit, in every field, the one with each set discarded and scored on its own: for every
+    /// kind of roll and pick, traced or not, arranged or as played, on rows past the inline sizes too
+    #[test]
+    fn the_hooks_sets_shared_score_as_each_on_its_own() {
+        let mut rng = Rng::new(0x5e75);
+        let (mut shared, mut first_ones, mut eaten) = (0, 0, 0);
+        for case in 0..3000 {
+            let (mut b, played, held) = random_hand(&mut rng);
+            if case % 40 == 0 {
+                b.jokers = b.jokers.iter().cycle().take(17 + case % 3).cloned().collect();
+            }
+            b.blind.key = "bl_hook".into();
+            let k = hook_takes(&b, held.len());
+            let asked = pick_asked(&b, &held, k);
+            shared += (asked && !discard_reads_cards(&b, k) && HeldReads::of(&b, &played, &held).is_some()) as usize;
+            first_ones += !asked as usize;
+            let info = hand::detect(&played, b.rule_flags());
+            for rolls in 0..4 {
+                let mut each: [Box<dyn Rolls>; 2] = std::array::from_fn(|_| -> Box<dyn Rolls> {
+                    match rolls {
+                        0 => Box::new(Unlucky),
+                        1 => Box::new(Lucky),
+                        2 => Box::new(Rng::new(case as u64)),
+                        _ => Box::new(crate::engine::Given((0..held.len()).rev().take(k).rev().collect())),
+                    }
+                });
+                for (trace, as_played) in [(false, false), (true, false), (false, true), (true, true)] {
+                    let got = pressed(&b, &played, &held, info, &mut *each[0], trace, k, as_played);
+                    let own = pressed_each(&b, &played, &held, info, &mut *each[1], trace, k, as_played);
+                    eaten += !own.eaten.is_empty() as usize;
+                    let row = || b.jokers.iter().map(|j| (&j.key, j.debuff)).collect::<Vec<_>>();
+                    assert_eq!(told(&got), told(&own), "case {case}, rolls {rolls}, trace {trace}, as played {as_played}: {:?} {played:?} {held:?}", row());
+                }
+                assert_eq!(each[0].unit().to_bits(), each[1].unit().to_bits(), "as many rolls drawn");
+            }
+        }
+        assert!(shared > 300 && first_ones > 300 && eaten > 100, "sets sharing a pass {shared}, no pick asked {first_ones}, Ramen eaten {eaten}");
+    }
+
+    /// The moves' shared cards' part (`CopyMove::cards`) and the gate's pass reused
+    /// (`pressed_in_order`) change nothing against `reference`, on random rows of copies, in any
+    /// roll, for the whole outcome and for the score alone (`score_eval_with_meta`)
+    #[test]
+    fn copy_moves_on_random_boards_match_the_reference() {
+        let mut rng = Rng::new(0xc0b1);
+        let (mut moved, mut moved_hook) = (0, 0);
+        let mut last = random_hand(&mut rng);
+        for case in 0..4000 {
+            // every other board is the last one with one joker's debuff turned over, or its jokers
+            // hidden by Amber Acorn: the moves remembered for that row aren't this one's
+            let (mut b, played, held) = if case % 2 == 0 { random_hand(&mut rng) } else { last.clone() };
+            b.blind.key = if case / 2 % 3 == 0 { "bl_hook".into() } else { String::new() };
+            last = (b.clone(), played.clone(), held.clone());
+            if case % 10 == 9 {
+                b.blind.key = "bl_final_acorn".into();
+            } else if case % 2 == 1 {
+                let j = case as usize / 2 % b.jokers.len();
+                b.jokers[j].debuff = !b.jokers[j].debuff;
+            }
+            if !BoardMeta::of(&b).has_copy {
+                continue;
+            }
+            let info = hand::detect(&played, b.rule_flags());
+            for rolls in 0..3 {
+                let mut each: [Box<dyn Rolls>; 3] = std::array::from_fn(|_| -> Box<dyn Rolls> {
+                    match rolls {
+                        0 => Box::new(Unlucky),
+                        1 => Box::new(Lucky),
+                        _ => Box::new(Rng::new(case)),
+                    }
+                });
+                let r = reference(&b, &played, &held, info, &mut *each[0], false);
+                let got = score(&b, &played, &held, &mut *each[1], false);
+                let row = || b.jokers.iter().map(|j| (&j.key, j.debuff)).collect::<Vec<_>>();
+                assert_eq!(told(&got), told(&r), "case {case}, rolls {rolls}: {:?} {played:?} {held:?}", row());
+                let e = score_eval_with_meta(&b, &BoardMeta::of(&b), &played, &held, info, &mut *each[2]);
+                assert_eq!(
+                    (e.hand, e.score.to_bits(), e.sure.to_bits(), e.unbalanced, e.held_used),
+                    (r.hand, r.score.to_bits(), r.sure.to_bits(), r.unbalanced, r.held_used),
+                    "case {case}, rolls {rolls}, the score alone: {:?}",
+                    row()
+                );
+                let next = each.each_mut().map(|r| r.unit().to_bits());
+                assert_eq!((next[1], next[2]), (next[0], next[0]), "as many rolls drawn");
+                if r.joker_order.is_some() {
+                    if b.blind.key == "bl_hook" { moved_hook += 1 } else { moved += 1 }
+                }
+            }
+        }
+        assert!(moved > 200 && moved_hook > 50, "orders found: {moved}, under The Hook {moved_hook}");
     }
 
     #[test]
@@ -4299,13 +4807,12 @@ mod copy_fast_tests {
 
     #[test]
     fn copy_joker_fast_path_covers_heap_spill_overflow_misprint_and_lucky_proposal() {
-        // 1. CopyOrders::Heap spill (> 32 arrangements, n <= 16): 4 Blueprints + 10 jokers
+        // 1. A row with many moves (> 32 arrangements, n <= 16): 4 Blueprints + 10 jokers
         let mut b_spill = Board::empty();
         let mut keys = vec!["j_blueprint"; 4];
         keys.extend(["j_joker", "j_cavendish", "j_duo", "j_trio", "j_sly", "j_wily", "j_clever", "j_devious", "j_crafty", "j_mad"]);
         b_spill.jokers = keys.iter().map(|k| mk_joker(k)).collect();
-        let orders = copy_arrangements_inline(&b_spill);
-        assert!(orders.as_slice().len() > 32);
+        assert!(copy_arrangements(&b_spill).len() > 32);
         let played = vec![Card::new(Rank(13), Suit::Spades), Card::new(Rank(13), Suit::Hearts)];
         let info = hand::detect(&played, b_spill.rule_flags());
         let ref_o = reference(&b_spill, &played, &[], info, &mut Unlucky, false);
@@ -4346,7 +4853,7 @@ mod copy_fast_tests {
     #[test]
     fn hook_press_with_fast_path_matches_mutating_jokers_and_plain_boards() {
         let played = vec![Card::new(Rank(14), Suit::Spades)];
-        let held = vec![
+        let held = [
             Card::new(Rank(11), Suit::Spades),
             Card { enhancement: Some(Enhancement::Steel), ..Card::new(Rank(13), Suit::Hearts) },
             Card::new(Rank(2), Suit::Clubs),
@@ -4368,14 +4875,14 @@ mod copy_fast_tests {
             if keys[0] == "j_green_joker" {
                 b.jokers[0].mult = 6.0;
             }
-            // Compare untraced (may take zero-clone fast path) against traced (always takes full Board::clone path)
-            let fast = score(&b, &played, &held, &mut Unlucky, false);
-            let full = score(&b, &played, &held, &mut Unlucky, true);
-            assert_eq!(
-                (fast.score, fast.sure, fast.dollars, &fast.jokers, &fast.hooked, &fast.eaten, fast.held_used),
-                (full.score, full.sure, full.dollars, &full.jokers, &full.hooked, &full.eaten, full.held_used),
-                "Hook mismatch on {keys:?}"
-            );
+            // against the discard always made on a board of its own (`Discarded::of` makes none
+            // where it would change nothing)
+            let info = hand::detect(&played, b.rule_flags());
+            for (trace, held) in [(false, &held[..]), (true, &held[..]), (false, &held[..2])] {
+                let got = score(&b, &played, held, &mut Unlucky, trace);
+                let own = pressed_each(&b, &played, held, info, &mut Unlucky, trace, 2, false);
+                assert_eq!(told(&got), told(&own), "Hook mismatch on {keys:?}, trace {trace}, {} held", held.len());
+            }
         }
     }
 }

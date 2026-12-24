@@ -713,6 +713,9 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
       sorts show, and can be played.
     - [H27](design-history.md#h27) 2026-10-31 (gap 35): face-down cards are named by place.
   - *Time and judges:*
+    - [H94](design-history.md#h94) 2026-12-23 (gaps 15, 37): copy boards, The Hook and Verdant Leaf
+      cheaper, every output the same: a Hook hand or a shop before The Hook with Blueprint
+      53-67% less CPU time, a shop with the Leaf ahead 36% less.
     - [H91](design-history.md#h91) 2026-12-23: the history judge leaned to the side made at its
       seed, by the values it plays on (the round's goals, a used consumable's deck value), not its
       rounds; it now names both picks and judges at two seeds of its own, a verdict where both agree
@@ -2037,7 +2040,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    and pace, the big-hand shortlist, the score Best play shows), and what it surely
    scores is the pair that costs most (`Outcome::sure`, `Play::sure`: the finish, "play it now",
    Best play's "wins now"); every roll for you takes the pair that costs least. Each pair's
-   cards left are arranged again (`press_with`, `score_arranged`), while the player holds one
+   cards left are arranged again (`press_with`), pairs that leave the same cards the pass reads
+   once between them (`HeldReads`), while the player holds one
    order before Play and Best play shows the costliest pair's: where their order changes the
    score (Shoot the Moon's Queens beside Baron's Kings) the average and the sure overstate
    what the order shown scores (queue: "The Hook: one card order for every pair it could
@@ -2049,7 +2053,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    The costliest pair answers only "does it surely win", and any pick over sets of cards is
    averaged the same way. Revisit if the Hook boards or their gap to the oracle get worse than
    with the costliest pair, a Hook round is lost on a finish that won only on average, or the
-   cost (every pair scored, ~16× a best play; the held-card measure below about C(n,2) + the
+   cost (every pair scored, those that leave the same cards read once between them; the held-card
+   measure below about C(n,2) + the
    pile's kinds × C(n,3) for n held) shows in the timings. The round makes
    its own pick (`boss_takes_held`: each held card keyed at random from a seed of its own, so a
    play leaves the round's draws as a discard does and moves holding the same cards lose them
@@ -2250,7 +2255,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    player's choice is by points: jokers that add none tie and go by money, then key (Mr. Bones'
    save and a round's end money aren't weighed in it). The choice is remembered per board, hand
    and cards left (`leaf_choice`): every round of a start whose hand is dealt makes the same one,
-   so a round in progress's runs weigh it once a thread.
+   so a round in progress's runs weigh it once a thread. The deals' part doesn't read the hand and
+   is remembered per board and cards left (`leaf_deals`), so rounds dealt new hands share it.
    Done 2026-11-30 (WSL laptop): Best play races the sale. On the 34 saved in-blind states with
    the Leaf in their ante (`BAV_HOLDS=bl_final_leaf`, `BAV_SAMPLE=0`), 2 with it still to lift,
    both picks moved, to the move the owner made after the sale they made: P6TPNC3T "sell
@@ -5515,12 +5521,15 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    the row, and no lower floor). `tests/joker_order_moments.rs` reruns the measurement (on
    this engine every order's hands already take the copy moves, so on a copy board it measures
    what's left beyond them). The cost: on a copy board each hand is scored once per copy target
-   too, and so is every board an option adds a copy joker to (a shop's, a pack's, the pool's
-   Blueprint and Brainstorm): timed old against new side by side on timo-PC 2026-12-14 (load
+   too (its cards once for the targets that change nothing on them, `CopyPlan`), and so is every
+   board an option adds a copy joker to (a shop's, a pack's, the pool's Blueprint and Brainstorm):
+   when it came, timed old against new side by side on timo-PC 2026-12-14 (load
    2.5-25, against 34ff652), on the owner's copy boards a hand in a blind 192.3 → 360.8 s (+88%)
    and a shop 83.8 → 204.0 s (+143%); on the default set (no copy joker) +1% and +7%, but two
-   shops without one +14% and +20% (the pool's copy boards, which part not measured). Cutting
-   it is the queue's "Copy-joker boards' analysis time". Judged on the owner's Blueprint boards
+   shops without one +14% and +20% (the pool's copy boards, which part not measured). Cut
+   2026-12-23 in part, every output the same (CPU time on the cloud VM: a Hook hand and a shop with
+   The Hook ahead 53-67% less, a shop with the Leaf ahead 36%, other copy boards up to 25%;
+   docs/design-history.md H94). Judged on the owner's Blueprint boards
    (95 in-blind states): 27 Best play picks moved, 8 better, 11 tie, 8 unclear, 0 worse; of 31
    copy shops 3 top picks moved, 1 better (a bot's Ante 8 Luchador → Jupiter), 0 worse; of 174
    shops (the 144 judge shops and 30 offering Blueprint or Brainstorm, whose pool and shelf

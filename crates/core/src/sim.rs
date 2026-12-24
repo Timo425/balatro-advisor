@@ -5131,6 +5131,57 @@ fn leaf_sale(b: &mut Board, hand: &mut [Card], deck: &mut [Card], size: usize, h
     }
 }
 
+/// The policy's own pace on `hand` with its debuffs as `b` sets them (`leaf_choice`)
+fn leaf_pace(b: &Board, hand: &[Card], hands: i64) -> f64 {
+    let mut d = hand.to_vec();
+    b.debuff_cards(&mut d, &mut []);
+    best_play(b, &d).map_or(0.0, |p| playing_on(b, &d, &p, hands))
+}
+
+/// `leaf_choice`'s pace on each of its `LEAF_DEALS` deals from `all` (every card the round still
+/// has, sorted by `Card::order_cmp`): with every joker kept, then with each that can be sold gone,
+/// left to right. The deals don't read the hand held, so the rounds of a start share them:
+/// remembered by all that goes in, the board whole (its `Debug`, which tells the goals and joker
+/// ids its JSON leaves out too)
+fn leaf_deals(b: &Board, all: &[Card], size: usize, hands: i64) -> std::rc::Rc<Vec<[f64; LEAF_DEALS]>> {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::hash::{Hash, Hasher};
+    thread_local! {
+        static CACHE: RefCell<HashMap<u64, std::rc::Rc<Vec<[f64; LEAF_DEALS]>>>> = RefCell::new(HashMap::new());
+    }
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (format!("{b:?}"), size, hands).hash(&mut h);
+    for c in all {
+        c.order_key().hash(&mut h);
+    }
+    let key = h.finish();
+    if let Some(w) = CACHE.with(|c| c.borrow().get(&key).cloned()) {
+        return w;
+    }
+    let mut rng = Rng::new(0x1eaf);
+    let mut pile = all.to_vec();
+    let deals: [Vec<Card>; LEAF_DEALS] = std::array::from_fn(|_| {
+        shuffle(&mut pile, &mut rng);
+        pile[..size.min(pile.len())].to_vec()
+    });
+    let on = |b: &Board| std::array::from_fn(|i| leaf_pace(b, &deals[i], hands));
+    let sold = (0..b.jokers.len()).filter(|&j| !b.jokers[j].eternal).map(|j| {
+        let mut b2 = b.clone();
+        b2.sell_joker(j);
+        on(&b2)
+    });
+    let worth = std::rc::Rc::new(std::iter::once(on(b)).chain(sold).collect::<Vec<_>>());
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() > 4096 {
+            c.clear();
+        }
+        c.insert(key, worth.clone());
+    });
+    worth
+}
+
 /// The joker the player sells to lift Verdant Leaf (by its place on `b`), or none: the one whose
 /// sale leaves the round scoring most, when that beats keeping them all; equal ones by the most
 /// money, then by key, then by place. What the round scores: the policy's own pace (`playing_on`
@@ -5167,28 +5218,15 @@ pub fn leaf_choice(b: &Board, hand: &[Card], deck: &[Card], size: usize, hands: 
     }
     // (a fill of a cache kept per thread: uncounted, `progress::uncounted`)
     let _u = crate::progress::uncounted();
-    let mut rng = Rng::new(0x1eaf);
-    let mut deals = vec![hand.to_vec()];
-    for _ in 0..LEAF_DEALS {
-        shuffle(&mut all, &mut rng);
-        deals.push(all[..size.min(all.len())].to_vec());
-    }
-    let worth = |b: &Board| {
-        deals
-            .iter()
-            .map(|d| {
-                let mut d = d.clone();
-                b.debuff_cards(&mut d, &mut []);
-                best_play(b, &d).map_or(0.0, |p| playing_on(b, &d, &p, hands))
-            })
-            .sum::<f64>()
-    };
-    let now = worth(b);
+    // the hand held, then the deals: the same in every round of a start, whatever hand it deals
+    let on_deals = leaf_deals(b, &all, size, hands);
+    let worth = |b: &Board, on_deals: &[f64]| std::iter::once(leaf_pace(b, hand, hands)).chain(on_deals.iter().copied()).sum::<f64>();
+    let now = worth(b, &on_deals[0]);
     let mut best: Option<(f64, f64, usize)> = None;
-    for j in (0..b.jokers.len()).filter(|&j| !b.jokers[j].eternal) {
+    for (j, on_deals) in (0..b.jokers.len()).filter(|&j| !b.jokers[j].eternal).zip(&on_deals[1..]) {
         let mut b2 = b.clone();
         let money = b2.sell_joker(j);
-        let w = worth(&b2);
+        let w = worth(&b2, on_deals);
         let better = best.is_none_or(|(m, d, k)| w > m + 1e-9 || ((w - m).abs() <= 1e-9 && (money > d || (money == d && b.jokers[j].key < b.jokers[k].key))));
         if better {
             best = Some((w, money, j));
@@ -9532,6 +9570,60 @@ mod tests {
         assert_eq!(drunk.jokers[0].round_mods(), (0, 0, 1));
         drunk.jokers[0].debuff = true;
         assert_eq!(drunk.jokers[0].round_mods(), (0, 0, 0));
+    }
+
+    /// The deals a Leaf sale is weighed on shared by the rounds of a start (`leaf_deals`): each
+    /// hand dealt gives the joker that weighing its nine hands afresh gives
+    #[test]
+    fn a_leaf_sale_is_the_same_with_its_deals_remembered() {
+        let afresh = |b: &Board, hand: &[Card], deck: &[Card], size: usize, hands: i64| -> Option<usize> {
+            let mut all: Vec<Card> = hand.iter().chain(deck).copied().collect();
+            all.sort_by_key(|c| c.order_key());
+            let mut rng = Rng::new(0x1eaf);
+            let mut deals = vec![hand.to_vec()];
+            for _ in 0..LEAF_DEALS {
+                shuffle(&mut all, &mut rng);
+                deals.push(all[..size.min(all.len())].to_vec());
+            }
+            let worth = |b: &Board| {
+                let pace = |d: &Vec<Card>| {
+                    let mut d = d.clone();
+                    b.debuff_cards(&mut d, &mut []);
+                    best_play(b, &d).map_or(0.0, |p| playing_on(b, &d, &p, hands))
+                };
+                deals.iter().map(pace).sum::<f64>()
+            };
+            let now = worth(b);
+            let mut best: Option<(f64, f64, usize)> = None;
+            for j in (0..b.jokers.len()).filter(|&j| !b.jokers[j].eternal) {
+                let mut b2 = b.clone();
+                let money = b2.sell_joker(j);
+                let w = worth(&b2);
+                if best.is_none_or(|(m, d, k)| w > m + 1e-9 || ((w - m).abs() <= 1e-9 && (money > d || (money == d && b.jokers[j].key < b.jokers[k].key)))) {
+                    best = Some((w, money, j));
+                }
+            }
+            best.filter(|&(w, _, _)| w > now + 1e-9).map(|(_, _, j)| j)
+        };
+        let mut rng = Rng::new(7);
+        let mut sold = std::collections::BTreeSet::new();
+        for keys in [["j_shoot_the_moon", "j_blueprint", "j_card_sharp", "j_joker"], ["j_blueprint", "j_wily", "j_half", "j_baron"]] {
+            let jokers = keys.iter().map(|k| Joker::from_key(k, crate::data::GameData::bundled()).unwrap()).collect();
+            let mut b = Board { jokers, ..Board::empty() };
+            b.blind.key = "bl_final_leaf".into();
+            b.jokers[3].eternal = true;
+            let mut deck = standard_deck();
+            deck[5].enhancement = Some(Enhancement::Steel);
+            for hands in [3, 1] {
+                for _ in 0..6 {
+                    shuffle(&mut deck, &mut rng);
+                    let got = leaf_choice(&b, &deck[..8], &deck[8..], 8, hands);
+                    assert_eq!(got, afresh(&b, &deck[..8], &deck[8..], 8, hands), "{keys:?}, {hands} hands, {:?}", &deck[..8]);
+                    sold.insert((keys[0], got));
+                }
+            }
+        }
+        assert!(sold.len() > 2, "the hand held tells which joker goes: {sold:?}");
     }
 
     #[test]
