@@ -2111,12 +2111,12 @@ at the end of this section with the next number.
   finished run there already had: 2.7 of 62 for the snapshot and the replay fixtures, 2.7 of 20 for
   the history picks, 6.6 of 40 for the shop picks. These are ceilings: some of those runs were on
   other states. Between machines it isn't logged, but four commits of 23 December (412d099, b86f4db,
-  63af0f1, 20a43c7) each name a snapshot against the one base 8831a43. A full side is about an hour
-  on a cloud VM by estimate (8 of the 87 fixtures took 380 s).
+  63af0f1, 20a43c7) each name a snapshot against the one base 8831a43. A full side (88
+  fixtures at b94c926) took 41 minutes on a cloud VM; `get` gives it back in under a second.
 
-  **Its cost:** about 1 MB a full snapshot (by estimate: those 8 are 91 KB) in the fixtures repo,
-  whose history keeps it after the 3 days a pack stays in the tree. If that grows too fast, the packs
-  belong in the data repo, which is one commit pushed over the last.
+  **Its cost:** 0.8 MB a full snapshot (those 88) in the fixtures repo, whose history keeps it after
+  the 3 days a pack stays in the tree. If that grows too fast, the packs belong in the data repo,
+  which is one commit pushed over the last.
 
   **Not covered:** a commit that changes the code but no advice has a key of its own, so its own
   after side has to be kept. Whether a run read the files as they are now is told by their times, so

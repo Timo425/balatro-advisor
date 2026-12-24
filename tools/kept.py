@@ -38,7 +38,7 @@ changes the answers (a seed, a deadline, a budget). The log doesn't say which ga
 run saw: run `keep` with the `BALATRO_EXE` and toolchain the run had. When its output differs from
 what is kept for the same code and input, it says so and fails. A base too old for today's checks, their test files copied in, counts as
 uncommitted: its sides aren't shared. Packs older than KEEP_DAYS are dropped then: they
-are copies, no evidence, and about 1 MB a snapshot (git's history keeps them).
+are copies, no evidence, and 0.8 MB a snapshot (git's history keeps them).
 """
 import argparse
 import hashlib

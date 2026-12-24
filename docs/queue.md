@@ -48,6 +48,7 @@ The hands' times played valued (gap 18's rest)
 Typical hands moved on by the engine's own after-hand step
 Copy-joker boards' analysis time: score a copy's moves only where they can change the hand
 A joker's sale as a board step: Invisible Joker's copy in the row, its charge grown (gap 33's "Left", gap 36 (e))
+A check's before-side reused when its code was already run
 
 ## Queue
 
@@ -290,32 +291,6 @@ Prompt:
 4. Prove it with CLAUDE.md step 4, the reviewer, update gap 6 and the register, commit with the `simulated player:` prefix and push.
 
 Done = path A's measure of what the odds move recorded in gap 6, with the leads fixed or recorded as not worth it, or path B's verdict (the cause, or not enough evidence); and one resolution for the last hand's reach estimates and enhanced_1h3d's −0.3 closed, or measured and recorded there as not worth it.
-```
-
-## A check's before-side reused when its code was already run
-
-Where: any (tools and the checks' test files; two cloud VMs or a VM and the main PC for the byte comparison)
-
-_Moved up 2026-12-23 by the direction check: with this many sessions at once, each replays the same base for its before side, and four of the cards finished on 2026-12-22 and 23 spent 10 to 19 hours in checks. Start with (b): whether two cloud VMs write the same snapshot of one commit, byte for byte; then a shared place for them in the fixtures repo._
-
-_Found 2026-11-14 by "The history check and the snapshot on just the states a change can reach" (9a61813), from its review: with the history check filtered to a change's reach, the snapshot in full (every fixture, both sides) is now most of a filtered change's wait, about 16 minutes a side on the main PC (two runs, 1006 s and 952 s, 2026-11-14, under load). Its before, and the history check's (15-30 minutes a side), are replayed in a worktree of the base each time, though chats that start from the same base, or a chat redoing its after on code that didn't change, run the same code on the same states. Changes the checks (tools), not the advice._
-
-Worth: up to one side of the snapshot (about 16 minutes) and of the history check per advice change whose base another run already covered on this machine; how often that happens is not measured (this PC's checks log holds only today's runs, nearly all of them the finding card's own proofs).
-
-_Amended 2026-11-29 (the Windows laptop, "A judge that plays a blind's line on through The Pillar"): two cases the card doesn't cover. (a) A commit that changes no advice (its snapshot identical, said in its message) still voids every other chat's before on the files it touches; such a before could stay valid across it. (b) Across machines: the main PC's after of a commit is the next chat's before on every machine, and the Windows laptop redid it (the snapshot at 277ce8d, about 1.8 hours there, 4x the main PC's time). Never measured: whether two machines (Linux and Windows builds) write byte-identical snapshots of one commit (`f64::ln`/`exp` come from each platform's math library); measure that first (this laptop's before at 277ce8d, `%TEMP%av-pillar-before`, against the main PC's after of the same commit if it's still there), then a shared place for an after (the fixtures repo, or the main PC's Syncthing data folder). Worth (b): about 1.8 hours of the Windows laptop's per advice change whose base the main PC proved._
-
-Background:
-```
-balatro-advisor (Rust, this folder). Every check logs its start and end, with the library's input hash (`BAV_SOURCE`), the commit and its settings, to `balatro-advisor-checks.tsv` in the temp folder (`crates/core/tests/common/stamp.rs`); `tools/checks.py` reads it. The snapshot writes into `BAV_SNAPSHOT_DIR`, the history picks into `BAV_PICKS`. What a check reads as it runs (the fixtures, the history) isn't stamped.
-```
-
-Prompt:
-```
-1. Read `stamp.rs`, `source_hash.rs`, `tools/checks.py`, `replay.rs` `snapshot`, `history_picks.rs`, and CLAUDE.md step 4. Count, over this machine's checks log since the card was found, the before runs on an input hash and settings another finished run already had.
-2. If they're worth it: a finished run's output kept by its input hash, its test sources' hash, its settings and a hash of what it read (the fixtures' or the sampled states' names and sizes), in one folder under the data folder; a `tools/` command that copies a kept before into a new folder when all of these match, and says why not when one doesn't. Never reuse across machines or on a fixture changed since.
-3. Try it on one before run twice; CLAUDE.md step 4 points at it. Commit and push.
-
-Done = a before already run on this machine isn't run again, and nothing reused differs from a fresh run. Claim it by the queue header's rule; finishing, delete your claim file.
 ```
 
 ## The shop judge commits full-row Judgement/Wraith/Soul sales instead of peeking

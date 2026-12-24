@@ -493,7 +493,7 @@ the profile from the first ranking.
 **Amended 2026-12-24: the before side can be another chat's run.** `snapshot`, `history_picks` and
 `shop_picks` "for the before side (release, in a worktree or before the edit)" are run only for what
 `tools/kept.py get` doesn't give: a finished run's output, kept in the fixtures repo by the code it
-ran on and each item's own input, on the same kind of machine, Rust version and game. Why: a full snapshot is about an hour a
+ran on and each item's own input, on the same kind of machine, Rust version and game. Why: a full snapshot is about 40 minutes a
 side on a cloud VM and sessions share their base; the outputs were the same on every Linux machine
 compared, byte for byte between two cloud VMs, field by field with the main PC and Colab
 (docs/design-history.md H96). Revisit if a snapshot diff against a kept before shows a
