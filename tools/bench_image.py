@@ -180,7 +180,7 @@ def draw(rows):
     # a stack an ante
     panel(d, [142, 10, 410, 162])
     d.rounded_rectangle([148, 23, 404, 147], 4, fill=INSET)
-    text(d, 276, 13, "RUNS STILL ALIVE AT EACH ANTE", anchor="middle")
+    text(d, 276, 13, "SURVIVAL BY ANTE", anchor="middle")
     d.rounded_rectangle([375, 23, 404, 147], 4, fill=(88, 70, 30))
     for i, n in enumerate(alive(bot)):
         x, won = 163 + 28 * i + (2 if i == 8 else 0), i == 8
