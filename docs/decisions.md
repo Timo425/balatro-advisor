@@ -493,11 +493,14 @@ the profile from the first ranking.
 **Amended 2026-12-24: the before side can be another chat's run.** `snapshot`, `history_picks` and
 `shop_picks` "for the before side (release, in a worktree or before the edit)" are run only for what
 `tools/kept.py get` doesn't give: a finished run's output, kept in the fixtures repo by the code it
-ran on and each item's own input, on the same kind of machine, Rust version and game. Why: a full snapshot is about 40 minutes a
+ran on and each item's own input, on the same kind of machine and game, any Rust version. Why: a full snapshot is about 40 minutes a
 side on a cloud VM and sessions share their base; the outputs were the same on every Linux machine
-compared, byte for byte between two cloud VMs, field by field with the main PC and Colab
-(docs/design-history.md H96). Revisit if a snapshot diff against a kept before shows a
-difference no code change explains: run that fixture on the base here and compare.
+compared: byte for byte between two cloud VMs, and between cloud VMs on Rust 1.97.0 and the main PC on
+1.98.1 (15 snapshots; the picks come from the same analysis and weren't compared), field by field with
+Colab (docs/design-history.md H96). Revisit if a snapshot
+diff against a kept before shows a difference no code change explains, or `kept.py` says two runs of
+one code and input are not the same: run that fixture on the base here and compare. Two that part
+only by their Rust version mean a pack must go by it again (`same_kind`).
 
 Approved by the owner 2026-10-09; the limits amended with D17, approved 2026-10-23; the 2026-11-03
 amendment approved 2026-11-03; the 2026-11-14 amendment approved 2026-11-11 (D21's amendment, "ok

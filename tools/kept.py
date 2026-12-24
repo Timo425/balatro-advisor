@@ -27,9 +27,10 @@ fixtures repo, `tests/fixtures/private/kept/`, by what it ran on, and copied fro
 
 `get` gives an item only when all of this is what the commit holds or this machine has now: the
 library's inputs (crates/core/src, data/game.json), the Cargo files, the check's own test file; the
-fixture's state (its note and expectations may change) or the saved game's bytes; the kind of machine
-and the Rust version; for a snapshot also Balatro.exe, whose joker texts it shows. Two commits with the
-same code share what is kept, so a commit to the docs voids nothing.
+fixture's state (its note and expectations may change) or the saved game's bytes; the kind of machine;
+for a snapshot also Balatro.exe, whose joker texts it shows. Two commits with the same code share what
+is kept, so a commit to the docs voids nothing. The Rust version and glibc are shown, not held against
+it: 15 snapshots came out the same on 1.97.0 and 1.98.1 (H96). An item two packs give differently is named and not given.
 
 `keep` takes a run from this machine's log of checks (tools/checks.py): finished, on the code the
 tree still holds, that code committed, none of the files it read changed since (told by their times,
@@ -85,7 +86,7 @@ def git(*args, cwd=None):
 
 
 def machine():
-    """What must be the same here as where a pack was made: the system, the processor's kind, Rust"""
+    """Where an output was made: the system, the processor's kind, Rust"""
     try:
         rust = subprocess.run(["rustc", "--version"], capture_output=True, text=True, cwd=REPO).stdout.split()
     except OSError:
@@ -93,6 +94,21 @@ def machine():
     if len(rust) < 2:
         die("no rustc here: which Rust the outputs need can't be told")
     return f"{platform.system()}-{platform.machine()}-rust-{rust[1]}".lower()
+
+
+def same_kind(a, b):
+    """Two `machine`s whose outputs stand for each other: any Rust version (docs/design-history.md H96)"""
+    return a.partition("-rust-")[0] == b.partition("-rust-")[0]
+
+
+def made_on(meta):
+    """What a pack was made on, and its file, as shown"""
+    return f"{meta['commit']} on {meta['cpu']}, {meta['machine']}, {meta['libc']}" + (f", {meta['file']}" if "file" in meta else "")
+
+
+def which_is_wrong(commit, packs_in):
+    return (f"Run those again at {commit} here to tell which is wrong and delete its pack in {packs_in}; "
+            "where only the Rust version parts them neither is (docs/decisions.md D12, amended 2026-12-24)")
 
 
 def game_exe():
@@ -325,14 +341,14 @@ def keep_kind(folder, kind, runs):
     # already there, from this machine or another: only what is new is added
     have, differ = set(), []
     for m, read in packs(kind, key):
-        if m["machine"] == meta["machine"] and m["game"] == meta["game"]:
+        if same_kind(m["machine"], meta["machine"]) and m["game"] == meta["game"]:
             same = [n for n, h in m["items"].items() if meta["items"].get(n) == h]
             have.update(same)
             theirs = read() if same else {}
-            differ += [f"{n} (kept from {m['commit']} on {m['cpu']}, {m['libc']})" for n in same if theirs[n] != items[n][1]]
+            differ += [f"{n} (kept from {made_on(m)})" for n in same if theirs[n] != items[n][1]]
     if differ:
-        die(f"{folder} {kind}: NOT THE SAME as what is kept for this code and input: {', '.join(sorted(differ))}. Nothing kept. "
-            f"Run those again on {commit[:10]} here to tell which is wrong, delete a wrong pack in {out}, and see docs/decisions.md D12's amendment of 2026-12-24")
+        die(f"{folder} {kind}: NOT THE SAME as what is kept for this code and input: {', '.join(sorted(differ))}. Here: {made_on(meta)}. Nothing kept. "
+            + which_is_wrong(commit[:10], out))
     new = {n: v for n, v in items.items() if n not in have}
     if not new:
         print(f"{kind} at {commit[:10]}: all {len(items)} kept already")
@@ -405,7 +421,7 @@ def packs(kind, key):
     """(meta, read) of every pack kept for this kind and code: `read()` gives its outputs by name"""
     for f in sorted((KEPT / f"{kind}-{key}").glob("*.tar.xz")):
         with tarfile.open(f) as t:
-            meta = json.loads(t.extractfile("meta.json").read())
+            meta = json.loads(t.extractfile("meta.json").read()) | dict(file=f.name)
 
         def read(f=f, meta=meta):
             with tarfile.open(f) as t:
@@ -453,19 +469,24 @@ def get(commit, kind, folder, wanted_file):
     if not wanted and wanted_file:
         die(f"{wanted_file} names no states")
     key = code_key(commit, kind)
-    found, sources, reasons = {}, [], {}
+    found, sources, reasons, givers, differ = {}, [], {}, {}, set()
     ours = dict(machine=machine(), game=game() if kind == "snapshot" else None)
     for meta, read in packs(kind, key):
-        other = next((k for k, v in ours.items() if meta[k] != v), None)
+        other = "machine" if not same_kind(meta["machine"], ours["machine"]) else "game" if meta["game"] != ours["game"] else None
         if other:
             reasons.setdefault(f"kept for another {other} ({meta[other]}, here {ours[other]})", set()).update(n for n in meta["items"] if n in wanted)
             continue
-        hit = [n for n, h in meta["items"].items() if n in wanted and n not in found and wanted[n] == h]
+        hit = [n for n, h in meta["items"].items() if n in wanted and wanted[n] == h]
         reasons.setdefault("its state isn't the same here", set()).update(n for n, h in meta["items"].items() if n in wanted and wanted[n] not in (h, None))
         if hit:
             out = read()
-            found.update({n: out[n] for n in hit})
-            sources.append(f"{len(hit)} from {meta['commit']} on {meta['cpu']}, {meta['libc']}, {time.strftime('%Y-%m-%d %H:%M', time.gmtime(meta['when']))} UTC")
+            for n in hit:
+                givers.setdefault(n, []).append(made_on(meta))
+                if found.setdefault(n, out[n]) != out[n]:
+                    differ.add(n)
+            sources.append(f"{len(hit)} from {made_on(meta)}, {time.strftime('%Y-%m-%d %H:%M', time.gmtime(meta['when']))} UTC")
+    for n in differ:
+        del found[n]
     missing = [n for n in wanted if n not in found]
     if found:
         folder.mkdir(parents=True, exist_ok=True)
@@ -477,6 +498,10 @@ def get(commit, kind, folder, wanted_file):
     print(f"{kind} at {commit}: {len(found)} of {len(wanted)} kept" + (f" -> {folder}" if found else ""))
     for s in sources:
         print(f"  {s}")
+    for n in sorted(differ):
+        print(f"  NOT GIVEN, kept twice and not the same: {n} (from {'; from '.join(givers[n])})")
+    if differ:
+        print(f"  {which_is_wrong(commit, KEPT / f'{kind}-{key}')}")
     if kind != "snapshot":
         gone = [n for n in wanted if wanted[n] is None]
         missing = [n for n in missing if n not in gone]
@@ -488,7 +513,7 @@ def get(commit, kind, folder, wanted_file):
             if names:
                 print(f"  {why}: {', '.join(sorted(names))}")
         if not found:
-            print(f"  nothing kept for this code ({key}); `git -C tests/fixtures/private pull` first? Run the whole before side in a worktree of {commit}, then `tools/kept.py keep` it")
+            print(f"  {'none of what is kept for this code can be given here' if any(packs(kind, key)) else 'nothing kept for this code'} ({key}); `git -C tests/fixtures/private pull` first? Run the whole before side in a worktree of {commit}, then `tools/kept.py keep` it")
         elif kind == "snapshot":
             print(f"  still to run at {commit}, into the same folder:\n  BAV_ONLY={','.join(missing)}")
             longer = [n for n in found if any(m in n for m in missing)]

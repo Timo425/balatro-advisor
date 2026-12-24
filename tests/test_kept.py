@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from unittest import mock
@@ -227,9 +228,55 @@ class KeptTest(unittest.TestCase):
         self.assertEqual(self.get()[2]["a.json"], "no game a")
         self.write(self.exe, "game 1")
         self.assertEqual(self.get()[2]["a.json"], "out a")
+        self.machine.return_value = "windows-amd64-rust-1"
+        self.assertIn("2 kept", self.keep(self.run_check("o3", text="windows"))[1])
+        self.assertEqual(self.get()[2]["a.json"], "windows a")
+
+    def items_of(self, pack):
+        with tarfile.open(pack) as t:
+            return json.loads(t.extractfile("meta.json").read())["items"]
+
+    def test_kept_for_this_code_but_not_what_was_asked(self):
+        self.keep(self.run_check("o", items="b"))
+        with mock.patch.dict(os.environ, {"BAV_ONLY": "a"}):
+            self.assertIn("none of what is kept", self.get()[1])
+
+    def test_another_rust_version_shares_and_a_difference_is_told(self):
+        self.keep(self.run_check("o"))
         self.machine.return_value = "linux-x86_64-rust-2"
-        self.assertIn("2 kept", self.keep(self.run_check("o3", text="rust 2"))[1])
-        self.assertEqual(self.get()[2]["a.json"], "rust 2 a")
+        code, said, files = self.get()
+        self.assertEqual((code, files["a.json"]), (0, "out a"))
+        self.assertIn("linux-x86_64-rust-1,", said)
+        self.assertIn("kept already", self.keep(self.run_check("o2"))[1])
+        said = self.keep(self.run_check("o3", text="rust 2"))[1]
+        self.assertIn("NOT THE SAME", said)
+        for rust in ("rust-1,", "rust-2,"):
+            self.assertIn(rust, said)
+
+    def test_two_packs_that_disagree_are_named_and_neither_is_given(self):
+        def kept_apart(*runs):
+            """Each run kept by a chat that doesn't see the others' packs, then all of them pushed"""
+            for i, how in enumerate(runs):
+                self.keep(self.run_check(f"o{i}", **how))
+                shutil.move(self.fx / "kept", self.t / f"kept{i}")
+            for i in range(len(runs)):
+                shutil.copytree(self.t / f"kept{i}", self.fx / "kept", dirs_exist_ok=True)
+                shutil.rmtree(self.t / f"kept{i}")
+
+        # b alike in both, a not
+        kept_apart(dict(), dict(items="b"), dict(items="a", text="other"))
+        code, said, files = self.get()
+        self.assertEqual((code, files), (1, {"b.json": "out b"}))
+        self.assertIn("not the same: a (from", said)
+        for pack in {f.name for f in (self.fx / "kept").rglob("*.xz") if "a" in self.items_of(f)}:
+            self.assertIn(pack, said)
+        self.assertNotIn("not the same: b", said)
+        self.assertIn("BAV_ONLY=a", said)
+        shutil.rmtree(self.fx / "kept")
+        kept_apart(dict(), dict(text="other"))
+        code, said, files = self.get()
+        self.assertEqual((code, files), (1, {}))
+        self.assertNotIn("nothing kept for this code", said)
 
     def test_picks_come_with_every_row_of_a_state(self):
         o = self.shop_run("o", ["S/1-Shop.jkr", "S/1-Shop.jkr held beside the pack"], f"BAV_SHOP_STATES={self.t / 'list'}")

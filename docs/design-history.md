@@ -2099,10 +2099,15 @@ at the end of this section with the next number.
   of them with face-down cards, and 3 shops) from another card's cloud VM, byte for byte; and 30
   saved moments of the 412d099 batch (22 shops, 8 blind selects), 10 each from the main PC and two
   Colab machines, at 100 simulations, every field but the timings and the joker pool's table, which
-  the bot doesn't keep. The other machines' processors and Rust versions aren't on record. Not compared:
-  a hand in a blind or the pool's table between the main PC and a cloud VM (hands between the main PC and
-  Colab were, as whole runs played the same: 43ab4fb), an open pack, another Rust version, Windows.
-  So nothing is given to another kind of machine or Rust version.
+  the bot doesn't keep. Those machines' processors and Rust versions weren't on record.
+  *Another Rust version*, compared later that day: 15 fixtures (6 hands in a blind, 3 open packs, 4 shops,
+  2 blind selects) run whole on the main PC (Ryzen 5 5600, Rust 1.98.1) against the packs two cloud VMs
+  (Xeons, 1.97.0) kept for the same code, 69fb3b5's: byte for byte the same (the fixtures'
+  `reviews/2026-12-24-b94c926-outside-review-evidence/`). One pair of versions on one code, and
+  snapshots only (the picks come from the same analysis), so a pack names the Rust it was made with, and
+  `kept.py` says when two outputs for one input differ and gives neither. glibc is shown too, not held
+  against a pack. Not compared: Windows, another glibc than 2.39 (Colab's isn't on record). So nothing
+  is given to another kind of machine.
   *What does differ:* the snapshot shows the jokers' texts from the player's Balatro.exe
   (`describe::texts`), so with no game there, or another version, its `desc` fields change (151 on
   one shop, found by the review); a pack records the game and is given only where it's the same.
