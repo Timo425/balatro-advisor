@@ -1011,6 +1011,32 @@ Test level 1: a unit test each, and the snapshot with every move explained.
 
 Done = 1 to 4 and 6 fixed, 5 fixed or labelled in gap 33; committed and pushed.
 
+## Fix-forward after b94c926: kept before sides cross between the main PC and the cloud, and two packs that disagree are told
+
+Where: any (`tools/kept.py`, `tests/test_kept.py`, docs/decisions.md D12, docs/workflow.md step 4; item 3's exact start time also `crates/core/tests/common/stamp.rs` and `tools/checks.py`)
+
+_In play: nothing. A chat on the main PC gets its before side in a second where another machine already ran it._
+
+Worth: item 1, a full snapshot side is 29 minutes on the main PC (2026-12-22, 79 fixtures), and every pack so far (4, all from cloud VMs) is refused there. How many PC cards would have used one isn't measured. The rest are rare: no wrong side was found among the real packs. Reports: `~/.local/share/balatro-advisor/reviews/2026-12-24-1600-b94c926-kept-before-sides-*.md`; evidence: the fixtures' `reviews/2026-12-24-b94c926-outside-review-evidence/`.
+
+What's wrong (lines of `tools/kept.py` at b94c926's follow-up 7ddbb49):
+1. `machine()` (87) asks for the same Rust version to the patch. The cloud VMs have 1.97.0, the main PC 1.98.1, so `get` gives 0 of 90 there. 15 fixtures (6 hands in a blind, 3 open packs, 4 shops, 2 blind selects) run on the PC gave the same bytes as the packs, on one commit's code. Show the Rust version, don't refuse on it: in `get` and in `keep`'s comparison with what is there (328), so an output that differs under another Rust is told (`test_each_game_and_machine_has_its_own` expects a pack each). Packs already made have it inside `machine`. Put the comparison and how small it is in H96 and D12. glibc is recorded and not compared: the packs' VMs and the main PC all have 2.39, so say so or compare it.
+2. Two chats that `keep` before seeing each other's push can leave two packs with different outputs for one input. `get` (463) takes the first by file name and says nothing, though that difference is what D12 says to revisit on. Compare them in `get`: name the item, give neither.
+3. `keep` leaves out what it needn't: a list, save or fixture written in the same second the run started counts as newer (`changed` has fractions, the log's start is whole seconds; log an exact start in a field of its own, since `checks.read_log` reads the first as a whole number, and don't round the file's time down, which would let in one written just after the start); and a shop two bot saves in the list share a name for, though `BAV_ONLY` ran just one of them (304-309).
+4. A snapshot file overwritten between a killed run and the one that carried it on is kept (355: up to the next run's start). The log has each item's own time, which `checks.read_log` drops. `test_an_output_edited_between_parts_stays_out` edits after the next run's start, so it doesn't see this. Likewise a carried-on picks run's Cargo files and Rust are held against the last start, not the first (`why_not`, 230); that needs a test program run by hand without cargo.
+5. What it says: "nothing kept for this code" also when it is kept but refused (491); `keep` on a folder of another check says nothing and succeeds; `get` with no fixtures at all succeeds. docs/workflow.md's two-step for `history_picks` needs a second new folder: `get` refuses the first one.
+6. `code_key` leaves out `crates/core/tests/common/` and `crates/core/build.rs`, while `why_not` (227) refuses uncommitted edits there. Nothing there changes an answer today: say that beside it (adding one to the key hides every pack already kept). D12's 2026-11-29 amendment says the before side has no first ranking; one kept from an after side has.
+
+Left as it is: the files of a failed replay run are kept once a later part passes. The test fails on what an analysis says, after making it, so the file is what that code writes; the docstring's "finished" should say so.
+
+Not chosen, the reviewer's other way: the checks write what they read, the Rust and game they saw and each output's hash as they run, and `keep` trusts that instead of file times. It would close items 3 and 4 and the known hole (a run given another `BALATRO_EXE` by hand), and it changes the checks' test files. Take it if a wrong side ever turns up, or if 3 and 4 come out longer than it.
+
+Watch: the four packs of the first day are 2.4 MB, and the fixtures repo's history (58 MB) keeps them.
+
+Changes tools and the checks' log, no advice. Test level 1: `tests/test_kept.py` with a test for each item changed, then `get` for the newest kept commit on the main PC.
+
+Done = 1, 2 and 5 fixed, 3 and 4 fixed or named in kept.py's docstring, 6 said; committed and pushed.
+
 ## Fix-forward after f25c77d: a saved shop a check can't find never counts as checked, and four small things on the walk of money past the cap (gap 17)
 
 Where: any (`crates/core/tests/shop_picks.rs`, `shop_playon.rs`; items 2 to 5 `crates/core/src/advise/value.rs`)
