@@ -2868,6 +2868,63 @@ at the end of this section with the next number.
   shops where only a blind of the next ante is at risk; a raise of this ante's blinds alone, on 32
   shops only (2 moved, both clearly, that lost run one of them).
 
+### H111
+
+- **Done 2026-12-25:** the shop judge's play since 2026-12-04 (a pair of jokers, an option with the
+  rest of its shop) checked with the game's source. The judge only; no advice changed.
+  *What the source says* (card.lua `Card:add_to_deck`, `Card:remove_from_deck`, common_events.lua
+  `calculate_reroll_cost`, button_callbacks.lua `G.FUNCS.can_reroll`, `get_current_pool`):
+  a Chaos the Clown bought brings a free reroll at once and one sold takes one away, never below 0.
+  The judge had that right but for one bought after another was sold with its reroll used, which
+  brought none, and for a debuffed one, which gave the shops ahead a free reroll (no saved shop holds
+  one, so that part is read, not run). Two things nearby were wrong: neither policy took a $0 reroll
+  (Chaos the Clown's, a D6 Tag's) below the money it keeps, "cap" the interest cap, "spend" $0; and a
+  pack or a reroll could deal a joker already on the shop's screen or beside it. On I6XKKH65 the free
+  rerolls below the cap moved the pack's "cap" reading from +0.172 to +0.130 over leaving (leaving
+  holds Chaos the Clown too), and no joker dealt twice, one trial of 12, to +0.110. Not modelled:
+  with Showman held the game deals a joker again; none of the 144 judge shops holds one.
+  *Why the pair read below the pack* (I6XKKH65 a2-r3, $8, `BAV_PLAYON_LEGS`, 12 trials a policy,
+  3f1cd98's library): the pack's branch goes on to buy the pair. Its picks and the swaps after them sell
+  jokers whose money pays for Photograph ($1) and Hanging Chad ($4), still on screen, and it left this
+  shop with both in 11 of 12 "spend" trials and 7 "cap" ones, and kept them to the end. In the other
+  five "cap" bought Photograph alone (2) or neither (3: Blueprint and Swashbuckler from the pack in
+  one, nothing after the picks in two). So it was the pair against the pack and then the pair. The
+  old lead was mostly "cap"'s; now the policies agree (the owner's pair −0.059 "spend", −0.063 "cap").
+
+  Read again at 24 trials on 91889e2's library (there both in 23 of 24 "spend" trials, 14 "cap"):
+
+  | the pair less the pack, mean of the policies | the rest of the shop played on | walking out |
+  |---|---|---|
+  | the owner's (Joker and Chaos the Clown sold) | +0.001 ± 0.044, within | +0.091 ± 0.053, within |
+  | the advice's (Marble Joker and Chaos the Clown sold) | +0.048 ± 0.041, within | +0.149 ± 0.055, better |
+
+  At 12 trials on 3f1cd98's: −0.061 ± 0.037 and +0.010 ± 0.029; walking out +0.078 ± 0.079 and +0.163 ±
+  0.080. Played on, then, the pair bought now and the pack first and the pair after it aren't told
+  apart; the old −0.068 ± 0.028, WORSE, doesn't hold. Walking out leans to the pair, on one shop: 13 of
+  24 trials up and 11 down, the ups larger, and not an even test, since the pack's branch then mostly
+  leaves Chaos the Clown's free reroll unused and Photograph on screen at $1. The fixture's
+  expectation (the pair above the pack) stands: the reading that spoke against it is gone, and the
+  owner played the pair.
+  *Untested paths*, at 2 trials each: Credit Card's debt (a voucher at $9 to -$1; $10 refused with $8
+  left once the card is sold), an eternal sale, a joker not on screen, a full row of eternals, a
+  second and third step's pack, a single joker, tarot, planet, voucher, Celestial and Arcana option
+  with the rest of its shop, a Chaos the Clown bought (its free reroll taken, none paid). Each plays
+  or is refused as the module's doc says; an eternal named without its place was refused as "no
+  j_order to sell", now as eternal.
+  *Moves to or from leaving:* 10 of the 26 moved picks in the main PC's judge cache, 3 of the 11 on the
+  144 judge shops (the list of the 45 moves the card meant wasn't kept). The 9 states behind the 10,
+  judged again at 12 trials on 3f1cd98's library: with the rest of the shop played on 1 better (The Duo,
+  CFWUUN7H a3-r7, +0.078 ± 0.026) and 8 within (3 of them exactly 0), summing +0.34; walking out the
+  same verdicts, summing +0.20. The fall, 0.140 ± 0.115, isn't told from noise, nor is any one state's
+  (the largest: selling Pareidolia, G1SF8AK5 a3-r7, 0.102 ± 0.056).
+  *P4NKP4S7 a4-r10*, 12 trials, 3f1cd98's library, over leaving: the $4 Spectral Pack +0.067 ± 0.018 and
+  a reroll +0.051 ± 0.026, not told apart; walking out +0.008 ± 0.008 and +0.048 ± 0.010, the reroll
+  ahead by 0.040, about three errors (taken as unpaired: no trials kept). The pack gains there by what
+  is bought after it, not by its card.
+  *Not read:* paid rerolls made before a Chaos the Clown was bought in the same shop (the save's
+  price is $0 then, and the count isn't loaded), so the next paid one is up to that many dollars low.
+  Outputs: the fixtures repo's `reviews/shop-judge-chaos-2026-12-25/`.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6

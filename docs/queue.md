@@ -55,6 +55,7 @@ The Hook: one card order for every pair it could take
 The long run's money split decided once per growers, whatever the option's edition (determinism)
 What's left of gap 12: slots, vouchers to come, a tarot's targets in a bigger hand, Wasteful (measured, nothing built)
 What's left of gap 6: the last hand's reach estimates at one resolution
+The shop judge's new play checked with the game: the pack that "beat" the pair was buying the pair too
 
 ## Queue
 
@@ -509,26 +510,6 @@ Prompt:
 Done = the bot's analyses leave out what it never reads, with the fields it reads unchanged and the time saved measured.
 ```
 
-## The shop judge's new play checked with the game: Chaos the Clown's rerolls, I6XKKH65's pair, the untested paths, leaving against "then walk out"
-
-Where: any (card.lua read from Balatro.exe; the rest runs anywhere but should follow the read)
-
-_Moved up 2026-12-23 by the direction check: gap 23's pairs can't be judged until it is done. Not beside the other shop judge cards (`shop_playon.rs`)._
-
-_Found 2026-12-04 by "The shop judge plays a pair of jokers, and an option with the rest of its shop" (aad205f, cloud session) and its outside review's points, bundled on the owner's word._
-
-Worth: it decides whether the judge's first two readings on the new play stand (I6XKKH65 a2-r3's pair −0.068 ± 0.028 below the Mega Buffoon Pack, WORSE; P4NKP4S7 a4-r10's Spectral Pack +0.106 ± 0.091 above a reroll, within) and whether gap 23's pairs can be judged by it; how far a judged pick moves: not measured. A tool, no advice change.
-
-What's wrong, four checks on `crates/core/tests/shop_playon.rs` (docs/design.md gap 17's "How the picks were judged"):
-1. Chaos the Clown: `next_reroll` gives the shop you're in one free reroll more for each Chaos the Clown bought since the save and one fewer for each sold, as card.lua `Card:add_to_deck` / `Card:remove_from_deck` were remembered in the cloud, not read. Read them (and `calculate_reroll_cost`'s clamp at 0) and fix `next_reroll` if they differ. I6XKKH65's pair sells Chaos the Clown, so its reading depends on this.
-2. I6XKKH65 a2-r3: the pair's deficit is mostly the "cap" policy (−0.084 ± 0.030; "spend" −0.051 ± 0.040, within), why not traced. With `BAV_PLAYON_LEGS` at 12 trials, both options, say for each trial when Photograph and Hanging Chad are bought (this shop, after the pack's sales, or drawn again in a later shop) and what "cap" buys instead; then say whether the reading stands.
-3. Paths no run exercised: the Credit Card floor (a saved shop holding Credit Card), the new errors (an eternal sale, e.g. `sell:j_order` on P4NKP4S7 a4-r10; a joker not on screen, e.g. `joker:j_blueprint` on I6XKKH65 a2-r3; a full row of eternals), a later step's pack or tarot (`step_seed` with a step past the first), the rest of the shop after a single joker, tarot, planet, voucher, Celestial or Arcana option, a Chaos the Clown bought (its free reroll). A few `BAV_PLAYON` lines at 2 trials each: each plays or errors as the module's doc says.
-4. Leaving: it walks out while every option then shops the rest of this shop, so on a move to or from leaving the option is credited with what the policy does after it. Add an "option, then walk out" reading beside each option's (both policies, the same trials), printed and used by `shop_judge` for moves where one side is leaving, or report both; say how many of the 144 judge shops' moved picks have a side that's leaving.
-
-_Amended 2026-12-05 (cloud session, e60f13a): gap 23's pair option landed; on I6XKKH65 a2-r3 the advice's own pair (Photograph + Hanging Chad, selling Marble Joker and Chaos the Clown) reads +0.019 ± 0.045 above the Mega Buffoon Pack (24 trials a policy, within), not yet reliable for the same Chaos rule. This card said the fixture's pending expect (Photograph alone above the pack) stood until it is done; that expect was replaced instead, as the fixture's note planned ("the fix that values the pair as one move names its own option here"), by the pair above the pack, resting on the owner's play of the pair, not on the judge, and leaning on gap 23 (c) (Chaos the Clown's free rerolls counted after it's sold, by how much not measured). If this card reads the pair WORSE, or gap 23 (c)'s fix drops it below the pack, that expect goes back to pending._
-
-Test level 1: `cargo test`, clippy; the readings above rerun at 12 trials once 1 and 4 land; docs/design.md gap 17's paragraph and gap 23 amended with what holds.
-
 ## What's left of gap 17: the shop judge plays an option with the rest of its shop, and past the next ante's boss
 
 Where: any (`crates/core/tests/shop_playon.rs`)
@@ -566,7 +547,7 @@ Background:
 _Amended 2026-12-21 by "Money past the cap after 25e5dac" (done; docs/design.md gap 17), what it leaves of the letters below: (ac) done (a joker that runs out holds its place on the walk of money past the cap until a find takes it or it runs out, on every row). (w) gone (one reading for every joker there: over a typical find in its place, on the board the option leaves). (x) no longer in `Spending` (a joker the long run lets go reads there as a typical find's place). (h) also covers a perishable's money and To the Moon's interest at its last round's end: every walk, `LongRun::round_money_now` and `ante_money` pay them, the game's debuff stops them (state_events.lua `end_round` calls `Card:calculate_perishable` before `evaluate_round` pays). (ab), (ad) and (ae) stand. New, none measured: (af) `Kept::Chances` and next-ante strength (the shop's chances, the tarots', skip-or-play's walks) still mix two units: a joker the option bought in place of yours costs 1 − 1/(its ratio × yours') where a find is given back 1 − 1/yours', so a weaker find can take a stronger bought joker's place. (ag) a Negative rental that runs out or is let go has its rent paid on to Ante 8 on the walk of money past the cap. (ah) a pair's two aren't places a find may take there, and a Buffoon pack's pick is read there with the pack's price in its By Ante 8. (ai) `LongRun::long_of_grown` runs `round_effect_long` on your own joker's copy in `swap_ratios`, which `l0` and `sold_base` don't (only DNA's deck copy differs; no owner's state holds a sellable DNA on a full row past the cap). From its reviews of 2026-12-22, none sized: (aj) a joker the first long run keeps and the second (`past_cap`) lets go isn't stopped on that one's walk (`Spending::rerolls`, `told`): its rent runs to Ante 8 there while the board's own flow has it gone, and its place stays at its first reading. (ak) a joker that's let go or runs out, replaced by an Eternal or a pair, stops its rent and money at once on the option's walk, so such a swap still reads low past the cap (a sale read ×0.96 that way until 2026-12-22). (al) a rental that runs out saves its later rounds' rent when it's sold now, up to $3 a round, counted nowhere; and one Hex or Ankh destroys is paid its sale on the walk. (am) two of your jokers that read alike on the walk go by their order in the row, so with a let-go joker and a running-out rental the sale of one can read a little off your row (with (y)). (an) of the card's "every reachable state": past the cap the shop check ran on all 99 owner's states with a slot free before the win ante, but on samples of the full rows (77 of 265) and the win ante (24 of 100). For (ab): the option's own value is the thing to fix there (`long_mult` with `c.sell_index` on any row full now, over `sold_base`): read over a typical find in the place of the one that runs out it's already in the walk's unit._
 
 ```
-balatro-advisor (Rust, this folder): tests/shop_playon.rs plays a shop option on against leaving through the shops to the next ante's boss (two policies, spend and cap, paired trials), reporting the two bosses' joint chance; docs/design.md gap 17 ("How the picks were judged", "Left"). Since 2026-12-04 every option's branch shops the rest of this shop after it (`Visit::Rest`); its free rerolls follow the Chaos the Clowns held, a sale or buy changing them, as card.lua `Card:add_to_deck` / `remove_from_deck` were remembered in the cloud, not read (the card "The shop judge's new play checked with the game" reads them).
+balatro-advisor (Rust, this folder): tests/shop_playon.rs plays a shop option on against leaving through the shops to the next ante's boss (two policies, spend and cap, paired trials), reporting the two bosses' joint chance; docs/design.md gap 17 ("How the picks were judged", "Left"). Since 2026-12-04 every option's branch shops the rest of this shop after it (`Visit::Rest`); its free rerolls follow the Chaos the Clowns held as the game counts them, and `shop_playon` prints each option walking out after it too (H111).
 ```
 
 Prompt:
@@ -675,6 +656,20 @@ Done = one click on the page saves the questionable state as a fixture with the 
 ## Found along the way
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## Reroll Surplus owned: the shops ahead still priced at $5 a reroll
+
+Where: any (saved shops)
+
+_In play: with Reroll Surplus or Reroll Glut bought, the advice prices later shops' rerolls $2 or $4 too dear, so money kept for them is worth less than it should be._
+
+What's wrong: the vouchers lower `round_resets.reroll_cost` (card.lua `Card:apply_to_run`), and a shop's first reroll costs that. The save's `base_reroll_cost`, which `save.rs` reads as "what a shop's first reroll costs (vouchers lower it)", stays 5: the owner's A7LD1T91 a8-r21 save holds 5 there and 3 in `round_resets`. The shop you're in is right (its own price is read); the shops ahead (`value.rs` `money_value_walks`), the joker growth that counts rerolls (`value.rs`, `RunEvent::Reroll`) and the shop judge read the 5. "As if bought" (`plan.rs` `apply_voucher`) does take $2 off, so the discount counts until the voucher is really bought. A D6 Tag's free first reroll (`temp_reroll_cost`) is that shop's alone: keep it out.
+
+Worth: 260 of the owner's 2,105 saved shop screens own one, on 5 of 53 runs; the bot's 36 on 1 seed. How far a pick moves: not measured.
+
+Fix: read `round_resets.reroll_cost`, the old field where it's missing. Changes valuation: the workflow's step 4 on the shops that own one (`tools/find_saves.py owned:v_reroll_surplus --screen shop`).
+
+Done = the shops ahead cost what the game asks, and every moved pick is explained.
 
 ## The advisor crashes on a save taken as the win ante's boss is picked
 

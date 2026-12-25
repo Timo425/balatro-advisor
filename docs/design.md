@@ -561,6 +561,9 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
     - [H16](design-history.md#h16) 2026-10-24 (gap 17): over-buying on the owner's runs: not shown,
       and reopened when the bot's rent turned up (H26).
   - *Shop ranking, skip-or-play and packs:*
+    - [H111](design-history.md#h111) 2026-12-25 (gaps 17, 23): the shop judge's pair, rest-of-shop and
+      Chaos the Clown play checked with the game; "the pack beats the pair" was the pack buying the
+      pair too.
     - [H106](design-history.md#h106) 2026-12-24 (gap 39): an ante neither side gets through is played,
       for the shop; a skip is better only on a chance of its own through the ante.
     - [H102](design-history.md#h102) 2026-12-24 (gaps 10, 21): a joker you get free (a Buffoon pack's,
@@ -2935,32 +2938,27 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    value, an eternal or missing one an error, cached as its own option), and every option's
    branch then shops the rest of this shop by its policy: the jokers still on screen at their
    prices, the rerolls from the price the option left (a reroll option's unbought cards stay on
-   screen; free rerolls follow the Chaos the Clowns held, a sale taking one away, card.lua
-   `Card:remove_from_deck` as remembered, not read in the cloud: the queue card "The shop judge's
-   new play checked with the game" reads them). Leaving
+   screen; free rerolls counted as the game does, `Here::row_now`: one more for each Chaos the
+   Clown bought, one fewer for each sold, never below 0, and taken by both policies at any money;
+   no joker is dealt that you hold or that is on screen). Leaving
    still walks out, as the advice's "leave" means, so an option is judged as "it first, then
-   what a player does with the rest of the shop" against walking out. Checked at 12 trials
-   (0ddca1e's library, the cloud: 39 min, the judge before 42 min): P4NKP4S7 a4-r10's
-   $4 Spectral Pack against a reroll, −0.098 ± 0.074 on the judge before (within; −0.116 ±
-   0.057 on bd53fb5's), +0.106 ± 0.091 now (within): on the same pack draws the rest of the
-   shop lifts the pack +0.014 → +0.108 over leaving, while the reroll, now drawn on the shop's
-   own stream, moved +0.113 → +0.002 within its noise, so the frame explains about half the
-   swing, within either way; with the chained bosses' rounds arranged (2026-12-05, gap 26; the
-   leaving base's boss 0.797 → 0.915; 12 trials as above) the pack's lead +0.014 (pack +0.065 ± 0.018, reroll +0.051 ± 0.026 over
-   leaving), within; I6XKKH65 a2-r3's pair (Joker and Chaos the Clown sold, Hanging
-   Chad and Photograph bought, gap 23) −0.068 ± 0.028 below the Mega Buffoon Pack the advice
-   ranks first, WORSE (+0.102 ± 0.054 and +0.170 ± 0.061 over leaving), mostly by the "cap"
-   policy (−0.084 ± 0.030; "spend" −0.051 ± 0.040, within); not yet a reliable reading (the
-   pair sells Chaos the Clown, whose rule above is unread, and the cap lead is untraced: the
-   same queue card). Why not traced: in a
-   `BAV_PLAYON_LEGS` run of 3 trials 2 "spend" ones end holding both after the pack (its picks'
-   sales paying for the pair still on screen, or a later shop drawing them again: not told
-   apart), no "cap" one. The judge before read the sequence as a sale of a joker it couldn't
-   find, nothing sold: as leaving. The frame leans one way where a moved pick is leaving: the
-   option also gets what the policy does with the rest of the shop after it (its jokers on
-   screen, up to 3 paid rerolls) where the advice, ranking again, might say leave; within the
-   judge's horizon that favours spending. Verdicts before 2026-12-04 were read with every option
-   walking out after itself and aren't comparable with later ones.
+   what a player does with the rest of the shop" against walking out. That credits an option with
+   what the policy does after it, so since 2026-12-25 each option is also read walking out after
+   it: `shop_playon` prints both, `shop_judge` both for a move to or from leaving (3 of the 11
+   moves on the 144 judge shops in the main PC's cache) and for one where a side buys several things.
+   On the 9 saved states with a move to or from leaving, at 12 trials, no verdict differs.
+   The two readings that waited on this ([H111](design-history.md#h111)): on I6XKKH65 a2-r3 the
+   Mega Buffoon Pack no longer reads better than the pair. Its branch goes on to buy the same two
+   jokers off the screen in most trials, so the reading is the pair against the pack and then the
+   pair, not told apart (the owner's +0.001 ± 0.044, the advice's +0.048 ± 0.041, 24 trials, 91889e2's
+   library); walking out after either, +0.091 ± 0.053 and +0.149 ± 0.055, the advice's better, on this one shop.
+   On P4NKP4S7 a4-r10 the Spectral Pack and a reroll aren't told apart (+0.067 ± 0.018 and +0.051 ±
+   0.026 over leaving); walking out the reroll is ahead by 0.040, about three errors: the pack gains
+   there by what is bought after it.
+   Not comparable with later verdicts: those before 2026-12-04 (every option walked out after
+   itself); before 2026-12-25 those on a board with Chaos the Clown (13 of the 144 judge shops hold
+   one), whose free rerolls "cap" didn't take below the cap, and, by less, any with a Buffoon pack, a
+   reroll or shops ahead, which could deal a joker twice.
    Tried on the same shops and not kept: the walk alone with finds added to each option's own
    chance (13 judged, −0.18: a pack's or reroll's own next-ante chance wasn't counted); the walk
    with the earlier fix but not the option's board (23 judged, −0.17); the option's board with a
@@ -4151,9 +4149,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    three on 10 and first on 3, all three judged (`shop_judge`, 24 trials a policy, to the next
    ante's boss): RB51DNGQ a3-r6 Green Joker + The Tribe (selling Half Joker) over Green Joker
    alone, BETTER +0.077 ± 0.028; I6XKKH65 a2-r3 over the Mega Buffoon Pack +0.019 ± 0.045,
-   within (not yet a reliable reading: the pair sells Chaos the Clown, whose free rerolls the
-   judge plays by a rule not yet read in the game source, the parked card "The shop judge's new
-   play checked with the game"); EH6FFRAK a5-r10 Reserved Parking + Zany Joker over Reserved Parking alone +0.000
+   within, a reading that can't tell them apart: the pack's branch buys the pair too (gap 17's "How
+   the picks were judged"); walking out after either, +0.149 ± 0.055; EH6FFRAK a5-r10 Reserved Parking + Zany Joker over Reserved Parking alone +0.000
    ± 0.000 (the judge's policy buys Zany Joker after Reserved Parking anyway). LK1JWUX3 a3-r4
    (Banner and Mime, both Negative) still ranks the Mega Arcana Pack first. The owner, on the
    three: bought both on RB51DNGQ (Half Joker sold) and I6XKKH65 (Joker and Chaos the Clown sold,
@@ -4163,10 +4160,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    RB51DNGQ (The Tribe for Half Joker, tied with the Spectral Pack), tied with leaving on
    EH6FFRAK (Zany Joker), so following the top pick one screen at a time mostly reaches the
    pair already. The shop judge plays a pair
-   (`sell:x+joker:a+sell:y+joker:b`, gap 17's "How the picks were judged"); before the fix it put
-   the owner's pair on I6XKKH65 a2-r3 −0.068 ± 0.028 below the Mega Buffoon Pack (12 trials, to
-   the next ante's boss; mostly the "cap" policy, why not traced; not a reliable reading, gap
-   17's paragraph says why).
+   (`sell:x+joker:a+sell:y+joker:b`, gap 17's "How the picks were judged").
    What's left (the parked card "What's left of gap 23"): (a) neither joker of a pair is one the
    money's walk may later sell for a find (`BoardChange::added` none, a heuristic labelled in the
    option's note), so the walk reads a pair low where a later find would beat one of them, and

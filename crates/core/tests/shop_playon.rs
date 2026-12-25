@@ -24,7 +24,9 @@
 //! the boss's chance ahead (this ante's × the next ante's, at least 3 wins in its rounds, before this boss), in a free slot or
 //! for the joker whose sale leaves the most, rerolling up to 3 times; "spend" buys and rerolls
 //! while it can pay, "cap" keeps the interest cap (buys below it only for 5 points or more,
-//! rerolls only above it). Each round pays its blind's reward, the interest on the money held
+//! pays for rerolls only above it); a free reroll (Chaos the Clown's: `Here::row_now`) is taken
+//! by both at any money, after what they'd buy, as the game lets you (until 2026-12-25 "cap" took
+//! none below the cap, and "spend" none in debt). Each round pays its blind's reward, the interest on the money held
 //! before it, and what a round won pays on the board the branch holds then, as the advice
 //! measures a board's round money (`whatif`'s `Money::per_round_after` with its rent added back:
 //! the mean over this ante's three plain blinds' rounds won of scoring, discards, the round's end
@@ -101,8 +103,10 @@
 //! board's chances), `money` (the same with this shop's rerolls first, not its cards on
 //! screen); `leave` also last in a sequence (walking out after its steps), else both only alone, with
 //! "spend8", rerolling up to 8 times a shop as the advice's money walk may;
-//! `BAV_PLAYON_TRIALS` (24), `BAV_PLAYON_SIMS` (150); `BAV_PLAYON_LEGS`: each branch's jokers at
-//! each round ahead; `BAV_PLAYON_SHOW`: each deck change a
+//! each option but leaving is played twice, the second time walking out after it (`+leave`: what
+//! it's worth without the rest of the shop, beside leaving, which shops nothing here);
+//! `BAV_PLAYON_TRIALS` (24), `BAV_PLAYON_SIMS` (150); `BAV_PLAYON_LEGS`: each trial's chances at
+//! both bosses, the rerolls it made in this shop, and each branch's jokers and money at each round ahead; `BAV_PLAYON_SHOW`: each deck change a
 //! tarot makes, and your board's chances on that deck (to check against `whatif --card`).
 //!
 //! `shop_judge`: a change's moved top picks judged by this, from two runs of `shop_picks.rs`
@@ -590,6 +594,23 @@ impl Judge {
         self.draw_from(&self.pool[if roll > 0.95 { 3 } else if roll > 0.7 { 2 } else { 1 }], s, side, held)
     }
 
+    /// `n` shop or pack cards dealt together (`draw`), none a joker of `there` nor one dealt before it:
+    /// the game deals no joker that exists already, held, on the shop's screen or beside it (card.lua
+    /// `Card:set_ability` marks it in `used_jokers`, `Card:remove` clears it; common_events.lua
+    /// `get_current_pool` leaves it out). Not modelled: with Showman held the game deals them again
+    fn deal(&self, n: usize, s: &mut Stream, side: &mut Stream, share: f64, mut there: Vec<Held>) -> Vec<Held> {
+        let had = there.len();
+        for _ in 0..n {
+            there.extend(self.draw(s, side, share, &there));
+        }
+        there.split_off(had)
+    }
+
+    /// The jokers a branch in this shop can't be dealt again: its own and the ones on screen
+    fn there(b: &Branch) -> Vec<Held> {
+        b.js.iter().cloned().chain(b.here.cards.iter().map(|x| x.0.clone())).collect()
+    }
+
     /// One of `list`, none you hold (a held one drawn again on `side`)
     fn draw_from(&self, list: &[(String, i64)], s: &mut Stream, side: &mut Stream, held: &[Held]) -> Option<Held> {
         if list.is_empty() {
@@ -763,10 +784,10 @@ impl Judge {
             "c_judgement" | "c_wraith" | "c_soul" => {
                 self.make_room(b);
                 let c = match key {
-                    "c_judgement" => self.draw(s, &mut side, 1.0, &b.js),
+                    "c_judgement" => self.draw(s, &mut side, 1.0, &Self::there(b)),
                     // (common_events.lua `create_card`: Wraith's rarity 0.99, a Rare; The Soul's
                     // a Legendary)
-                    "c_wraith" => self.draw_from(&self.pool[3], s, &mut side, &b.js),
+                    "c_wraith" => self.draw_from(&self.pool[3], s, &mut side, &Self::there(b)),
                     _ => {
                         let legends: Vec<(String, i64)> = self.data.jokers().filter(|c| c.rarity == Some(4)).map(|c| (c.key.clone(), c.cost)).collect();
                         self.draw_from(&legends, s, &mut side, &b.js)
@@ -926,6 +947,22 @@ struct Policy {
     rerolls: usize,
 }
 
+impl Policy {
+    /// Whether it rerolls again, `paid` paid ones made, with nothing on screen to buy: one that costs
+    /// nothing (Chaos the Clown's, a D6 Tag's first) whatever money is held, as the game lets you
+    /// (button_callbacks.lua `G.FUNCS.can_reroll`)
+    fn rerolls_again(&self, cost: f64, paid: usize, money: f64) -> bool {
+        cost <= 0.0 || paid < self.rerolls && money - cost >= self.reserve
+    }
+}
+
+#[test]
+fn a_free_reroll_is_taken_at_any_money() {
+    let cap = Policy { name: "cap", reserve: 25.0, big: 0.05, rerolls: 3 };
+    assert!(cap.rerolls_again(0.0, 0, 4.0) && cap.rerolls_again(0.0, 3, -7.0));
+    assert!(!cap.rerolls_again(5.0, 0, 29.0) && cap.rerolls_again(5.0, 0, 30.0) && !cap.rerolls_again(5.0, 3, 99.0));
+}
+
 #[derive(Clone)]
 struct Branch {
     js: Vec<Held>,
@@ -963,13 +1000,75 @@ fn pays(money: f64, price: f64) -> impl Fn(f64, f64) -> bool {
 }
 
 /// The shop you're in, as a branch's steps leave it: its jokers on screen, each with its price
-/// (the save's, edition and sticker included; a reroll's: its base price), and the rerolls done
-/// in it, free and paid
+/// (the save's, edition and sticker included; a reroll's: its base price), the rerolls done
+/// in it, free and paid, and the free ones left (`Here::row_now`), counted on `chaos` Chaos the
+/// Clowns in the row. A shop ahead starts at the default: its first `row_now` gives the round's own
 #[derive(Clone, Default)]
 struct Here {
     cards: Vec<(Held, f64)>,
     free: usize,
     paid: usize,
+    left: i64,
+    chaos: i64,
+}
+
+impl Here {
+    /// The row now holds `chaos` Chaos the Clowns: one free reroll more for each that came, one fewer
+    /// for each sold, never below 0 (card.lua `Card:add_to_deck`, `Card:remove_from_deck`; the floor:
+    /// common_events.lua `calculate_reroll_cost`), so selling one whose reroll is used takes nothing
+    /// and one bought after that brings its own. Told after each buy or sale: a sale and a buy told as
+    /// one (a Chaos the Clown sold for another's room, which takes Showman) read as no change
+    fn row_now(&mut self, chaos: i64) {
+        self.left = (self.left + chaos - self.chaos).max(0);
+        self.chaos = chaos;
+    }
+
+    /// The next reroll here: whether it's free, and its price, one more for each paid one before it
+    /// (`calculate_reroll_cost`: a free one doesn't raise it) from `start`
+    fn next_reroll(&self, start: f64) -> (bool, f64) {
+        if self.left > 0 { (true, 0.0) } else { (false, start + self.paid as f64) }
+    }
+
+    fn rerolled(&mut self, free: bool) {
+        if free {
+            self.free += 1;
+            self.left -= 1;
+        } else {
+            self.paid += 1;
+        }
+    }
+}
+
+/// `row_now` against the game's own steps
+#[test]
+fn chaos_the_clowns_free_reroll_is_counted_as_the_game_does() {
+    let shop = |left, chaos| Here { left, chaos, ..Here::default() };
+    // a shop ahead: one for each held at the round's start (state_events.lua `new_round`)
+    let mut h = shop(0, 0);
+    h.row_now(2);
+    assert_eq!(h.left, 2);
+    // one bought: free now, and again at the price the shop had before it
+    let mut h = shop(0, 0);
+    h.rerolled(false);
+    h.row_now(1);
+    assert_eq!(h.next_reroll(5.0), (true, 0.0));
+    h.rerolled(true);
+    assert_eq!((h.next_reroll(5.0), h.free, h.paid), ((false, 6.0), 1, 1));
+    // sold with its reroll unused: gone with it; used: nothing more to take, and another one bought
+    // after that is free again
+    let mut h = shop(1, 1);
+    h.row_now(0);
+    assert_eq!(h.next_reroll(5.0), (false, 5.0));
+    for used_here in [true, false] {
+        let mut h = shop(used_here as i64, 1);
+        if used_here {
+            h.rerolled(true);
+        }
+        h.row_now(0);
+        assert_eq!(h.left, 0);
+        h.row_now(1);
+        assert_eq!(h.next_reroll(5.0), (true, 0.0));
+    }
 }
 
 /// Where a branch shops (`judge_trials`'s `shop`): a shop ahead, drawn fresh; the shop you're in
@@ -1089,6 +1188,21 @@ fn a_full_row_has_room_only_by_a_sale_that_frees_a_slot() {
     let j = test_judge(&[("j_invisible", None, 2), ("j_jolly", Some("negative"), 0), ("j_joker", None, 0)], &[], 3);
     let board = balatro_advisor::engine::score::Board::from_run(&j.run, j.data);
     assert_eq!((0..3).map(|i| j.free_after_sale(&j.held, i)).collect::<Vec<_>>(), (0..3).map(|i| board.slots_freed_by_sale(i)).collect::<Vec<_>>());
+}
+
+/// No joker dealt is one you hold, one on the shop's screen or another of the same deal
+#[test]
+fn no_joker_is_dealt_twice() {
+    let mut j = test_judge(&[("j_joker", None, 0)], &[], 5);
+    let keys = ["j_joker", "j_sly", "j_half", "j_jolly", "j_zany"];
+    j.pool = std::array::from_fn(|_| keys.map(|k| (k.to_string(), 4)).to_vec());
+    let mut b = branch_of(&j);
+    b.here.cards = vec![(Held { key: "j_sly".into(), ..j.held[0].clone() }, 4.0)];
+    for t in 0..50 {
+        let mut dealt: Vec<String> = j.deal(3, &mut Stream::new(t), &mut Stream::new(t ^ SIDE), 1.0, Judge::there(&b)).into_iter().map(|h| h.key).collect();
+        dealt.sort();
+        assert_eq!(dealt, ["j_half", "j_jolly", "j_zany"], "trial {t}");
+    }
 }
 
 /// A charged Invisible Joker sold leaves a copy of one of the others, each as likely, a Negative's
@@ -1656,8 +1770,8 @@ impl Judge {
         let ahead: Vec<i64> = run.blinds.iter().filter(|b| b.slot != "Boss" && matches!(b.state.as_str(), "Select" | "Upcoming")).map(|b| b.reward).collect();
         let next_ante: Vec<i64> = run.blinds.iter().filter(|b| b.slot != "Boss").map(|b| b.reward).collect();
         let reroll_now = run.shop.as_ref().map_or(run.base_reroll_cost, |s| s.reroll_cost) as f64;
-        // the free rerolls left in the shop you're in (`next_reroll`)
-        let free_now = run.shop.as_ref().map_or(0, |s| s.free_rerolls.max(0) as usize);
+        // the free rerolls left in the shop you're in (`Here::left`)
+        let free_now = run.shop.as_ref().map_or(0, |s| s.free_rerolls.max(0));
     // a round's reward, the interest on the money before it, and what the round pays on the
     // board that played it (the module's doc)
     // To the Moon's raise of the interest: the save's rate holds yours (card.lua
@@ -1678,34 +1792,30 @@ impl Judge {
     let reroll_cards = |seed: u64, k: usize, held: &[Held]| -> Vec<(Held, f64)> {
         let mut s = Stream::new(seed ^ (k as u64).wrapping_mul(0x1234_5677));
         let mut side = Stream::new(seed ^ (k as u64).wrapping_mul(0x1234_5677) ^ SIDE);
-        (0..slots).filter_map(|_| j.draw(&mut s, &mut side, share, held)).map(|h| {
+        j.deal(slots, &mut s, &mut side, share, held.to_vec()).into_iter().map(|h| {
             let p = j.price(&h.key);
             (h, p)
         }).collect()
     };
-    // A shop's next reroll, `h` its rerolls so far, on a board of `js`: whether it's free, and its
-    // price. Free: one a shop for each Chaos the Clown held (state_events.lua `new_round`), in the
-    // shop you're in the ones the save says are left, one more for each Chaos the Clown bought
-    // since and one fewer for each sold (card.lua `Card:add_to_deck`, `Card:remove_from_deck`).
-    // Paid: from the shop's price (a shop ahead: the base), one more each.
-    let n_chaos = |js: &[Held]| js.iter().filter(|h| h.key == "j_chaos").count() as i64;
-    let chaos0 = n_chaos(held0);
-    let next_reroll = |h: &Here, js: &[Held], here: bool| -> (bool, f64) {
-        let free = if here { free_now as i64 - chaos0 + n_chaos(js) } else { n_chaos(js) };
-        if (h.free as i64) < free {
-            return (true, 0.0);
-        }
-        let start = if here && free_now == 0 { reroll_now } else { run.base_reroll_cost as f64 };
-        (false, start + h.paid as f64)
-    };
+    // The Chaos the Clowns in a row that give a shop its free reroll (`Here::row_now`), less the ones
+    // the save holds debuffed (a perished one is off the deck: card.lua `Card:set_debuff`;
+    // state_events.lua `new_round`'s `find_joker` counts none either; no saved shop holds one, and with
+    // it sold and another bought the new one's reroll is missed)
+    let perished = run.jokers.iter().filter(|x| x.key == "j_chaos" && x.debuff).count() as i64;
+    let n_chaos = |js: &[Held]| (js.iter().filter(|h| h.key == "j_chaos").count() as i64 - perished).max(0);
+    // what a shop's paid rerolls start from: the price in the shop you're in, a shop ahead's the base
+    // (with a free reroll left the save's price is $0 and says nothing of paid ones made before it:
+    // read as none)
+    let reroll_start = |here: bool| if here && free_now == 0 { reroll_now } else { run.base_reroll_cost as f64 };
     // one visit to a shop (`Visit`), the policy buying and rerolling as the module's doc says
     let shop = |b: &mut Branch, pol: Policy, boss_done: bool, seed: u64, visit: Visit| {
         let here = visit != Visit::Ahead;
         let mut h = match visit {
             Visit::Ahead => Here { cards: reroll_cards(seed, 0, &b.js), ..Here::default() },
-            Visit::Money => Here::default(),
+            Visit::Money => Here { cards: vec![], ..std::mem::take(&mut b.here) },
             Visit::Rest => std::mem::take(&mut b.here),
         };
+        h.row_now(n_chaos(&b.js));
         // (the paid rerolls the policy makes here, past the ones the option's steps made)
         let paid0 = h.paid;
         loop {
@@ -1728,12 +1838,13 @@ impl Judge {
                 let (_, price) = h.cards.remove(i);
                 b.money += sold as f64 - price;
                 b.js = v;
+                h.row_now(n_chaos(&b.js));
                 continue;
             }
-            let (free, cost) = next_reroll(&h, &b.js, here);
-            if (free || h.paid - paid0 < pol.rerolls) && b.money - cost >= pol.reserve {
+            let (free, cost) = h.next_reroll(reroll_start(here));
+            if pol.rerolls_again(cost, h.paid - paid0, b.money) {
                 b.money -= cost;
-                if free { h.free += 1 } else { h.paid += 1 }
+                h.rerolled(free);
                 h.cards = reroll_cards(seed, h.free + h.paid, &b.js);
                 continue;
             }
@@ -1831,7 +1942,9 @@ impl Judge {
             let at = place.and_then(|p| p.checked_sub(1)).filter(|&i| b.js.get(i).is_some_and(|h| h.key == k));
             // (which joker a charged Invisible Joker copies: `Judge::sell`)
             let mut copy = Stream::new(step_seed(0xc09, t, i));
-            let Some(i) = at.or_else(|| b.js.iter().position(|h| h.key == k && !h.eternal)) else { return Err(format!("{opt}: no {k} to sell")) };
+            let Some(i) = at.or_else(|| b.js.iter().position(|h| h.key == k && !h.eternal)) else {
+                return Err(if b.js.iter().any(|h| h.key == k) { format!("{opt}: {k} is eternal") } else { format!("{opt}: no {k} to sell") });
+            };
             if b.js[i].eternal {
                 return Err(format!("{opt}: {k} is eternal"));
             }
@@ -1944,9 +2057,9 @@ impl Judge {
             // free (a Mega pack: two picks; the rest go with the pack)
             let reroll = opt == "reroll";
             let (mut cards, pay_cards, picks) = if reroll {
-                let (free, cost) = next_reroll(&b.here, &b.js, true);
+                let (free, cost) = b.here.next_reroll(reroll_start(true));
                 pay(b, opt, cost)?;
-                if free { b.here.free += 1 } else { b.here.paid += 1 }
+                b.here.rerolled(free);
                 (reroll_cards(here_seed(t), b.here.free + b.here.paid, &b.js), true, 1)
             } else {
                 let parts: Vec<&str> = opt["pack:".len()..].split(':').collect();
@@ -1955,7 +2068,7 @@ impl Judge {
                 let picks = parts.get(2).and_then(|p| p.parse().ok()).unwrap_or(1);
                 let mut s = Stream::new(step_seed(0xabc, t, i));
                 let mut side = Stream::new(step_seed(0xabc, t, i) ^ SIDE);
-                ((0..n).filter_map(|_| j.draw(&mut s, &mut side, 1.0, &b.js)).map(|h| (h, 0.0)).collect(), false, picks)
+                (j.deal(n, &mut s, &mut side, 1.0, Judge::there(b)).into_iter().map(|h| (h, 0.0)).collect(), false, picks)
             };
             for _ in 0..picks {
                 let now = j.aim(&b.js, &b.rest, false);
@@ -2006,7 +2119,7 @@ impl Judge {
         {
             return Ok(b.clone());
         }
-        let mut b = Branch::start(held0, run, run.dollars, Here { cards: screen.clone(), ..Here::default() });
+        let mut b = Branch::start(held0, run, run.dollars, Here { cards: screen.clone(), left: free_now, chaos: n_chaos(held0), ..Here::default() });
         if take {
             let mut sold = false;
             for (n, &(i, s)) in steps.iter().enumerate() {
@@ -2014,6 +2127,7 @@ impl Judge {
                     continue; // (`sold` as it was: no sale of its own)
                 }
                 step(&mut b, s, t, i, sold)?;
+                b.here.row_now(n_chaos(&b.js));
                 sold = s.starts_with("sell:");
             }
             // the rest of the shop you're in, as the policy shops it (a tag's pack has none behind
@@ -2038,22 +2152,19 @@ impl Judge {
         }
         // the jokers held at each round ahead (`Judge::bosses`)
         let mut legs: Vec<Vec<Held>> = vec![];
-        for &r in &ahead {
+        let mut held_money = vec![];
+        for (n, &r) in ahead.iter().chain([&j.boss_reward]).chain(&next_ante).enumerate() {
             legs.push(b.js.clone());
-            next_shop(&mut b, r, false);
+            held_money.push(b.money);
+            next_shop(&mut b, r, n >= ahead.len());
         }
         legs.push(b.js.clone());
-        next_shop(&mut b, j.boss_reward, true);
-        for &r in &next_ante {
-            legs.push(b.js.clone());
-            next_shop(&mut b, r, true);
-        }
-        legs.push(b.js.clone());
-        if show_legs {
-            let row = |l: &Vec<Held>| l.iter().map(|h| h.key.trim_start_matches("j_")).collect::<Vec<_>>().join(",");
-            eprintln!("{} {} trial {t}: {}", pol.name, if take { "take" } else { "leave" }, legs.iter().map(row).collect::<Vec<_>>().join(" | "));
-        }
+        held_money.push(b.money);
         (b.boss, b.next) = j.bosses(&legs, &b.rest, ahead.len());
+        if show_legs {
+            let row = |(l, m): (&Vec<Held>, &f64)| format!("{} ${m}", l.iter().map(|h| h.key.trim_start_matches("j_")).collect::<Vec<_>>().join(","));
+            eprintln!("{} {} trial {t}: {:.3} × {:.3}, {} free and {} paid rerolls here: {}", pol.name, if take { option } else { "(leaving)" }, b.boss, b.next, b.here.free, b.here.paid, legs.iter().zip(&held_money).map(row).collect::<Vec<_>>().join(" | "));
+        }
         if !take && cache_leave {
             j.leave_cache.lock().unwrap().insert((pol.name, t), b.clone());
         }
@@ -2109,6 +2220,35 @@ impl Judge {
     }
     (out, Ok(kept))
     }
+}
+
+/// `option` with the shop left after it instead of shopped on by the policy (`sequence`'s `leave`
+/// last): beside leaving, which shops nothing here, it says what the option itself is worth, without
+/// what the policy does after it. None where that's what `option` is, or no shop is behind it.
+fn then_walk_out(option: &str, run: &save::RunState) -> Option<String> {
+    (run.shop.is_some() && !leaves(option) && option != "money").then(|| format!("{option}+leave"))
+}
+
+/// Whether an option ends with you out of the shop: `leave`, alone or last
+fn leaves(option: &str) -> bool {
+    option == "leave" || option.ends_with("+leave")
+}
+
+/// Whether an option takes more than one thing (its sales not counted): jokers bought together, say.
+/// The policy, shopping on after the other side of a move, may take the same ones
+fn takes_several(option: &str) -> bool {
+    option.split('+').filter(|s| !s.starts_with("sell:") && *s != "leave").count() > 1
+}
+
+#[test]
+fn an_option_is_also_read_walking_out_after_it() {
+    let run = test_judge(&[], &[], 5).run;
+    let shop = save::RunState { shop: Some(serde_json::from_value(serde_json::json!({"jokers": [], "other_cards": [], "boosters": [], "vouchers": [], "reroll_cost": 5})).unwrap()), ..run.clone() };
+    let none = save::RunState { shop: None, ..run };
+    assert_eq!(then_walk_out("sell:j_a+joker:j_b", &shop).as_deref(), Some("sell:j_a+joker:j_b+leave"));
+    assert!(["leave", "reroll+leave", "@skip+leave", "money"].iter().all(|o| then_walk_out(o, &shop).is_none()));
+    assert_eq!(then_walk_out("reroll", &none), None);
+    assert!(takes_several("sell:j_a+joker:j_b+sell:j_c+joker:j_d") && !takes_several("sell:j_a+joker:j_b+leave") && !takes_several("leave"));
 }
 
 /// `judge`'s text, and its trials, or why it can't play the option
@@ -2179,8 +2319,15 @@ fn shop_playon() {
                 &last.as_ref().expect("just set").1
             }
         };
+        let option = option.trim();
         let out = match state {
-            Ok(j) => j.judge_option(path, option.trim(), trials).0,
+            Ok(j) => {
+                let (mut out, played) = j.judge_option(path, option, trials);
+                if let (Ok(_), Some(o)) = (played, then_walk_out(option, &j.run)) {
+                    out += &j.judge_option(path, &o, trials).0;
+                }
+                out
+            }
             Err((msg, _)) => msg.clone(),
         };
         print!("{out}");
@@ -2281,6 +2428,17 @@ fn write_cache(code: &str, name: &str, option: &str, trials: usize, sims: usize,
     }
 }
 
+/// A difference `d` told from none at two standard errors: its word and its place in the counts
+fn verdict(d: f64, se: f64) -> (&'static str, usize) {
+    if d - 2.0 * se > 0.0 {
+        ("BETTER", 0)
+    } else if d + 2.0 * se < 0.0 {
+        ("WORSE", 1)
+    } else {
+        ("within", 2)
+    }
+}
+
 /// The judged policies (the two every option is played by, "spend8" left out: only leaving has
 /// it), and per trial the mean over them of `f`'s gain against leaving
 fn per_trial(a: &[Trials], b: Option<&[Trials]>) -> Vec<f64> {
@@ -2317,7 +2475,11 @@ fn per_trial(a: &[Trials], b: Option<&[Trials]>) -> Vec<f64> {
 /// 2026-12-22 didn't read) is played as doing nothing there, and that is said beside the move, or on a
 /// `same` line where both have you do the same (`relisted`); one whose code doesn't say which row it
 /// led with isn't judged (`LED_UNKNOWN`). The rest of
-/// the shop is shopped after it but where the choice is to leave, or no shop is behind the pack.
+/// the shop is shopped after it but where the choice is to leave, or no shop is behind the pack. A
+/// move to or from leaving so credits the option with what the policy does after it: it is also
+/// read with the option's side walking out, on the row and counted beside the verdicts (the counts
+/// and the sum stay the first reading's). So is a move where a side takes several things (a pair),
+/// on the row only: shopping on, the other side may buy the same ones.
 /// What the judge can't play is counted apart with its reason. Slow: an option played
 /// is 1-10 minutes at the default 24 trials (`BAV_PLAYON_TRIALS`, `BAV_PLAYON_SIMS` as for
 /// `shop_playon`), kept in the cache (`cache_path`) so nothing is played twice on the same
@@ -2388,6 +2550,9 @@ fn shop_judge() {
     // (a choice beside the pick judged with the pick's own move in it, which has a row of its own:
     // better, worse, within, left out of the counts and the sum so that no move is in them twice)
     let mut joint = [0; 3];
+    // (the moves to or from leaving read walking out after the option: better, worse, within; and how
+    // many of them read otherwise than with the rest of the shop)
+    let (mut out_alone, mut apart) = ([0; 3], 0);
     for (name, old, new) in &moved {
         let line = format!("{name}: {} -> {}", if old.3.is_empty() { &old.2 } else { &old.3 }, if new.3.is_empty() { &new.2 } else { &new.3 });
         // (a side that didn't have the list)
@@ -2437,13 +2602,34 @@ fn shop_judge() {
         let (d, se) = mean_se(&per_trial(&b, Some(&a)));
         let (vo, so) = mean_se(&per_trial(&a, None));
         let (vn, sn) = mean_se(&per_trial(&b, None));
-        let (verdict, i) = if d - 2.0 * se > 0.0 {
-            ("BETTER", 0)
-        } else if d + 2.0 * se < 0.0 {
-            ("WORSE", 1)
-        } else {
-            ("within", 2)
-        };
+        let (verdict, i) = verdict(d, se);
+        // One side leaves and the other shops the rest of this shop, which leaving doesn't: the other
+        // side played again walking out after its option, so the two part by the option alone. The
+        // same where a side takes several things, which the other's shopping on may buy as well
+        // (I6XKKH65's pair, bought after the pack too); on the row only, not in that count
+        let mut out_too = String::new();
+        let to_leaving = leaves(&old_option) != leaves(&new_option);
+        if to_leaving || !beside && (takes_several(&old_option) || takes_several(&new_option)) {
+            let run = run_of_bytes(&path.to_string_lossy(), &bytes);
+            let mut walked = |o: &str, was: &[Trials]| -> Played {
+                match run.as_ref().ok().and_then(|r| then_walk_out(o, r)) {
+                    Some(o) => play(name, path, &bytes, &o, &mut state),
+                    None => Ok(was.to_vec()),
+                }
+            };
+            match (walked(&old_option, &a), walked(&new_option, &b)) {
+                (Ok(a), Ok(b)) => {
+                    let (d, se) = mean_se(&per_trial(&b, Some(&a)));
+                    let (v, k) = self::verdict(d, se);
+                    if !pick_moved && to_leaving {
+                        out_alone[k] += 1;
+                        apart += (k != i) as usize;
+                    }
+                    out_too = format!("; walking out after it: {v} {d:+.3} ± {se:.3}");
+                }
+                (Err(e), _) | (_, Err(e)) => out_too = format!("; walking out after it: can't judge: {e}"),
+            }
+        }
         if pick_moved {
             joint[i] += 1;
         } else {
@@ -2455,7 +2641,7 @@ fn shop_judge() {
                 std::cmp::Ordering::Equal => even += 1,
             }
         }
-        rows.push((d, format!("{verdict:6} {line} ({} -> {}): {d:+.3} ± {se:.3} (against leaving {vo:+.3} ± {so:.3} -> {vn:+.3} ± {sn:.3})", old_option, new_option)));
+        rows.push((d, format!("{verdict:6} {line} ({} -> {}): {d:+.3} ± {se:.3} (against leaving {vo:+.3} ± {so:.3} -> {vn:+.3} ± {sn:.3}){out_too}", old_option, new_option)));
     }
     rows.sort_by(|a, b| a.0.total_cmp(&b.0));
     for (_, r) in &rows {
@@ -2470,6 +2656,9 @@ fn shop_judge() {
         rows.len() - joint.iter().sum::<usize>(),
         unjudged.len()
     );
+    if out_alone != [0; 3] {
+        println!("{} of them to or from leaving; walking out after the option instead of shopping on: {} better, {} worse, {} within, {apart} of them another verdict", out_alone.iter().sum::<usize>(), out_alone[0], out_alone[1], out_alone[2]);
+    }
     if joint != [0; 3] {
         println!("and {} choices beside a pick that moved too, judged with it: {} better, {} worse, {} within (not in the counts above)", joint.iter().sum::<usize>(), joint[0], joint[1], joint[2]);
     }
