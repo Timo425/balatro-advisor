@@ -1046,6 +1046,21 @@ Worth: small. The Meteor Tag's two hands differ on 3 of 29 saved blind selects t
 
 Test level 1, the advice unchanged (snapshot). Done = 1 pinned by a test that fails on one hand, 2 and 3 in H90, 4 and 5 done or dropped.
 
+## Fix-forward after 41f5f49: the count that says a pool joker helps has no test (gap 7)
+
+Where: any (`crates/core/src/advise.rs` `measured_p`, `Candidate::sims`, `jokers_boss`, the test `a_pool_joker_that_does_nothing_reads_your_own_chance`; `advise/value.rs` `Kept::of`; docs/design-history.md H120)
+
+_In play: nothing today. It keeps a later change from quietly making the advice deaf to jokers that win the next boss 5-15% of the time._
+
+Worth: small. With the old count put back, values move on 21 of 29 fixtures and one first pick, a tie, and no test fails. Evidence: the fixtures repo's `reviews/41f5f49-outside-review-evidence/` (`old-count-back.patch` puts it back).
+
+1. A pool joker counts as help from 3 wins in the rounds it was played on (`Ctx::rounds_on`: 60 at the next ante's boss, so 5%). Put `spec_rounds` back in `measured_p` and `Kept::of` and it's 15%, unnoticed. A test that fails on that: a screened joker between 5% and 15% at the next boss, asked of what the advice reads (`measured_p`, `Kept::of` or an option's value).
+2. `a_pool_joker_that_does_nothing_reads_your_own_chance` analyses the whole pool twice to read Credit Card: ban the other jokers (`banned_keys`), if it still fails without the pairing.
+3. H120: say that on the shops' ranks the 60 rounds' gain is mostly one shop's (BLZMQ7NJ a3-r7). The 13 others: 9.25 to 7.72% at the 90th percentile, but 5.79 to 6.33% root mean square. And that on the commit's own base the Standard Pack moves across "better than leaving" are one, a Mega one, not three.
+4. `Candidate::sims`' comment names `spec_rounds`: `Ctx::rounds_on`. `jokers_boss` passes 300 rounds for an edition tag's joker screened on 60 (`ratio_for`): pass its own count; it moves only one that won all 60, 99.8 to 99.2% (one that doesn't help reads ×1 on either count). Not beside a card on skip-or-play.
+
+Test level 1 (snapshot: only edition tags' values may move). Done = 1 fails with the old count, 2 to 4 done or dropped.
+
 ## What's left of gap 24: the card a Stone turns back into
 
 Where: any (the owner's saved states)
