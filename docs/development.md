@@ -95,7 +95,8 @@ home; the same command goes on, failed seeds included. A `claude-...` model play
 plan of the chat that starts the batch, the same from start to end (a chat that names the other account is refused): a run in
 play waits at 90% of the plan's 5-hour window for it to open again and then goes on; this PC starts seeds up to there,
 a Colab machine only with room for a long seed of that model, both less half a seed for each in play beside it
-(`RUN_TAKES`; Sonnet on Colab: up to 82%, 78% beside one, 74% beside two; waiting costs units). A seed starts only while
+(`RUN_TAKES`; Sonnet on Colab: up to 82%, 78% beside one, 74% beside two; waiting costs units), and in the window's last
+hour with room only for what the seeds can still use before it opens again. A seed starts only while
 the week has room before 97% for it and all in play (Sonnet, this PC alone: up to 95%); with room for none the batch stops.
 It works from a worktree of the
 batch's commit, never from the shared checkout. `tools/colab_run.py` is the single rented machine under it.

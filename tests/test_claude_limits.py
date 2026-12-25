@@ -166,7 +166,7 @@ class Batch(Case):
         return sp
 
     def test_a_rented_machine_is_held_back_until_the_window_opens(self):
-        sp = self.split(info(0.83), info(0.0, opens=NOW + 9 * 3600))
+        sp = self.split(info(0.9), info(0.0, opens=NOW + 9 * 3600))
         self.assertEqual(sp.closed("a"), 3660)
         self.clock.now += bs.QUOTA_S
         self.assertTrue(sp.closed("a"))
@@ -204,6 +204,28 @@ class Batch(Case):
                         t.update(state="playing", on=on)
                     self.assertEqual(bool(sp.closed("a")), shut, (model, playing, used))
 
+    def test_near_its_opening_a_window_needs_room_only_for_what_is_left_of_it(self):
+        for used, minutes, playing, shut in ((0.83, 60, 0, True), (0.83, 45, 0, False), (0.87, 30, 0, True), (0.87, 15, 0, False), (0.895, 1, 0, False),
+                                             (0.9, 1, 0, True), (0.80, 60, 1, True), (0.80, 40, 1, False), (0.85, 30, 2, True), (0.85, 5, 2, False)):
+            sp = self.split(info(used, opens=NOW + minutes * 60))
+            for t, on in zip(sp.s["tasks"], ("pc", "b")[:playing]):
+                t.update(state="playing", on=on)
+            self.assertEqual(bool(sp.closed("a")), shut, (used, minutes, playing))
+
+    def test_a_held_machine_gets_its_seed_as_soon_as_it_fits(self):
+        sp = self.split(info(0.83), info(0.83))
+        wait = sp.closed("a")
+        self.assertTrue(450 <= wait <= 510, wait)  # 7% left is what 52.5 minutes take: short enough to keep the machine
+        self.clock.now += wait
+        self.assertFalse(sp.closed("a"))
+
+    def test_the_week_near_its_opening_too(self):
+        self.assertTrue(self.split(info(0.1, 0.96)).closed("a"))
+        self.assertFalse(self.split(info(0.1, 0.96, week_opens=NOW + 1200)).closed("a"))
+        sp = self.split(info(0.1, 0.96, week_opens=NOW + 5 * 3600))
+        self.assertTrue(4 * 3600 < sp.closed("a") < 5 * 3600)
+        self.assertFalse(sp.gave_up())
+
     def test_a_silent_plan_keeps_what_it_last_said(self):
         sp = self.split(info(0.1, 0.94), None)
         sp.give("a", sp.s["tasks"][0], "Colab a")
@@ -239,7 +261,7 @@ class Batch(Case):
         self.assertTrue(cs.full(info(0.1, bs.WEEK_END)))  # where a run in play is ended
 
     def test_a_machine_with_nothing_to_play_goes_back_while_seeds_are_held(self):
-        sp = self.split(info(0.83))
+        sp = self.split(info(0.9))
         sp.s["machines"]["a"] = {"session": "s", "kind": "cpu", "phase": "ready", "rented": NOW}
         with mock.patch.object(bs, "sessions", lambda: set()), mock.patch.object(bs.cr, "colab", lambda *a, **k: (0, "stopped")):
             bs.Colab(sp, "a", 40).step({"s"})

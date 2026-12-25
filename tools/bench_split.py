@@ -42,8 +42,10 @@ chats with it, so what it stands at is asked before a seed goes out (one word to
 where it stands (agent_play `_wait`), so this PC starts seeds up to there; a rented machine, which costs units while it waits, only with
 room for a long seed of this model (RUN_TAKES), else it goes back until there is. Both leave half a seed for each one
 in play beside it (this PC: on Colab). Sonnet's: this PC up to 90%, Colab's up to 82% with nothing else in play, 78%
-beside one, 74% beside two. The week can't be waited out: a seed starts only while there is room before 97% for it and all
-in play (Sonnet, this PC alone: up to 95%), and with room for none the batch stops, for the same command to go on later.
+beside one, 74% beside two. In a window's last hour that room shrinks to what the seeds can still use of it (SEED_S): with
+15 minutes left Sonnet's go to Colab up to 88%, not 82%. The week can't be waited out: a seed starts only while there is
+room before 97% for it and all in play (Sonnet, this PC alone: up to 95%; in the week's last hour less room, the same way),
+and with room for none the batch stops, for the same command to go on later.
 
 This PC plays one thing at a time: a seed starts here only while no other chat plays or tests (`busy`); until
 then the machines go on alone.
@@ -101,6 +103,7 @@ FIVE_WAIT, WEEK_END = 0.90, 0.97  # cli_session.full: a run in play waits at the
 # in the run of 2026-12-19, its 100 decisions $1.97 (Nano's batch: 58 a seed, at most 114). Haiku: 17 decisions $0.02.
 RUN_TAKES = {"haiku": (0.01, 0.01), "sonnet": (0.08, 0.02)}
 RUN_UNKNOWN = (0.20, 0.04)  # any other (Opus): a guess; measure its first seed and give it a line above
+SEED_S = 3600  # a long seed uses that up in no less than this (Sonnet's took 89 and 99 minutes here): of a window that opens sooner, only its part
 QUOTA_S = 240  # what a plan stands at is asked again after this long
 CLAUDE_HOME = {"main": cr.HOME / ".claude-main", "secondary": None}  # each account's CLAUDE_CONFIG_DIR (None: unset, ~/.claude)
 CHECKS = 4
@@ -384,24 +387,33 @@ class Split:
         info = since.get("plan") or {}
         on = [t["on"] for t in self.s["tasks"] if t["state"] == "playing"]
         run, week = next((v for k, v in RUN_TAKES.items() if k in self.s["agent"][0]), RUN_UNKNOWN)
-        five, beside = (FIVE_WAIT, sum(x != "pc" for x in on)) if slot == "pc" else (FIVE_WAIT - run, len(on))
-        alone = cli_session.full(info, five, WEEK_END - week)
-        over = alone or cli_session.full(info, five - run / 2 * beside, WEEK_END - week * (len(on) + 1))
-        if not over:
+        own, beside = (0, sum(x != "pc" for x in on)) if slot == "pc" else (1, len(on))
+
+        def over(at, beside, seeds):
+            """The limit in the way at that time, None when none is: what a seed still takes of a window that opens within SEED_S is its part."""
+            left = {k: min(1, max(0, (w.get("resetsAt") or at + SEED_S) - at) / SEED_S) for k, w in (info.get("unifiedWindows") or {}).items()}
+            five, seven = run * left.get("five_hour", 1), week * left.get("seven_day", 1)
+            o = cli_session.full(info, FIVE_WAIT - own * five - beside * min(run / 2, five), WEEK_END - seeds * seven)
+            return o if o and o[2] > at else None
+
+        alone = over(now, 0, 1)
+        o, room = alone or over(now, beside, len(on) + 1), (0, 1) if alone else (beside, len(on) + 1)
+        if not o:
             return 0
-        used = ", ".join(f"{k.replace('_', ' ')} {w.get('utilization', 0):.0%}" for k, w in (info.get("unifiedWindows") or {}).items()) or over[0]
+        opens = next((t for t in range(int(now) + 60, int(o[2]), 60) if not over(t, *room)), o[2] + 60)  # it can fit before the window opens
+        used = ", ".join(f"{k.replace('_', ' ')} {w.get('utilization', 0):.0%}" for k, w in (info.get("unifiedWindows") or {}).items()) or o[0]
         where = "this PC" if slot == "pc" else f"Colab {slot}"
-        if alone and over[2] - now <= agent_play.WAIT_MAX_S:
-            since[f"held {slot}"] = over[2] + 60
-            self.say(f"Claude's plan ({self.s['account']}): {used}; no seed goes to {where} until {time.strftime('%m-%d %H:%M', time.localtime(over[2] + 60))}")
+        if alone and opens - now <= agent_play.WAIT_MAX_S:
+            since[f"held {slot}"] = opens
+            self.say(f"Claude's plan ({self.s['account']}): {used}; no seed goes to {where} until {time.strftime('%m-%d %H:%M', time.localtime(opens))}")
         elif alone and not on:  # the week has no room for even one
-            since["week"] = over[2]
-            self.say(f"Claude's plan ({self.s['account']}): {used}; no seed goes out until {time.strftime('%m-%d %H:%M', time.localtime(over[2]))}")
+            since["week"] = o[2]
+            self.say(f"Claude's plan ({self.s['account']}): {used}; no seed goes out until {time.strftime('%m-%d %H:%M', time.localtime(o[2]))}")
         elif since.get("beside") != len(on):  # it can fit once those are home: asked again at every poll, told once
             since["beside"] = len(on)
             self.say(f"Claude's plan ({self.s['account']}): {used}; no room for a seed on {where} beside the {len(on)} in play")
         self.save()
-        return over[2] + 60 - now
+        return opens - now
 
     def draining(self):
         """Colab's machines are to end their seeds and go (`--drain-colab` left this file; a resume takes it away)."""
