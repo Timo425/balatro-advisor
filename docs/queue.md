@@ -156,8 +156,8 @@ Where it stands:
 Worth: a lead and no more, two runs on one seed. BAVANG02, 5 Flash at high: with the advice's numbers Ante 6 (70 minutes, about EUR 0.65), in the game view Ante 3; the bot alone Ante 2-3 in all ten runs. A 25-seed batch at 5 Flash: about 25 hours of the main PC and EUR 16.
 
 1. **The comparisons**, one run each a seed, on BAVANG02 and 3-4 more seeds where the bot dies early, with `-v`: the advice's view against the game view; a session that starts afresh each ante with a summary (a flag, default off) against one per run. Pick by allowance, time and whether the play reads sound, not by one seed's ante. (The model playing the hands too is the owner's balatro-agent repo's.)
-2. **Freeze the agent's guide** (`agent_play.py` `GUIDE`, `GUIDE_GAME`) and the setup before a batch: one tuned on the 25 seeds' own runs reads better than it is. Before that, say in `GUIDE` that the options' "rest of this ante" and "next ante" (skip-or-play's "this ante" and "next") are chances that count what the shops ahead can still buy ("next ante": at its boss, once you're there), while the blinds' "win" and `whatif`, which still prints the next ante's win chance, buy nothing more. Three readers of one saved shop (`reviews/as-it-is-chance-2026-12-25/readers/`) all stumbled on "rest of this ante 97%" beside the boss's "win 56%", and the one with today's text wasn't sure "next ante 31%" is a chance and not a share of the score. Step 1's seeds stay in the batch, their step 1 runs apart. Saved runs, the owner's history, the fixtures and this repo are hidden on every machine (`HIDE`, `tests/test_agent_hide.py`); the main PC's mirror only since 2026-12-21, so an earlier run there could have read it.
-3. **More batches** (`tools/bench_split.py`), the next one Opus 5.6 at high, its row in the vault note saying that its text differs from Nano's and Sonnet's (since d420633 the next ante's boss is shown without a win chance): the owner says go before each, as it holds the main PC's heavy-job slot for about a day and uses the month's allowance; a new model only after a one-seed try in the vault note. On Colab the same command skips played seeds and resumes a cut batch on new machines (one left alone lived 117 minutes, longer untried). At most two machines, the high-RAM CPU one for an unattended batch (`--machine cpu`, the owner's word; 25 seeds about 10 units and 16-20 hours on two).
+2. **Freeze the agent's guide** (`agent_play.py` `GUIDE`, `GUIDE_GAME`) and the setup before a batch: one tuned on the 25 seeds' own runs reads better than it is. Step 1's seeds stay in the batch, their step 1 runs apart. Saved runs, the owner's history, the fixtures and this repo are hidden on every machine (`HIDE`, `tests/test_agent_hide.py`); the main PC's mirror only since 2026-12-21, so an earlier run there could have read it.
+3. **More batches** (`tools/bench_split.py`), the next one Opus 5.6 at high, its row in the vault note saying that its text differs from Nano's and Sonnet's (d420633, 979899c: the next ante's boss without a win chance; the options' and skip-or-play's percentages named win chances, with what they count said in the guide): the owner says go before each, as it holds the main PC's heavy-job slot for about a day and uses the month's allowance; a new model only after a one-seed try in the vault note. On Colab the same command skips played seeds and resumes a cut batch on new machines (one left alone lived 117 minutes, longer untried). At most two machines, the high-RAM CPU one for an unattended batch (`--machine cpu`, the owner's word; 25 seeds about 10 units and 16-20 hours on two).
 4. **A way to play anyone can set up:** the Vibe runner in `tools/` with its sandbox (read-only, the agent's own copy of the state, no MCP servers, earlier data hidden), no vault path left in the code, the model and thinking settings, and in docs/development.md the setup: Mistral Vibe signed in on the person's own account (its own CLI, never its key handed to other software), the game native or with a window, one command. Other agents only if the owner asks.
 5. **The README:** the results are done (`tools/bench_image.py` adds a batch). Left, with step 4: the one command that plays this way and what it needs.
 
@@ -413,6 +413,20 @@ Done = that works, `cargo test` and clippy clean, the owner has tried it in a ru
 ## Found along the way
 
 _Parked follow-ups ("Where it goes" above): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## Mr. Bones at Ante 8: the shop works out his save, then drops it
+
+Where: any (the state has to be built: none is saved)
+
+_In play: in an Ante 8 shop with Mr. Bones on the board or on offer, the options' chances leave out the lost round he saves, and there a save at the boss wins the run (state_events.lua `end_round`)._
+
+Worth: not measured, and rare: of the saves here he is owned in 78 of the bot's and LLMs' (5 runs, 3 seeds), none at Ante 8, and in none of the owner's 6,533.
+
+What's wrong, read in the code and not run: `save_lift` (advise.rs) works out the last ante's share on purpose, but the block that applies it skips every option without a next-ante chance (`let (Some(s), Some(n)) = (o.survive, o.survive_next) else { continue }`), which is every option at Ante 8. The share still reaches the tie's width (`saved`).
+
+What to change (the advice): apply this ante's share where there is no next ante. A fixture like `shop_bones_save_counted` at Ante 8 with a boss the board often loses; docs/workflow.md step 4.
+
+Done = that fixture's options count the save, or closed with why not.
 
 ## The huge hands timed at the page's 30 s on a main PC
 
