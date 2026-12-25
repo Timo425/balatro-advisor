@@ -15,7 +15,7 @@ moves to your consumables; the screen moves on after a pick or a select). So a g
 slots, a sale it won't make) isn't seen here, nor anything in a blind: those are the live run's.
 What the bot did is the list of calls it made to the game and what it counted as not followed.
 
-`--reanalyse <label>`, the benchmark's rerun check (docs/queue.md's direction check, the bot bench
+`--reanalyse <label>`, the benchmark's rerun check (docs/direction-check.md, the bot bench
 paragraph in docs/design.md): the same replay, but on new advice. Each seed of the series (its last
 run, on any machine) has its kept moments analysed again in the order they came (`balatro-advisor
 analyze --file`, installed, at the run's simulations and advisor seed), and this checkout's botrun
