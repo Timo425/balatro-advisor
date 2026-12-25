@@ -137,6 +137,22 @@ Timing Blueprint boards: `reviews/copy-board-speed-2026-12-23/four.py`, four bui
 
 Done = each stage landed or left out with its number, and README's speed line updated.
 
+## Before the next LLM batch: the next ante's chance on the board as it is reads like a forecast
+
+Where: any (`tools/agent_play.py` `board()`; no game needed)
+
+_In play: the model reads that the next ante is at 0%, with no word that this leaves out everything it can still buy, and may treat the run as lost._
+
+Worth: how far it moves a run isn't measured, and no run is asked for to show it. In the Nano (cd39904) and Sonnet (27ad520, 24 runs) batches the chance read under 5% on the first screen of 150 of the 216 antes they survived (Antes 1-7), and they beat that next boss 119 times: 84 of 89 from Antes 1-3, 35 of 61 from Antes 4-7 (`reviews/as-it-is-chance-2026-12-25/first-screens.py`). By one reading of the reasons it swayed about six choices in the two batches ("since Ante 6 is currently 0%, the long-term gain isn't attainable").
+
+What's wrong: the line "Blinds ahead on the board as it is" gives the next ante's row (`horizon` in the advice's `rounds`) a win chance beside this ante's blinds. The number is right for a board that buys nothing more. The chance with the shops ahead counted is another one, each option's "next ante" and skip-or-play's "next".
+
+What to change, in the text only: the next ante's row keeps its target and how far the board reaches, says it is before anything more is bought, and loses its win chance. This ante's blinds keep theirs, on a line that says the same. No word added about how often such boards get through: that would be tuning the text on the batch's own seeds. The advice, the bot playing alone and the live page stay as they are.
+
+Push it before the next batch (Opus 5.6 at high) starts and not during one; that batch's row in the vault note says the text differs from Nano's and Sonnet's.
+
+Test: a unit test of `board()` on an advice with a next-ante row, and one saved shop's text read by someone who hasn't seen the change. Done = both.
+
 ## An LLM choosing over the advice, as a way to play this repo supports: the comparisons, the 25 seeds, the README
 
 Where: local (bot runs on the benchmark seeds, natively; the agent runs through the owner's Mistral Vibe sign-in)
@@ -157,7 +173,7 @@ Worth: a lead and no more, two runs on one seed. BAVANG02, 5 Flash at high: with
 
 1. **The comparisons**, one run each a seed, on BAVANG02 and 3-4 more seeds where the bot dies early, with `-v`: the advice's view against the game view; a session that starts afresh each ante with a summary (a flag, default off) against one per run. Pick by allowance, time and whether the play reads sound, not by one seed's ante. (The model playing the hands too is the owner's balatro-agent repo's.)
 2. **Freeze the agent's guide** (`agent_play.py` `GUIDE`, `GUIDE_GAME`) and the setup before a batch: one tuned on the 25 seeds' own runs reads better than it is. Step 1's seeds stay in the batch, their step 1 runs apart. Saved runs, the owner's history, the fixtures and this repo are hidden on every machine (`HIDE`, `tests/test_agent_hide.py`); the main PC's mirror only since 2026-12-21, so an earlier run there could have read it.
-3. **More batches** (`tools/bench_split.py`): the owner says go before each, as it holds the main PC's heavy-job slot for about a day and uses the month's allowance; a new model only after a one-seed try in the vault note. On Colab the same command skips played seeds and resumes a cut batch on new machines (one left alone lived 117 minutes, longer untried). At most two machines, the high-RAM CPU one for an unattended batch (`--machine cpu`, the owner's word; 25 seeds about 10 units and 16-20 hours on two).
+3. **More batches** (`tools/bench_split.py`), the next one after "Before the next LLM batch" above: the owner says go before each, as it holds the main PC's heavy-job slot for about a day and uses the month's allowance; a new model only after a one-seed try in the vault note. On Colab the same command skips played seeds and resumes a cut batch on new machines (one left alone lived 117 minutes, longer untried). At most two machines, the high-RAM CPU one for an unattended batch (`--machine cpu`, the owner's word; 25 seeds about 10 units and 16-20 hours on two).
 4. **A way to play anyone can set up:** the Vibe runner in `tools/` with its sandbox (read-only, the agent's own copy of the state, no MCP servers, earlier data hidden), no vault path left in the code, the model and thinking settings, and in docs/development.md the setup: Mistral Vibe signed in on the person's own account (its own CLI, never its key handed to other software), the game native or with a window, one command. Other agents only if the owner asks.
 5. **The README:** the results are done (`tools/bench_image.py` adds a batch). Left, with step 4: the one command that plays this way and what it needs.
 
