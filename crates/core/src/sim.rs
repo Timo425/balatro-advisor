@@ -1591,13 +1591,76 @@ pub struct Hidden {
     pub fell_back: std::sync::atomic::AtomicU8,
 }
 
-/// Whether pool card j could be face-down card k, given the window in both sorts the cards drawn
-/// for the others leave it (`Hidden::draw`; none where their order isn't kept)
-type Fits<'a> = dyn Fn(usize, usize, Option<&[(f64, f64); 2]>) -> bool + 'a;
+/// A set of the pool's cards, by index (`Hidden::draw`)
+#[derive(Clone, Copy)]
+struct PoolSet<const W: usize>([u64; W]);
 
-/// The window in both sorts the pool cards drawn for the others (by index) leave face-down card k
-/// (`Hidden::draw`)
-type Window<'a> = dyn Fn(usize, &[Option<usize>]) -> Option<[(f64, f64); 2]> + 'a;
+impl<const W: usize> PoolSet<W> {
+    const EMPTY: Self = PoolSet([0; W]);
+    fn of(n: usize, holds: impl Fn(usize) -> bool) -> Self {
+        let mut s = Self::EMPTY;
+        (0..n).filter(|&j| holds(j)).for_each(|j| s.add(j));
+        s
+    }
+    fn add(&mut self, j: usize) {
+        self.0[j / 64] |= 1 << (j % 64);
+    }
+    fn drop(&mut self, j: usize) {
+        self.0[j / 64] &= !(1 << (j % 64));
+    }
+    fn has(&self, j: usize) -> bool {
+        self.0[j / 64] & (1 << (j % 64)) != 0
+    }
+    fn and(&self, o: &Self) -> Self {
+        PoolSet(std::array::from_fn(|w| self.0[w] & o.0[w]))
+    }
+    fn without(&self, o: &Self) -> Self {
+        PoolSet(std::array::from_fn(|w| self.0[w] & !o.0[w]))
+    }
+    fn is_empty(&self) -> bool {
+        self.0.iter().all(|&w| w == 0)
+    }
+    fn len(&self) -> usize {
+        self.0.iter().map(|w| w.count_ones() as usize).sum()
+    }
+    /// its cards, by index
+    fn cards(&self) -> impl Iterator<Item = usize> + '_ {
+        self.0.iter().enumerate().flat_map(|(k, &w)| std::iter::successors((w != 0).then_some(w), |w| Some(w & (w - 1)).filter(|&w| w != 0)).map(move |w| 64 * k + w.trailing_zeros() as usize))
+    }
+}
+
+/// What a draw of the face-down cards reads (`Hidden::draw`), worked out once
+struct DrawFrom<'a, const W: usize> {
+    /// each face-down card's place in both sorts (`Hidden::place`)
+    place: &'a [[usize; 2]],
+    /// whether the cards drawn keep the face-down cards' order among themselves
+    ordered: bool,
+    /// the pool cards each face-down card could be, the others left aside
+    fits: Vec<PoolSet<W>>,
+    /// each pool card's value in both sorts
+    nom: &'a [[f64; 2]],
+    /// for each pool card drawn so far, in each sort, the pool cards at or below it and those at
+    /// or above it
+    beside: &'a [std::cell::OnceCell<[[PoolSet<W>; 2]; 2]>],
+}
+
+impl<const W: usize> DrawFrom<'_, W> {
+    /// `left`, the pool cards face-down card `k` could be, less those out of its order with
+    /// pool card `d` drawn for face-down card `o`: in each sort at or above every card drawn below
+    /// it, and at or below every one drawn above it
+    fn keep(&self, left: PoolSet<W>, k: usize, o: usize, d: usize) -> PoolSet<W> {
+        if !self.ordered {
+            return left;
+        }
+        let beside = self.beside[d].get_or_init(|| {
+            std::array::from_fn(|s| {
+                let at = self.nom[d][s];
+                [PoolSet::of(self.nom.len(), |j| self.nom[j][s] <= at), PoolSet::of(self.nom.len(), |j| self.nom[j][s] >= at)]
+            })
+        });
+        (0..2).fold(left, |left, s| left.and(&beside[s][usize::from(self.place[o][s] > self.place[k][s])]))
+    }
+}
 
 /// A round's draw of the face-down cards (`deal_hidden`): its seed and which were drawn
 type DrawKey = (u64, Vec<bool>);
@@ -1675,105 +1738,85 @@ impl Hidden {
     /// show the card as it is),
     /// else without their order among themselves too, and else without any bound, so a draw
     /// always comes out.
+    /// (`pool` in `Card::order_cmp`'s order, up to 4,096 cards.)
     fn draw(&self, live: &[bool], pool: &[Card], rng: &mut Rng) -> Vec<usize> {
+        match pool.len() {
+            0..=64 => self.draw_sets::<1>(live, pool, rng),
+            65..=128 => self.draw_sets::<2>(live, pool, rng),
+            129..=256 => self.draw_sets::<4>(live, pool, rng),
+            _ => self.draw_sets::<64>(live, pool, rng),
+        }
+    }
+
+    /// `draw`, the pool cards each face-down card could be as sets of `W` words
+    fn draw_sets<const W: usize>(&self, live: &[bool], pool: &[Card], rng: &mut Rng) -> Vec<usize> {
         let mut seq: Vec<usize> = (0..self.pos.len()).filter(|&k| live[k]).collect();
         seq.sort_by_key(|&k| self.place[k][0]);
-        // each pool card's place in both sorts, worked out once: the draw asks it of every card
-        // many times
         let nom: Vec<[f64; 2]> = pool.iter().map(|c| [c.sort_nominal(false), c.sort_nominal(true)]).collect();
-        // where face-down card `k` keeps both sorts' order with the pool cards drawn for the others
-        // (`at`): in each sort, at or above every one drawn below it and at or below every one
-        // drawn above it
-        let window = |k: usize, at: &[Option<usize>]| -> [(f64, f64); 2] {
-            std::array::from_fn(|s| {
-                at.iter().enumerate().fold((f64::NEG_INFINITY, f64::INFINITY), |(lo, hi), (o, d)| match *d {
-                    Some(d) if o != k => {
-                        let y = nom[d][s];
-                        if self.place[o][s] < self.place[k][s] { (lo, hi.min(y)) } else { (lo.max(y), hi) }
-                    }
-                    _ => (lo, hi),
-                })
-            })
-        };
+        let beside = vec![std::cell::OnceCell::new(); pool.len()];
         for level in 0..4 {
             // with no boss's rule in force, level 1 is level 0 again
             if level == 1 && !self.face_only {
                 continue;
             }
-            // what doesn't change as the others are drawn: each pool card against each face-down
-            // card's bounds, and the boss's rule
-            let fixed: Vec<Vec<bool>> = (0..self.pos.len())
+            let fits = (0..self.pos.len())
                 .map(|k| {
-                    pool.iter()
-                        .map(|c| match level {
-                            0 => self.fits(k, c) && self.boss_allows(c),
-                            1 | 2 => self.fits(k, c),
-                            _ => true,
-                        })
-                        .collect()
+                    PoolSet::of(pool.len(), |j| match level {
+                        0 => self.fits(k, &pool[j]) && self.boss_allows(&pool[j]),
+                        1 | 2 => self.fits(k, &pool[j]),
+                        _ => true,
+                    })
                 })
                 .collect();
-            // whether pool card `j` could be face-down card `k`, its order with the others given as
-            // their `window` (none past level 1)
-            let ok = |k: usize, j: usize, w: Option<&[(f64, f64); 2]>| fixed[k][j] && w.is_none_or(|w| (0..2).all(|s| w[s].0 <= nom[j][s] && nom[j][s] <= w[s].1));
-            let window = |k: usize, at: &[Option<usize>]| (level < 2).then(|| window(k, at));
-            let mut at: Vec<Option<usize>> = vec![None; self.pos.len()];
+            let from = DrawFrom { place: &self.place, ordered: level < 2, fits, nom: &nom, beside: &beside };
             let mut pick = vec![usize::MAX; self.pos.len()];
-            let mut used = vec![false; pool.len()];
+            let mut used = PoolSet::<W>::EMPTY;
             let mut budget = HIDDEN_TRIES;
+            // `left`: the pool cards each face-down card still to draw could be, by those drawn
             #[allow(clippy::too_many_arguments)]
-            fn dfs(
-                i: usize,
-                seq: &[usize],
-                pool: &[Card],
-                ok: &Fits,
-                window: &Window,
-                at: &mut [Option<usize>],
-                pick: &mut [usize],
-                used: &mut [bool],
-                budget: &mut usize,
-                rng: &mut Rng,
-            ) -> bool {
-                let Some(&k) = seq.get(i) else { return true };
-                let w = window(k, at);
-                let mut cands: Vec<usize> = (0..pool.len()).filter(|&j| !used[j] && ok(k, j, w.as_ref())).collect();
+            fn dfs<const W: usize>(from: &DrawFrom<W>, pool: &[Card], seq: &[usize], left: &[PoolSet<W>], pick: &mut [usize], used: &mut PoolSet<W>, budget: &mut usize, rng: &mut Rng) -> bool {
+                let Some((&k, rest)) = seq.split_first() else { return true };
+                let mut cands: Vec<usize> = left[k].without(used).cards().collect();
                 shuffle(&mut cands, rng);
                 // each kind of card once (a kind with more copies is the likelier first pick)
-                let mut tried: Vec<Card> = vec![];
+                let mut tried = PoolSet::<W>::EMPTY;
+                let mut next = left.to_vec();
                 for j in cands {
                     if *budget == 0 {
                         return false;
                     }
-                    if tried.iter().any(|t| t.order_eq(&pool[j])) {
+                    if tried.has(j) {
                         continue;
                     }
-                    tried.push(pool[j]);
+                    // (the pool is in `Card::order_cmp`'s order: the cards alike are next to it)
+                    let alike = |k: &usize| pool[*k].order_eq(&pool[j]);
+                    (0..j).rev().take_while(alike).chain((j..pool.len()).take_while(alike)).for_each(|k| tried.add(k));
                     *budget -= 1;
-                    (used[j], at[k], pick[k]) = (true, Some(j), j);
+                    used.add(j);
+                    pick[k] = j;
                     // every card still to draw keeps a card it could be (else this pick is a
                     // dead end, found now rather than deep in the search)
-                    let open = seq[i + 1..].iter().all(|&r| {
-                        let w = window(r, at);
-                        (0..pool.len()).any(|q| !used[q] && ok(r, q, w.as_ref()))
+                    let open = rest.iter().all(|&r| {
+                        next[r] = from.keep(left[r], r, k, j);
+                        !next[r].without(used).is_empty()
                     });
-                    if open && dfs(i + 1, seq, pool, ok, window, at, pick, used, budget, rng) {
+                    if open && dfs(from, pool, rest, &next, pick, used, budget, rng) {
                         return true;
                     }
-                    (used[j], at[k]) = (false, None);
+                    used.drop(j);
                 }
                 false
             }
-            if !dfs(0, &seq, pool, &ok, &window, &mut at, &mut pick, &mut used, &mut budget, rng) {
+            if !dfs(&from, pool, &seq, &from.fits, &mut pick, &mut used, &mut budget, rng) {
                 continue;
             }
             self.fell_back.fetch_max(level as u8, std::sync::atomic::Ordering::Relaxed);
             for _ in 0..HIDDEN_SWEEPS {
                 for &k in &seq {
-                    let cur = pick[k];
-                    let w = window(k, &at);
-                    let cands: Vec<usize> = (0..pool.len()).filter(|&j| (j == cur || !used[j]) && ok(k, j, w.as_ref())).collect();
-                    let j = cands[rng.below(cands.len())];
-                    (used[cur], used[j], pick[k], at[k]) = (false, true, j, Some(j));
+                    used.drop(pick[k]);
+                    let left = seq.iter().filter(|&&o| o != k).fold(from.fits[k], |left, &o| from.keep(left, k, o, pick[o])).without(&used);
+                    pick[k] = left.cards().nth(rng.below(left.len())).expect("the card it is fits");
+                    used.add(pick[k]);
                 }
             }
             return pick;
@@ -7030,20 +7073,24 @@ mod tests {
 
     #[test]
     fn the_draw_of_face_down_cards_picks_as_its_plain_form_does() {
-        // `Hidden::draw` works each pool card's sort values, bounds and the boss's rule out once,
-        // and a card's order with the others as one window per sort: the same cards drawn, and
-        // the same rolls taken, as its plain form (`plain_draw`), on random hands of 4 to 14
-        // cards (in either sort or as dealt), some or all face down, some redrawn only in part,
-        // under a boss that turns down only face cards or not, and where nothing fits a bound or
-        // the order among themselves (each fallback level)
+        // `Hidden::draw` keeps the pool cards each face-down card could be as sets: the same cards
+        // drawn, and the same rolls taken, as its plain form (`plain_draw`), on random hands of 4
+        // to 14 cards and of 26 to 32, from decks of up to 416 (in either sort or as dealt), some
+        // or all face down, some redrawn only in part, under a boss that turns down only face
+        // cards or not, and where nothing fits a bound or the order among themselves (each
+        // fallback level)
         let mut rng = Rng::new(17);
         let mut cases = 0;
         // how many draws came out at each fallback level (`Hidden::fell_back`)
         let mut levels = [0; 4];
-        for t in 0..400 {
+        for t in 0..444 {
             let mut deck = standard_deck();
+            // a deck of two, four or eight copies of each card, past 64, 128 and 256 cards to draw from
+            for _ in 0..match t { 0..400 => 0, 400..440 => t % 3, _ => 3 } {
+                deck.extend(deck.clone());
+            }
             shuffle(&mut deck, &mut rng);
-            let n = 4 + t % 11;
+            let n = if t < 400 { 4 + t % 11 } else { 26 + t % 7 };
             let mut hand: Vec<Card> = deck[..n].to_vec();
             match t % 3 {
                 0 => hand.sort_by(|a, b| b.sort_nominal(false).total_cmp(&a.sort_nominal(false))),

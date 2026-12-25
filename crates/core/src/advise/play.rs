@@ -155,7 +155,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             // the kinds it changes (one measure, 96 rounds: each kind's own would be 96 rounds a kind against the
             // screen's 48), what passes it with its own (`deck_value`)
             let changed: Vec<(f64, Vec<Card>)> = kinds.iter().filter_map(|k| idx_of(k).map(|i| consumable::apply(effect, deck, &[i]))).filter(|d| d != deck).map(|d| (1.0, d)).collect();
-            let earns = lr.deck_income(&changed, (0, 0, 0));
+            let earns = lr.deck_income(changed, (0, 0, 0));
             let now_q = searched.and_then(|t| t.deck_long_earning(lr, 0.0, TARGET_SCREEN_ROUNDS, Some(earns))).unwrap_or(1.0).max(1.0);
             let now_f = now(value::TAROT_ROUNDS);
             let quick = par_map(&kinds, |k| idx_of(k).map_or(0.0, |i| lr.deck_value_earning(&consumable::apply(effect, deck, &[i]), 0.0, TARGET_SCREEN_ROUNDS, earns)) - now_q);

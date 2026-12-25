@@ -117,6 +117,45 @@ pub(crate) fn money_difference(with: &[Option<f64>], without: &[Option<f64>]) ->
     if (3.0 * mean).abs() > MONEY_NOISE && mean.abs() > MONEY_CLEAR * se { mean } else { 0.0 }
 }
 
+/// `decks` with the same ones merged, their chances added, in the order their cards read written
+/// out (`{:?}`), whatever order they come in. Each is told by its cards' places among the kinds
+/// met, not written out, and taken one at a time: a 32-card face-down hand's sets of targets give
+/// 700,000 decks, nearly all alike, which written out took 9 GB. `base`: the deck they change,
+/// most of its cards still in their place.
+pub(super) fn merged_decks(decks: impl IntoIterator<Item = (f64, Vec<Card>)>, base: &[Card]) -> Vec<(f64, Vec<Card>)> {
+    use std::collections::hash_map::Entry;
+    let mut kinds: Vec<Card> = vec![];
+    let known: Vec<u32> = base.iter().map(|c| place_of_kind(&mut kinds, c)).collect();
+    let mut found: std::collections::HashMap<Vec<u32>, (f64, Vec<Card>)> = std::collections::HashMap::new();
+    for (w, d) in decks {
+        let places = d.iter().enumerate().map(|(i, c)| if base.get(i).is_some_and(|b| b.order_eq(c)) { known[i] } else { place_of_kind(&mut kinds, c) }).collect();
+        match found.entry(places) {
+            Entry::Occupied(mut e) => e.get_mut().0 += w,
+            Entry::Vacant(e) => {
+                e.insert((w, d));
+            }
+        }
+    }
+    let written: Vec<String> = kinds.iter().map(|c| format!("{c:?}")).collect();
+    let mut by_text: Vec<usize> = (0..kinds.len()).collect();
+    by_text.sort_by(|&a, &b| written[a].cmp(&written[b]));
+    let mut rank = vec![0; kinds.len()];
+    by_text.iter().enumerate().for_each(|(r, &k)| rank[k] = r as u32);
+    // (a deck that another only adds cards to reads after it: "]" comes after ",")
+    let mut merged: Vec<_> = found.into_iter().map(|(v, d)| (v.iter().map(|&k| rank[k as usize]).chain([u32::MAX]).collect::<Vec<u32>>(), d)).collect();
+    merged.sort_by(|a, b| a.0.cmp(&b.0));
+    merged.into_iter().map(|(_, d)| d).collect()
+}
+
+/// `c`'s place among the `kinds` of card met so far (`Card::order_eq`), added when new
+pub(super) fn place_of_kind(kinds: &mut Vec<Card>, c: &Card) -> u32 {
+    let i = kinds.iter().position(|k| k.order_eq(c)).unwrap_or_else(|| {
+        kinds.push(*c);
+        kinds.len() - 1
+    });
+    i as u32
+}
+
 /// Which of a change's decks (by their chances) round `i` of start `k` is dealt from
 /// (`LongRun::money_board_on`): each start's rounds split between them by their chances, the
 /// split turned by a third for each start, so a change with more outcomes than a blind's 32
@@ -1415,22 +1454,12 @@ impl<'a> LongRun<'a> {
     /// an ante. The one measure of a round's money a joker's is measured by (rule 1).
     /// A change with several decks (`decks`, by their chances) is measured once, each round dealt
     /// from one of them, so its money passes the noise as the change's, not each outcome's.
-    pub(super) fn deck_income(&self, decks: &[(f64, Vec<Card>)], more: (i64, i64, i64)) -> f64 {
-        if decks.is_empty() || decks.iter().all(|(_, d)| *d == self.ctx.fresh_deck) && more == (0, 0, 0) {
-            return 0.0;
-        }
+    pub(super) fn deck_income(&self, decks: impl IntoIterator<Item = (f64, Vec<Card>)>, more: (i64, i64, i64)) -> f64 {
         // (the same decks give the same money whatever order they come in, a deck listed twice
         // once at both chances: so a change's decks, up to the 96 rounds, are each dealt)
-        let mut keyed: Vec<(String, f64, &Vec<Card>)> = decks.iter().map(|(w, d)| (format!("{d:?}"), *w, d)).collect();
-        keyed.sort_by(|a, b| a.0.cmp(&b.0));
-        let mut merged: Vec<(f64, Vec<Card>)> = vec![];
-        let mut last: Option<&str> = None;
-        for (k, w, d) in &keyed {
-            match merged.last_mut() {
-                Some(m) if last == Some(k.as_str()) => m.0 += w,
-                _ => merged.push((*w, (*d).clone())),
-            }
-            last = Some(k);
+        let merged = merged_decks(decks, &self.ctx.fresh_deck);
+        if merged.iter().all(|(_, d)| *d == self.ctx.fresh_deck) && more == (0, 0, 0) || merged.is_empty() {
+            return 0.0;
         }
         // (against your deck dealt the same way: `dealt_order`)
         let all = |_: usize| true;
@@ -2777,7 +2806,7 @@ impl<'a> LongRun<'a> {
     /// `money_once`: one-off money that comes with the change (dollars: `fill_long`).
     /// `rounds`: projection rounds.
     pub fn deck_value(&self, d: &[Card], money_once: f64, rounds: usize) -> f64 {
-        self.deck_value_earning(d, money_once, rounds, self.deck_income(&[(1.0, d.to_vec())], (0, 0, 0)))
+        self.deck_value_earning(d, money_once, rounds, self.deck_income([(1.0, d.to_vec())], (0, 0, 0)))
     }
 
     /// `deck_value` with the money its cards earn an ante given (`income`: a screen's, one
@@ -2821,7 +2850,7 @@ impl<'a> LongRun<'a> {
     /// with it (Ouija's −1 hand size).
     /// The money its cards earn is the change's, measured once over its outcomes (`deck_income`).
     pub fn decks_value(&self, decks: &[(f64, Vec<Card>)], money: f64, rounds: usize, more: (i64, i64, i64)) -> f64 {
-        self.decks_value_earning(decks, money, rounds, more, self.deck_income(decks, more))
+        self.decks_value_earning(decks, money, rounds, more, self.deck_income(decks.iter().cloned(), more))
     }
 
     /// `decks_value` with the money its cards earn an ante given (`income`: a screen's)
@@ -2834,7 +2863,7 @@ impl<'a> LongRun<'a> {
     /// changes over the run counts them round by round, not as its last deck's all run)
     pub fn deck_value_with_planets(&self, d: &[Card], money_once: f64, planets: f64) -> f64 {
         let base = self.deck_base().clone();
-        let income = self.deck_income(&[(1.0, d.to_vec())], (0, 0, 0));
+        let income = self.deck_income([(1.0, d.to_vec())], (0, 0, 0));
         self.value_against(d, money_once, TAROT_ROUNDS, 0, &base, Some(planets), (0, 0, 0), income)
     }
 
@@ -2971,7 +3000,7 @@ impl<'a> LongRun<'a> {
                 .collect::<Vec<_>>()
         };
         // (several decks: measured once, each by its share of the rounds)
-        let used = income.unwrap_or_else(|| self.deck_income(&decks.iter().map(|d| (1.0, d.clone())).collect::<Vec<_>>(), (0, 0, 0)));
+        let used = income.unwrap_or_else(|| self.deck_income(decks.iter().map(|d| (1.0, d.clone())), (0, 0, 0)));
         let r = rounds(used);
         (r.iter().map(|x| x.total.max(1.0) / base.mean.max(1.0)).collect(), used)
     }

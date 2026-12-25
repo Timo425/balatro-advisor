@@ -8898,6 +8898,42 @@ fn drawn_targets(set: &[usize], draw: &[(usize, usize)]) -> Vec<usize> {
     set.iter().map(|&i| draw.iter().find(|x| x.0 == i).map_or(i, |x| x.1)).collect()
 }
 
+/// What `to` changes in the deck `from`, whatever order its cards are in, added to `out`: the
+/// cards gone, then those come, each by its place in `kinds` (`value::place_of_kind`) in order
+/// and with an end mark: the same for two decks of the same cards, and only for them
+fn deck_change(from: &[Card], to: &[Card], kinds: &mut Vec<Card>, out: &mut Vec<u32>) {
+    let start = from.iter().zip(to).take_while(|(a, b)| a.order_eq(b)).count();
+    let end = from[start..].iter().rev().zip(to[start..].iter().rev()).take_while(|(a, b)| a.order_eq(b)).count();
+    let mut left = |cards: &[Card]| {
+        let mut v: Vec<u32> = cards[start..cards.len() - end].iter().map(|c| value::place_of_kind(kinds, c)).collect();
+        v.sort_unstable();
+        v
+    };
+    let (gone, come) = (left(from), left(to));
+    let (mut g, mut c) = (gone.iter().peekable(), come.iter().peekable());
+    let mut added = vec![];
+    loop {
+        match (g.peek(), c.peek()) {
+            (Some(a), Some(b)) if a == b => {
+                g.next();
+                c.next();
+            }
+            (Some(&&a), b) if b.is_none_or(|&&b| a < b) => {
+                out.push(a);
+                g.next();
+            }
+            (_, Some(&&b)) => {
+                added.push(b);
+                c.next();
+            }
+            _ => break,
+        }
+    }
+    out.push(u32::MAX);
+    out.extend(added);
+    out.push(u32::MAX);
+}
+
 /// Whether a set holds a face-down card (one `draws` draws)
 fn touches(set: &[usize], draws: &[Vec<(usize, usize)>]) -> bool {
     draws.first().is_some_and(|d| set.iter().any(|i| d.iter().any(|x| x.0 == *i)))
@@ -8963,19 +8999,19 @@ fn target_race_budget(
     let key = |v: &[usize]| drawn_targets(v, draw(0)).iter().map(|&i| deck[i].order_key()).collect::<Vec<_>>();
     let has = |v: &[usize]| avoid.is_some_and(|a| v.contains(&a));
     sets.sort_by(|a, b| has(a).cmp(&has(b)).then(a.len().cmp(&b.len())).then_with(|| key(a).cmp(&key(b))));
+    // (each deck a set leaves told by what it changes: a big hand has thousands of sets, a
+    // face-down one each on up to 128 draws)
     let mut decks_seen = std::collections::HashSet::new();
+    let mut kinds = vec![];
     sets.retain(|v| {
         let n = if touches(v, draws) { distinct.len() } else { 1 };
-        let decks: Vec<_> = outcomes
-            .iter()
-            .flat_map(|&(_, e)| (0..n).map(move |k| drawn_apply(e, deck, v, distinct.get(k).map_or(&[][..], |x| &x[..]))))
-            .map(|d| {
-                let mut d: Vec<_> = d.iter().map(Card::order_key).collect();
-                d.sort();
-                d
-            })
-            .collect();
-        decks_seen.insert(decks)
+        let mut changes = vec![];
+        for &(_, e) in outcomes {
+            for k in 0..n {
+                deck_change(deck, &drawn_apply(e, deck, v, distinct.get(k).map_or(&[][..], |x| &x[..])), &mut kinds, &mut changes);
+            }
+        }
+        decks_seen.insert(changes)
     });
     if sets.len() <= 1 {
         return (!sets.is_empty()).then(|| TargetRanking { samples: vec![vec![]; sets.len()], sets, as_good: 1 });
@@ -8995,8 +9031,8 @@ fn target_race_budget(
         let w = 1.0 / ds.len() as f64;
         ds.into_iter().map(|d| (w, d)).collect()
     };
-    let kept = lr.deck_income(&[(1.0, deck.to_vec())], (0, 0, 0));
-    let own = |g: usize| -> Vec<f64> { outcomes.iter().map(|&(_, e)| if sets[g].is_empty() { kept } else { lr.deck_income(&set_decks(e, &sets[g]), (0, 0, 0)) }).collect() };
+    let kept = lr.deck_income([(1.0, deck.to_vec())], (0, 0, 0));
+    let own = |g: usize| -> Vec<f64> { outcomes.iter().map(|&(_, e)| if sets[g].is_empty() { kept } else { lr.deck_income(set_decks(e, &sets[g]), (0, 0, 0)) }).collect() };
     // the race on the sets `idx` (places in `sets`), with set g's money for outcome k
     // `income[g][k]`: the sets best first, how many are as good as the first, each one's rounds
     let rank = |idx: &[usize], income: &[Vec<f64>]| -> (Vec<usize>, usize, Vec<Vec<f64>>) {
@@ -9067,7 +9103,7 @@ fn target_race_budget(
         let income: Vec<Vec<f64>> = all.iter().map(|&g| own(g)).collect();
         rank(&all, &income)
     } else {
-        let pooled: Vec<f64> = outcomes.iter().map(|&(_, e)| lr.deck_income(&sets.iter().filter(|v| !v.is_empty()).flat_map(|v| set_decks(e, v)).collect::<Vec<_>>(), (0, 0, 0))).collect();
+        let pooled: Vec<f64> = outcomes.iter().map(|&(_, e)| lr.deck_income(sets.iter().filter(|v| !v.is_empty()).flat_map(|v| set_decks(e, v)), (0, 0, 0))).collect();
         let shared: Vec<Vec<f64>> = sets.iter().map(|v| if v.is_empty() { vec![kept; outcomes.len()] } else { pooled.clone() }).collect();
         let (order, k, samples) = rank(&all, &shared);
         let mut last: Vec<usize> = order.iter().copied().filter(|&g| !sets[g].is_empty()).take(k.min(TARGET_FINALISTS)).collect();
@@ -10189,6 +10225,64 @@ mod tests {
     }
 
     #[test]
+    fn decks_are_merged_and_told_apart_as_written_out() {
+        // The decks a change can leave merged (`value::merged_decks`) and two of them told apart
+        // (`deck_change`) against the plain forms, every card written out: on what effects make
+        // of a deck with doubles, few targets so the same decks come up again, shorter, longer
+        // and reordered ones among them
+        use crate::engine::consumable::{self, CardEffect};
+        use crate::model::{Enhancement, Seal, Suit};
+        let mut rng = crate::engine::Rng::new(5);
+        let mut deck = Card::parse_list("AS AS KH KH:glass 9D 9D 9D:gold 5C 5C 2S").unwrap();
+        deck[1].perma_bonus = 10.0;
+        deck[8].debuff = true;
+        deck[2].played_this_ante = true;
+        let effects = [CardEffect::Destroy, CardEffect::Copies(2), CardEffect::Copies(1), CardEffect::CopyLeftToRight, CardEffect::UpRank, CardEffect::Suit(Suit::Hearts), CardEffect::Enhance(Enhancement::Glass), CardEffect::Seal(Seal::Red)];
+        let (mut merges, mut alike) = (0, 0);
+        for _ in 0..60 {
+            let decks: Vec<(f64, Vec<Card>)> = (0..40)
+                .map(|_| {
+                    let (a, b) = (rng.below(deck.len()), rng.below(deck.len()));
+                    let mut d = consumable::apply(effects[rng.below(effects.len())], &deck, &if a == b { vec![a] } else { vec![a, b] });
+                    if rng.below(8) == 0 {
+                        d.reverse();
+                    }
+                    (0.1 * (1 + rng.below(5)) as f64, d)
+                })
+                .collect();
+            let mut keyed: Vec<(String, f64, &Vec<Card>)> = decks.iter().map(|(w, d)| (format!("{d:?}"), *w, d)).collect();
+            keyed.sort_by(|a, b| a.0.cmp(&b.0));
+            let mut plain: Vec<(String, f64, Vec<Card>)> = vec![];
+            for (k, w, d) in keyed {
+                match plain.last_mut() {
+                    Some(m) if m.0 == k => m.1 += w,
+                    _ => plain.push((k, w, d.clone())),
+                }
+            }
+            merges += decks.len() - plain.len();
+            assert_eq!(value::merged_decks(decks.iter().cloned(), &deck), plain.into_iter().map(|(_, w, d)| (w, d)).collect::<Vec<_>>());
+            let mut kinds = vec![];
+            let told: Vec<(Vec<u32>, Vec<_>)> = decks
+                .iter()
+                .map(|(_, d)| {
+                    let (mut change, mut keys) = (vec![], d.iter().map(Card::order_key).collect::<Vec<_>>());
+                    deck_change(&deck, d, &mut kinds, &mut change);
+                    keys.sort();
+                    (change, keys)
+                })
+                .collect();
+            for (i, a) in told.iter().enumerate() {
+                for b in &told[..i] {
+                    assert_eq!(a.0 == b.0, a.1 == b.1, "{:?} {:?}", a.1, b.1);
+                    alike += usize::from(a.1 == b.1);
+                }
+            }
+        }
+        assert!(merges > 100 && alike > 100, "{merges} {alike}");
+        assert!(value::merged_decks([], &deck).is_empty());
+    }
+
+    #[test]
     fn a_deck_change_pays_what_a_round_won_pays_with_it() {
         // A deck change's money is measured as a joker's (`LongRun::deck_income`, through
         // `money_board`): on this ante's plain blinds, the rounds both decks win. A Gold card
@@ -10205,7 +10299,7 @@ mod tests {
             f(&mut d[i]);
             vec![(1.0, d)]
         };
-        let (same, gold) = with_long_run(&run, |lr| (lr.deck_income(&deck(&|_| {}), (0, 0, 0)), lr.deck_income(&deck(&|c| c.enhancement = Some(crate::model::Enhancement::Gold)), (0, 0, 0))));
+        let (same, gold) = with_long_run(&run, |lr| (lr.deck_income(deck(&|_| {}), (0, 0, 0)), lr.deck_income(deck(&|c| c.enhancement = Some(crate::model::Enhancement::Gold)), (0, 0, 0))));
         assert_eq!(same, 0.0);
         assert!(gold > 0.0, "{gold}");
         // dealt card by card (`value::dealt_order`): your deck in another order is your deck
@@ -10217,13 +10311,13 @@ mod tests {
             let mut g = more[0];
             g.enhancement = Some(crate::model::Enhancement::Gold);
             more.push(g);
-            (lr.deck_income(&[(1.0, d)], (0, 0, 0)), lr.deck_income(&[(1.0, more)], (0, 0, 0)))
+            (lr.deck_income([(1.0, d)], (0, 0, 0)), lr.deck_income([(1.0, more)], (0, 0, 0)))
         });
         assert_eq!(reordered, 0.0);
         assert!(added > 0.0, "{added}");
         let mut nine = shop_run(&[("j_cloud_9", None, None)], &[]);
         nine.jokers[0].eternal = true;
-        let more_nines = with_long_run(&nine, |lr| lr.deck_income(&deck(&|c| c.rank.0 = 9), (0, 0, 0)));
+        let more_nines = with_long_run(&nine, |lr| lr.deck_income(deck(&|c| c.rank.0 = 9), (0, 0, 0)));
         // $1 a won round, 3 rounds an ante (and what the 9 changes in how the round's played)
         assert!((more_nines - 3.0).abs() < 1.0, "{more_nines}");
     }
@@ -15648,7 +15742,7 @@ mod tests {
         let star = [(1.0, crate::engine::consumable::CardEffect::Suit(crate::model::Suit::Spades))];
         let price = UsePrice::default();
         let (kept, quo, again, none) = with_long_run_mix(&r, &mix, |lr| {
-            let kept = lr.deck_income(&[(1.0, deck.clone())], (0, 0, 0));
+            let kept = lr.deck_income([(1.0, deck.clone())], (0, 0, 0));
             let t = target_race_priced(lr, &star, 1, 1, &deck, &hand, None, price).unwrap();
             let q = t.sets.iter().position(|v| v.is_empty()).unwrap();
             let on = |inc: f64| lr.deck_rounds(std::slice::from_ref(&deck), 0.0, price.from..price.from + t.samples[q].len(), Some(inc), price.planets_share).0;
