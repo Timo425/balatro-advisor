@@ -181,6 +181,28 @@ What's wrong: the skip side always plays the Big Blind (`advise.rs` skip-or-play
 
 Test level 1 with step 1's selects; level 2 on the saves above. Done = both saves say skip, no other verdict moves unexplained, a fixture for each; or the measurement says it isn't worth it.
 
+## Fix-forward after 412d099: on a full row, a skip tag's joker counts the joker you'd keep (gap 21)
+
+Where: any (`crates/core/src/advise.rs` skip-or-play: `one_more_long`, `made`, `edition_now`, `jokers_boss`; `measured_p`'s fallback)
+
+Not beside the other skip cards, nor "What's left of a skip tag's jokers" (the same skip-or-play code).
+
+_In play: with a full row whose weakest joker is still a good one, skipping for a Foil, Holographic, Polychrome or Negative Tag looks better than it is._
+
+Worth: 34 of the owner's 78 saved blind selects with an edition tag have a full row with a joker to sell, 10 of the 23 Polychrome Tags they played among them. Each reads high by up to your weakest sellable joker's worth by Ante 8 over a typical find's ×1.25: on a probe with a Negative Tag ×4.20 with a sellable Cavendish fifth, ×1.25 with it eternal (`reviews/69fb3b5-outside-review-evidence/`).
+
+In the Sonnet batch at 27ad520 (24 runs, saved advice) a full row with a joker to sell met an edition tag (Foil, Holographic, Polychrome, Negative) or a Rare or Uncommon Tag 34 times; 19 said skip, in 13 runs, and 18 were skipped. A rough reading, not the fix: with the tag's By Ante 8 cut to ×1.25, 3 of the 19 turn to close; cut to ×1.10, 9 to close and 3 to play. What the fault does to the chances (2) isn't in it (`full-row-tags.py` there).
+
+`s` is your weakest joker you can sell:
+1. **By Ante 8:** a pool joker's own value (`pool_own`) is your row with it in `s`'s place over your row with a typical find there, not over the row you have. `one_more_long(&[], Negative)` divides a row that keeps `s` by one that lost it, so `s`'s whole worth lands on the tag; the other tags' jokers are never held against keeping `s`, so a dead Polychrome one reads ×1.2. `LongRun::replace_base` is the measure against your row as it is.
+2. **This ante's boss:** a pool joker in `s`'s place that wins under 3 rounds of the screen's (`measured_p`) gets your board's chance, which means keeping `s`, and `jokers_boss` then multiplies by the edition: the jokers that fit worst gain it in full.
+3. `one_more_long` takes `s` off by `weakest_swappable` even where the long run has a slot coming free (`full` false); `pool_own` keeps it.
+4. The same reaches the tags you hold, on both sides (`jokers_long`, where their order then matters; `rent_long`).
+5. No test or fixture has a full row with a joker to sell, nor a Polychrome Tag.
+6. Small: a shop joker that already has an edition (about 4%) is passed over by the tag (tag.lua `Tag:apply_to_run`): not said.
+
+First a scratch build on those 34 selects and the bot's: which verdicts move with the tag's joker held against your row as it is. Then 1 to 4 at one place: what a tag's joker adds to the row you have, `s` kept unless the joker is worth more. A unit test on a full row with a strong weakest joker and a Polychrome fixture. Test level 1. Done = 1 to 5 fixed, 6 said in the note.
+
 ## Skip-or-play values the Coupon, Orbital and Top-up Tags, and the Meteor Tag's planet odds (gap 21)
 
 Where: any (the owner's saved blind selects)
@@ -896,26 +918,6 @@ What's wrong (a hypothesis): the target search (`tarot_values`, its race at 128 
 
 1. On the history's hands holding a tarot that goes on cards: the target at three seeds, and which is best. `search_against_reference` can't say that, as another target never enters it (`uses`, `targets_of`, play.rs:210-226 at b86f4db): race each close target as a move of its own on the same rounds.
 2. If it pays: count the target's noise where two are close, or run more rounds there. Test level 1.
-
-## Fix-forward after 412d099: on a full row, a skip tag's joker counts the joker you'd keep (gap 21)
-
-Where: any (`crates/core/src/advise.rs` skip-or-play: `one_more_long`, `made`, `edition_now`, `jokers_boss`; `measured_p`'s fallback)
-
-Not beside "What's left of a skip tag's jokers".
-
-_In play: with a full row whose weakest joker is still a good one, skipping for a Foil, Holographic, Polychrome or Negative Tag looks better than it is._
-
-Worth: 34 of the owner's 78 saved blind selects with an edition tag have a full row with a joker to sell, 10 of the 23 Polychrome Tags they played among them. Each reads high by up to your weakest sellable joker's worth by Ante 8 over a typical find's ×1.25: on a probe with a Negative Tag ×4.20 with a sellable Cavendish fifth, ×1.25 with it eternal (`reviews/69fb3b5-outside-review-evidence/`).
-
-`s` is your weakest joker you can sell:
-1. **By Ante 8:** a pool joker's own value (`pool_own`) is your row with it in `s`'s place over your row with a typical find there, not over the row you have. `one_more_long(&[], Negative)` divides a row that keeps `s` by one that lost it, so `s`'s whole worth lands on the tag; the other tags' jokers are never held against keeping `s`, so a dead Polychrome one reads ×1.2. `LongRun::replace_base` is the measure against your row as it is.
-2. **This ante's boss:** a pool joker in `s`'s place that wins under 3 rounds of the screen's (`measured_p`) gets your board's chance, which means keeping `s`, and `jokers_boss` then multiplies by the edition: the jokers that fit worst gain it in full.
-3. `one_more_long` takes `s` off by `weakest_swappable` even where the long run has a slot coming free (`full` false); `pool_own` keeps it.
-4. The same reaches the tags you hold, on both sides (`jokers_long`, where their order then matters; `rent_long`).
-5. No test or fixture has a full row with a joker to sell, nor a Polychrome Tag.
-6. Small: a shop joker that already has an edition (about 4%) is passed over by the tag (tag.lua `Tag:apply_to_run`): not said.
-
-First a scratch build on those 34 selects and the bot's: which verdicts move with the tag's joker held against your row as it is. Then 1 to 4 at one place: what a tag's joker adds to the row you have, `s` kept unless the joker is worth more. A unit test on a full row with a strong weakest joker and a Polychrome fixture. Test level 1. Done = 1 to 5 fixed, 6 said in the note.
 
 ## What's left of a skip tag's jokers: the cards they take in the shop, one projection for them, the walk's eternals (gap 21)
 
