@@ -70,13 +70,17 @@ About the advisor:
 - It simulates the game. Its odds and values are estimates from simulated rounds, not certainties: the \
 differences between options say more than their absolute values, options within its tie band are about equal \
 to it, and a low chance is a warning, not proof a blind is lost.
+- An option's "win chance", and skip-or-play's, counts what the shops ahead can still buy: "rest of this ante" is \
+getting through the blinds left in it, "next ante" beating just its boss, once you reach that boss. A blind's "win" \
+is your current board with no further buys. That "win" and skip-or-play leave out Mr. Bones' save. What a board \
+"averages" or "scores" of a target, or its "reach", is a share of the points, not a chance.
 - Its order is advice: any listed move is yours to make.
 - Its values project your board to Ante 8, with typical jokers you'd find along the way standing in for \
 future shops. That's a model of the future, not a plan: it doesn't know which joker you're saving for or \
 which hand you're building toward unless that's on the board already.
 - `balatro-advisor whatif --save-dir {state} --profile 1 ...` tests a plan against the blinds ahead on the \
-current state, in about a second (e.g. `--add popcorn`, `--sell misprint`, `--jokers a,b,c` for the whole \
-list after the plan; `--help` for the rest).
+current state, with no further buys, its win chance at the next ante's boss included, in about a second (e.g. \
+`--add popcorn`, `--sell misprint`, `--jokers a,b,c` for the whole list after the plan; `--help` for the rest).
 
 Moves happen only through your answer. End every answer with exactly these three lines:
 MOVE: <the move's number in [ ]>
@@ -186,21 +190,22 @@ def board(a, gs):
         lines.append("Hands played in its simulations: " + ", ".join(f"{h['hand']} {pct(h.get('played'))}" for h in mix[:4]))
     rows, later = [], []
     for r in a.get("rounds", []):
-        reach = f"{pct(r.get('reach'))} of the target on average"
+        target, share = f"{r.get('target'):,.0f} target", f"averages {pct(r.get('reach'))} of target"
         if r.get("horizon"):  # no win chance: beside this ante's it read as a forecast, and the one that counts
-            # the shops ahead is each option's "next ante" (`option`) and skip-or-play's "next" (`blind`)
-            later.append(f"{r.get('label')}'s boss ({r.get('blind')}) {r.get('target'):.0f}, before anything more is bought: "
-                         f"the board as it is reaches {reach}")
+            # the shops ahead is each option's and skip-or-play's (`chances`)
+            n = re.search(r"\d+", r.get("blind") or "")
+            later.append(f"{r.get('label')} boss ({n[0] + ' possible' if n else r.get('blind')}, {target}) — "
+                         f"current board (no further buys) {share}")
         else:
-            rows.append(f"{r.get('label')} ({r.get('blind')}) {r.get('target'):.0f}: win {pct(r.get('p_win'))}, reaches {reach}")
+            rows.append(f"{r.get('blind')} ({target}) — win {pct(r.get('p_win'))}, {share}")
     if rows:
         # (`rounds` has the next blind and the boss: a Big Blind behind the Small isn't in it)
-        lines.append(("The next blind and this ante's boss" if len(rows) > 1 else "This ante's boss")
-                     + " on the board as it is, before anything more is bought: " + "; ".join(rows))
+        lines.append(("Next blind and this ante's boss" if len(rows) > 1 else "This ante's boss")
+                     + ", current board (no further buys): " + "; ".join(rows))
     lines += later
     o = a.get("outlook") or {}
     if o.get("styles"):
-        lines.append(f"Long view (toward the {o.get('target_label')}, {o.get('target'):.0f}; reach now {pct(o.get('now_reach'))}), "
+        lines.append(f"Long view (toward the {o.get('target_label')}, {o.get('target'):,.0f}; reach now {pct(o.get('now_reach'))}), "
                      "the advisor's styles by how far one more joker of each would take this board:")
         for s in o["styles"][:4]:
             adds = ", ".join(f"{n} (${c})" for n, _, c in (s.get("add") or [])[:3])
@@ -211,15 +216,20 @@ def board(a, gs):
     return "\n".join(lines)
 
 
+def chances(this, later):
+    """An option's or skip-or-play's chances, named as such where they stand: next to a board's shares of a
+    target, "next ante 31%" was read as one. `later` None: the run ends with this ante's boss."""
+    return f"win chance: rest of this ante {pct(this)}" + (f", next ante {pct(later)}" if later is not None else "")
+
+
 def option(o, keep_label):
     """One advisor option with its numbers: this ante, the next, the long run, and against keeping the money."""
     bits = [(o["label"] if o["label"].startswith(o["kind"]) else f"{o['kind']} {o['label']}") + (f" ${o['cost']}" if o.get("cost") else "")]
     if o.get("desc"):
         bits.append(o["desc"].strip())
-    nums = f"rest of this ante {pct(o.get('survive'))}, next ante {pct(o.get('survive_next'))}"
+    bits.append(chances(o.get("survive"), o.get("survive_next")))
     if o.get("long_mult") is not None:
-        nums += f", by Ante 8 ×{o['long_mult']:.2f}"
-    bits.append(nums)
+        bits.append(f"by Ante 8 ×{o['long_mult']:.2f}")
     vk = o.get("vs_keep")
     if vk and o["label"] != keep_label:
         bits.append(f"against {keep_label}: {vk['gap']:+.2f} (±{max(vk.get('error_down', 0), vk.get('error_up', 0)):.2f})")
@@ -262,11 +272,13 @@ def blind(a, b):
     s, tag = b["skip"], b.get("skip_tag") or {}
     pv = s.get("play_value", s["play_survive"] * s["play_next"] * s["play_long"])
     sv = s.get("skip_value", s["skip_survive"] * s["skip_next"] * s["skip_long"])
-    return (f"{b.get('slot')} blind on deck: {b.get('name')}, target {b.get('target'):.0f}, win {pct(b.get('p_win'))}, "
+    # (with no next ante the advice gives 1 for it on both sides)
+    ahead = any(r.get("horizon") for r in a.get("rounds", []))
+    side = lambda k: f"{chances(s[k + '_survive'], s[k + '_next'] if ahead else None)}; long run ×{s[k + '_long']:.3f}"
+    return (f"{b.get('slot')} blind on deck: {b.get('name')}, target {b.get('target'):,.0f}, win {pct(b.get('p_win'))}, "
             f"pays ${b.get('reward')}. Skipping it gives the {tag.get('name')}.\n"
-            f"The advisor's skip-or-play: play {pv:.3f} (this ante {pct(s['play_survive'])}, next {pct(s['play_next'])}, "
-            f"long run ×{s['play_long']:.3f}) against skip {sv:.3f} (this ante {pct(s['skip_survive'])}, next "
-            f"{pct(s['skip_next'])}, long run ×{s['skip_long']:.3f}), ±{s.get('error', 0):.3f}: {s['verdict']}{' (the ante is nearly lost either way)' if s.get('lost') else ''}. {s.get('tag', '')}{'. ' + s['held'] if s.get('held') else ''}")
+            f"The advisor's skip-or-play: play {pv:.3f} ({side('play')}) against skip {sv:.3f} ({side('skip')}), "
+            f"±{s.get('error', 0):.3f}: {s['verdict']}{' (the ante is nearly lost either way)' if s.get('lost') else ''}. {s.get('tag', '')}{'. ' + s['held'] if s.get('held') else ''}")
 
 
 FALLBACKS_MAX = 3
