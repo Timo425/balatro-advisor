@@ -53,6 +53,7 @@ Gap 39 (j): a skip with the ante nearly lost either way (it plays, keeping the s
 Gap 30: the dollar's weight in Best play, measured
 The Hook: one card order for every pair it could take
 The long run's money split decided once per growers, whatever the option's edition (determinism)
+What's left of gap 12: slots, vouchers to come, a tarot's targets in a bigger hand, Wasteful (measured, nothing built)
 
 ## Queue
 
@@ -503,20 +504,6 @@ Prompt:
 
 Done = every reader of `l0` on a full row compares like with like, or the gap records why it doesn't matter, with the measurement; `LongRun::swap_ratios` retired for `l0` over `sell_base` (retaining `sold_base` coverage for lasting jokers on perishable full rows where `sell_base` is empty at `value.rs:928`, and measured against it first on a few saved full rows holding a growing joker). Claim it by the queue header's rule; finishing, delete your claim file.
 ```
-
-## What's left of gap 12: slots, vouchers to come, a tarot's targets in a bigger hand, Wasteful
-
-Where: any (the owner's and the bot's saved shops)
-
-_Moved up 2026-12-23 by the direction check: Crystal Ball first: on sale in 93 of the owner's saved shops and 222 of the bot's, and a slot is worth more since the bot holds tarots._
-
-_In play: Crystal Ball's extra slot counts only for Blue Seal planets, not for a tarot you'd hold in it; Antimatter's joker slot isn't valued by Ante 8; no voucher is counted before it's on sale; and with Paint Brush bought, the tarots you'd use later still pick their cards from the hand you had before it._
-
-_Left 2026-12-21 when "Paint Brush's hand size reads as nearly nothing" was measured and closed with nothing changed (docs/design-history.md H84: the hand size is counted, its price takes most of it back, and against the best other option the shop judge reads it 2 better, 2 worse, 6 within). Whether that price is read right is the card "A price's interest read along the money's path"._
-
-Worth: not measured. The owner rated gap 12 high (docs/owner-view.md). Crystal Ball is on sale in 93 of the owner's saved shop states (15 seeds) and 222 of the advisor bot's here (9 seeds), Paint Brush or Palette in 54 (13 seeds) and 118 (5 seeds), Antimatter in none of what it read (tools/find_saves.py, 2026-12-21, `offered:<key> --screen shop`; 2026-12-21's counts leave out the other machines' and Colab's bot folders, and it names recorded bot runs whose saves are gone). Wasteful: the owner bought it in 3 of the 7 run-antes they could afford it in, the advice first in none of its 16 states (2026-12-10). Vouchers as a whole (docs/design-history.md H101): entering a shop with $20 or more, the owner buys one in 30 of 62 with one on offer, the bot in 4 of 31, and of the 36 the owner bought at Antes 1-3 the advice puts 11 clear of leaving and most of the rest within 10%; which side is right isn't measured.
-
-What's wrong: docs/design.md gap 12. By part: a consumable slot's worth besides Blue Seals; a joker slot's worth by Ante 8 (it needs the shops ahead); vouchers to come; a tarot aimed on sampled hands of `run.hand_size` (`sample_hands`), without a hand size bought in the same shop (the card "Sampled hands that aren't the round's" finished 2026-12-22 at ba61986 with no shared source: every site still reads `RunState::hand_size`; left for this card: a size bought in the same shop, and at a blind select the next round's own (`Board::at_blind_set`: the Juggle Tags held, The Manacle coming), which the sampled hands don't take and the output doesn't name: 2 owner states on 1 seed and 10 bot states on 4 hold a Juggle Tag at a blind select); a pack's hand drawn at `run.hand_size` without it (named 2026-12-10, not checked); projected rounds with no target, so a discard more (Wasteful) is worth about nothing and Blue Seals are never kept in hand; a consumable held costs no Blue Seal planets; joker growth and DNA's opening hand read today's round, not the changed one; the economy vouchers valued by their own blocks. Changes valuation. Level 1: measure each part's most first (docs/workflow.md step 2), Crystal Ball first as the commonest; then the shop check on the shops offering it. Open: whether Paint Brush pays past the next ante's boss. The advice's own ×1.075 of mean score by Ante 8 (H84) can't rule it out: it leaves out what a card more does to the chance at a score you reach half the time (up 25 points there), a hand size's use to later packs, held cards and Palette, it was read with the main hand H90 has since corrected and with the price H90 traced and left open, and the shop judge stops at the next boss (1RVL49LQ: every option there reads the same). Read it again once the price card ("A price's interest read along the money's path") is done, then decide on whole runs (level 3).
 
 ## A blind's quick pass works out the odds of planets you don't hold
 
@@ -2147,6 +2134,23 @@ Prompt:
 
 Done = the criterion in the amendment of 2026-12-23 above, proven or recorded with the numbers showing why not.
 ```
+
+## What's left of gap 12: a growing joker's extra rounds from a voucher, and whether vouchers pay past the next boss
+
+Where: any (the owner's and the bot's saved shops)
+
+After: A price's interest read along the money's path (`LongRun::once`)
+
+_In play: Grabber beside Green Joker is worth more by Ante 8 than the page says, Wasteful beside it less; and Paint Brush may be worth its price only after the next boss._
+
+Worth: the owner rated gap 12 high (docs/owner-view.md). (a) not measured: entering a shop with $20 or more, the owner buys a voucher in 30 of 62, the bot in 4 of 31 (H101). (b) a voucher that adds a hand, discard or card is on sale beside a joker that grows with play in 30 of the owner's 68 shops with such a voucher (16 seeds); its By Ante 8 moves over 3% in 9 of 23 shops (×0.87-1.24), no first pick (docs/design-history.md H109).
+
+What's wrong: docs/design.md gap 12.
+- (a) Whether Paint Brush, and vouchers as a whole (those to come too), pay past the next ante's boss, where the shop judge stops: once the price card is done, read Paint Brush again (H84), then decide on whole runs (test level 3).
+- (b) `value::Growths` measures growth on today's round, not the one the voucher leaves. The fixtures repo's `patches/gap12-slots-2026-12-25/growth-value-probe.patch` measures it again on the voucher's. Build it if a check finds a voucher picked or lost by a little beside such a joker.
+- (c) Not measured: Crystal Ball where a joker or seal makes cards (2 of the 25 shops read; the owner bought it in 5 of 11 where the advice has leaving over it); Antimatter's joker slot, and Blank as the way to it; projected rounds with no target, so a discard more is worth about nothing and Blue Seals are never kept in hand; the economy vouchers valued by their own blocks; sampled hands at a blind select without the next round's own size (Juggle Tags held, The Manacle coming; 2 owner states on 1 seed, 10 of the bot's on 4 hold a Juggle Tag there).
+
+Done = (a) answered on whole runs, (b) built or left with its reason.
 
 ## What's left of gap 36 (a): money past the cap for the pool, the race, the floor and one-off money
 
