@@ -1060,6 +1060,22 @@ Worth: 5 of the 24 moves in the main PC's judge cache set a pack against a joker
 
 The judge only. Test level 1: a test for item 1's reading; its two shops at 12 trials, old against new. Done = 1 measured and decided; 2 to 4 in the docs; 5 and 6 fixed or said in the module's doc.
 
+## Fix-forward after 20a43c7: the Meteor Tag's second hand without a test, and two verdicts in H90 that don't hold (gaps 12 and 21)
+
+Where: any (`crates/core/src/advise.rs` the `tag_meteor` arm, `archetype_outlook`, `run_mix`; docs/design-history.md H90)
+
+_In play: nothing today. It keeps a later change from quietly breaking what a Meteor Tag is worth before a boss that wants another hand._
+
+Worth: small. The Meteor Tag's two hands differ on 3 of 29 saved blind selects that offer it; the rest are texts and a tidy-up. Evidence: the fixtures repo's `reviews/20a43c7-outside-review-evidence/`.
+
+1. The Meteor Tag reads its pack on two hands, this ante's boss's and the run's, and no test fails if it reads one. H90 names FIPKWV7K a2-r4 as the only saved state with two, where the second changes nothing (the ante is safe). The bot's have two more: BAVANG16-5 `a5-r8-038-blind` (The Manacle; the skip gets through the ante 23.9%, 16.1% on one hand) and BAVANG05-8 `a4-r9-033-blind` (The Window; 40.9% and 41.9%). Make the first a fixture or a unit test that fails on one hand, and have docs/design.md's row "Tags, packs and made jokers" say both picks can count.
+2. H90 says 2 of the 12 moved hands were judged better, by H89's judge at the picks' own seed. By H91's (seeds 44 and 45, on 20a43c7) EH6FFRAK a3-r6 is a tie (−0.01% and −0.04%, ± 0.04%) and FHEJG3QR a2-r4 (1791730248027) unclear (−0.35% and +1.83%, ± 0.00%); all 12 read 0 better, 0 worse, 3 tied, 9 unclear. So the hands in a blind show no gain and no harm; what stands for the change is its reason (a boss is met once) and one open pack (F67C37FV a7-r18, +0.044 ± 0.015). Say so in H90.
+3. H90's $60 row (5.42 levels, 23,653; 5.30, 23,267 after $10) is off by its probe, which kept the $22 board's walk: 5.52, 23,963 and 5.40, 23,575, still ×0.984.
+4. The style outlook (`archetype_outlook`) compares styles two antes ahead but takes yours from `hand_mix`, this ante's boss with its rule. The page no longer shows it; an LLM player's text does (`tools/agent_play.py`, "(yours)"). Give it `run_mix`, or drop the mark.
+5. `run_mix` plays 200 rounds that repeat `hand_mix`'s where the boss changes nothing (118 of 854 scanned shops, 76 of them at The Tooth, The Serpent, The Ox and final bosses): reuse it there if it stays one line.
+
+Test level 1, the advice unchanged (snapshot). Done = 1 pinned by a test that fails on one hand, 2 and 3 in H90, 4 and 5 done or dropped.
+
 ## What's left of gap 24: the card a Stone turns back into
 
 Where: any (the owner's saved states)
@@ -1505,7 +1521,7 @@ _In play: at Ante 8's boss, which joker a Verdant Leaf sale should cost, and whe
 
 Worth: 53 of the owner's 2,347 in-blind states (Amber Acorn 17, Cerulean Bell 16, Verdant Leaf 17, Crimson Heart 3); how far a pick moves: not measured.
 
-What's wrong: winning there wins the run, but the round's goals (`LongRun::round_goals`: a dollar, a planet, a card drawn, the jokers' long parts) still value what a win leaves. At Verdant Leaf a grower is charged its long-run worth when sold, another joker nothing. The sale's money is left out by a special case (`sim::leaf_sale`, `play.rs` `leaf_sales`), gap 15's bend of rule 1; a held tarot's deck counts nothing there by `run_ends_here`.
+What's wrong: winning there wins the run, but the round's goals (`LongRun::round_goals`: a dollar, a planet, a card drawn, the jokers' long parts) still value what a win leaves. At Verdant Leaf a grower is charged its long-run worth when sold, another joker nothing. The sale's money is left out by a special case (`sim::leaf_sale`, `play.rs` `leaf_sales`), gap 15's bend of rule 1; a held tarot's deck counts nothing there by `run_ends_here`. The long run's main hand is read without that boss's rule (`run_mix`, H90), though no ante follows it: 2BTAA2XK a8-r21 levels Pair, where Two Pair scores most at Verdant Leaf (28% of the points). With the boss's hand the first four options kept their order, values By Ante 8 moved by up to 3.6%.
 
 1. On the 53 states: how often Best play's pick moves when the goals' long-run parts count nothing.
 2. `round_goals` told whether winning this round ends the run, and there every long-run part none; the special cases go. Any boss past it in endless counts as today.
@@ -1839,7 +1855,7 @@ Worth: every option's price and every sale goes through it. How often it moves a
 
 What's wrong (H90, H84): a $10 price costs ×0.68 of W3VJ9L1D's score by Ante 8 with $22 held, ×0.82 with $35, ×0.98 with $60: paying $10 of $22 leaves 10,738, holding $12 reads 15,814. The interest lost is mostly the game's arithmetic; but the levels the price is taken from (`top_level`) leave out the money the same walk saves past the line, and past the line money held counts every ante where a price counts once. Code: `split_once`, `walk`, `left_base`, `Walk::spare`, `fill_split_with`, `levels_per_ante`.
 
-1. On the owner's saved shops: how often a price's cost by Ante 8 and what holding that much less would cost differ by more than the 3% margin, and what that moves in the rank (`patches/h90-price-walk-2026-12-23.patch`).
+1. On the owner's saved shops: how often a price's cost by Ante 8 and what holding that much less would cost differ by more than the 3% margin, and what that moves in the rank. Print a shop with the fixtures repo's `reviews/20a43c7-outside-review-evidence/price-walk-probe.patch` (compiles on 2c16560): `SCRATCH_TRACE=1`, and `SCRATCH_HELD=<dollars>` for another amount held, one run each. Not H90's own patch: it doesn't compile, and past the line it shows a fall that isn't there (W3VJ9L1D at $50: 15,644, really 15,888).
 2. The levels with nothing bought and the levels a price takes from one walk, without making a planet worth less than now (an earlier try halved it). Read gap 17 "Left", gap 40 and the register rows on one-off money, the walk's leftover and planet levels first.
 3. docs/workflow.md step 4.
 
