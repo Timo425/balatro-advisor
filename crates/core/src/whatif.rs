@@ -604,7 +604,7 @@ pub fn chained_rounds(run: &RunState, data: &GameData) -> Result<Vec<ChainRound>
         ordered: false,
     };
     let mut out = vec![];
-    for bl in run.blinds.iter().filter(|bl| matches!(bl.state.as_str(), "Select" | "Upcoming")) {
+    for bl in run.blinds_to_play() {
         let boss = bl.slot == "Boss";
         let label = if boss { bl.name.clone() } else { format!("{} Blind", bl.slot) };
         // the next round played draws with the Juggle Tags held (as `run`'s odds)

@@ -56,6 +56,7 @@ The long run's money split decided once per growers, whatever the option's editi
 What's left of gap 12: slots, vouchers to come, a tarot's targets in a bigger hand, Wasteful (measured, nothing built)
 What's left of gap 6: the last hand's reach estimates at one resolution
 The shop judge's new play checked with the game: the pack that "beat" the pair was buying the pair too
+The analysis panics on the save between selecting the boss and its first hand (with its parked double)
 
 ## Queue
 
@@ -604,16 +605,6 @@ Prompt:
 Done = the finds combined as the game combines them on the hands they act on, measured and judged, or the numbers recorded in gap 17.
 ```
 
-## The analysis panics on the save between selecting the boss and its first hand
-
-Where: any (one saved state)
-
-_Moved up 2026-12-23 by the direction check: small: a crash, where the page and the bot get no advice._
-
-_Found 2026-11-22 by "Boss rerolls valued and advised…": `analyze` on GA74B7U3's `1792437998038-a8-r23-BlindSelect.jkr` (screen blind_select, the boss's state already Current, nothing scored) panics at `ctx.specs[key_round]` with no specs (advise.rs, the shop-swap rounds; the base build too, so it predates this). Changes nothing valued: the analysis should give the boss's blind, or skip the save._
-
-Worth: one save of 31 sampled; how many such saves the history holds, and what the live page shows on one, not counted.
-
 ## What the live page can't say yet: whether the hand wins the blind, that keeping every joker was tried
 
 Where: any (`tools/page_shot.py` on saved states: a headless Chrome)
@@ -670,17 +661,6 @@ Worth: 260 of the owner's 2,105 saved shop screens own one, on 5 of 53 runs; the
 Fix: read `round_resets.reroll_cost`, the old field where it's missing. Changes valuation: the workflow's step 4 on the shops that own one (`tools/find_saves.py owned:v_reroll_surplus --screen shop`).
 
 Done = the shops ahead cost what the game asks, and every moved pick is explained.
-
-## The advisor crashes on a save taken as the win ante's boss is picked
-
-Where: any (two saved states; no game needed)
-
-_In play: a save caught in the second between picking Ante 8's boss and its first hand gives no advice; whether the live page shows an error or keeps the last screen wasn't looked at._
-
-What's wrong: with that boss `Current` and the screen still the blind select, no round is ahead and there's no next ante, so `ctx.specs` is empty and `advise.rs` `swap_rounds` reads `ctx.specs[0]` ("index out of bounds", at 69fb3b5 too). Seen on the owner's `history/F67C37FV/1792497827724-a8-r22-BlindSelect.jkr` and `history/GA74B7U3/1792437998038-a8-r23-BlindSelect.jkr`: `balatro-advisor analyze --file <jkr>`.
-Worth: 2 of the owner's 685 saved blind selects, both of no use to a player (nothing left to choose).
-
-Done = both analyze without a crash (the boss's round as the round ahead, or no joker values and a note), one of them a fixture.
 
 ## What's left of gap 39: one measure with the shop ranking, the Big Blind's multiplier, the board the Small leaves, an unvalued tag's skip, leaving shops in every walk
 

@@ -2115,10 +2115,10 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             horizon: false,
         });
     }
-    let next = run.blinds.iter().find(|b| matches!(b.state.as_str(), "Select" | "Upcoming")).map(|b| b.slot.clone());
+    let next = run.blinds_to_play().next().map(|b| b.slot.clone());
     // (the next round played draws with the Juggle Tags held, none while one is in play)
     let blind_spec = |bl: &crate::save::BlindSlot| -> Spec { upcoming_spec(bl, run, &fresh_deck, if next.as_ref() == Some(&bl.slot) { run.round_start_tags() } else { 0 }) };
-    let upcoming: Vec<_> = run.blinds.iter().filter(|b| matches!(b.state.as_str(), "Select" | "Upcoming")).collect();
+    let upcoming: Vec<_> = run.blinds_to_play().collect();
     for (i, bl) in upcoming.iter().enumerate() {
         if !(specs.is_empty() && i == 0) && bl.slot != "Boss" {
             continue;
@@ -2203,7 +2203,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         .iter()
         .map(|bl| {
             let spec = overview_specs.iter().find(|(slot, _)| *slot == bl.slot).map(|(_, s)| s);
-            let odds: Option<(f64, Stats)> = if bl.state == "Current" {
+            let odds: Option<(f64, Stats)> = if bl.state == "Current" && run.blind_in_play().is_some() {
                 // In progress: the simulation that starts from the real hand, draw pile and score so far
                 ctx.specs.iter().position(|m| m.in_progress()).map(|i| base_odds[i].clone())
             } else {
@@ -5256,7 +5256,7 @@ fn save_lift(ctx: &Ctx, b: &Board, added: &[&Joker], removed: &[&Joker]) -> (f64
         .iter()
         .filter(|s| s.in_progress())
         .map(|s| s.start.clone())
-        .chain(run.blinds.iter().filter(|bl| matches!(bl.state.as_str(), "Select" | "Upcoming")).map(|bl| blind_from_start(&bl.key, bl.target, run, &ctx.fresh_deck)))
+        .chain(run.blinds_to_play().map(|bl| blind_from_start(&bl.key, bl.target, run, &ctx.fresh_deck)))
         .chain(hz.into_iter().flat_map(|hz| [("bl_small", 1.0), ("bl_big", 1.5)].map(|(key, m)| blind_from_start(key, base * m, run, &ctx.fresh_deck)).into_iter().chain(std::iter::once(ctx.specs[hz].start.clone()))))
         .map(|s| apply_mods(&s, added, removed))
         .collect();
@@ -7275,11 +7275,13 @@ const BOSS_REROLL_COST: f64 = 10.0;
 
 /// Whether a boss reroll can be used on this ante's boss (`this_ante`) or the next ante's, with
 /// the vouchers you hold and `buying` (the one an option buys): Retcon always, Director's Cut
-/// once an ante, not when this ante's boss was rerolled (button_callbacks.lua
+/// once an ante, not when this ante's boss was rerolled; neither on a boss picked at its blind
+/// select, its cards not dealt yet (`RunState::blinds_to_play`) (button_callbacks.lua
 /// `G.FUNCS.reroll_boss_button`; its $10 is the money's walk's, `Scores::with_reroll`)
 fn reroll_usable(run: &RunState, buying: Option<&str>, this_ante: bool) -> bool {
     let has = |k: &str| buying == Some(k) || run.vouchers.iter().any(|v| v == k);
-    has("v_retcon") || has("v_directors_cut") && !(this_ante && run.boss_rerolled)
+    let picked = this_ante && run.blinds_to_play().any(|b| b.slot == "Boss" && b.state == "Current");
+    !picked && (has("v_retcon") || has("v_directors_cut") && !(this_ante && run.boss_rerolled))
 }
 
 /// The voucher a shop option buys, if it's one
@@ -14051,6 +14053,42 @@ mod tests {
         let (n, j) = (normal.long_mult.expect("valued"), jumbo.long_mult.expect("valued"));
         assert!(n >= 1.0 - 1e-9 && j >= n - 1e-9, "skipping ×1.00 ≤ normal ×{n:.4} ≤ jumbo ×{j:.4}");
         assert!(a.heuristics.contains(&STANDARD_NOTE));
+    }
+
+    #[test]
+    fn a_blind_picked_with_no_card_dealt_is_the_blind_ahead() {
+        // The advisor-live mod can save between picking a blind and its first cards: the blind is
+        // Current, the screen still blind select (F67C37FV a8-r22, GA74B7U3 a8-r23, both Amber
+        // Acorn's). It reads as the same blind a moment earlier, on offer, but its boss can't be
+        // rerolled any more. At the win ante no next ante is simulated: its round is the only one
+        let mut on_offer = shop_run(&[("j_joker", None, None)], &[]);
+        (on_offer.shop, on_offer.screen, on_offer.win_ante) = (None, crate::save::Screen::BlindSelect, on_offer.ante);
+        on_offer.vouchers.push("v_directors_cut".into());
+        for (b, state) in on_offer.blinds.iter_mut().zip(["Defeated", "Defeated", "Select"]) {
+            b.state = state.into();
+        }
+        let mut picked = on_offer.clone();
+        let boss = &mut picked.blinds[2];
+        boss.state = "Current".into();
+        picked.current_blind = Some(crate::save::CurrentBlind { key: boss.key.clone(), name: boss.name.clone(), target: boss.target, scored: 0.0, disabled: false, hands_seen: vec![], only_hand: None });
+        let [was, is] = [&on_offer, &picked].map(|r| analyze(r, GameData::bundled(), None, &quick()));
+        let rounds = |a: &Analysis| a.rounds.iter().map(|r| (r.label.clone(), r.blind.clone(), r.p_win, r.in_progress)).collect::<Vec<_>>();
+        assert_eq!(is.rounds.len(), 1, "the boss, no next ante");
+        assert_eq!(rounds(&is), rounds(&was));
+        assert_eq!(is.blinds[2].p_win, was.blinds[2].p_win);
+        assert!(was.blinds[2].reroll.is_some() && is.blinds[2].reroll.is_none(), "the reroll goes once it's picked");
+        assert!(reroll_usable(&on_offer, None, true) && !reroll_usable(&picked, None, true) && reroll_usable(&picked, None, false));
+
+        // The Small Blind picked: the Big Blind and the boss are still behind it, until its cards
+        // are dealt and it's the blind in play
+        for (b, state) in picked.blinds.iter_mut().zip(["Current", "Upcoming", "Upcoming"]) {
+            b.state = state.into();
+        }
+        let to_play = |r: &RunState| r.blinds_to_play().map(|b| b.slot.clone()).collect::<Vec<_>>();
+        assert_eq!(to_play(&picked), ["Small", "Big", "Boss"]);
+        assert!(reroll_usable(&picked, None, true), "the boss behind a picked Small Blind can still be rerolled");
+        picked.screen = crate::save::Screen::SelectingHand;
+        assert_eq!(to_play(&picked), ["Big", "Boss"]);
     }
 
     #[test]

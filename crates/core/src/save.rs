@@ -156,6 +156,16 @@ pub struct ShopRates {
 }
 
 impl RunState {
+    /// This ante's blinds still to play from their start, in order: those on offer or behind it,
+    /// and at a blind select the one you've just picked (button_callbacks.lua `select_blind` makes
+    /// it Current; the screen stays blind select until its first cards are drawn, and the
+    /// advisor-live mod can save in between; what a joker does as a blind is set, Marble Joker's
+    /// Stone card, may be in that save already and counts again). A blind in play isn't one
+    /// (`blind_in_play`).
+    pub fn blinds_to_play(&self) -> impl Iterator<Item = &BlindSlot> {
+        self.blinds.iter().filter(|b| matches!(b.state.as_str(), "Select" | "Upcoming") || (b.state == "Current" && self.screen == Screen::BlindSelect))
+    }
+
     /// The interest this run pays on `money` at `amount` a $5 up to `cap` (`advise::interest`),
     /// none on a deck that pays none (`no_interest`): the one place the cash-out's interest is
     /// read, whatever rate or cap a board or voucher would give it
