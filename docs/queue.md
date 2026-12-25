@@ -633,6 +633,34 @@ Worth: small in count. On the raised blind (I6XKKH65 a5-r11, $7) it decides 2 of
 
 Changes the advice (Best play's goals) but for (d), the page's text. Test level 1.
 
+## A hand for Green Joker, or the dollar it pays left over: does Best play weigh the two right?
+
+Where: any
+After: What's left of gap 17: the shop judge plays an option with the rest of its shop, and past the next ante's boss
+
+_In play: on a blind as good as won, playing another weak hand grows Green Joker by +1 Mult and costs $1 at the cash-out; when you're nearly broke that dollar may be worth more._
+
+Worth: not measured. Shops with a Green Joker held (`tools/find_saves.py owned:j_green_joker --screen shop`, 2026-12-25): the owner's on 11 seeds, the bot's on 6, LLM runs' on 4. How many follow a blind won with weak hands to the last isn't counted. A question, not a shown mistake: one seed raised it.
+
+The example is BAVANG17 (Anaglyph Deck, Gold; 10 hands a blind from Burglar and a rental Blueprint). Sonnet's run (27ad520, `bot/shops/BAVANG17-8`) and the bot's (412d099, `BAVANG17-6`) came to Ante 4's The Manacle with the same jokers, Green Joker at +24 Mult and $1. The advice picked every hand in both, each at a 1.0 chance to win:
+
+| | hands left over | Green Joker after | money after |
+|---|---|---|---|
+| Sonnet's run | 0 | +34 | $3 |
+| the bot's | 5 | +29 | $8 |
+
+The decks differed by about nine cards of 58 (the bot had two more Stones and held a Pluto), and so did the code. Sonnet's run was in debt from Ante 6 on and lost at Ante 8's boss; the bot's won. That isn't shown to come from the hands: Sonnet's run also bought a pack against the advice that gave it another rental, and Nano's run (cd39904, `BAVANG17-7`) left 1 hand at The Manacle and won. Nor is it a pattern of being poor: over the blinds both runs played in Antes 4 to 8, Sonnet's left 13 hands over and the bot's 24, but at Ante 8 it was the bot, with money, that left none.
+
+A won round's value weighs the two against each other (`RoundGoals::value`, sim.rs: `per_hand` times the dollar's weight, against `grown.long` and `grown.ahead`). H107 measured win chance given up for money, not this. "What's left of gap 30" (a) doubts the same dollar from the other side: where you're poor it may read too *high* for this ante's blinds, which would make Best play finish too early, not too late. Read it first, and don't change the dollar in both cards at once.
+
+1. Is it a choice? The logs don't show the cards held, so a faster win may not have been there. Play such blinds on from the saves at their blind select, and count how often Best play passes up a hand that wins sooner at the same chance (needs code of its own; `tools/livecheck.py` can replay the blind in the game).
+2. Is it the right choice? Whole runs are too noisy for a few dollars. From the shop after such a blind, play on with the same simulated rounds twice: as saved, and with k dollars more and Green Joker k Mult smaller (k = the hands step 1 says could have been left over). `gap30_judge` (fixtures repo, `patches/gap30-dollar-weight-2026-12-24/`) already plays a shop on with money added; it needs Green Joker's Mult lowered too. Growth pays late, so read it past the next ante's boss: the `After:` card's longer play. The judge's own play has known limits with growers ("The shop judge's policy reads a held joker as the rounds left it").
+3. Take shops from several seeds, both short of money (under $5, rent to pay) and comfortable, with and without a copy of Green Joker, early and late. The question is whether the answer turns with the money.
+
+Close to it: "What a play leaves Supernova, counted in Best play and judged by real growth", whose judge would test Green Joker's worth by Ante 8 too.
+
+Done = the two sides measured on several seeds, with what Best play itself reads for them beside it. If Best play is wrong one way past the noise, name the part that is and fix it by the workflow; if the noise hides the difference, say how large it could still be and close the card.
+
 ## What's left of gap 10: one pack valuation
 
 Where: any
