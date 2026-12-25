@@ -170,8 +170,8 @@ def pct(x):
 
 
 def board(a, gs):
-    """The run's state as the agent reads it: money, the jokers, what's held, the hands played, the blinds
-    ahead and the advisor's long view."""
+    """The run's state as the agent reads it: money, the jokers, what's held, the hands played, the next
+    blind and the boss, how far the board reaches at the next ante's boss, and the advisor's long view."""
     lines = [f"Ante {gs.get('ante_num')}, round {gs.get('round_num')}, ${gs.get('money')}. "
              f"Jokers {len(a.get('jokers', []))}/{a.get('joker_slots')}."]
     for j in a.get("jokers", []):
@@ -184,12 +184,20 @@ def board(a, gs):
     mix = a.get("hand_mix") or []
     if mix:
         lines.append("Hands played in its simulations: " + ", ".join(f"{h['hand']} {pct(h.get('played'))}" for h in mix[:4]))
-    rows = []
+    rows, later = [], []
     for r in a.get("rounds", []):
-        rows.append(f"{r.get('label')} ({r.get('blind')}) {r.get('target'):.0f}: win {pct(r.get('p_win'))}, "
-                    f"reaches {pct(r.get('reach'))} of the target on average")
+        reach = f"{pct(r.get('reach'))} of the target on average"
+        if r.get("horizon"):  # no win chance: beside this ante's it read as a forecast, and the one that counts
+            # the shops ahead is each option's "next ante" (`option`) and skip-or-play's "next" (`blind`)
+            later.append(f"{r.get('label')}'s boss ({r.get('blind')}) {r.get('target'):.0f}, before anything more is bought: "
+                         f"the board as it is reaches {reach}")
+        else:
+            rows.append(f"{r.get('label')} ({r.get('blind')}) {r.get('target'):.0f}: win {pct(r.get('p_win'))}, reaches {reach}")
     if rows:
-        lines.append("Blinds ahead on the board as it is: " + "; ".join(rows))
+        # (`rounds` has the next blind and the boss: a Big Blind behind the Small isn't in it)
+        lines.append(("The next blind and this ante's boss" if len(rows) > 1 else "This ante's boss")
+                     + " on the board as it is, before anything more is bought: " + "; ".join(rows))
+    lines += later
     o = a.get("outlook") or {}
     if o.get("styles"):
         lines.append(f"Long view (toward the {o.get('target_label')}, {o.get('target'):.0f}; reach now {pct(o.get('now_reach'))}), "
