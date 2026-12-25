@@ -3565,6 +3565,83 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   higher); it now stands in the last shop before the boss, where leaving gives up the rest of the shop.
   Raw runs and scripts: the fixtures repo's `reviews/pool-beside-yours-2026-12-24/`.
 
+### H121
+
+- **Measured 2026-12-25** (gap 17; the queue card "What's left of gap 17: the shop judge ... past the next
+  ante's boss", its step 3; a cloud VM, the judge of 9c016d5): the shop judge played one and two antes further
+  than the next ante's boss. It tells fewer shop choices apart there, not more, so it still stops at the next
+  ante's boss. Nothing changed in the advice or the judge.
+  *How.* Each branch goes on by its policy through the shops after the next ante's boss to the boss one ante
+  on, and two. The rounds and shops before that boss are the same, so every horizon is read off the same
+  trials. The 17 moves of gap 17 were never saved as a list, so 17 choices were taken on the 144 judge shops, three
+  of gap 17's named shops first and the rest by a hash, a set number an ante:
+  the best-ranked tarot, spectral, pack of them or voucher among the advice's top 3 (891e47f) against the
+  best-ranked reroll, joker, Buffoon pack or leaving there, at most 2 a seed (12 seeds), Antes 1-5, 24 trials a
+  policy. Told apart: over two standard errors, the mean of the two policies. "Shopping on": the rest of the
+  shop is played after the option; the other reading walks out after it.
+
+  | chance through | shopping on: told apart | walking out: told apart | mean chance, tarot side / other side (shopping on) |
+  |---|---|---|---|
+  | this boss and the next ante's (the judge as it is) | 4 of 17 | 9 of 17 | 0.400 / 0.432 |
+  | and the boss one ante further | 2 of 17 | 4 of 17 | 0.130 / 0.156 |
+  | and the one two antes further | 0 of 17 | 1 of 17 | 0.022 / 0.028 |
+
+  Shopping on leans to a pack set against a joker or a reroll (the branch that took those never opens the pack after it:
+  the queue's "Fix-forward after 82f7c1c: the shop judge never opens a pack after an option"), at every horizon; walking
+  out doesn't.
+  *Why it tells less.* The judge's player seldom gets that far, so there is little chance left to differ in; and on
+  the 5 shops where a side still has over 0.05 one ante further, 3 are told apart at the next ante's boss and 2
+  after it (mean error 0.026 and 0.042). To the run's end it says nothing: in the 101 branches played toward Ante 8's
+  boss from 4 shops at Antes 1-2 (stopped early, all by the policy "spend"), all read 0.000 through the fifth boss.
+  *Not only that the player gives up.* After this ante's boss the player aims at the next boss's chance alone, so where no joker wins one
+  of its 150 rounds it buys nothing (a board of two jokers walked past seven shops with $11-30). Played again on the 17,
+  12 trials, shopping on, with how much of the target the board reaches counted too:
+
+  | | next ante's boss | one ante further |
+  |---|---|---|
+  | as it is: told apart, mean chance | 3 of 17, 0.404 | 3 of 17, 0.142 |
+  | the aim changed in the shops past the next ante's boss | the same | 2 of 17, 0.143 |
+  | the same, a third policy alone ("cap" without its 5-point bar) | 5 of 17, 0.437 | 3 of 17, 0.159 |
+  | the aim changed in every shop | 5 of 17, 0.423 | 2 of 17, 0.147 |
+
+  "cap" stayed mostly stuck behind its bar, so the third policy is the fairer test. The verdict holds for the aims tried.
+  Why the player falls off is still open: it buys for one boss at a time, keeps a melted joker, and its later shops
+  sell only jokers (no packs, planets, tarots or vouchers); none was tested. The changed aim does play today's judge
+  better (+0.019 ± 0.007 through the next ante's boss over the shops, clearly only for "cap"; ahead on 3 shops, behind on
+  none, no verdict turned round): the queue's "The shop judge's player buys nothing where no joker wins a round".
+  *Time.* One ante further took 21% and 27% longer, two 32% and 40% (the options
+  of 8I93CDBG a4-r9 and BLZMQ7NJ a3-r6, 6 trials, run side by side).
+  *The shops that waited on this,* 24 trials, shopping on, to the next ante's boss and then one ante further:
+  545MMUWQ a2-r4's Buffoon Pack at $18 against leaving -0.005 ± 0.058, +0.013 ± 0.030; LVZ4W3KB a2-r5's reroll at $19
+  -0.008 ± 0.005, +0.021 ± 0.027; Gluttonous Joker at $14 (`shop_gluttonous_spent_below_interest`)
+  -0.009 ± 0.035, -0.008 ± 0.005: none told apart at any horizon. 8I93CDBG a1-r1's Buffoon Pack against Chaos the
+  Clown (Foil): shopping on -0.011 ± 0.029 and -0.022 ± 0.067, not told apart; walking out after it -0.123 ± 0.032 (the
+  -0.136 gap 17 has from before the rest of the shop was played), -0.137 ± 0.069 further on. So most of that
+  verdict was the walking out.
+  *What the player's money does.* Looked for after the choices had been read, not planned: the judge's policies
+  compared on the side that isn't the tarot's. "spend" buys whatever helps and pays for up to 3 rerolls a shop
+  while it can, "cap" pays for rerolls only above the interest cap and buys below it only what adds 5 points or more. On
+  all 21 shops (15 seeds, 24 trials) "cap" is level through the next ante's boss (+0.017 ± 0.015) and ahead one ante further
+  (0.184 against 0.152, +0.032 ± 0.012; by seed +0.038 ± 0.016). A third policy between them says which half does it: rerolls
+  as "cap", buys as "spend" (the 17 shops, 12 trials):
+
+  | | through the next ante's boss | one ante further |
+  |---|---|---|
+  | no paid rerolls below the cap, less "spend" | +0.048 ± 0.017 | +0.028 ± 0.013 |
+  | the 5-point bar on buys on top of that | -0.029 ± 0.010 | -0.002 ± 0.007 |
+
+  So it is the rerolls, not the buys: refusing small buys costs at the next ante's boss and has gained nothing one ante on.
+  The player's rule in every shop, not one reroll, and it rerolls even where nothing could help; later shops sell only
+  jokers, so money has fewer uses there. What it means for the advice's own rerolls at $10-19 isn't measured: the
+  queue's "Spending at $10-19 or saving past $20".
+  *Another reading of the same trials,* the bosses beaten on average instead of the chance to beat them all, tells 8 of 17 apart
+  shopping on (14 walking out) at today's horizon. It asks something else: it pays for this boss where the next is lost
+  anyway. Not taken up.
+  The patch (`BAV_PLAYON_ANTES`, with its test), applying to 70f59f1: the fixtures repo's
+  `patches/judge-antes-2026-12-25.patch`, with the changed aim and the third policy `judge-antes-aim-2026-12-25.patch`; without the
+  settings the judge read two options on two shops the same as before the first, 6 trials each. Logs, the choices and
+  the scripts: `reviews/judge-antes-2026-12-25/`.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6

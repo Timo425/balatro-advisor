@@ -273,7 +273,8 @@ What the runs have shown, each as strong as its series allows:
   ante's chance under 10% reads low (the queue's "What's left of gap 39", (j); its "Skip for
   money now, or live through this ante" is money tags that give up this ante's chance).
 - *Open on a fixture:* `shop_gluttonous_spent_below_interest`, a joker bought at $14 on its By Ante 8
-  alone where the owner would "rather save the economy": pending on gap 17 (gap 40 has the numbers).
+  alone where the owner would "rather save the economy": the judge can't tell the two apart, an ante further
+  neither (gap 40 has the numbers; the queue's "Spending at $10-19 or saving past $20").
 
 **The benchmark** (since 2026-12-05): 25 seeds, `tools/botrun.py --bench` (BAVANG01-25, Anaglyph Deck,
 Gold Stake, 100 simulations, advisor seed 42, no deadline, restart off, labelled `bench-gold-<commit>`,
@@ -580,6 +581,9 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
   - *Shop ranking, skip-or-play and packs:*
     - [H116](design-history.md#h116) 2026-12-25 (gaps 13, 17; D8): leaving first on a tie costs about 1
       point in all against a reroll, never paying for one 9; it stays first.
+    - [H121](design-history.md#h121) 2026-12-25 (gap 17): the shop judge played one and two antes further
+      tells fewer choices apart, so it stays at the next ante's boss. Its player gets further when it pays for no
+      rerolls below the interest cap (looked for afterwards). Nothing built.
     - [H113](design-history.md#h113) 2026-12-25 (gap 27): the bot with and without the charge for an
       eternal's slot, from the same saves: further with it on 4 seeds, a win lost on 1, level on 1; stays.
     - [H111](design-history.md#h111) 2026-12-25 (gaps 17, 23): the shop judge's pair, rest-of-shop and
@@ -3027,6 +3031,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    On P4NKP4S7 a4-r10 the Spectral Pack and a reroll aren't told apart (+0.067 ± 0.018 and +0.051 ±
    0.026 over leaving); walking out the reroll is ahead by 0.040, about three errors: the pack gains
    there by what is bought after it.
+   Played past the next ante's boss (2026-12-25, [H121](design-history.md#h121)): of 17 choices between a tarot,
+   spectral, pack of them or voucher and what stood beside it, 4 are told apart at the next ante's boss, 2 one ante further, 0
+   two further, for a fifth to two fifths more time, and no more with its player's aim made to see how near a boss it can't
+   beat is (one such aim tried). So the judge still stops there, and what a deck change or a voucher is worth after that boss it can't say.
    Not comparable with later verdicts: those before 2026-12-04 (every option walked out after
    itself); before 2026-12-25 those on a board with Chaos the Clown (13 of the 144 judge shops hold
    one), whose free rerolls "cap" didn't take below the cap, and, by less, any with a Buffoon pack, a
@@ -3177,7 +3185,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    with much money a cheap pack or tarot loses to a reroll a player would also take (above), it
    stops at the next ante's boss, short of most of a deck change's or Seed Money's worth, and it
    doesn't count a tarot held for a better moment or a second deck change on one that destroyed
-   or added cards (left unused): queued, "What's left of gap 17"; the walk's own chances still read the screen
+   or added cards (left unused): queued, "The shop judge's policy reads a held joker as the rounds left it"; the walk's own chances still read the screen
    (60 rounds, beside your board's: gap 7); a sale's or a buy's score ratio carries the
    contribution pass's noise (a test near-tie moved within the tie margin: gap 7); a round's
    money is that of the board the option leaves (since 2026-11-30; before, your board's for every
@@ -3453,8 +3461,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    the bot runs showed: $1 rentals bought and picked while poor, $6-9 rent a round by Ante 2, a
    debt for the rest of the run (six broke seeds replayed, the bot bench's history in design-history.md); nor
    interest paid past that boss. Its verdict holds only for what it plays. Fixture
-   `shop_gluttonous_spent_below_interest`'s `pending_expect` waits on a judge that plays past that
-   boss: to it, the buy is a wash (gap 40, 2026-11-22).
+   `shop_gluttonous_spent_below_interest`'s `pending_expect` is still open: to the judge the buy is a wash
+   (gap 40, 2026-11-22), an ante further too (2026-12-25).
 18. **Growth is played for at Best play's own move, the simulated player's finish and its plays
    that cost no pace, in its digs only as this round's points (gap 8), and a joker the projection replaces counts only in this ante's blinds ahead.** Since 2026-10-14 a round's value
    (`RoundGoals::value`) counts what its hands and discards leave the jokers a round changes,
@@ -6024,19 +6032,21 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    levels' later worth, what the money kept buys later, and its interest): the picks end $2.5
    poorer there on average, four of them $5-10. So a joker buy below the interest line on a
    rental-free board is right where the advice makes it and the owner saves, as far as the judge
-   sees, as on 2026-10-24 (gap 17, "Earlier"); a pack or a reroll there is no worse. Left, past
-   the judge's horizon (gap 17's judge that plays further, the queue card "What's left of gap 17:
-   … past the next ante's boss"): the spends the long run alone carries at a sure win now
-   (545MMUWQ a Buffoon Pack at $18, LVZ4W3KB a reroll at $19: the judge −0.001, −0.003), and
+   sees, as on 2026-10-24 (gap 17, "Earlier"); a pack or a reroll there is no worse. Past
+   the judge's horizon: the spends the long run alone carries at a sure win now
+   (545MMUWQ a Buffoon Pack at $18, LVZ4W3KB a reroll at $19: the judge −0.001, −0.003; played an ante further, 2026-12-25, still not told apart,
+   [H121](design-history.md#h121)), and
    fixture `shop_gluttonous_spent_below_interest` (Gluttonous Joker at $14, a rental held; the
    owner: "I'd rather save the economy"): the advice +0.042 over leaving (1.028 against 0.986),
    the judge a wash to the next ante's boss (−0.006 ± 0.004 holding the cap, +0.008 ± 0.015
-   spending; it charged no rent then, on both sides: it does since 2026-11-28, not run on this fixture since), so its `pending_expect` waits on gap 17. Not judged: the 18 shops where the owner
+   spending; it charged no rent then, on both sides: it does since 2026-11-28; run again 2026-12-25, −0.009 ± 0.035, and −0.008 ± 0.005 an ante further), so its `pending_expect` stays open, with the queue's "Spending at $10-19 or saving past $20". Not judged: the 18 shops where the owner
    spent and the advice kept the money. Where the bot's money goes was measured 2026-12-24
    ([H101](design-history.md#h101), `tools/money_ledger.py`): entering Ante 4 it holds $20.2 against
    the owner's $32.0 (412d099's batch, all boards, ±9.6), most of it less income (how much
    leans on two of the owner's runs). The cause is open; candidates are Hermits its packs showed and it
    passed, boards with a rental, fewer blinds played, and spending at $10-19, where it spends about twice
    what the owner does. Whether saving there
-   wins more lies past the next ante's boss, where the judge above stops (the queue's
+   wins more lies past the next ante's boss, where the judge above stops; its player that pays for no rerolls below
+   the interest cap gets further than the one that does (looked for afterwards, 17 shops: +0.048 ± 0.017 through the next
+   ante's boss, +0.028 ± 0.013 one further), and refusing small buys there too costs at the first and gains nothing at the second ([H121](design-history.md#h121); the queue's
    "Spending at $10-19 or saving past $20"; the Hermits have a card too).
