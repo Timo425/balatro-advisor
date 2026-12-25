@@ -2791,6 +2791,83 @@ at the end of this section with the next number.
   Scripts, probes and outputs: the fixtures repo's `patches/gap12-slots-2026-12-25/`; the review that
   corrected the first draft: `reviews/2026-12-25-0015-what-s-left-of-gap-12-*.md`.
 
+### H110
+
+- **Done 2026-12-24** (gap 6; a cloud VM, 4 vCPUs, `hostname` vm; the queue card "What's left of gap
+  6: the last hand's reach estimates at one resolution"). Two parts: the last hand's three estimates
+  at one resolution, and what a higher chance on the blinds at risk would move.
+  **The last hand.** Three estimates meet there: a plan's completions, playing now and the hand a dig
+  leaves. The last one was its average over 4 held draws, taken to reach the score needed for sure
+  when that average did and never when it didn't. Traced on enhanced_1h3d (round 861): three 3s score
+  2871 of the 2976 needed and reach it only when the other Steel card is drawn beside them; one of the
+  4 draws held it, the average came to 1.002 of the need, so every dig that keeps the 3s was worth the
+  whole score needed, all of them tied, and the player threw all else, with it the King that could
+  make them a Full House. Now each is the share of its samples that reach, and the chase counts the
+  hand left at every dig: the cards drawn beside it are seen before the next decision, which plays it
+  where they surely reach (`ScoreEval::sure`: under The Hook whichever cards it takes), so three digs
+  are three chances. A roll isn't seen before playing, nor what The Hook takes, so there the better of
+  playing and digging on counts, as before.
+  *Bench* (20,000 rounds a board, paired, against b0ce603): held_1h3d +2.90 ± 0.18 (53.1 → 56.0%),
+  held_hook_1h3d +0.07 ± 0.10, enhanced, trousers_goad, high_card and enhanced_hook with one hand
+  within 0.05 (21 to 55 rounds differ), the other 23 one-hand boards not a round different; with four
+  hands the 14 boards of those kinds within 0.05 (the other four-hand boards weren't run). Boards The
+  Hook isn't on were run before the last step (`ScoreEval::sure`, less scoring repeated), which gives
+  the same rounds on held, enhanced, trousers_goad and high_card.
+  *enhanced_1h3d's −0.3, not closed, located.* It is −0.31 ± 0.15 on b0ce603 (16 draws against 4), and
+  −0.28 ± 0.15 with the hand left by its share (872 rounds differ; before the chase counted it at
+  every dig). In 483 of the 872 the first decision to differ is one where 4 draws read every plan as
+  hopeless, so the player weighed them in points, and 16 draws gave one of them a chance, which it
+  chased: 4% at the median, under 10% in 436 of them, mostly a flush or a straight flush. Those rounds
+  hold the loss (211 won on 16 draws, 272 on 4); where both chase by reach they win alike (176 and
+  172). A plan with a 4% chance goes ahead there because what the player would do instead, its own
+  discard, counts 0. That valuing that discard would win them back is a hypothesis: drawing its redraw
+  was tried on an earlier version and cost 3.4 times the benchmark's time, plain and straight_easy
+  lower (gap 6).
+  *Tried and not kept* (patches, scripts and outputs: the fixtures repo's
+  `patches/gap6-last-hand-reach-2026-12-24/`): (a) a completion and the hand left each estimated anew
+  at every dig with the held cards the digs before gather (a dig never throws a Steel card or a King
+  Baron reads; what the −0.3 had been put down to), on the version before the chase counted the hand
+  left at every dig: held_1h3d +0.84 ± 0.25, enhanced_1h3d +0.01 ± 0.11, trousers_goad_1h3d +0.00 ±
+  0.09. Counting the hand left at every dig won 0.52 ± 0.09 on held_1h3d with no estimate more, and
+  the patch is still +0.32 ± 0.24 ahead of it there (an earlier build of it, not kept: +0.82 ± 0.32).
+  (b) A completion that falls short leaving the digs after it on, as the hand left does, against
+  b0ce603: high_card_1h3d −0.9 ± 0.2, trousers_goad_1h3d −0.3 ± 0.1 (likely because a made hand that
+  falls short mostly falls short again; not traced). (c) 16 rolls in place of 8 on high_card_1h3d:
+  −0.04 ± 0.18. (d) The hand left estimated without the draws that make the plan (one that does counts
+  in both): held_1h3d −0.12 ± 0.08, held_hook_1h3d −0.08 ± 0.05, the others within 0.03. Not tried:
+  held cards scored exactly over the pile's kinds.
+  *On the owner's saves* (b0ce603 and 70c66fc, the runs in the commit's check lines) the two Best play
+  picks it moves are both on boards that hold a held-card reader and Banner or Mystic Summit, where a
+  hand is read after the burn and beside drawn cards; no bench board and no unit test has both. Seen
+  after the fact, 2 of the 9 such hands; one move is a near tie, the other's judges can't tell.
+  **What a higher chance on the blinds at risk would move** (gap 6, "Blinds at risk": blinds shown at
+  10-90% were won about 11 points more often than shown). A scratch build reads every simulated round
+  higher, the same for every option: a round lost on score counts as won where its total times 1.05,
+  or 1.12, reaches the target (the round itself played as it was), which raised the at-risk blinds by
+  4.7 and 9.6 points on average in the shops, 4.4 and 8.5 at the blind selects. 100 rounds an option,
+  the same draws at each level, code b0ce603; 95 shops with such a blind ahead this ante as their log
+  shows it (read again here, 6 have none; 70 the bot's, 25 the owner's; 42 seeds) and 62 blind selects
+  (55 and 7).
+  *Top picks:* at +10 points 11 of the 95 moved, 6 of them clearly (the old pick no longer tied with
+  the new); at +5, 8 and 4. For scale: the first buy differs somewhere among three seeds in 7-8 of 54
+  shops, ties counted (gap 7, code of 2026-11-13), so in about 1 of 10 from one seed to another.
+  *Skip or play:* at +10, 3 of 62 verdicts changed (two "close" to "skip", one "skip" to "close"); at
+  +5, 1; none went from play to skip or back.
+  *Against the bar set before any result* (in the session only, not pushed; "next to nothing": fewer
+  clear moves than another seed makes, and under about 1% of the measure lost on average by keeping
+  the old pick): the first half holds, 4 and 6% against about 10%, though all the moves, ties too, are
+  as many as a seed's (8 and 12%). The second doesn't, by the letter: 1.4% at both levels. One shop is
+  more than half of it, a run all but lost (BAVANG24 a8-r15, 0.05% to survive the ante, where the
+  ranks are noise); without it, a cut made after seeing it, 0.6% at +5 and 0.5% at +10 (net of moves
+  between tied options that gain; the losses alone, 1.8% and 0.8% at +10). Read as little: the cause
+  wasn't looked for.
+  *Its scope:* a raise the same everywhere tests only a chance read low the same everywhere (overall
+  pessimism, as the economy, rerolls and skips read it), not one read low on one board and not another
+  (a mechanic the simulated player doesn't play to, as the leads under Blackboard and the bosses that
+  turn cards down would be): it says nothing for or against those, and they stay open. Not run: 43
+  shops where only a blind of the next ante is at risk; a raise of this ante's blinds alone, on 32
+  shops only (2 moved, both clearly, that lost run one of them).
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6

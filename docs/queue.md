@@ -54,6 +54,7 @@ Gap 30: the dollar's weight in Best play, measured
 The Hook: one card order for every pair it could take
 The long run's money split decided once per growers, whatever the option's edition (determinism)
 What's left of gap 12: slots, vouchers to come, a tarot's targets in a bigger hand, Wasteful (measured, nothing built)
+What's left of gap 6: the last hand's reach estimates at one resolution
 
 ## Queue
 
@@ -300,38 +301,6 @@ What it changes: the advice where a deck's rule is missing, and the bot only whe
 Not in this card: the Challenge Decks, and other stakes ("The bot at Red Deck White Stake, against balatro-engine-sim").
 
 Done = the table, a clean run on each deck, each missing rule fixed or shown as `not modelled`, and README saying which decks were checked.
-
-## What's left of gap 6: the last hand's reach estimates at one resolution
-
-Where: any (saved shops and blinds, `tests/blind_odds.rs`, bot runs only if path B needs them)
-
-_Moved up 2026-12-23 by the direction check: path A first, its step (a): a blind shown at 10-90% is won about 11 points more often than shown, on 81 of the bot's 287 boss selects and 44 of the owner's 263 logged blinds, so it says whether that misleads shops and skips. A measurement until a pick is shown to move._
-
-_In play: a risky blind is won more often than the page says; why isn't known._
-
-_Amended 2026-12-22 by "Blind odds at risk read low: shown 10-90%, 63% shown and 74% won" and the fix-forward on its reviews (docs/design.md gap 6, "Blinds at risk, 2026-12-22", has every figure). Two separate measurements: blinds shown at 10-90% are won 11.3 ± 4.2 points more often than shown (125 blinds, 51 seeds; standard errors by seed, centered), and on the 106 of them replayed the oracle wins 4.2 ± 0.6 of 100 simulated rounds more than this player (40 rounds a blind for the 15 under a boss that turns cards down). The second is not a share of the first. Best play won 8.5 ± 3.5 points more than this player on the 26 blinds it was replayed on (20 rounds each, on deals of its own), whose games lean 0.9 ± 13. Two leads, looked for after the fact and not diagnosed: the bosses that turn cards down (oracle +8.2 ± 2.0 on 15 blinds, The Fish and The Wheel most, against +3.5 on the rest), and Blackboard (Best play +19 of 100 on 5 blinds of two seeds, mostly at The Psychic; the oracle nothing on the same rounds, +8.5 on all 8 with it held). The tool: `crates/core/tests/blind_odds.rs`; the blinds, outputs and scripts: the fixtures repo's `patches/gap6-blinds-at-risk-2026-12-22/`._
-
-_Found 2026-12-02 by "Simulated player: held_1h3d's loss since the last hand is weighed by reaching the score (gap 6)" (cloud, d0f7636 and 43f76ac) and its reviews._
-
-Worth: the at-risk leads (2026-12-22): 81 of the bot's 287 boss selects (11 of the 81 and 40 of the 287 in LLM runs) and 44 of the owner's 263 logged blinds are shown at 10-90%, where the chance reads about 11 points low; of the 106 replayed, 15 are under a boss that turns cards down and 8 hold Blackboard (owned in 927 of the owner's saved states and 428 of the bot's, on 6 seeds each). How far a pick moves when the chance reads right: not measured. The last hand's resolution: 2,766 of the owner's 6,296 saved states as counted by 2026-12-21 (44%, 24 of 52 runs) hold a board whose score reads held cards (mostly Steel cards), so every round their analysis simulates has such a last hand; 35 of the 88 saved last hands with a discard left are on one. How far what is left moves a pick there: on the bench the boards whose only reader is Steel cards lean slightly lower with 16 draws (enhanced_1h3d −0.3 ± 0.1, trousers_goad_1h3d and enhanced_hook_1h3d −0.1) and a points floor (dropped) took them to +0.3 to +0.4: about that much a one-hand round there; on the owner's saves the commit it comes from moved no Best play pick of 134 blind states and no shop top of 144.
-
-Background:
-```
-balatro-advisor (Rust, this folder): docs/design.md gap 6, paragraph "The round's last hand, 2026-10-29" and its "held_1h3d's −2.7, located" part; the register row `HELD_DRAWS_LAST` (the floor tried and dropped there). On the round's last hand (sim.rs `policy_core`, `reach`), three reach estimates meet at three resolutions: a plan's completions on 16 held draws (`aim_score`), playing now on 8 rolls (`play_reach`), the hand a dig leaves on 4 draws with its average then checked against the score needed (`left_after`, `reached`), not each draw's reach. On a board with random effects that reads held cards a plan takes one roll a held draw (16), playing now 8. enhanced_1h3d lost 0.3 ± 0.1 with 16 draws (at 32 too): plans that read 0 on 4 draws, and went to points, are chased on small chances whose reach leaves out the held cards a later dig gathers. A floor under which every chase is weighed in points (1/16 of the score needed) offset it and was reverted (no test pinned it, and its gate `score::held_read` also holds for Reserved Parking, money only, and one Steel card in the pile, where its every-board losses would show: straight_easy_1h3d −1.9). `held_read` holding for Reserved Parking also makes those boards pay for 16 held draws that change nothing. The last hand's fallback discard is still unvalued. The policy's estimates of decisions asked (`policy_estimates`, used by `decide_unseen`'s face-down choice) have no points fallback, so they and the decision part on such hands. The held draws are gated on `score::held_read`, which also holds for Reserved Parking (money only): 16 draws there change nothing a score reads but cost, and on random boards a completion takes 16 rolls in place of 8 (split `held_individual` into score and money answers in the engine). An isolated `decide_cards` call didn't reproduce one logged round decision until the board's hands/discards/deck count were set (the test `the_last_hand_keeps_a_two_pair_whose_full_house_reaches_with_the_cards_held` sets them).
-```
-
-Prompt:
-```
-1. Where we are now: `git log --oneline -15 origin/main`, `tools/status.py`, docs/owner-view.md, gap 6's paragraph and the register row above.
-2. The at-risk blinds first (the amendment of 2026-12-22). Choose one path, and say why in one line:
-   - Path A, what it moves first (recommended: no pick is known to move, and path B may well end undecided). (a) Measure whether 10-90% blind odds read 5 to 11 points higher move a shop's top pick or a skip-or-play verdict, on saved shops and blind selects that show such a blind (a scratch build that raises the chance; states and seeds counted). When next to nothing moves, record that in gap 6, scoped: a uniform raise tests only a chance read low the same everywhere (overall pessimism, as in the economy, rerolls and skips), not a chance read low on one board and not another (a simulated player's blind spot for a mechanic, such as the Blackboard lead), which it can't rule out; then go to step 3. (b) When picks move, diagnose the two leads on paired deals: the simulated player's moves beside Best play's (`BAV_TRACE` prints Best play's only), the rounds one wins and the other loses (BAVANG10-9 a6-r15 and BAVANG10-10 a6-r17 for Blackboard, and other cards worth holding), the decisions the oracle takes over under The Fish and The Wheel (gap 25 (a) has what was tried). `blind_odds_best_play` serves for paired simulated gaps on the advisor bot's blinds, no more: it can't say why the games were won.
-   - Path B, the cause of the 11 points. First say what could tell the causes apart: the outcomes are one win or loss a blind, from three kinds of player (70 the advisor bot's, 25 the owner's, 11 of LLM runs on one seed), and their standard error is 4.6 points over all 106 (by seed). Then carry growing jokers and held consumables in `best_play_round` (`Carried::set` refuses both), and say how each boss it refuses would be played or that it stays out. Of the 80 blinds left out, 9 can be carried as it is and weren't played (BAVANG02-9 a2-r5, BAVANG11-9 a3-r7, BAVANG17-9 a3-r6, BAVANG17-10 a3-r8, BAVANG09-11 a7-r20, BAVANG02 a3-r4, 9UNV6SQ3 a2-r4 and a2-r6, FP6QM8BX a1-r2), 25 are under such a boss (3.7 of the 80's 11.4 wins more than expected); some of the other 55 hold what no simulated round makes or uses (Judgement, The Fool, 8 Ball, Superposition, Madness). Report what is left for each group left out on its own, and end with a verdict: the cause, or not enough evidence and how many blinds would be.
-   Before building a rule on either path (the cards held shaped for what the score reads, not one joker), say what it can win and what it costs in time. Judge it on the bench and on boards the leads weren't picked from, or at least another `BAV_SEED`.
-3. Then, or if those come to nothing, diagnose before fixing (CLAUDE.md workflow): one budget for the last hand's three reach estimates (or held cards scored exactly over the pile's kinds), `left_after` by each draw's reach, and the reach of a completion counting the held cards a later dig gathers. Measure on the player bench (20,000 rounds a board, paired; BAV_WINS_OUT/BAV_WINS_BEFORE) whether it moves the held-card boards and closes enhanced_1h3d's −0.3, with a `decide_cards` test from a logged enhanced_1h3d last hand. No hand-set floor.
-4. Prove it with CLAUDE.md step 4, the reviewer, update gap 6 and the register, commit with the `simulated player:` prefix and push.
-
-Done = path A's measure of what the odds move recorded in gap 6, with the leads fixed or recorded as not worth it, or path B's verdict (the cause, or not enough evidence); and one resolution for the last hand's reach estimates and enhanced_1h3d's −0.3 closed, or measured and recorded there as not worth it.
-```
 
 ## Does keeping a slot open repay the survival it costs? The eternal slot's charge over whole runs (gap 27)
 
@@ -854,6 +823,24 @@ Prompt:
 
 Done = (a) and (b) fixed, or their counts in gap 32 with why not.
 ```
+
+## What's left of gap 6: why risky blinds are won more often than shown, on the boards the leads name
+
+Where: any (saved blinds, `tests/blind_odds.rs`)
+
+_In play: a risky blind is won more often than the page says; why isn't known._
+
+_Parked 2026-12-24 by "What's left of gap 6: the last hand's reach estimates at one resolution" (its text, with the two paths in full: the fixtures' `reviews/last-hand-reach-2026-12-24/card.md`)._
+
+Worth: small if every board reads low alike: raised by about 5 and 10 points, the at-risk blinds clearly move 4 and 6 of 95 shops' top picks and no verdict between play and skip (docs/design-history.md H110). What a chance read low only on some boards moves: not measured. At risk: 81 of the bot's 287 boss selects and 44 of the owner's 263 logged blinds; of the 106 replayed, 15 are under a boss that turns cards down and 8 hold Blackboard.
+
+What's wrong (docs/design.md gap 6, "Blinds at risk"): blinds shown at 10-90% are won 11.3 ± 4.2 points more often than shown. Two leads, found after the fact: the bosses that turn cards down (the oracle +8.2 ± 2.0 over the simulated player on 15 blinds, The Fish and The Wheel most) and Blackboard (Best play +19 of 100 rounds on 5 blinds of two seeds, the oracle nothing there).
+
+What to do: the simulated player's moves beside Best play's on the same deals, in the rounds one wins and the other loses (BAVANG10-9 a6-r15 and BAVANG10-10 a6-r17 for Blackboard), and the decisions the oracle takes over under The Fish and The Wheel (gap 25 (a) has what was tried). A fix is a rule for what the score reads, not for one joker, judged on boards the leads weren't picked from.
+
+Also left, smaller: no bench board holds a held-card reader with Banner or Mystic Summit, the only boards where the last hand's new estimates moved a saved Best play pick (2 of 9 such hands); add one before the next change to `play_reach`. The rest: gap 6's own "What's left".
+
+Done = each lead either explained by the moves that lose the rounds, with a fix or its worth, or recorded as noise on fresh blinds.
 
 ## What's left of gap 31: a held Aura, a refused use with no move without it, buying with the slots full, a use beside a tag's pack
 

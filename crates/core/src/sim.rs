@@ -2030,32 +2030,82 @@ fn burn_scores(b: &Board, hand: &[Card], play: &[usize]) -> Option<(f64, f64)> {
     Some((now, score::score_eval_with_meta(&none, &meta, &played, &held, info, &mut Unlucky).score))
 }
 
-/// On the round's last hand, playing `play` (cards of `hand`) now as the chase counts a hand
-/// (`reached`): `need` times its share of `Play::mean`'s rolls that reach it, each at the better
-/// of the discards left and none where `burns` (as a plan's completions, `aim_score`)
-fn play_reach(b: &Board, hand: &[Card], play: &[usize], need: f64, burns: bool) -> f64 {
+/// What the hand a dig leaves counts in a chase (`chase`). On the round's last hand: `sure`, the
+/// share of the cards drawn beside it with which it surely reaches the score needed (seen before
+/// the next decision, which then plays it; a draw that also makes the plan counts in both, which
+/// moves nothing measurable: gap 6), and `rest`, what it counts with the others (the score
+/// needed times the rolls that reach it, unknown until it's played). In points, `sure` is 0 and
+/// `rest` its average.
+#[derive(Clone, Copy)]
+struct Left {
+    sure: f64,
+    rest: f64,
+}
+
+impl Left {
+    /// what it counts where the chase, with cards that don't surely reach, is worth `rest`
+    fn or(self, rest: f64, last: Option<f64>) -> f64 {
+        last.map_or(rest, |need| self.sure * need + (1.0 - self.sure) * rest)
+    }
+
+    /// what it counts played
+    fn played(self, last: Option<f64>) -> f64 {
+        self.or(self.rest, last)
+    }
+}
+
+/// On the round's last hand, what playing `played` beside `held` counts (`reached`): the share of
+/// its samples (`reach_samples`) that reach `need`, each at the better of the discards left and
+/// none where `burns` (as a plan's completions, `aim_score`). Surely (`Left::sure`): by what the
+/// play surely scores (`ScoreEval::sure`), whatever is rolled and whichever cards The Hook takes;
+/// a Hook's average that reaches counts in `Left::rest`. Playing now holds only cards it knows; the
+/// hand a dig leaves also `fill` cards drawn from the pile (`ends`: the score reads held cards), a
+/// draw each sample. One sample is enough with neither a roll nor a card to draw.
+fn play_reach(b: &Board, played: &[Card], held: &[Card], need: f64, burns: bool, ends: Option<&Ends>, fill: usize) -> Left {
     let meta = score::BoardMeta::of(b);
-    let played: Vec<Card> = play.iter().map(|&i| hand[i]).collect();
-    let held: Vec<Card> = (0..hand.len()).filter(|i| !play.contains(i)).map(|i| hand[i]).collect();
-    let info = hand::detect(&played, meta.flags);
+    let info = hand::detect(played, meta.flags);
     let none = (burns && b.discards_left > 0).then(|| {
         let mut z = b.clone();
         z.discards_left = 0;
         z
     });
+    // what the play surely scores on one of the boards, and its floor (under The Hook its average)
+    let floor = |z: &Board, with: &[Card], r: &mut Watched<Unlucky>| {
+        let x = score::score_eval_with_meta(z, &meta, played, with, info, r);
+        (x.sure, x.score)
+    };
+    let quiet = || Watched { rolls: Unlucky, asked: false };
+    let mut w = quiet();
+    let first = floor(b, held, &mut w);
+    // rolls that can't raise the score (they pay money) aren't sampled
+    let random = w.asked && score::score_eval_with_meta(b, &meta, played, held, info, &mut crate::engine::Lucky).score > first.1;
+    let draws = ends.filter(|_| fill > 0);
+    let n = if random || draws.is_some() { reach_samples(ends) } else { 1 };
     let mut rolls = Rng::new(0x6d65616e);
-    let mut w = Watched { rolls: Unlucky, asked: false };
-    let floor = score::score_eval_with_meta(b, &meta, &played, &held, info, &mut w).score;
-    let n = if w.asked { MEAN_ROLLS } else { 1 };
-    let hits = (0..n)
-        .filter(|_| {
-            let same = rolls.clone();
-            let x = if w.asked { score::score_eval_with_meta(b, &meta, &played, &held, info, &mut rolls).score } else { floor };
-            let y = none.as_ref().map_or(x, |z| x.max(score::score_eval_with_meta(z, &meta, &played, &held, info, &mut same.clone()).score));
-            y >= need
-        })
-        .count();
-    need * hits as f64 / n as f64
+    let mut with = Vec::with_capacity(held.len() + fill);
+    with.extend_from_slice(held);
+    // samples that reach whatever is rolled, and those that reach on their roll
+    let (mut sure, mut hits) = (0, 0);
+    // the two boards' floors, worked out once where no card is drawn
+    let mut floors = (first, none.as_ref().map(|z| floor(z, held, &mut quiet())));
+    for s in 0..n {
+        if let Some(e) = draws {
+            with.truncate(held.len());
+            e.draw_into(&[], fill, s, &mut with);
+            floors = (floor(b, &with, &mut quiet()), none.as_ref().map(|z| floor(z, &with, &mut quiet())));
+        }
+        let (now, burnt) = floors;
+        // the better of the two boards, on the same roll
+        let mut same = rolls.clone();
+        let rolled = |z: &Board, r: &mut Rng| score::score_eval_with_meta(z, &meta, played, &with, info, r).score;
+        let x = if random { rolled(b, &mut rolls) } else { now.1 };
+        if now.0 >= need || burnt.is_some_and(|y| y.0 >= need) {
+            sure += 1;
+        } else if x >= need || none.as_ref().zip(burnt).is_some_and(|(z, y)| (if random { rolled(z, &mut same) } else { y.1 }) >= need) {
+            hits += 1;
+        }
+    }
+    Left { sure: sure as f64 / n as f64, rest: if sure < n { need * hits as f64 / (n - sure) as f64 } else { 0.0 } }
 }
 
 /// The heuristic play/discard policy (labelled as a heuristic everywhere it shows):
@@ -2251,7 +2301,7 @@ fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
     // for its discard (`dig_board`), as a dig's is charged to the chase
     let spent_cell = std::cell::OnceCell::new();
     let spent = || *spent_cell.get_or_init(|| spent_by(b, hand, toss(), &best.cards));
-    let round = ChaseRound { pile: deck.len(), size, hands, discards, need, best: best.mean, later, on_pace, takes: score::hook_takes(b, size), stays: 0, lift: 1.0, spent: 1.0, last, now: last.map_or(0.0, |n| play_reach(b, hand, &best.cards, n, burns)) };
+    let round = ChaseRound { pile: deck.len(), size, hands, discards, need, best: best.mean, later, on_pace, takes: score::hook_takes(b, size), stays: 0, lift: 1.0, spent: 1.0, last, now: last.map_or(0.0, |n| play_reach(b, &best_played, &best_held, n, burns, ends, 0).played(last)) };
     // the first dig for each plan (`dig_for`), and the hand it leaves (its best play: what a
     // failed chase is left with)
     type Dig = Option<(Vec<usize>, bool)>;
@@ -2293,16 +2343,21 @@ fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
     // the screen: there every plan gets the full estimate, as one completion can't tell its share
     let quick_of = |k: usize| if last.is_some() { full_of(k) } else { *quick[k].get_or_init(|| aim_quick(board_of(k), &all[k], hand, &kept_of(k), ends)) };
     // the hand a dig throwing `thrown` leaves, played: its best play's average on the board the
-    // dig leaves (`on`; `moved`: not `b`)
-    let left_after = |thrown: &[usize], on: &Board, moved: bool| -> f64 {
+    // dig leaves (`on`; `moved`: not `b`), or on the last hand its share that reaches the score
+    // needed (`play_reach`), as the plans and playing now are counted there
+    let left_after = |thrown: &[usize], on: &Board, moved: bool| -> Left {
         let rest: Vec<usize> = (0..hand.len()).filter(|i| !thrown.contains(i)).collect();
-        parts.best(&rest).map_or(0.0, |p| {
+        parts.best(&rest).map_or(Left { sure: 0.0, rest: 0.0 }, |p| {
             let played: Vec<Card> = p.cards.iter().map(|&i| hand[i]).collect();
             let held: Vec<Card> = rest.iter().filter(|i| !p.cards.contains(i)).map(|&i| hand[i]).collect();
+            if let Some(need) = last {
+                let fill = if thrown.is_empty() { 0 } else { size.saturating_sub(rest.len()) };
+                return play_reach(on, &played, &held, need, burns, ends, fill);
+            }
             // its average on the board the dig leaves: the search's, by what that board's
             // score of it is to this one's
             let mean = if moved { p.mean * ratio(b, on, &played, &held) } else { p.mean };
-            match ends {
+            let rest = match ends {
                 // the cards drawn after the dig held beside its play, on `HELD_DRAWS` draws
                 Some(e) if !thrown.is_empty() => {
                     let count = e.size.saturating_sub(rest.len());
@@ -2322,10 +2377,11 @@ fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
                     mean + drawn - own
                 }
                 _ => mean,
-            }
+            };
+            Left { sure: 0.0, rest }
         })
     };
-    let left: Vec<std::cell::OnceCell<f64>> = all.iter().map(|_| std::cell::OnceCell::new()).collect();
+    let left: Vec<std::cell::OnceCell<Left>> = all.iter().map(|_| std::cell::OnceCell::new()).collect();
     let left_of = |k: usize| *left[k].get_or_init(|| left_after(dig_of(k).as_ref().map_or(&[][..], |d| &d.0[..]), board_of(k), moved(k)));
     // each plan's chase (`chase`): with the lesser plans it keeps alive (a lesser hand whose
     // cards it keeps), always on their full estimate (a middle completion can be far off: a
@@ -2372,7 +2428,11 @@ fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
                 return 0.0;
             }
             match last {
-                Some(n) => play_reach(b, hand, v, n, burns),
+                Some(n) => {
+                    let played: Vec<Card> = v.iter().map(|&i| hand[i]).collect();
+                    let held: Vec<Card> = (0..hand.len()).filter(|i| !v.contains(i)).map(|i| hand[i]).collect();
+                    play_reach(b, &played, &held, n, burns, ends, 0).played(last)
+                }
                 None => mean_score(b, hand, v, f64::NEG_INFINITY) + (hands - 1).max(0) as f64 * later,
             }
         };
@@ -2396,7 +2456,7 @@ fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
             if h <= 0 {
                 return play_value(v);
             }
-            let stay = reached(left, last) + (h - 1) as f64 * later * lift;
+            let stay = left.played(last) + (h - 1) as f64 * later * lift;
             if v.is_empty() {
                 return stay;
             }
@@ -3380,11 +3440,11 @@ const ON_PACE_MARGIN: f64 = 0.5;
 /// best play, but on the round's last hand. On the round's last hand (one hand left, a discard to dig with) the round is that
 /// hand alone, so only reaching the score still needed counts: every hand it can end with is
 /// worth that score when it reaches it and nothing when it doesn't (`reached`; the caller's
-/// `score` and `lesser` come measured so, their share of completions that reach it), playing
-/// now by its share of rolls that reach it (`ChaseRound::now`, `play_reach`: no `spent` is
-/// charged there) and the hand a failed chase leaves by its average; a lesser plan ends the
-/// chase when its completion reaches it.
-fn chase(aim: &Aim, score: f64, left: f64, lesser: &[(&Aim, f64)], r: &ChaseRound) -> Chase {
+/// `score`, `left` and `lesser` come measured so, their share of samples that reach it), as is
+/// playing now (`ChaseRound::now`, `play_reach`: no `spent` is charged there); a lesser plan ends
+/// the chase when its completion reaches it, and so does the hand a dig leaves, at every dig,
+/// where the cards drawn beside it surely reach it (`Left::sure`: they're seen before the next).
+fn chase(aim: &Aim, score: f64, left: Left, lesser: &[(&Aim, f64)], r: &ChaseRound) -> Chase {
     // the hand's slots a dig refills: all but the cards it holds back (`stays`)
     let room = r.size.saturating_sub(r.stays);
     let t = room.saturating_sub(aim.keep.len()).min(5);
@@ -3403,13 +3463,13 @@ fn chase(aim: &Aim, score: f64, left: f64, lesser: &[(&Aim, f64)], r: &ChaseRoun
     let later = r.later * r.lift;
     // the round's last hand: a hand counts the score needed when it reaches it, else nothing
     let last = r.last;
-    let left = reached(left, last);
     // the hands left at dig s (a junk hand once the discards are gone)
     let hands_at = |s: usize| if s as i64 >= r.discards { r.hands - (s as i64 - r.discards) } else { r.hands };
-    // playing on at dig s instead of digging (at the first, charged the policy's own discard)
+    // playing on at dig s instead of digging (at the first, charged the policy's own discard; at a
+    // later one with cards that don't surely reach the score needed, else it has been played)
     let stay = |s: usize| {
         let h = hands_at(s) as f64;
-        if s == 0 && last.is_some() { r.now } else if s == 0 { (r.best + (h - 1.0) * r.later) * r.spent } else { left + (h - 1.0) * later }
+        if s == 0 && last.is_some() { r.now } else if s == 0 { (r.best + (h - 1.0) * r.later) * r.spent } else { left.rest + (h - 1.0) * later }
     };
     let mut out = Chase { value: stay(0), go: false };
     // the chase from the next dig on, when the policy goes on with it
@@ -3441,7 +3501,7 @@ fn chase(aim: &Aim, score: f64, left: f64, lesser: &[(&Aim, f64)], r: &ChaseRoun
             stop += miss * q * ends(*sc);
             miss *= 1.0 - q;
         }
-        let mut value = hit * ends(score) + (1.0 - hit) * (stop + miss * next.unwrap_or_else(|| stay(s + 1)));
+        let mut value = hit * ends(score) + (1.0 - hit) * (stop + miss * left.or(next.unwrap_or_else(|| stay(s + 1)), last));
         // a junk hand is a played hand: the press-play step then discards from the cards held
         // (the plan's, those kept for their held value and the rest the junk hand, of up to 5,
         // leaves), the plan's among them; the plan goes on only when none of its cards is
@@ -3451,7 +3511,7 @@ fn chase(aim: &Aim, score: f64, left: f64, lesser: &[(&Aim, f64)], r: &ChaseRoun
             let held = r.size - r.size.saturating_sub(aim.keep.len() + r.stays).min(5);
             let k = r.takes.min(held);
             let spared = comb(held.saturating_sub(aim.keep.len()), k) / comb(held, k).max(1.0);
-            value = spared * value + (1.0 - spared) * stay(s + 1);
+            value = spared * value + (1.0 - spared) * left.or(stay(s + 1), last);
         }
         // the margin is in points: on the last hand the values are the score needed times a
         // chance, so none there
@@ -3629,6 +3689,15 @@ const HELD_DRAWS: usize = 4;
 /// estimate (heuristic, in the register; 8 draws −1.2 and 16 +0.2 points against 736d196 on
 /// held_1h3d, 32 as 16)
 const HELD_DRAWS_LAST: usize = 16;
+
+/// The samples (a draw of held cards, a roll) an estimate of reaching the score needed on the
+/// round's last hand is made of: a plan's completions (`aim_score`; more where it has more
+/// completions, each taking one at least), playing now and the hand a dig leaves (`play_reach`).
+/// `HELD_DRAWS_LAST` when the score reads held cards (`ends`), else the rolls an average takes.
+/// Which held cards The Hook takes isn't sampled: a sample is their average (gap 15)
+fn reach_samples(ends: Option<&Ends>) -> usize {
+    if ends.is_some() { HELD_DRAWS_LAST } else { MEAN_ROLLS }
+}
 
 /// The cards held beside a plan's completion `cards`: `kept` (what its dig leaves in hand beside
 /// the plan) and `rest` (the plan's cards beyond the five played), and, when the score reads held
@@ -3879,13 +3948,13 @@ fn aim_score(b: &Board, aim: &Aim, hand: &[Card], held: &[usize], ends: Option<&
     let per = if random { MEAN_ROLLS.div_ceil(all.len()) } else { 1 };
     // with drawn cards held, every completion one draw at least, and every one of the
     // `HELD_DRAWS` draws used (`HELD_DRAWS_LAST` on the last hand)
-    let draws = if last.is_some() { HELD_DRAWS_LAST } else { HELD_DRAWS };
+    let draws = if last.is_some() { reach_samples(ends) } else { HELD_DRAWS };
     let per = if ends.is_some() { per.max(draws.div_ceil(all.len())) } else { per };
     let (mut total, mut weight) = (0.0, 0.0);
     let mut s = 0;
     for (k, ((cards, w, rest), &info)) in all.iter().zip(&infos).enumerate() {
         for r in 0..per {
-            // every plan on the same draws (the hand a dig leaves on the first `HELD_DRAWS`)
+            // every plan on the same draws (the hand a dig leaves too, on the last hand; in points on the first `HELD_DRAWS`)
             held_beside_into(aim, hand, cards, rest, &kept, ends, s % draws, &mut held_buf);
             s += 1;
             let same = random.then(|| rolls.clone());
@@ -7321,12 +7390,49 @@ mod tests {
         let floor = score::score(&b, &played, &held, &mut Unlucky, false).score;
         let top = score::score(&b, &played, &held, &mut crate::engine::Lucky, false).score;
         let need = (floor + top) / 2.0;
-        let v = play_reach(&b, &hand, &play, need, false);
+        let v = play_reach(&b, &played, &held, need, false, None, 0).played(Some(need));
         assert!(v > 0.0 && v < need, "{floor} {top} {v}");
         let plain = sample_board(&["j_joker"]);
         let x = score::score(&plain, &played, &held, &mut Unlucky, false).score;
-        assert_eq!(play_reach(&plain, &hand, &play, x, false), x);
-        assert_eq!(play_reach(&plain, &hand, &play, x + 1.0, false), 0.0);
+        assert_eq!(play_reach(&plain, &played, &held, x, false, None, 0).played(Some(x)), x);
+        assert_eq!(play_reach(&plain, &played, &held, x + 1.0, false, None, 0).played(Some(x + 1.0)), 0.0);
+        // The Hook takes 2 of the cards held, two of them Steel: its average over the sets it could
+        // take reaches the average, but the play doesn't surely
+        let mut hook = sample_board(&["j_joker"]);
+        hook.blind.key = "bl_hook".into();
+        let held = Card::parse_list("KD:steel 9C:steel 7S 5H 3D 2C").unwrap();
+        let o = score::score(&hook, &played, &held, &mut Unlucky, false);
+        assert!(o.sure < o.score, "{} {}", o.sure, o.score);
+        let v = play_reach(&hook, &played, &held, o.score, false, None, 0);
+        assert_eq!((v.sure, v.rest), (0.0, o.score));
+        assert_eq!(play_reach(&hook, &played, &held, o.sure, false, None, 0).sure, 1.0);
+    }
+
+    #[test]
+    fn on_the_last_hand_a_dig_leaves_its_share_of_draws_that_reach() {
+        // A last hand the bench's enhanced_1h3d played (round 861 of seed 42): three 3s score
+        // 2871 of the 2976 needed with the Steel Queen held, and reach it only when the other
+        // Steel card (the Jack) is drawn beside them. A dig that keeps them leaves a hand that
+        // reaches on few draws. By its average over 4 draws it read as sure to, so every such dig
+        // was worth the whole score needed and the player threw all else, the King of its Full
+        // House with it
+        let mut deck = standard_deck();
+        for t in ["3S:bonus", "3H:bonus:goldseal", "3C:bonus", "3D:bonus", "KH:glass", "7C:glass", "9D:glass", "QS:steel", "JD:steel", "5H:mult", "TC:mult", "8D:goldseal", "AS:blue"] {
+            let c = Card::parse(t).unwrap();
+            *deck.iter_mut().find(|d| d.rank == c.rank && d.suit == c.suit).unwrap() = c;
+        }
+        deck.extend(Card::parse_list("3H 3C").unwrap());
+        let hand = Card::parse_list("TC:mult 3D:bonus 3C:bonus KS 2D 3C 4S QS:steel").unwrap();
+        for c in &hand {
+            let i = deck.iter().position(|d| d == c).unwrap();
+            deck.remove(i);
+        }
+        let b = sample_board(&["j_jolly", "j_duo", "j_joker"]);
+        let (need, all_else) = (2976.0, vec![0, 3, 4, 6]);
+        let v = policy_estimates(&b, &hand, &deck, 1, 3, need, 8, None, true, &[Action::Discard(all_else.clone())]);
+        assert!(v[0] > 0.0 && v[0] < 0.9 * need, "{v:?}");
+        let Action::Discard(d) = decide_cards(&b, &hand, &deck, 1, 3, need, 8, true) else { panic!("it digs") };
+        assert_ne!(d.iter().copied().collect::<std::collections::BTreeSet<_>>(), all_else.into_iter().collect(), "{d:?}");
     }
 
     #[test]
@@ -7922,38 +8028,44 @@ mod tests {
             keep: vec![0, 1, 2, 3],
             groups: groups.iter().map(|&n| (standard_deck()[..n].to_vec(), 1)).collect(),
         };
+        let pts = |rest: f64| Left { sure: 0.0, rest };
         let round = |best: f64, need: f64, discards: i64| ChaseRound { pile: 44, size: 8, hands: 4, discards, need, best, later: best, on_pace: best * 4.0 >= need, takes: 0, stays: 0, lift: 1.0, spent: 1.0, last: None, now: 0.0 };
         // one card away, 5 fits: one dig makes it 39% of the time, too little on its own to
         // beat playing on, but the policy digs again after a miss, so six digs make it nearly
         // always: worth chasing (a chase decided on one dig's odds would never start)
         let one = aim(&[5]);
         assert!((aim_odds(&one, 44, 8, 1) - 0.394).abs() < 0.01);
-        let c = chase(&one, 8652.0, 74.0, &[], &round(3312.0, 21360.0, 3));
+        let c = chase(&one, 8652.0, pts(74.0), &[], &round(3312.0, 21360.0, 3));
         assert!(c.go && c.value > 4.0 * 3312.0, "{}", c.value);
         // with no discard every dig is a junk hand, a hand the board doesn't grow on: chased
         // when a later hand is worth what this one is, not when the board grows (a later hand
         // played on worth 2.5 times this one)
-        let junk = |later: f64| chase(&one, 20000.0, 74.0, &[], &ChaseRound { later, ..round(3312.0, 21360.0, 0) }).go;
+        let junk = |later: f64| chase(&one, 20000.0, pts(74.0), &[], &ChaseRound { later, ..round(3312.0, 21360.0, 0) }).go;
         assert!(junk(3312.0) && !junk(2.5 * 3312.0));
         // on the round's last hand, on pace (its best play reaches the score needed on half its
         // rolls): three digs make it about 78% of the time, which beats playing now's 50%; the
         // on-pace margin, half a best play in points, isn't asked there
         let last = ChaseRound { hands: 1, on_pace: true, last: Some(1000.0), now: 500.0, ..round(1200.0, 1000.0, 3) };
-        let c = chase(&one, 1000.0, 0.0, &[], &last);
+        let c = chase(&one, 1000.0, pts(0.0), &[], &last);
         assert!(c.go && c.value > 700.0 && c.value < 500.0 + ON_PACE_MARGIN * 1200.0, "{}", c.value);
+        // the hand its dig leaves reaches with a quarter of the draws beside it: each of the
+        // three digs draws anew, and the round is won at whichever draws them or makes the plan
+        let d = chase(&one, 1000.0, Left { sure: 0.25, rest: 0.0 }, &[], &last);
+        let miss = (1.0 - c.value / 1000.0) * 0.75f64.powi(3);
+        assert!((d.value - 1000.0 * (1.0 - miss)).abs() < 1e-6, "{} {}", d.value, c.value);
         // a junk hand is a played hand: The Hook then discards 2 of the 4 cards held, the plan's
         // own, so with no discard it isn't chased; with discards, the digs after them count less
-        let hook = |discards: i64| chase(&one, 20000.0, 74.0, &[], &ChaseRound { takes: 2, ..round(3312.0, 21360.0, discards) });
+        let hook = |discards: i64| chase(&one, 20000.0, pts(74.0), &[], &ChaseRound { takes: 2, ..round(3312.0, 21360.0, discards) });
         assert!(!hook(0).go, "{}", hook(0).value);
         // with 2 cards kept for their held value the junk hand plays 2, so 6 are held and the
         // plan's 4 are spared 1 time in 15 (and a dig draws 2 cards, not 4: they take its slots)
-        let kept = chase(&one, 20000.0, 74.0, &[], &ChaseRound { takes: 2, stays: 2, ..round(3312.0, 21360.0, 0) });
+        let kept = chase(&one, 20000.0, pts(74.0), &[], &ChaseRound { takes: 2, stays: 2, ..round(3312.0, 21360.0, 0) });
         assert!(kept.value > hook(0).value, "{} {}", kept.value, hook(0).value);
-        let plain = chase(&one, 20000.0, 74.0, &[], &round(3312.0, 21360.0, 3));
+        let plain = chase(&one, 20000.0, pts(74.0), &[], &round(3312.0, 21360.0, 3));
         assert!(hook(3).go && hook(3).value < plain.value, "{} {}", hook(3).value, plain.value);
         // cards held back for their held value take slots a dig would refill: with 2 of them a
         // dig draws 2 cards, not 4, and the plan is worth less (without The Hook too)
-        let held_back = chase(&one, 20000.0, 74.0, &[], &ChaseRound { stays: 2, ..round(3312.0, 21360.0, 3) });
+        let held_back = chase(&one, 20000.0, pts(74.0), &[], &ChaseRound { stays: 2, ..round(3312.0, 21360.0, 3) });
         assert!(held_back.value < plain.value, "{} {}", held_back.value, plain.value);
         // two cards away, 3 fits each, with 1 discard: the rule before took every dig left
         // (the discard and 3 junk hands) as spent on it (56%, × score × 2 against the best × 4)
@@ -7966,23 +8078,23 @@ mod tests {
         assert_eq!(aim_odds(&two, 44, 5, 4), 0.0);
         assert!(aim_odds(&two, 44, 6, 4) > 0.0);
         assert!(p * 1000.0 * 2.0 > 180.0 * 4.0, "{p}");
-        let c = chase(&two, 1000.0, 20.0, &[], &round(180.0, 876.0, 1));
+        let c = chase(&two, 1000.0, pts(20.0), &[], &round(180.0, 876.0, 1));
         assert!(!c.go && c.value < 180.0 * 4.0, "{}", c.value);
         // the lesser hand its cards make on the way (a Flush on pace) is where it often ends,
         // and is valued there
         let flush = Aim { family: None, hand: HandType::Flush, keep: vec![0, 1, 2, 3], groups: vec![(standard_deck()[10..19].to_vec(), 1)] };
-        let with = chase(&two, 1000.0, 20.0, &[(&flush, 300.0)], &round(180.0, 876.0, 1));
+        let with = chase(&two, 1000.0, pts(20.0), &[(&flush, 300.0)], &round(180.0, 876.0, 1));
         assert!(with.value > c.value, "{} {}", with.value, c.value);
         // a later hand played on after the first dig, on the board its discard leaves (`lift`):
         // one that lowers it (Green Joker's Mult) makes the one-away chase worth less, one that
         // raises it (Hit the Road's Jack) the two-away one worth more; playing on now stays
-        let lifted = |a: &Aim, lift: f64, sc: f64, left: f64, r: ChaseRound| chase(a, sc, left, &[], &ChaseRound { lift, ..r }).value;
+        let lifted = |a: &Aim, lift: f64, sc: f64, left: f64, r: ChaseRound| chase(a, sc, pts(left), &[], &ChaseRound { lift, ..r }).value;
         let base = round(3312.0, 21360.0, 3);
         assert!(lifted(&one, 0.5, 8652.0, 74.0, base) < lifted(&one, 1.0, 8652.0, 74.0, round(3312.0, 21360.0, 3)));
         assert!(lifted(&two, 2.0, 1000.0, 20.0, round(180.0, 876.0, 1)) > c.value);
         // a discard's count (Banner's Chips) on both sides: a chase a dig's ×0.8 stops goes
         // when playing on is charged the same discard (`spent`)
-        let counted = |spent: f64| chase(&one, 0.8 * 5200.0, 74.0, &[], &ChaseRound { lift: 0.8, spent, ..round(3312.0, 21360.0, 3) }).go;
+        let counted = |spent: f64| chase(&one, 0.8 * 5200.0, pts(74.0), &[], &ChaseRound { lift: 0.8, spent, ..round(3312.0, 21360.0, 3) }).go;
         assert!(!counted(1.0) && counted(0.8));
     }
 
