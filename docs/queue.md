@@ -324,7 +324,9 @@ Related: "What's left of gap 39" ((j), and (c) on the rent), "Skip-or-play's kep
 
 Worth: every blind select skip-or-play shows; how many verdicts it would move isn't measured.
 
-Done = a short written answer: what a missed shop is worth, whether the advice leaves it out where it matters, and how many saved verdicts that would turn. What's worth building becomes a card of its own; the rest is closed with the reason.
+Not part of this card: building a judge of skip verdicts. First answer all that can be told without one. If something still needs it, say in "What's left of gap 39" what it would have to play out and whether the noise would allow it (H121: the shop judge played one boss further told fewer choices apart).
+
+Done = a short written answer, an entry in docs/design-history.md with gap 39 saying the result, also when it is "can't be told": what a missed shop is worth, whether the advice leaves it out where it matters, and how many saved verdicts that would turn. What's worth building becomes a card of its own; the rest is closed with the reason.
 
 ## Skip-or-play values the Coupon, Orbital and Top-up Tags, and the Meteor Tag's planet odds (gap 21)
 
@@ -579,7 +581,7 @@ Leads, not steps:
 
 Related: "What's left of gap 13 (a)", "The bot rerolls the boss where the advice says". By Ante 8 read against the final bosses was measured and not built (H100). Worth: not measured beyond the count above.
 
-Done = a short written answer: what separates these runs, which of it the advice could do better, each with how often it comes up and what it might be worth. What's worth building becomes a card of its own; the rest is closed with the reason. No rule for a single joker or boss.
+Done = a short written answer, an entry in docs/design-history.md with the gap it belongs to saying the result, also when it is "leave it as it is": what separates these runs, which of it the advice could do better, each with how often it comes up and what it might be worth. What's worth building becomes a card of its own; the rest is closed with the reason. No rule for a single joker or boss.
 
 ## Found along the way
 
