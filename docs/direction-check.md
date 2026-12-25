@@ -91,3 +91,4 @@ A chat adds its card's title here in the commit that finishes it.
 - Boards that meet a boss that doesn't suit them: how could the advice handle it better? (measured, left as it is; The Serpent's draw is a card)
 - Skipping blind after blind: does the advice count what the missed shops cost the build? (measured, nothing built)
 - Before the next LLM batch: the next ante's chance on the board as it is reads like a forecast
+- Skip both blinds to keep the Juggle Tags for the boss: the advice only counts them on the next blind (gap 39)

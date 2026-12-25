@@ -95,8 +95,7 @@ verdict on the advice. As of 2026-10-24 the bot:
   pack ("held, BalatroBot can't use it with a pack open": use.lua takes a blind or a shop, and no
   shop comes after a tag's pack; counted since 2026-12-22, one that needs cards in hand only where
   the pack deals a hand), a pack
-  pick that goes on cards whose value names none ("no cards named"), a skip whose tag is not
-  valued at all (Foil, Double, Juggle on a Small blind…), and a blind whose analysis failed: it
+  pick that goes on cards whose value names none ("no cards named"), and a blind whose analysis failed: it
   plays (an analysis past `ANALYSIS_TIMEOUT_S`, 90 minutes, 300 s until 2026-12-23, counts as failed there; anywhere else it
   ends the run, logged as "errors", as a 20-card hand at The Mark did, 2026-11-19). With
   `--deadline S` each analysis answers by about S seconds with what it has then (the advisor's
@@ -1523,13 +1522,14 @@ def open_pack(sims, log):
 # Charm's and Ethereal's packs, valued as their best pick with its targets, advise.rs's
 # skip-or-play block, are opened and picked from as `open_pack` follows them). A tag the advisor
 # doesn't value at all (`valued` false) gets no verdict ("not modelled", since 2026-11-17), so
-# the bot plays.
+# the bot plays, but where the Juggle Tags held for the boss put skipping ahead without the tag:
+# "skip", followed as any other.
 TAGS_NOT_FOLLOWED = {}
 
 
 def blind_select(args, log, skips, a=None):
     """Skips the blind on deck when the advisor's skip-or-play says skip (the blind's `skip`:
-    `verdict` skip, play, close within 3%, or "not modelled" for a tag it doesn't value), else
+    `verdict` skip, play, close, or "not modelled" for a tag it doesn't value), else
     selects it; "close" and "not modelled" play. A skip whose tag is valued as a pick the bot
     can't make (`TAGS_NOT_FOLLOWED`) plays instead, counted in `not_followed`, as does a blind
     whose analysis failed. With `--never-skip` (a measurement's baseline: what skipping
@@ -1574,7 +1574,7 @@ def blind_select(args, log, skips, a=None):
                f" long {s['skip_long']:.3f}{st}={sv:.3f}{err} · {s['tag']}{' · ' + s['held'] if s.get('held') else ''}{' · the ante nearly lost either way' if s.get('lost') else ''}")
     if AGENT:
         # the advisor bot's own move for comparison: skip on a skip verdict whose tag it follows
-        followed = s["verdict"] == "skip" and not (TAGS_NOT_FOLLOWED.get(tag.get("key")) or not s.get("valued", True))
+        followed = s["verdict"] == "skip" and not TAGS_NOT_FOLLOWED.get(tag.get("key"))
         pick = AGENT.choose("blind", a, gs, [f"play the {b.get('slot')} blind", f"skip it for the {tag.get('name')}"],
                             1 if followed else 0, AGENT.blind_text(a, b))
         if pick == 0:
@@ -1590,7 +1590,7 @@ def blind_select(args, log, skips, a=None):
         log.append(f"blind: never-skip, played {b.get('slot')} (skip for {tag.get('name')})")
         rpc("select")
         return
-    why = TAGS_NOT_FOLLOWED.get(tag.get("key")) or (None if s.get("valued", True) else "its effect isn't valued")
+    why = TAGS_NOT_FOLLOWED.get(tag.get("key"))
     if why:
         NOT_FOLLOWED.append(f"blind: skip {b.get('slot')} for {tag.get('name')} ({why})")
         rpc("select")

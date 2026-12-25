@@ -54,6 +54,9 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
   - [H16](#h16) 2026-10-24 (gap 17): over-buying on the owner's runs: not shown,
     and reopened when the bot's rent turned up (H26).
 - *Shop ranking, skip-or-play and packs:*
+  - [H126](#h126) 2026-12-25 (gap 39): with a Juggle Tag on offer, skipping the Big Blind too is a line of its own,
+    so the boss gets its hand size: 7 of 27 saved Small selects turn to skip, all but one from an ante the advice called lost
+    or near it.
   - [H125](#h125) 2026-12-25 (gap 39): the advice hardly charges for a skipped blind's shop, but the chance
     through the next boss reads low after a skip whose tag has paid by about as much as after a play: no skip verdict
     is shown wrong. After three skips it says skip more often, not less. Nothing built.
@@ -4733,3 +4736,54 @@ reopen it in design.md.
   **What would settle the verdicts:** the same blind played both ways, not more runs (these 508 blinds leave ±0.10 on
   the difference); what that takes is in the queue's "What's left of gap 39", (l).
   The scripts, rows, printouts and the scratch patch: the fixtures repo's `reviews/skip-chains-2026-12-25/measure/`.
+
+### H126
+
+- **Done 2026-12-25** (gap 39; the queue card "Skip both blinds to keep the Juggle Tags for the boss"; a cloud VM):
+  a Juggle Tag's +3 hand size comes at the next round played (tag.lua 'round_start_bonus'), and the skip side always
+  played the Big Blind next, so it never saw the tags kept for the boss. Now each side of the Small's select is the
+  better of two lines, playing the Big or skipping it; at the Big's select the tags held can say skip whatever its
+  own tag gives.
+  **How often:** every saved blind select with a Juggle Tag on offer at the Small: 27 on 15 seeds (11 the owner's, 8 the bot's, 8
+  LLM runs'). None had one held there.
+  **The boss alone,** 1000 rounds at two seeds, no shop counted (on 7274d2c): skipping both gets through this ante at least 0.2
+  more often than the best line that plays a blind first on 10 of the 27 (6 seeds), less often on one (GA74B7U3 Ante 4, The House: 0.23
+  against 0.58, the first hand face down, where the simulated player does worse with more cards).
+  **Shops counted,** 100 rounds, old code (99891a1) against new: 7 verdicts turn to skip and none the other way.
+
+  | Small select | boss | old | new | through this ante, play / skip both | the next ante's boss after skipping both | value, play / skip both |
+  |---|---|---|---|---|---|---|
+  | 35K1TYBU Ante 5 (the owner's) | The Head | play, lost | skip both | 0% / 26% | 0% | 0.004 / 0.024 |
+  | BLZMQ7NJ Ante 6 (the owner's) | The Eye | play, lost | skip both | 8% / 9% | 31% (play 6%) | 0.008 / 0.038 |
+  | BAVANG01 Ante 3, $7 | The Pillar | play, lost | skip both | 0% / 36% | 1% | 0.003 / 0.029 |
+  | BAVANG01 Ante 3, $3 | The Pillar | play, lost | skip both | 5% / 91% | 5% | 0.004 / 0.075 |
+  | BAVANG03 Ante 5, -$25 | The Window | play, lost | skip both | 0% / 30% | 0% | 0.003 / 0.027 |
+  | BAVANG03 Ante 6, $28 | The Tooth | play | skip both | 53% / 74% | 5% | 0.051 / 0.065 |
+  | BAVANG17 Ante 8, $1 | Violet Vessel | play, lost (close at 300 rounds) | skip both | 0% / 100% | none: the last | 0.030 / 0.988 |
+  | BAVANG01 Ante 3, $12 | The Pillar | skip | skip both | 30% / 96% | 15% | 0.082 / 0.112 |
+
+  So on 5 of the 7 the skips mostly buy one more ante: the next boss reads 5% or less after them (a read known to be low, the
+  queue's card on it).
+  At BLZMQ7NJ the owner skipped both and got through the ante, on what reads as a 9% chance (its lead is the next boss's, by Throwback); at 35K1TYBU they played the Small and the run's saves end there. On the
+  other 19 the line isn't better, most often because the board beats the boss anyway and the shops are worth more.
+  Old was run on the 15 selects the change touches; on the other 19 the code's old path runs unchanged.
+  **At the Big Blind,** 7 saved selects with a Juggle held: one of the three with a tag not valued turns from no verdict to skip
+  (BAVANG17 Ante 8, Voucher Tag), the other two stay (one not clearly ahead, one lost). The Big select that follows each of the
+  eight "skip both" was built from the save: 7 say skip too, BAVANG01's $12 says play, as playing the Big reads 0.74 there and 0.47 from
+  the Small (the Big's select doesn't count what the cards played in it cost against The Pillar: gap 39's "played from your
+  board as it is").
+  **From the reviews:** playing the Small and then skipping the Big was missing on the other side; with it, playing reads 0.078
+  instead of 0.002 through BLZMQ7NJ's Ante 6 (the Big's tag a Juggle, four Doubles kept to copy it), still under skipping both; it
+  is taken on 2 of the 27 and changes no verdict. A
+  first version of that line left out what the Small's own cards cost at The Pillar and read it at 0.58 on BAVANG01's $12 board; once
+  they count it no longer leads playing every blind (0.295, which still leaves them out: gap 39 (e)). A Boss Tag on the Big would have promised a boss you won't meet, and the
+  Big's own risk, dodged, could have passed for the tags' doing at its select. Capping the rest of that skip's value at playing's, so
+  saved rent can't add to it, bound on none of the saved states, and none with a tag not valued holds a joker that grows from skips.
+  **Not in the shop before the Small,** tried and taken out; the page gives no verdict there ("at the blind select"), the JSON's leaves the line out and says so. On two saved shops it
+  went both ways: 2BTAA2XK Ante 6 (`shop_keep_unfaded_ramen`) turned from "close" to "skip both" (1.00 against 0.68 this ante), where
+  the select after that shop's buy reads 0.92 and says play; BAVANG01 Ante 3 (`shop_rare_tags_free_jokers`, nothing bought) said skip
+  both, as its select does, and says "play, nearly lost" without it. Likely cause, not shown: the money still to spend counts on no
+  line, and one near a sure pass can't gain by it (the queue's gap 39 (f)).
+  **Not shown:** that these skips win more runs. No judge reads skip verdicts, and H125 found a missed shop charged too little,
+  which matters most for the closest two (BAVANG03 $28, BAVANG01 $12).
+  The scripts and printouts: the fixtures repo's `reviews/skip-both-2026-12-25/`.

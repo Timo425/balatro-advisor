@@ -161,26 +161,6 @@ Worth: a lead and no more, two runs on one seed. BAVANG02, 5 Flash at high: with
 4. **A way to play anyone can set up:** the Vibe runner in `tools/` with its sandbox (read-only, the agent's own copy of the state, no MCP servers, earlier data hidden), no vault path left in the code, the model and thinking settings, and in docs/development.md the setup: Mistral Vibe signed in on the person's own account (its own CLI, never its key handed to other software), the game native or with a window, one command. Other agents only if the owner asks.
 5. **The README:** the results are done (`tools/bench_image.py` adds a batch). Left, with step 4: the one command that plays this way and what it needs.
 
-## Skip both blinds to keep the Juggle Tags for the boss: the advice only counts them on the next blind (gap 39)
-
-Where: any (saved blind selects; no game needed)
-
-Not beside the other skip cards (the same skip-or-play code).
-
-_In play: before a boss you can't beat, skipping the Small Blind for a Juggle Tag and then the Big Blind too gives you the extra cards against the boss. The advice never looks at that line: where it was the winning one, it called the Small Blind close, or said play._
-
-Worth: one run was won this way; how many more it would turn isn't measured. On offer at 11 of the owner's saved Small selects and 16 of the bot's (5 seeds), 4 before a boss the advice gave no chance.
-
-The case: BAVANG17 Ante 8 (`bot/shops/BAVANG17-7/a8-r13-077-blind.jkr` Small, `-078-` Big, `-079-` Violet Vessel, 1,200,000), a Double Tag held, the Small's tag a Juggle: skipping gives +6 hand size for the next round played. The boss reads 0.00 as the board is, 1.00 after both skips. At the Small the advice reads 0.040 against 0.020, "play".
-
-What's wrong: the skip side always plays the Big Blind (`advise.rs` skip-or-play, `between` and `through`), so the Juggles are spent there; in the game they wait for the next round played (tag.lua `round_start_bonus`). At the Big Blind the chance is counted, but where its tag isn't valued there is no verdict and the bot plays, stopping halfway: (c) in "What's left of gap 39".
-
-1. Measure first (scratch build): on the saved Small selects with a Juggle on offer or held, the skip side's chance through the ante with the Big skipped too (no shop before the boss, the Big's reward and tag left out). How many verdicts move, and are they right by simulation?
-2. If it pays: the skip side takes the better of the two lines and says which ("then skip the Big Blind too: +6 hand size against Violet Vessel").
-3. With it, the narrow part of (c): at a Big Blind with an unvalued tag, say skip where skipping is far ahead on this ante's chance without the tag, not where only the rent saved puts it ahead (the four rental fixtures there stay).
-
-Test level 1 with step 1's selects; level 2 on the saves above. Done = both saves say skip, no other verdict moves unexplained, a fixture for each; or the measurement says it isn't worth it.
-
 ## Fix-forward after 412d099: on a full row, a skip tag's joker counts the joker you'd keep (gap 21)
 
 Where: any (`crates/core/src/advise.rs` skip-or-play: `one_more_long`, `made`, `edition_now`, `jokers_boss`; `measured_p`'s fallback)
@@ -568,9 +548,9 @@ Worth: every blind select skip-or-play shows (451 of the owner's with a choice, 
    - (a3) *The boss reroll* (`BossReroll`, gap 13 (a)) still multiplies the long run whole and closes within 3%: put it through `shop_measure`. Not counted.
    - (a4) *The play side's board at the next ante is your board as it is:* a played round's Blue Seal planets count in its long run only, where Meteor's count in the skip side's chance and strength too. Goes with (e). Not counted.
 (b) *The Big Blind's multiplier is sized on the boss* (`Ahead`'s find, a heuristic), so where the boss is hard for its own rule the Big gets far more than one shop gives it: A7LD1T91 Ante 3 Small (The Club) 0.66 / 0.70 → 0.90 / 0.95 (play / skip). No sampled verdict turns against the owner on it.
-(c) *A skip whose tag isn't valued could stand where it wins without the tag* (129 of the owner's 230 Small selects). Tried and not kept: it turned 4 of 57 fixtures to skip, all Gold Stake rental boards where skipping saves a round's rent and the Small pays nothing: the owner calls that "running into losing". So it waits for their word on rent as a reason to skip. The part decided by this ante's chance is step 3 of "Skip both blinds to keep the Juggle Tags for the boss".
+(c) *A skip whose tag isn't valued could stand where it wins without the tag* (129 of the owner's 230 Small selects). Tried and not kept: it turned 4 of 57 fixtures to skip, all Gold Stake rental boards where skipping saves a round's rent and the Small pays nothing: the owner calls that "running into losing". So it waits for their word on rent as a reason to skip. Done where the Juggle Tags held for the boss decide it (H126).
 (d) *Leaving the first shops after a blind as one more policy of every walk:* tried, not kept (`patches/gap39-walk-leave-ladder-2026-12-02.patch`): it moved 30 of 57 fixtures' numbers and broke `shop_hermit_held_while_poor`'s hold. Apply it with gap 16's hold-to shop chosen by the walk (its lean (b) broke the hold), then the shop check and judge.
-(e) *The play side's Big Blind and boss are played from your board as it is:* what the Small's round leaves isn't carried (a joker that grows or fades, The Pillar's cards). Chaining the blind on offer too ([Small, Big, boss] on `Ahead`) would carry it. Not measured.
+(e) *The play side's Big Blind and boss are played from your board as it is:* what the Small's round leaves isn't carried (a joker that grows or fades, The Pillar's cards). Chaining the blind on offer too ([Small, Big, boss] on `Ahead`) would carry it. Not measured. The line that plays the Small and skips the Big carries it since H126, so at The Pillar playing every blind reads high beside it.
 (f) *In the shop, both sides' walks should start in the shop you're in* (`money_walks`' debug_assert refuses a skipped blind with a shop here).
 (g) *A test in code* of the play side's lift before the Big: only fixture `skip_or_play_big_blind_decides` guards it.
 (h) *`before_boss` has two formulas,* under three wins of the boss alone and above; where the two sides fall either side of it on a board the Big grows, the growth counts on one side only. One formula: the Big's own chance always, times the growth factor only where the paired runs show it (`compare::better_by`).
@@ -578,6 +558,7 @@ Worth: every blind select skip-or-play shows (451 of the owner's with a choice, 
 (ii) *Throwback:* the long run projects no later skip (`event_cap`: none for `SkipBlind`), so its growth isn't seen ("should skip evaluation take into account throwback scaling in case i have it"). Not counted.
 (j) *The next ante's chance reads low:* its own card, "The next ante's boss is beaten far more often than shown".
 (l) *A judge of skip verdicts*, which (a2), (c), the kept Double Tags and H125's open question wait on: from the same blind select, both sides played on by one policy, the skip with its tag (a joker tag's joker in the next shop, copies by the Double Tags held), the play with its round's money and its shop, through the next ante's boss at least, its shops and packs bought alike, the same shops and rounds for both. The shop judge (`shop_playon.rs`) has the shops and the paired rounds; it lacks the tags, the blind before the first shop and packs in the shops ahead. The noise: runs not played both ways leave ±0.10 on the difference (508 blinds). The shop judge's own, for one pick against leaving, was up to 0.10 a shop at 12 trials (0.02 at the median), so about 0.01 over 30 selects before the selects' own spread; the lean looked for is at most a few points. Further than that boss it tells fewer choices apart (H121), so what a skip costs at Ante 8 stays out of its reach.
+(m) *At the Big Blind with Juggle Tags held,* the skip side's boss still counts the Big Blind's hands before it (`RoundStart::later`, read by Loyalty Card), and its chance is floored at your board's own, which held cards can break (Blackboard). Not counted. There the Big's own cards aren't charged at the boss either ((e)), so after a Small's "skip both" the Big can say play before The Pillar and the bot stops halfway: 1 of 8 built from saves (BAVANG01 Ante 3, $12: the Big read at 0.74 there, 0.47 from the Small; H126).
 
 Start with (a1)-(a4) by their worth, then (b), (e), (f), (h), (d); (c) only on the owner's word. Test level 1: the snapshot; the owner's samples with their choices (`patches/gap39-owner-samples-2026-12-03.txt`); the shop check where a walk moves. Code: advise.rs `upcoming_spec`, `Ctx::with_ahead`, `hold_plan`, `shop_measure`, `rank_options`; value.rs `Ahead::with_lifts`, `walk_policies`, `money_value_by_shop`.
 

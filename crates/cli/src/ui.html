@@ -283,24 +283,30 @@ function tagInfo(tag, a, o, copies = 1) {
 // a joker that grows from the skip (`SkipCompare::grows`), the Double Tags playing keeps.
 function skipBox(bl, tag, a, d, onOffer) {
   const s = bl.skip, n = s ? s.copies : 1, doubles = `${n - 1} Double Tag${n > 2 ? "s" : ""}`;
-  const gives = s && s.valued && s.tag.startsWith("+") ? s.tag.split(" · ")[0].replace(/ \(.*$/, "").replace(/ now$/, "") + (n > 1 ? " in all" : "") : tag;
+  // (both skipped: what the Juggle Tags give the boss; the advice to play keeps the tag's own words)
+  const both = s && s.then_big && s.verdict !== "play";
+  const forBoss = s && s.boss_hand ? `${s.boss_hand}, ${pct(s.skip_survive)} to win` : "";
+  const gives = both ? forBoss : s && s.valued && s.tag.startsWith("+") ? s.tag.split(" · ")[0].replace(/ \(.*$/, "").replace(/ now$/, "") + (n > 1 ? " in all" : "") : tag;
   const tagLine = `<b>${esc(bl.skip_tag.name)}</b>${n > 1 ? ` <b title="${esc(`Your ${doubles} copy it`)}">×${n}</b>` : ""}: ${esc(gives)}`;
-  if (!s) {
-    const when = !onOffer ? "once it's next" : d.partial || d.first ? "⏳" : /Pack$/.test(a.screen) ? "after the pack" : "no advice";
+  // (in the shop before a Juggle Tag's blind the verdict leaves out skipping both: the select tells)
+  const atSelect = s && /compared at the blind select/.test(s.tag);
+  if (!s || atSelect) {
+    const when = atSelect ? "at the blind select" : !onOffer ? "once it's next" : d.partial || d.first ? "⏳" : /Pack$/.test(a.screen) ? "after the pack" : "no advice";
     return `<div class="skip muted"><div>Skip or play: ${when}</div>${tagLine}</div>`;
   }
-  const verdict = { play: "Play it", skip: "Skip it", close: "Play or skip: as good" }[s.verdict] || "No advice: tag not modelled";
+  const verdict = { play: "Play it", skip: both ? "Skip both blinds" : "Skip it", close: both ? "Play it or skip both: as good" : "Play or skip: as good" }[s.verdict] || "No advice: tag not modelled";
   const side = (name, now, next, long) => `${name}: ${pct(now)} through this ante, ${pct(next)} against the next boss, ×${long.toFixed(2)} by Ante 8.`;
   const tip = [
     side("Play", s.play_survive, s.play_next, s.play_long),
-    side("Skip", s.skip_survive, s.skip_next, s.skip_long),
+    side(s.then_big ? "Skip both" : "Skip", s.skip_survive, s.skip_next, s.skip_long),
     s.lost && s.valued ? `This ante is nearly lost either way: only playing can get you one more shop.` : "",
     s.held || "",
+    s.play_then_big ? `Play: this blind, then skip the Big Blind (${s.play_then_big}).` : "",
     s.valued ? "" : "The tag itself isn't counted.", s.grows || "",
-    n > 1 && s.valued && Math.abs(s.kept - 1) >= 0.005 ? `Playing keeps your ${doubles}: ×${s.kept.toFixed(2)} of its By Ante 8.` : "",
+    n > 1 && s.valued && Math.abs(s.kept - 1) >= 0.005 ? `${s.play_then_big && !/past the Big Blind/.test(s.tag) ? `Playing, your ${doubles} copy the Big Blind's tag` : `Playing keeps your ${doubles}`}: ×${s.kept.toFixed(2)} of its By Ante 8.` : "",
     "An estimate, from the money you have now.",
   ].filter(Boolean).join("\n");
-  return `<div class="skip"><div class="verdict" title="${esc(tip)}">${bl.state === "Upcoming" && s.verdict !== "not modelled" ? "After this shop: " : ""}<b>${verdict}</b></div>${tagLine}</div>`;
+  return `<div class="skip"><div class="verdict" title="${esc(tip)}">${bl.state === "Upcoming" && s.verdict !== "not modelled" ? "After this shop: " : ""}<b>${verdict}</b></div>${tagLine}${s.boss_hand && !both && s.verdict === "skip" ? `<div>With your <b>Juggle Tags</b>: ${esc(forBoss)}</div>` : ""}</div>`;
 }
 
 // Reroll the boss or keep it, once it's the boss's turn: the advice alone, its numbers in the tooltip
