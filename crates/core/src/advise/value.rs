@@ -383,19 +383,19 @@ fn find_price(pool: &[String], data: &GameData) -> f64 {
 
 /// The k-th weakest joker of a strong Ante 8 board (k = 1, 2, … 5 and past), as a multiple of a
 /// typical find in its slot: what a slot held for good gives up (`LongRun::slot_held`).
-/// Measured 2026-12-11 on the owner's late shops (the last Ante 8 shop of each run that reached
-/// one, Ante 7 where none: 13 runs), each sellable joker's worth by the shop's own sale option
-/// (1 / its By Ante 8: the run with it against the run with it let go its better way), sorted
-/// weakest first on the boards of 5-6 slots: medians 1.09, 1.49, 1.85, 2.18, 2.76 (9, 8, 6, 5 and
-/// 2 boards); on the five with at most one eternal 1.0, 1.31, 1.79, 2.18. The first is taken as
-/// a typical find's, the advice's own comparison; the second from the boards with at most one
-/// eternal (on the others the eternals sit in the weak slots and only the stronger sellable
-/// jokers are measured, which lifts the full set's 1.49); the last rests on 2 boards (docs/design.md
-/// gap 27). A heuristic, a fixed table: the owner's boards against the projection's, 13 runs.
+/// Measured on the owner's late shops, 13 runs, the first saved shop at each run's last ante (8, on
+/// two runs 7): each sellable joker's worth by the shop's own sale option (1 / its By Ante 8: the
+/// run with it against the run with it let go its better way, what it sells for and the room it
+/// leaves counted), weakest first. Medians on the boards of 5-6 slots with at most one eternal 1.0,
+/// 1.31, 1.79, 2.18 (5 runs; on the others the eternals sit in the weak slots and only the stronger
+/// jokers are measured); the fifth rests on 2 boards. On those runs' last shop instead (2026-12-24) 1.01,
+/// 1.51, 1.76, 2.29: the second is the unsure one, and read low here if anything. A heuristic, a
+/// fixed table from boards that got that far (docs/design.md gap 27).
 pub(super) const ANTE8_SLOTS: [f64; 5] = [1.0, 1.3, 1.8, 2.2, 2.7];
 /// Antes left (`antes_left`) from which a slot held for good gives up all of `ANTE8_SLOTS`'
 /// worth: a joker bought at Ante 3 or before; later, the share of the run's finds still ahead
-/// (`antes_left / ETERNAL_FULL_ANTES`) of what it gives up over a typical find. A heuristic.
+/// (`antes_left / ETERNAL_FULL_ANTES`) of what it gives up over a typical find. At the run's last
+/// shop half an ante still counts (`antes_left`), though no shop follows (gap 13). A heuristic.
 pub(super) const ETERNAL_FULL_ANTES: f64 = 5.5;
 
 /// A joker that holds a slot of your row for good: eternal (card.lua: it can't be sold or
@@ -3014,10 +3014,13 @@ impl<'a> LongRun<'a> {
     /// jokers that take a slot and last to Ante 8, past the slots of a 5-slot row (a Negative's
     /// own slot not among them); by Ante 8 a strong board holds `ANTE8_SLOTS[k]` there, a joker
     /// you could sell is held while it's the better and then replaced, so against a sellable twin
-    /// worth max(r, 1) (a typical find taking a weaker one's slot; the long run's own floor,
-    /// `floor_for`, nets that find's price) it keeps r / max(r, W): W that slot's worth,
-    /// as far as the antes left still find it (`ETERNAL_FULL_ANTES`). 1 for any other joker, and
-    /// for your first eternal (a typical find's slot). A heuristic (docs/design.md gap 27).
+    /// taken as worth max(r, 1) it keeps r / max(r, W): W that slot's worth, as far as the antes
+    /// left still find it (`ETERNAL_FULL_ANTES`). A stand-in for that comparison, its two sides not
+    /// in quite the same terms: `r` has the offer's price and rent in it (and the joker sold for
+    /// it), `W` is what a joker you hold is worth against its sale, and the twin the ranking gives a
+    /// sellable offer falls to `floor_for` (a typical find less its price), not to 1. 1 for any
+    /// other joker, and for your first eternal (a typical find's slot). A heuristic (docs/design.md
+    /// gap 27).
     pub fn slot_held(&self, j: &Joker, r: f64, more: usize) -> f64 {
         if !holds_slot_for_good(j) {
             return 1.0;

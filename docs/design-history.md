@@ -1122,10 +1122,94 @@ at the end of this section with the next number.
   board (measured on the owner's late shops, 13 runs), as a single, in a pair and in its sale
   race; your first eternal unchanged. On 42 eternal shops 11 top picks moved off the eternal, the
   second to fourth weak eternal, mostly at Ante 1-4: judged 0 better, 5 within, 2 worse to the
-  next ante's boss, which can't see the slot's cost; the owner's buys hold. Over whole runs
-  unmeasured: the queue's "Does keeping a slot open repay the survival it costs?". Left (the queue's
+  next ante's boss, which can't see the slot's cost; the owner's buys hold. Over whole runs:
+  H113. Left (the queue's
   "What's left of gap 27's eternal slot"): a strong eternal you hold counted as a weak slot, the
   pool's finds never eternal, open-pack picks unjudged.
+
+  As gap 27 told it until 2026-12-25 (moved here word for word; corrected by H113: the shops were each
+  run's first at its last ante, not its last; a pair isn't promised to read at least as high as the
+  two bought apart; what the advice takes after Green Joker on RB51DNGQ):
+
+  Done 2026-12-11 for an eternal on offer (the slot it holds, not a partner): `LongRun::slot_held`
+  reads its By Ante 8 against what a strong Ante 8 board holds in the slot it takes for good,
+  as a single, in a pair (`pair_held`: of the two ways its eternals can take the next two slots,
+  the one that keeps more, so it reads at least as high as the same two bought one shop apart)
+  and in the race of what to sell for it.
+  Measured first (cloud session, base 0ab6419): on the owner's late shops (the last Ante 8
+  shop of each run that reached one, Ante 7 where none: 13 runs), each sellable joker's worth by
+  its own sale option (1 / its By Ante 8: the run with it against the run with it let go its
+  better way, a typical find = 1), sorted weakest first on the 5-6 slot boards: medians 1.09,
+  1.49, 1.85, 2.18, 2.76 (9, 8, 6, 5 and 2 boards); on the five with at most one eternal 1.0,
+  1.31, 1.79, 2.18 (on the 7-10 slot boards the extra slots hold jokers worth about 1.0; the
+  second slot is taken from those five: on the others the eternals sit in the weak slots and
+  only the stronger sellable jokers are measured). So a row's first slot held for good gives up
+  about a typical find, which the long run already charges a sellable joker (its floor), and the
+  first eternal is unchanged; each further one gives up more: the k-th eternal that takes a slot and lasts to Ante
+  8 keeps r / max(r, W_k) of its sellable twin's By Ante 8, max(r, 1) (a sellable one is held
+  while it's the better and replaced after), W_k from `ANTE8_SLOTS` (1.0, 1.3, 1.8, 2.2, 2.7,
+  past a 5-slot row's, a Negative's own slot not among them; a row past 5 slots is run only by the
+  unit test, no saved state with an eternal on offer has one), in full to Ante 3 and then by the antes left over 5.5 (`ETERNAL_FULL_ANTES`:
+  the run's finds still ahead; unmeasured). A heuristic, labelled. Seen before: the 56b00e3
+  benchmark's 45 eternal takes in 25 runs, 42 of them ranked first: 9 fall from first on their
+  charge (a tenth, BAVANG17 a2-r3's Marble Joker, is Negative and not charged) (estimated at 56b00e3's ranks against the best other option, the antes-left scale
+  moving none), the second to fourth weak eternal, all but one at Ante 1-4 (BAVANG13 a2-r5: Fibonacci as the third, ×0.98 By Ante 8, first at rank
+  1.209 against Dusk's 1.055, with the scale keeps ×0.54: the shop check puts the Jumbo
+  Celestial Pack first, Dusk second); the owner's 12
+  third or fourth eternal buys in their history: the advice ranks them first alone or in a
+  pair (8, one of them a pair; "third or fourth" counting Negative eternals, which the charge
+  doesn't: by its rule The Order and the pair's Mime are the second slot held for good, Lucky
+  Cat the third, Wily Joker a Negative and uncharged), most by wide margins, and with the scale none of their singles
+  flips (estimated from the base code's ranks, rank × √factor, not run; the closest, BLZMQ7NJ a6-r14's
+  Throwback, ×0.89 By Ante 8, the fourth eternal on a row with a Negative, so the third slot
+  held for good: keeps ×0.73 of it, against the ×0.426 that would flip it). An
+  eternal money joker on a locked row (Rocket, Cloud 9): its money already buys only planets and
+  packs there (a find needs a slot the walk can change, `fill_split_with`; the rerolls' pool
+  has no By Ante 8 with no sale to make room, `long_mult`), so no change here; one bought into
+  your last free slot reads a slot that isn't there past the cap, the queue's top card's H2
+  (gap 17), which fixes it there. Left: k counts
+  a strong eternal you hold as taking a weak slot (heuristic: placing the offer among them
+  needs each held eternal's own By Ante 8, which the long run has only for jokers it can sell,
+  `sell_base`);
+  the pool's jokers (the dig list, what rerolls and Buffoon packs find) are never eternal
+  there though a share of the shop's are at this stake, so the offer is charged for its slot
+  and what leaving or a pack would find isn't: a second-order lean toward leaving, its size
+  unknown (the fix: the finds at the stake's eternal share, 30% of eternal-compatible jokers
+  from stake 4, functions/common_events.lua `create_card`); the shop judge can't see the
+  charge's effect (past the next ante's boss), so it is unmeasured over whole runs: the queue's
+  "Does keeping a slot open repay the survival it costs?" pairs the charge on and off on the
+  seeds it moves; a tag's joker (Uncommon, Rare, Buffoon, edition Tag) carries the stake's
+  eternal share since 2026-12-23 (gap 21), the shop's Buffoon packs, rerolls and the walk's finds
+  don't yet;
+  a perishable on offer takes its own branch (the game deals a joker one sticker or the other:
+  `create_card` reads both from one roll's disjoint bands); a copy of an eternal (Ankh, a
+  charged Invisible Joker) keeps the sticker (`copy_card`) but isn't charged, nor labelled.
+  Checked (cloud session, on 0ab6419 and again on 955d501 after rebasing onto 4fa069a): 8 of 66
+  fixtures' snapshots move, the same on both bases, each an eternal option or a pair holding one
+  by its charge (and what follows: Greedy Joker's tied sales, one tie band reordered); top picks
+  hold, `shop_mail_in_eternal_full_board`'s Mail-In ×1.35 → ×1.01 falls below leaving, Blank
+  and selling Egg; a new fixture, `shop_fibonacci_third_eternal_bavang13`, holds the move. The
+  shop check, on 955d501 both sides, on 42 states: the old base's 6 moved, the 12 bot eternal
+  takes and 10 owner buys its trimmed list left out, and 14 rows with a Negative the code reaches
+  (every second): 11 top picks moved, 7 judged (12 trials a policy) 5 within two standard errors, 2 WORSE to the next ante's
+  boss: RB51DNGQ a3-r6's pair → Green Joker alone, −0.175 ± 0.060 (both on offer eternal, the
+  pair charged as the second and third slot held for good; with Green Joker alone Half Joker
+  stays and The Tribe would need it sold, a pair the advice ranks tied with Green Joker alone,
+  so the advice doesn't buy The Tribe next on its own path), and BAVANG17 a1-r2's Joker Stencil →
+  leaving, −0.090 ± 0.022, an eternal at Ante 1 with one held (k = 2): both a cost the charge
+  puts past the boss the judge plays to, which only whole runs can confirm; 4 open-pack
+  picks it can't play
+  (BAVANG11 a2-r3's Satellite, BAVANG22's Abstract Joker, Arrowhead and Seeing Double). The
+  owner's buys: all 12 hold (the 10 run here, the other 2 on 0ab6419); in RB51DNGQ a3-r6's
+  earlier state (one of the old base's 6) the pair Green Joker + The Tribe → Green Joker, after
+  which the advice ranks The Tribe first in that shop, as the owner bought them; 892GTHNB a4-r9's
+  eternal Even Steven, which the owner passed (one of the rows with a Negative), → a Mega Arcana
+  Pack. Every moved pick left the eternal, as the charge means it to (3 to leaving, 3 to a pack,
+  RB51DNGQ's to Green Joker alone, the 4 open-pack picks to another joker in the pack): judged
+  0 better, 5 within, 2 worse, −0.248 summed (−0.072 without RB51DNGQ). The only judged evidence
+  leans against the change at the judge's horizon; that the charge is too strong (1.3, 1.8, the
+  antes-left scale) is as open as that its cost lies past it. (On 0ab6419, 99 of the 160 shops of a first list, its after side on the 37 whose
+  top three held an eternal option: 6 moved, judged 2 within, 2 WORSE, 2 packs.)
 
 ### H81
 
@@ -2990,6 +3074,67 @@ at the end of this section with the next number.
   use, a close call (99.9% and 99.5% to win the blind); at seed 44 it gains a "Keep for later" tip; one
   7JR7ZTZ6 state keeps its pick and loses the "better for your deck" beside it (+5.3%, no longer shown by the rounds).
   Scripts, hook and raw outputs: the fixtures repo's `patches/gap4-use-or-keep-cost-2026-12-24*`.
+
+### H113
+
+- **Measured 2026-12-24/25, nothing changed in what the advice picks** (gap 27; a cloud VM; every run
+  on 602081d, a scratch build with a switch for the charge, the style outlook left out on both sides): does charging an
+  eternal for its slot (`LongRun::slot_held`, H80) repay what it costs early? Not settled. It stays,
+  labelled a heuristic: the runs lean its way, the one win went the other way.
+  **Where it changes what the bot does.** Of the 412d099 batch's kept moments, 332 (22 of 25 seeds)
+  have an eternal on offer it can charge. Undoing the charge lifts such an option's rank by √W at
+  most, so the saved advice rules most of them out; the 49 left on 15 seeds, and 16 of 56b00e3's on
+  the seeds named in the card, were analysed again both ways. The bot acts differently on 24 of the
+  65, on 11 seeds.
+  **Pairs.** The bot plays on from the same save, natively, to the win or the loss, once with the
+  charge and once without, everything else the same (its first difference on each seed; for one in
+  an open pack, which the game can't load, the save just before it). The charge is on or off for the
+  whole run, so this tests the rule, not the one purchase. On BAVANG04 both bought the same two
+  jokers in the other order: no difference, left out.
+
+  | Seed, from | without the charge it buys | with the charge | without |
+  |---|---|---|---|
+  | BAVANG17 a1-r2 | Joker Stencil, 2nd eternal | Ante 8 (round 20) | Ante 3 (round 6) |
+  | BAVANG16 a4-r5 | To Do List, 3rd | Ante 8 (round 15) | Ante 5 (round 9) |
+  | BAVANG18 a2-r3 | Swashbuckler, 2nd | Ante 7 (round 18) | Ante 6 (round 15) |
+  | BAVANG08 a3-r6 | Clever Joker, 3rd | Ante 6 (round 13) | Ante 5 (round 13) |
+  | BAVANG11 a1-r1 | Riff-raff, 2nd | Ante 4 (round 9) | Ante 4 (round 9) |
+  | BAVANG24 a3-r5 | Baron, 3rd | Ante 8 (round 17) | **won** (round 15) |
+
+  Mean ante 6.8 with it, 5.3 without (the win counted as 9); 4 seeds for, 1 against, 1 level, p = 0.38 by
+  a sign test. BAVANG08's lead is one more blind skipped, not one more played. BAVANG22, 05, 13 and
+  10, which also split, weren't played (over 8 hours more): it stopped once BAVANG24 had gone the other
+  way, as meant from before that run though not written down then. All four for the charge would have
+  given p = 0.04, anything less no verdict.
+  *What it says:* the cost the shop judge reads at the next boss (0 better, 5 within, 2 worse, by 0.09
+  and 0.18 of a chance) is too small for six pairs to see, and only one of those two moves is among
+  them. By the end of the next ante one of the twelve runs had died, BAVANG16's without the charge;
+  and on BAVANG17, a move the judge read as worse (−0.090 ± 0.022), the run that bought the Stencil
+  died an ante later, the other at Ante 8. *What it doesn't:* that the free slot is why. One choice
+  changes every shop after it (BAVANG17's run found a Blueprint; BAVANG18's bought the Swashbuckler
+  a round later anyway), and each pair is one draw of that luck.
+  **The table's sample** (`ANTE8_SLOTS`): its 13 shops were each run's first at its last ante, not the
+  last as written. Read again on today's code, medians on the 5-6 slot boards with at most one eternal:
+
+  | Weakest to strongest | 1st | 2nd | 3rd | 4th | 5th (2 boards) |
+  |---|---|---|---|---|---|
+  | in use | 1.0 | 1.3 | 1.8 | 2.2 | 2.7 |
+  | first shop | 1.00 | 1.31 | 1.79 | 2.18 | 2.92 |
+  | last shop | 1.01 | 1.51 | 1.76 | 2.29 | 3.16 |
+  | last shop, all 8 boards with at most one, no Negatives | 1.07 | 1.46 | 1.71 | 2.31 | 3.03 |
+
+  So the second slot's 1.3 is, if anything, low.
+  **On the owner's play it moves nothing seen.** Their history has 545 shops and packs (39 seeds) where
+  the charge can act, 60 of them (25 seeds) only as a pair bought with no eternal held, which the
+  first measurement missed. All 29 visits of those and 20 of the 38 with a Negative joker held: no
+  first option moves.
+  **A pair on one board.** 20 real pairs of eternals: charged by what each adds beside the other, not by
+  its own worth, 3 keep over 10% less and 1 over 10% more; the first option changes on none.
+  **RB51DNGQ a3-r6**, the pair the judge scored −0.175 ± 0.060: after Green Joker, with Half Joker
+  kept (the state built from the save, which the bot's game won't load), the advice goes to the
+  Spectral Pack (0.845; The Tribe 0.675); without the charge The Tribe for Half Joker comes first
+  (0.846, tied). The owner bought both.
+  Raw runs, screens and scripts: the fixtures repo's `patches/gap27-slot-charge-runs-2026-12-24/`.
 
 ## The parity tier's first run
 

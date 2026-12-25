@@ -4932,8 +4932,9 @@ fn analysis_notes(ctx: &Ctx, run: &RunState, skips: bool, holds: bool, grows: bo
         .chain(skips.then_some(SKIP_NOTE))
         .chain(holds.then_some(HOLD_NOTE))
         .chain(run.shop.iter().flat_map(|s| &s.boosters).any(|b| b.key.starts_with("p_standard")).then_some(STANDARD_NOTE))
-        // an eternal joker on offer whose slot is held for good (`LongRun::slot_held`)
-        .chain((run.shop.iter().flat_map(|s| &s.jokers).any(|j| j.eternal && j.edition != Some(Edition::Negative)) || run.open_pack.iter().any(|c| c.set == "Joker" && c.eternal && c.edition != Some(Edition::Negative))).then_some(ETERNAL_NOTE))
+        // an eternal joker on offer whose slot is held for good (`LongRun::slot_held`), by the
+        // edition you'd get it with (a tag's not on it yet, as `Joker::from_save` reads it)
+        .chain((run.shop.iter().flat_map(|s| &s.jokers).any(|j| j.eternal && j.edition.or(j.pending_tag_edition) != Some(Edition::Negative)) || run.open_pack.iter().any(|c| c.set == "Joker" && c.eternal && c.edition != Some(Edition::Negative))).then_some(ETERNAL_NOTE))
         .chain(in_blind_with_cards_to_change(run).then_some(KEEP_NOTE))
         .chain(grows.then_some(
             "Best play counts what the round's hands and discards leave the jokers that grow or fade in a round, by what one more Mult, ×Mult or Chip adds by Ante 8 (measured on a step of +2 Mult, +×0.25 or +10 Chips, taken as linear; a fall never costs more than losing the joker; several jokers' factors multiplied, heuristic), a joker's counter by its progress toward its next step (each card discarded a 23rd of Yorick's next ×Mult, linear over its turn, also where the run ends before the step lands: heuristic) and, in this ante, by what they do to the chance of getting through the blinds still ahead (see the note on those); the simulated player aims for it in how it finishes the round (the winning play worth most, or playing on for growth on a few simulated futures) and, with no win on the table, in a play that grows them more and scores as much over the hands left as its own pick (weighed on up to 16 simulated futures, turned down after 4 or 8 where it isn't ahead: a budget), not in its digs or discards, and what they do to your cards (Vampire's enhancements, Glass breaking) isn't counted. The blind odds shown still play your jokers as they are now.",
@@ -4956,7 +4957,7 @@ fn analysis_notes(ctx: &Ctx, run: &RunState, skips: bool, holds: bool, grows: bo
 
 /// Said where an eternal joker on offer takes a slot of your row (`LongRun::slot_held`,
 /// `value::ANTE8_SLOTS`)
-const ETERNAL_NOTE: &str = "An eternal joker on offer holds its slot to the end of the run: its By Ante 8 is read against what a strong Ante 8 board holds in that slot, the k-th weakest of its jokers when it would be your k-th eternal (the ones you hold that take a slot, then it; a heuristic, measured on the owner's late boards, 13 runs: a typical find for the first, about a ×1.3 one for the second, ×1.8 the third, ×2.2 the fourth, ×2.7 past it; each slot past a 5-slot row a typical find's, a Negative's own not among them), as far as the antes left still find one (all of it to Ante 3, then by the antes left). One weaker than that keeps only its share of it (×1.1 against ×1.8 keeps 1.1/1.8 of its By Ante 8); a stronger one, or a Negative (which brings its own slot), is unchanged.";
+const ETERNAL_NOTE: &str = "An eternal joker on offer holds its slot to the end of the run: its By Ante 8 is read against what a strong Ante 8 board holds in that slot, the k-th weakest of its jokers when it would be your k-th eternal (the ones you hold that take a slot, then it; a heuristic, measured on the owner's late boards, 13 runs: a typical find for the first, about a ×1.3 one for the second, ×1.8 the third, ×2.2 the fourth, ×2.7 past it; each slot past a 5-slot row a typical find's, a Negative's own not among them), as far as the antes left still find one (all of it to Ante 3, then by the antes left). One weaker than that is scaled down by how far it falls short (×1.1 against ×1.8 keeps 1.1/1.8 of its By Ante 8), one weaker than a typical find by as much as that find (×0.8 keeps 1/1.8, so ×0.44); a stronger one, or a Negative (which brings its own slot), is unchanged.";
 
 /// Said where your deck holds a Stone card or Marble Joker makes them (`RunState::fronts_hidden`)
 const STONE_NOTE: &str = "A Stone card's own rank and suit are hidden in the game, so nothing here reads them. Not modelled: the card that turns up when a Stone stops being one. A tarot that would turn a Stone into another card isn't put on it, and where Vampire (or Midas Mask with Pareidolia) does it in a simulated round, the card is taken as an Ace of Spades (heuristic).";
@@ -5631,8 +5632,9 @@ struct Pairs {
 /// (`LongRun::slot_held`), each on its single option's By Ante 8 before that charge
 /// (`Candidate::long_held`, read with the sale the single's own race chose: heuristic): of
 /// the two ways its eternals can take the next two slots held for good, the one that keeps
-/// more, so the order they're listed in changes nothing and the pair reads at least as high as
-/// the same two bought one shop apart, each single charged as its turn comes; 1 with none
+/// more, so the order they're listed in changes nothing; 1 with none. A proxy for the two on one
+/// board: each is charged by its worth alone, so a partner that makes the other stronger (or a
+/// pair whose own best sale is another) isn't seen in the charge, only in the pair's By Ante 8
 fn pair_held(lr: &value::LongRun, shop: &[Candidate], offers: &[Offer], pair: [usize; 2]) -> f64 {
     let held: Vec<(f64, usize)> = pair.into_iter().filter(|&k| value::holds_slot_for_good(&offers[k].joker)).map(|k| (shop.get(k).and_then(|c| c.long_held).unwrap_or(1.0), k)).collect();
     let keeps = |order: &[(f64, usize)]| -> f64 { order.iter().enumerate().map(|(more, &(r, k))| lr.slot_held(&offers[k].joker, r, more)).product() };
@@ -10242,6 +10244,14 @@ mod tests {
             assert!(e < 0.7 * s, "{k}: an eternal third slot is charged below its sellable twin: {e} vs {s}");
         }
         assert!(pair(&held) < 0.4 * pair(&plain), "two eternals take the third and fourth slots: {} vs {}", pair(&held), pair(&plain));
+        // said where it can act: not for sellable ones, nor for an eternal a Negative Tag is about
+        // to be put on (it brings its own slot)
+        let said = |a: &Analysis| a.heuristics.iter().any(|h| h.starts_with("An eternal joker on offer"));
+        assert!(said(&held) && !said(&plain));
+        let mut tagged = shop_run(&[("j_joker", None, None)], &["j_greedy_joker"]);
+        let sj = &mut tagged.shop.as_mut().unwrap().jokers[0];
+        (sj.eternal, sj.pending_tag_edition) = (true, Some(Edition::Negative));
+        assert!(!said(&analyze(&tagged, data, None, &quick())));
     }
 
     #[test]

@@ -255,7 +255,7 @@ What the runs have shown, each as strong as its series allows:
   (2026-11-01/02): the extra money went to shops already in trouble, which led to H53.
 - *Skipping as advised against playing every blind: no difference 25 seeds can tell* (2026-12-09).
 - *Eternals:* 7 of the 0e95d7f batch's runs died with three or more, 3 of them with $50-78 unspent;
-  the runs don't show what the eternals cost (gap 27).
+  whether charging them for their slot pays is open: four seeds for, one against (gap 27, H113).
 - *Odds:* a blind shown at 10-90% is won more often than shown, why isn't settled (gap 6, "Blinds
   at risk, 2026-12-22"), and the next
   ante's chance under 10% reads low (the queue's "What's left of gap 39", (j); its "Skip for
@@ -354,7 +354,7 @@ vs actual blind results and every shop seen).
 | Value | Where | Stands for | Could be measured by |
 |---|---|---|---|
 | Typical find ×1.25; empty slots ×1.5 / +60 Chips / +15 Mult by shop weights | `value.rs` `stand_in`, `fill_long` | the jokers you'll find by Ante 8 | final boards of won runs (calibration log) |
-| A slot held for good (an eternal joker on offer, not a Negative): the k-th weakest joker of a strong Ante 8 board, ×1.0, 1.3, 1.8, 2.2 and 2.7 a typical find (k your eternals that take a slot and last to Ante 8 with it, past a 5-slot row's, a Negative's own slot not among them), in full to Ante 3 (5.5 antes left), then by the antes left over 5.5; the eternal keeps r / max(r, W) of its sellable twin's By Ante 8 | `value.rs` `ANTE8_SLOTS`, `ETERNAL_FULL_ANTES`, `LongRun::slot_held` | what a slot an eternal holds would hold by Ante 8 in a run that could have sold it | measured 2026-12-11 on the owner's late shops (13 runs, each sellable joker's 1 / By Ante 8 by its own sale option, gap 27; 1.3 from the boards with at most one eternal, 2.7 from 2 boards); bot benchmark runs with and without it (the antes-left scale is unmeasured) |
+| A slot held for good (an eternal joker on offer, not a Negative): the k-th weakest joker of a strong Ante 8 board, ×1.0, 1.3, 1.8, 2.2 and 2.7 a typical find (k your eternals that take a slot and last to Ante 8 with it, past a 5-slot row's, a Negative's own slot not among them), in full to Ante 3 (5.5 antes left), then by the antes left over 5.5; the eternal keeps max(r, 1) / max(r, W) of its own By Ante 8 r | `value.rs` `ANTE8_SLOTS`, `ETERNAL_FULL_ANTES`, `LongRun::slot_held` | what a slot an eternal holds would hold by Ante 8 in a run that could have sold it | measured on the owner's late shops (13 runs, the first shop of each one's last ante, each sellable joker's 1 / By Ante 8 by its own sale option; 1.3 from the boards with at most one eternal, 1.5 on their last shop; 2.7 from 2 boards); paired bot runs with and without it, six seeds, not settled (H113; the antes-left scale is unmeasured) |
 | The finds by Ante 8 bought with the run's money at a typical find's price (`find_price`: the pool's prices by rarity, ~$5), on one walk ante by ante in the cash-out's order (`cash_out`, as `cashed_out`): from the money held up to the interest line with the one-off money below it (a price, a sale, a money card's, the sell-later floor's rent and earnings, Best play's money: `split_once`; a debt paid back first; what's above it is the spare money the levels and events take every ante), each round the jokers' money less rent (`Projected::flow`), then this ante's blind's reward, the interest on what's left and what a round pays your board without its money jokers (`round_base`); at each ante's end the finds it pays for, bought then, then the planets that money buys from what's left (`levels_per_ante` without the money above the line, at $18 a level: $9 an ante on a board with no money jokers or rent; it reads the money every ante net of rent, so rent costs the planets first and, once they're at none, the interest and the finds), the finds in this order: the typical find an option is compared with in its slot (the ×1.00 benchmark, none for an option bought now), the empty slots' stand-ins, the typical finds the projection puts in place of jokers it lets go; what's left at the end pays for a part of the next (its ×Mult, Chips or Mult scaled), the rest of the slots left empty, and what it still leaves buys planets (the row "What the money's walk leaves"). The jokers' money is counted past 2 standard errors (`money_difference`), so on a board whose rent already takes its planets to none a joker's $1 a round crossing that line moves about 3 × the antes left ÷ $5 finds (3.9 at Ante 2); above that, a dollar of flow (the jokers', a deck's) moves planets ($18 a level) before finds. Whole finds are bought at an ante's end, so rarely a little more money leaves less interest and a little less by Ante 8. The jokers' money above the line goes on the levels and events every ante; the walk keeps its money at the line each ante, what passes it counted as spare (`Walk::spare`), so it's spent once. Not counted: an economy voucher's money every ante (`Gain::held`, given as money held: it would start the walk richer once, not every ante; gap 16), the rerolls that find them, a find's rental sticker (taken as a non-rental: a player passes on a rental's rent when money is short) | `value.rs` `walk`, `round_base`, `fill_slots` | the jokers a run's money buys by Ante 8 (gap 16) | the bot's final boards and money by ante |
 | The jokers as you'd arrange them: the order worth most in a round on 64 fixed deals of a fresh round (`ORDER_DEALS`), each deal's play the best in the order the search starts from, scored at the round's first hand and its last (that hand's type played before in the round, no discard left: Card Sharp's, Acrobat's and Mystic Summit's moment, none of which pays on a round's first hand) and at the rolls' floor and ceiling, the four averaged (Misprint at its middle, a chance half the time: the same for every order; the ceiling scored only where the floor's pass asked for a roll, a pass that asked none being its own ceiling: `FloorAsked`, since 2026-12-05, the same values, scored once where a pass asks no roll: not where the play asks one, Misprint, a Lucky card scoring, Bloodstone, Business Card, Space Joker), times the hands the blind's start gives that order (a Blueprint copying Burglar's 3; the discards it takes and money at the round's end not counted); the round as this run starts one, for the boards projected to Ante 8 too (their hands and hand size not read); every order of the jokers whose place can change a score (`place_matters`: not order-free, beside a copy joker, or acted on by another as it scores, Baseball Card's Uncommons) while they're at most 6 (`ORDER_FULL`, 720 orders), else the best swap of two until none is worth more, climbed from the order started from and from those jokers reversed, the better kept; the order started from those jokers sorted by what they are (`joker_order_key`: all but their place in the save), the others after them, equal values to the order with fewer ×Mult jokers left of the rest (`engine::TIMES_MULT`, or a Polychrome edition: never worse there; the start has none), then the first tried, so nothing is read from the order they're listed in and the same jokers listed any way are one board; a joker whose place does what the engine doesn't model and its right neighbour held where they sit (`engine::PLACE_UNMODELLED`: Ceremonial Dagger), the others then searched in the slots they sit in; every board valued on the order found, the order advice searched again from the order as they sit on each deal's play chosen in it (equal orders keep your row but for the same ×Mult tie-break) and keeping the order below a 0.5% gain (`ORDER_GAIN`), but where the hands' gain is below it and the order found rests a copy joker at least 0.5% better, naming that order by its gain as the jokers rest (`OrderAdvice::as_they_rest`, gap 37) | `advise.rs` `order_search`, `place_matters`, `Ctx::placed`, `Ctx::arranged`, `arranged_as_valued` (`whatif`); `engine::PLACE_UNMODELLED`, `engine::acts_on_joker` | the order a player drags the jokers into (gap 26) | 2026-11-02, against 200 deals (the order advice's before) on the 5,513 boards searched in 10 sampled shop and pack states (1,025 of them rearranged): another order on 3, at most 0.97% below 200's pick and none on average; 32 deals: another order on 10, 7 of them more than 1% below (at most 5.5%); the same at the floor's rolls with no hands counted, and with seeded rolls a deal (the floor and ceiling averaged since, not compared). 2026-11-30, on the owner's distinct boards outside a blind in 5 listings each (as saved, reversed, 3 shuffles): before, 710 of 728 arranged differently by listing, 17 valued 25-150% apart (Baseball Card's Uncommons, run LK1JWUX3), 1 20% (a Dagger board), 3 at most 0.02%, the rest the same score on another board; after (on the code before the review's last fixes; the unit test `the_order_search_arranges_the_same_jokers_alike_however_theyre_listed` holds it since), one board in every listing on all of 857 but the 48 holding a Dagger (measured before the two-start climb, the last-hand moment and the ×Mult tie-break; not rerun since). Each deal's play chosen again in the order found and searched once more moved no order on 735 boards (the Dagger boards then searched in other slots than now) and doubled the search's time (not kept). The figures above were measured scoring each deal at the round's first hand alone (the last hand added 2026-12-01; the change's timing in its commit). 2026-12-05 (cloud, on 564b2ef, the owner's 829 distinct boards outside a blind with two or more jokers whose place matters, of 3,949 states): the two-start climb found every order's best on all 8 boards past 6 (one run's, 3L1TV9BZ a3-a5, one board growing: 7 such jokers, none more); the first and last hands' equal weight against every hand of the round (the first and last at 1/hands each, the hands between at the round's middle, a hand type played before) picks another order on 1 board (P6TPNC3T a8-r21, where the equal weight's order, the one kept, scores 6.4% below the every-hand order on the every-hand measure), the first hand alone on 26 (worst 24% below) and the last at 1/hands on 11: kept. Not measured: plays chosen in each order tried; what the hands before the last grow or wear down (Ride the Bus, Ice Cream) on the last |
 | A hand's own joker order: the order valued, and that order with one copy joker (Blueprint, Brainstorm) moved to copy each other joker that isn't debuffed (Blueprint set just left of it, the joker moved to the front for Brainstorm), one copy at a time; the order that scores the hand most kept (on the floor pass, and where a joker rolls a chance the floor and ceiling averaged; on what the player sees before pressing Play: a face-down card doing nothing, under The Hook the hand without its discard, then kept only where the hand with it floors no lower than the row; the simulated round sets it before The Hook's discard, makes the discard with the jokers so set and scores what it leaves on it, `joker_order_before_press`) only with no lower floor, no less money and the jokers' own changes as on the row; none under Amber Acorn (face down); Best play shows it past a 0.5% gain over your row as it sits on the same measure (`ORDER_GAIN`), or where only it reaches the chips still needed, never one that doesn't surely reach chips still needed your row surely reaches, as it sits or with its copy moves (every roll failing, and under The Hook whichever cards it takes, on the one card order shown, gap 15; a Misprint's ceiling doesn't buy away a sure win; the order the advice values is the analysis's row, so `copy_order`'s floor rule, against that row, doesn't guard yours), and named where only your row's copy moves make the win sure | `engine/score.rs` `copy_arrangements`, `jokers_arranged`; `advise/play.rs` `arranged` | a player moving a copy joker beside what scores most for each hand (on the owner's two copy runs the row with these moves reached the best order over every permutation on 91 of 95 in-blind states, the 4 short not the order valued; measured before the floor rule); other jokers' order chosen per hand never beat the round's best one order (0 of 359 states) | two copies' targets searched together, and each copy's moment besides the hand (gap 37's "What's left"), on boards that hold two copies; the chance's measure by its odds (floor and ceiling averaged weighs a Lucky card's 1 in 5 as a half, where the floor doesn't fall); the order with a face-down card chosen over what it could be, with what you know of it, as the cards' order below (gap 25 (h): under The Mark a face card, which Photograph or Hanging Chad and a copy of them read, now taken as doing nothing) |
@@ -561,6 +561,8 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
     - [H16](design-history.md#h16) 2026-10-24 (gap 17): over-buying on the owner's runs: not shown,
       and reopened when the bot's rent turned up (H26).
   - *Shop ranking, skip-or-play and packs:*
+    - [H113](design-history.md#h113) 2026-12-25 (gap 27): the bot with and without the charge for an
+      eternal's slot, from the same saves: further with it on 4 seeds, a win lost on 1, level on 1; stays.
     - [H111](design-history.md#h111) 2026-12-25 (gaps 17, 23): the shop judge's pair, rest-of-shop and
       Chaos the Clown play checked with the game; "the pack beats the pair" was the pack buying the
       pair too.
@@ -595,7 +597,7 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
     - [H84](design-history.md#h84) 2026-12-21 (gap 12): Paint Brush's extra card is counted, and
       its price takes most of it back; the picks there judged mixed (2 better, 2 worse, 6 within).
     - [H80](design-history.md#h80) 2026-12-11 (gap 27): from the second one on, an eternal on offer
-      is charged for the slot it holds for good; whether that pays over whole runs isn't measured.
+      is charged for the slot it holds for good; whether that pays: H113.
     - [H79](design-history.md#h79) 2026-12-10 (gap 12): the next ante is played with a voucher's
       extra hand, discard or card (Paint Brush: H84).
     - [H77](design-history.md#h77) 2026-12-05 (gap 23): two jokers on screen can be bought together
@@ -4907,84 +4909,28 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    gap's fix (the stand-ins as the jokers an Ante 8 board needs) answers it with Mail-In's
    and Golden's.
    Done 2026-12-11 for an eternal on offer (the slot it holds, not a partner): `LongRun::slot_held`
-   reads its By Ante 8 against what a strong Ante 8 board holds in the slot it takes for good,
-   as a single, in a pair (`pair_held`: of the two ways its eternals can take the next two slots,
-   the one that keeps more, so it reads at least as high as the same two bought one shop apart)
-   and in the race of what to sell for it.
-   Measured first (cloud session, base 0ab6419): on the owner's late shops (the last Ante 8
-   shop of each run that reached one, Ante 7 where none: 13 runs), each sellable joker's worth by
-   its own sale option (1 / its By Ante 8: the run with it against the run with it let go its
-   better way, a typical find = 1), sorted weakest first on the 5-6 slot boards: medians 1.09,
-   1.49, 1.85, 2.18, 2.76 (9, 8, 6, 5 and 2 boards); on the five with at most one eternal 1.0,
-   1.31, 1.79, 2.18 (on the 7-10 slot boards the extra slots hold jokers worth about 1.0; the
-   second slot is taken from those five: on the others the eternals sit in the weak slots and
-   only the stronger sellable jokers are measured). So a row's first slot held for good gives up
-   about a typical find, which the long run already charges a sellable joker (its floor), and the
-   first eternal is unchanged; each further one gives up more: the k-th eternal that takes a slot and lasts to Ante
-   8 keeps r / max(r, W_k) of its sellable twin's By Ante 8, max(r, 1) (a sellable one is held
-   while it's the better and replaced after), W_k from `ANTE8_SLOTS` (1.0, 1.3, 1.8, 2.2, 2.7,
-   past a 5-slot row's, a Negative's own slot not among them; a row past 5 slots is run only by the
-   unit test, no saved state with an eternal on offer has one), in full to Ante 3 and then by the antes left over 5.5 (`ETERNAL_FULL_ANTES`:
-   the run's finds still ahead; unmeasured). A heuristic, labelled. Seen before: the 56b00e3
-   benchmark's 45 eternal takes in 25 runs, 42 of them ranked first: 9 fall from first on their
-   charge (a tenth, BAVANG17 a2-r3's Marble Joker, is Negative and not charged) (estimated at 56b00e3's ranks against the best other option, the antes-left scale
-   moving none), the second to fourth weak eternal, all but one at Ante 1-4 (BAVANG13 a2-r5: Fibonacci as the third, ×0.98 By Ante 8, first at rank
-   1.209 against Dusk's 1.055, with the scale keeps ×0.54: the shop check puts the Jumbo
-   Celestial Pack first, Dusk second); the owner's 12
-   third or fourth eternal buys in their history: the advice ranks them first alone or in a
-   pair (8, one of them a pair; "third or fourth" counting Negative eternals, which the charge
-   doesn't: by its rule The Order and the pair's Mime are the second slot held for good, Lucky
-   Cat the third, Wily Joker a Negative and uncharged), most by wide margins, and with the scale none of their singles
-   flips (estimated from the base code's ranks, rank × √factor, not run; the closest, BLZMQ7NJ a6-r14's
-   Throwback, ×0.89 By Ante 8, the fourth eternal on a row with a Negative, so the third slot
-   held for good: keeps ×0.73 of it, against the ×0.426 that would flip it). An
-   eternal money joker on a locked row (Rocket, Cloud 9): its money already buys only planets and
-   packs there (a find needs a slot the walk can change, `fill_split_with`; the rerolls' pool
-   has no By Ante 8 with no sale to make room, `long_mult`), so no change here; one bought into
-   your last free slot reads a slot that isn't there past the cap, the queue's top card's H2
-   (gap 17), which fixes it there. Left: k counts
-   a strong eternal you hold as taking a weak slot (heuristic: placing the offer among them
-   needs each held eternal's own By Ante 8, which the long run has only for jokers it can sell,
-   `sell_base`);
-   the pool's jokers (the dig list, what rerolls and Buffoon packs find) are never eternal
-   there though a share of the shop's are at this stake, so the offer is charged for its slot
-   and what leaving or a pack would find isn't: a second-order lean toward leaving, its size
-   unknown (the fix: the finds at the stake's eternal share, 30% of eternal-compatible jokers
-   from stake 4, functions/common_events.lua `create_card`); the shop judge can't see the
-   charge's effect (past the next ante's boss), so it is unmeasured over whole runs: the queue's
-   "Does keeping a slot open repay the survival it costs?" pairs the charge on and off on the
-   seeds it moves; a tag's joker (Uncommon, Rare, Buffoon, edition Tag) carries the stake's
-   eternal share since 2026-12-23 (gap 21), the shop's Buffoon packs, rerolls and the walk's finds
-   don't yet;
-   a perishable on offer takes its own branch (the game deals a joker one sticker or the other:
-   `create_card` reads both from one roll's disjoint bands); a copy of an eternal (Ankh, a
-   charged Invisible Joker) keeps the sticker (`copy_card`) but isn't charged, nor labelled.
-   Checked (cloud session, on 0ab6419 and again on 955d501 after rebasing onto 4fa069a): 8 of 66
-   fixtures' snapshots move, the same on both bases, each an eternal option or a pair holding one
-   by its charge (and what follows: Greedy Joker's tied sales, one tie band reordered); top picks
-   hold, `shop_mail_in_eternal_full_board`'s Mail-In ×1.35 → ×1.01 falls below leaving, Blank
-   and selling Egg; a new fixture, `shop_fibonacci_third_eternal_bavang13`, holds the move. The
-   shop check, on 955d501 both sides, on 42 states: the old base's 6 moved, the 12 bot eternal
-   takes and 10 owner buys its trimmed list left out, and 14 rows with a Negative the code reaches
-   (every second): 11 top picks moved, 7 judged (12 trials a policy) 5 within two standard errors, 2 WORSE to the next ante's
-   boss: RB51DNGQ a3-r6's pair → Green Joker alone, −0.175 ± 0.060 (both on offer eternal, the
-   pair charged as the second and third slot held for good; with Green Joker alone Half Joker
-   stays and The Tribe would need it sold, a pair the advice ranks tied with Green Joker alone,
-   so the advice doesn't buy The Tribe next on its own path), and BAVANG17 a1-r2's Joker Stencil →
-   leaving, −0.090 ± 0.022, an eternal at Ante 1 with one held (k = 2): both a cost the charge
-   puts past the boss the judge plays to, which only whole runs can confirm; 4 open-pack
-   picks it can't play
-   (BAVANG11 a2-r3's Satellite, BAVANG22's Abstract Joker, Arrowhead and Seeing Double). The
-   owner's buys: all 12 hold (the 10 run here, the other 2 on 0ab6419); in RB51DNGQ a3-r6's
-   earlier state (one of the old base's 6) the pair Green Joker + The Tribe → Green Joker, after
-   which the advice ranks The Tribe first in that shop, as the owner bought them; 892GTHNB a4-r9's
-   eternal Even Steven, which the owner passed (one of the rows with a Negative), → a Mega Arcana
-   Pack. Every moved pick left the eternal, as the charge means it to (3 to leaving, 3 to a pack,
-   RB51DNGQ's to Green Joker alone, the 4 open-pack picks to another joker in the pack): judged
-   0 better, 5 within, 2 worse, −0.248 summed (−0.072 without RB51DNGQ). The only judged evidence
-   leans against the change at the judge's horizon; that the charge is too strong (1.3, 1.8, the
-   antes-left scale) is as open as that its cost lies past it. (On 0ab6419, 99 of the 160 shops of a first list, its after side on the 37 whose
-   top three held an eternal option: 6 moved, judged 2 within, 2 WORSE, 2 packs.)
+   reads its By Ante 8 against what a strong Ante 8 board holds in the slot it takes for good, as
+   a single, in a pair and in the race of what to sell for it. The k-th eternal that takes a slot
+   and lasts to Ante 8 keeps max(r, 1) / max(r, W_k) of its By Ante 8 r, W_k from `ANTE8_SLOTS`;
+   your first is unchanged. A heuristic, labelled, and a stand-in in three ways: r has the
+   offer's price and rent in it where W doesn't; a sellable offer falls to `floor_for`, not to 1;
+   and a pair is charged by each joker's own worth (`pair_held`), so what one does for the other
+   counts only in the pair's By Ante 8 (on 20 real pairs, reading each beside the other changes
+   the first option on none).
+   *Whether it pays is open, and it stays* (H113, 2026-12-25): the bot played on from the same save
+   with the charge on and off on six seeds where that changes what it buys. With it the run got
+   further on four, as far on one, and on one lost at Ante 8's Big Blind where the run without
+   it, on a third eternal (Baron), won. Too few to tell from luck (p = 0.38), and to see the cost
+   the shop judge reads at the next boss (2 of 7 moves worse, none better). One known spot it
+   reads against the owner and the judge: RB51DNGQ a3-r6, where it stops the advice taking The
+   Tribe after Green Joker.
+   Left (the queue's "What's left of gap 27's eternal slot"): W for the second slot, the unsure one
+   (1.31 on the runs' first late shop, 1.51 on their last); a strong eternal you hold counts as
+   filling a weak slot; at the run's last shop half an ante still counts (gap 13); a tag's joker
+   (Uncommon, Rare, Buffoon, edition Tag) carries the stake's eternal share since 2026-12-23 (gap
+   21), the shop's Buffoon packs, rerolls and the walk's finds don't yet; a copy of an eternal
+   (Ankh, a charged Invisible Joker) keeps the sticker (`copy_card`) but isn't charged, nor
+   labelled. How it was built and first checked: H80.
 28. **Every blind ahead starts from your board as it is now, not the one the blinds before it
    leave.**
    *In play:* in the shop and at the blind select, the odds for the boss are read on your jokers as
