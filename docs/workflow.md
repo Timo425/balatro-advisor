@@ -32,8 +32,8 @@ you meet it. Every change to how the advice decides or values things follows the
      saved games it is about ("Which saved data serves what"; states and seeds, of how many of their kind,
      by `tools/find_saves.py`), and how far the pick, the chance or a run's money can move there, a small lean
      that repeats every shop counted over the run (measured, or "not measured" and why). When that is small and the owner hasn't rated the gap high or
-     above, record it in the gap, tell the owner in one line and take the next card (D21). Fixing forward a
-     review's finding is weighed the same way, against reverting. A rating the owner gave unsure ("not sure i
+     above, record it in the gap, tell the owner in one line and take the next card (D21). Fixing forward what a
+     review found in committed work is weighed the same way, against reverting, before building it. A rating the owner gave unsure ("not sure i
      understood", `docs/owner-view.md`) doesn't close a gap: ask them first, one question in game terms, what
      they'd see and what it changes.
 3. **Fix the stage, generally.** Ask what the case is an example of and where the game (or the simulation)
@@ -64,8 +64,9 @@ you meet it. Every change to how the advice decides or values things follows the
        `BAV_HOLDS=face_down,bl_house,bl_wheel,bl_fish,bl_mark`; a boss's rule `bl_<its key>` (`boss`: only
        code about the blind being played); a joker by its key; `hand:N` a big hand; `BAV_ONLY=a,b` by name. A
        rare kind over the whole history with `BAV_SAMPLE=0` (past an hour, say so first).
-     - *In full* (350 saved states, 15-30 min a side) when every state's analysis runs through the change,
-       and every fourth check, once the last three ran filtered: that one's before runs, today, in a
+     - *In full* (350 saved states, 15-30 min a side) when every state's analysis runs through the change
+       (how the valuation, the engine, the simulated player or the search work for every board, not for one kind
+       of card or blind), and every fourth check, once the last three ran filtered: that one's before runs, today, in a
        worktree of the last full one's commit, so it also catches the picks the filters since left out
        (explain those moved outside them; up to an hour a side, and the judge).
      - *Skipped,* saying why, when the change can't reach Best play's quick pass in a blind (it counts no
@@ -73,7 +74,8 @@ you meet it. Every change to how the advice decides or values things follows the
      - The commit message has a line of its own: `History-check: full`, `History-check: BAV_HOLDS=face_down
        (5 in a blind)` or `History-check: skipped`. `tools/status.py` counts them.
    - **Shop check,** for a change that can move a shop's top pick: `shop_picks` on each side, on the states
-     the change can reach (the default 144 judge shops hold no open pack: `BAV_SHOP_STATES` for others), then
+     the change can reach, told as the history check's (open packs too: the ranking runs on them, and the
+     default 144 judge shops hold none: `BAV_SHOP_STATES` for others), then
      `shop_judge` on the moved picks (commands in gap 17), every WORSE or unclear pick explained or fixed. A
      line of its own: `Shop-check: 144 shops, 3 moved (0 worse)` or `Shop-check: skipped (why)`.
    - **Measure once.** Before sides run on the base while you work; after sides once, on the code you mean to

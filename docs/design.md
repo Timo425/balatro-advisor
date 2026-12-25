@@ -40,7 +40,7 @@ up to three lists: what to take from it (or skip it), the cards you hold, the sh
 | Step | What goes wrong | An example |
 |---|---|---|
 | List the choices | The right move was never compared, or on the wrong board | The Blueprint below |
-| Play each one out | The simulated player plays worse than a careful player would | A much slower, careful player won 4 rounds in 100 more on the test boards with four hands left (gap 6) |
+| Play each one out | The simulated player plays worse than a careful player would | A much slower, careful player won 4 rounds in 100 more on the test boards of four hands a round (gap 6) |
 | Say what's left | Something you'd pay for isn't priced | A joker that needs a partner you haven't found yet (gap 27) |
 | Real or luck | Luck passes for a difference, or the reverse | A shop's first pick that changes with the random seed (gap 7) |
 
@@ -61,7 +61,7 @@ decision is explained, and the changed picks are played on to see which did bett
 - **Which step failed:** the first. The board you'd really play was never among those compared.
 - **The rule that came out of it:** every board is valued with its jokers in the order you'd put
   them in (gap 26). Not "never sell Blueprint": the same fault hit any joker whose place matters.
-- **The evidence** ([in full](design-history.md#h29)): leaving went from 0.121 to 0.208, selling
+- **The evidence** ([in full](design-history.md#h29)): leaving's rank (step 3's product) went from 0.121 to 0.208, selling
   Blueprint from 0.323 to 0.084, and the fixture `shop_blueprint_sold_unarranged` holds leaving above
   selling it on every commit. On 85 saved shops and packs the top pick moved on 6.
 
@@ -98,7 +98,8 @@ the cards' order (D10).
 - *Shop* (`advise.rs` `shop_options`): every item, pack pick and "leave", and selling each joker you can
   sell. With no slot free, a joker is tried in place of each joker whose sale makes room (not an
   eternal's; a Negative's slot goes with it; a charged Invisible Joker's copy fills its own), on the
-  board it leaves with the jokers as you'd arrange them (`Ctx::placed`). All swaps run in one race on
+  board it leaves with the jokers as you'd arrange them (`Ctx::placed`); a perished one you can sell is
+  the only sale tried, and always among a pair's. All swaps run in one race on
   the ranking's own measure (`shop_measure`). Two jokers on screen the money pays for are also one
   option, with every set of sales that makes room for them (`pair_options`, gap 23). The pool's screen
   tries only the joker whose removal leaves most (`Ctx::removal_rank`).
@@ -170,8 +171,8 @@ uses.
 **Layers underneath:** `save` reads the game's files; `engine` scores, checked against real in-game
 scores; `sim` plays rounds; `advise` is the four stages and the output. The game scores cards in the
 order they sit, so the engine scores a hand in the order a player would arrange it: exact where no
-effect reads a card's place, otherwise a proposal kept only when the whole hand scores more
-(`engine::score`, gap 19). A face-down card keeps its place and is taken as doing nothing when the order
+effect reads a card's place, otherwise a proposal kept only when the whole hand scores more,
+with no less money and the jokers left the same (`engine::score`, gap 19). A face-down card keeps its place and is taken as doing nothing when the order
 is chosen (gap 25 (h)). `score_as_played` keeps the order given, for the golden checks.
 
 **The first ranking.** In a shop or an open pack the page shows a first ranking while the full analysis
@@ -228,8 +229,10 @@ one's numbers go too, its conclusion here. Before reading a run:
 - **It measures the advice only where the bot follows it.** Each run records the top choices it couldn't
   take (`not_followed`; the list is in botrun's docstring). A shop tarot that goes on cards is bought by
   the shop's ranking and used when Best play says so: one never named keeps its slot without counting as
-  not followed, so read `blind_cards` too. Not followed today: Aura, and any shop consumable while your
-  consumable slots are full. Runs before 2026-12-22 refused shop tarots; before 2026-12-24, pairs too.
+  not followed, so read `blind_cards` too. Not followed today: Aura, any shop consumable while your
+  consumable slots are full and, where BalatroBot's `buy` isn't patched (the queue's card on it), a
+  Negative joker into a full row. Runs before 2026-12-22 refused shop tarots; before 2026-12-24 they
+  bought a pair's first joker, then whatever the next analysis ranked first.
 - **The same game seed and advisor seed give the same run.** Another advisor seed flips near-ties and
   the run goes its own way: no pair of runs says which played better, and no series had a placebo.
 - **Runs not to compare across:** before 2026-10-24 void; before 2026-11-01 rerolls capped by the bot; a
@@ -328,7 +331,7 @@ and every shop seen). "At half" or "kept" with no other source is H89/H97: each 
 | Typical find ×1.25; empty slots ×1.5 / +60 Chips / +15 Mult by shop weights | `value.rs` `stand_in`, `fill_long` | the jokers you'll find by Ante 8 | final boards of won runs |
 | A slot held for good (an eternal on offer, not a Negative): what a strong Ante 8 board's k-th weakest joker is worth, ×1.0, 1.3, 1.8, 2.2, 2.7 a typical find, k your eternals that take a slot and last to Ante 8 with it. In full to Ante 3, then by the antes left over 5.5. Your first eternal isn't charged | `value.rs` `ANTE8_SLOTS`, `ETERNAL_FULL_ANTES`, `LongRun::slot_held` | what that slot would hold by Ante 8 in a run that could have sold it | the owner's late shops (13 runs; 2.7 from 2 boards); paired bot runs, six seeds: not settled (H113). The antes-left scale is unmeasured |
 | Finds by Ante 8 are bought with the run's money at a typical find's price (`find_price`, ~$5), ante by ante in the cash-out's order: rent off, the blind's reward, the interest, what a round pays your board. At each ante's end the finds it pays for, then planets from what's left (`levels_per_ante`, $18 a level; rent costs planets first, then finds). Order of finds: the typical find an option is compared with, the empty slots', those replacing jokers let go; the last one in part. Money above the interest line is spent every ante on levels and events; one-off money below it starts on the walk; an Investment Tag's comes at the next boss (`at_boss`). Not counted: an economy voucher's money every ante (gap 16), the rerolls that find them, a find's rental sticker | `value.rs` `walk`, `round_base`, `fill_slots` | the jokers a run's money buys by Ante 8 (gap 16) | the bot's final boards and money by ante |
-| The jokers as you'd arrange them: the order worth most on 64 fixed deals of a fresh round (`ORDER_DEALS`), each scored at the round's first hand and its last, rolls at floor and ceiling averaged, times the hands that order starts the blind with. Every order of the jokers whose place matters (`place_matters`) while at most 6 (`ORDER_FULL`), else the best swap of two until none helps, from two starts. Ceremonial Dagger and its right neighbour are held where they sit (`PLACE_UNMODELLED`). Ties go to fewer ×Mult jokers left of the rest. The order advice speaks above a 0.5% gain (`ORDER_GAIN`), or where a copy joker would rest 0.5% better (`as_they_rest`) | `advise.rs` `order_search`, `Ctx::placed`, `Ctx::arranged` | the order a player drags the jokers into (gap 26) | against 200 deals: another order on 3 of 5,513 boards, at most 1% below; the two starts found the best order on all 8 boards past 6 jokers. Not measured: plays chosen in each order tried; what the hands before the last grow or wear down |
+| The jokers as you'd arrange them: the order worth most on 64 fixed deals of a fresh round (`ORDER_DEALS`), each scored at the round's first hand and its last, rolls at floor and ceiling averaged, times the hands that order starts the blind with. Every order of the jokers whose place matters (`place_matters`) while at most 6 (`ORDER_FULL`), else the best swap of two until none helps, from two starts. Ceremonial Dagger and its right neighbour are held where they sit (`PLACE_UNMODELLED`). Ties go to fewer ×Mult jokers left of the rest. The order advice speaks above a 0.5% gain (`ORDER_GAIN`), or where a copy joker would rest 0.5% better (`as_they_rest`) | `advise.rs` `order_search`, `Ctx::placed`, `Ctx::arranged` | the order a player drags the jokers into (gap 26) | against 200 deals: another order on 3 of 5,513 boards, at most 1% below; the two starts found the best order on all 8 boards past 6 jokers. Not measured: plays chosen in each order tried; what the hands before the last grow or wear down. Boards projected to Ante 8 are arranged on this run's round, not their own hands and hand size |
 | A hand's own joker order: the order valued, and that order with one copy joker (Blueprint, Brainstorm) moved to copy each other joker, one at a time; the best kept only with no lower floor, no less money and the jokers changing alike, on what you see before pressing Play. None under Amber Acorn. Best play shows it past a 0.5% gain, or where only it reaches the chips needed; never one that gives up a sure win your row has | `engine/score.rs` `copy_arrangements`; `advise/play.rs` `arranged` | moving a copy joker beside what scores most for each hand | the best order over all on 91 of 95 in-blind states; another joker's order per hand never beat the round's best one (0 of 359). Left: gap 37 |
 | A Stone card's front once Vampire (or Midas Mask with Pareidolia) strips it in a simulated round: an Ace of Spades | `model.rs` `Card::front_hidden` | the hidden rank and suit; high by about 4 Chips on that hand | the front drawn over what it could be (gap 24 (a)) |
 | Money worth 30·(1 − e^(−m/30)), for one-off money above the interest line | `value.rs` `spendable`, `spent_above` | money buys less the more you have | what money turned into in logged shops |
@@ -345,19 +348,19 @@ and every shop seen). "At half" or "kept" with no other source is H89/H97: each 
 | Growth by Ante 8: a reroll an ante done anyway; a pack skipped only when the budget buys it ($4), at most 6 an ante (`PACKS_PER_ANTE`); rerolls at the game's price, at most 5 bought an ante; what no round or event changes by a per-joker table (Popcorn, Hologram, Constellation, Madness, Campfire). The dig list's next-ante reach counts only the reroll done anyway | `value.rs` `fill_long`, `events_per_ante`; `advise.rs` `grow_antes`, `grow_one_ante` | how growing jokers grow | logged runs |
 | Growth in rounds: 16 runs of rounds (`GROWTH_CHAINS`), 3 an ante to Ante 8 at this ante's plain blind sizes, from your board as it is; your own jokers in a second pass by the player playing to the round's goals, a shop joker by the plain player (so the same joker can differ). A joker used up in half the runs is gone. A lost round doesn't end a run. Supernova also gets the runs' mean plays of each hand (`Growths::plays`; Obelisk doesn't: gap 18) | `value.rs` `Growths`, `LongRun::played_for`; `advise.rs` `growths_for` | how the run's rounds grow them | more runs; the save's own counters against the runs'. At half 4 of 129 Best play picks moved, none shown worse |
 | Madness horizon 1 ante | `value.rs` `long_of` | it eats your jokers | — |
-| Spending: the level cap is the interest line + $30; packs $4, 2 a shop, each further one ×0.8, a typical pack by shop weights, Standard counted as 0; the rerolls' walk starts from the row each option leaves, every joker on it at its By Ante 8 over the board with a typical find in its place (`Owned::place`), yours as a copy bought in its own place (`swap_ratios`, a workaround: the queue's "Your board's baseline on a full row"), no floor on yours; one that runs out before Ante 8 at nothing; no other joker's sale paid: heuristics | `value.rs` `Spending`, `option_factor`, `open_slots`; `advise.rs` `swap_yours` | money past the cap buys rerolls and packs | logged packs and picks. Standard counted moved no first pick on 12 rich shops (H119) |
+| Spending: the level cap is the interest line + $30; packs $4 (`PACK_PRICE`), 2 a shop, each further one ×0.8, a typical pack by shop weights, Standard counted as 0; the rerolls' walk starts from the row each option leaves, every joker on it at its By Ante 8 over the board with a typical find in its place (`Owned::place`), yours as a copy bought in its own place (`swap_ratios`, a workaround: the queue's "Your board's baseline on a full row"), no floor on yours; one that runs out before Ante 8 at nothing; no other joker's sale paid: heuristics | `value.rs` `Spending`, `option_factor`, `open_slots`; `advise.rs` `swap_yours` | money past the cap buys rerolls and packs | logged packs and picks. Standard counted moved no first pick on 12 rich shops (H119) |
 | Money a board's jokers pay every ante past the cap (less rent): what it buys through `Spending` against your board's, in $1 steps an ante; counted in a shop or open pack where some projected board differs from yours there by $0.50 an ante or more, on a second long run | `value.rs` `LongRun::past_cap`, `past_of`, `past_reached` | money jokers' income past the cap buys rerolls and packs, rent costs them | counted on 11 of the owner's 20 rich shops, the first option moved on none |
-| The money's walk: 2,000 walks (`WALKS`), the policy chosen on half and valued on the other. Tried in turn: the bar a find must clear to be bought (none, once or twice what a shop's joker adds per dollar: `BUY_BARS`); the most rerolls a later shop (up to 8, `WALK_REROLLS`); then this shop's own cap; with a boss reroll in hand, keeping its $10 (`BOSS_REROLL_COST`). A find goes in a free slot, or in place of the joker whose loss costs least (not Eternal or Negative). Joker gains are added (each multiplier less 1; a replaced joker loses 1 − 1/its multiplier, given back once to a pool joker simulated in its place), read off your board's scores as a lognormal (`Scores`), under 3 wins no more than 3 wins' gain, never under the best one's own simulated gain. By Ante 8, reach and next-ante strength value the best find, each further buy ×0.6. Playing's side may also leave its first shop as it comes (`Shops::prepaid`) | `value.rs` `money_value_with`, `money_walks`, `Kept`, `Scores`, `Start`, `Owned`; `advise.rs` `BoardChange` | what money buys in the shops ahead; joker gains don't add up as chances | **measured** 2026-11-30 against the money played on, 25 shops (`shop_playon.rs` `money_finds`): this boss 0.022 low (mean error 0.041), the next ante's 0.028 high (0.062). Gains combined by each joker's scoring steps, or multiplied: worse, not kept (gap 17) |
+| The money's walk: 2,000 walks (`WALKS`), the policy chosen on half and valued on the other. Tried in turn: the bar a find must clear to be bought (none, once or twice what a shop's joker adds per dollar: `BUY_BARS`); the most rerolls a later shop (up to 8, `WALK_REROLLS`); then this shop's own cap; with a boss reroll in hand, keeping its $10 (`BOSS_REROLL_COST`). A find goes in a free slot, or in place of the joker whose loss costs least (not Eternal or Negative). Joker gains are added (each multiplier less 1; a replaced joker loses 1 − 1/its multiplier, given back once to a pool joker simulated in its place), read off your board's scores as a lognormal of spread at least 0.05 (`Scores`), under 3 wins no more than 3 wins' gain, never under the best one's own simulated gain. By Ante 8, reach and next-ante strength value the best find, each further buy ×0.6. Playing's side may also leave its first shop as it comes (`Shops::prepaid`) | `value.rs` `money_value_with`, `money_walks`, `Kept`, `Scores`, `Start`, `Owned`; `advise.rs` `BoardChange` | what money buys in the shops ahead; joker gains don't add up as chances | **measured** 2026-11-30 against the money played on, 25 shops (`shop_playon.rs` `money_finds`): this boss 0.022 low (mean error 0.041), the next ante's 0.028 high (0.062). Gains combined by each joker's scoring steps, or multiplied: worse, not kept (gap 17) |
 | A money card held (The Hermit, Temperance) goes to the first shop ahead whose worth is within $0.50 of the most, when that's $1 more than used now; a later pay is counted as money now, which reads holding high; it holds a slot from your Blue Seal planets until then | `advise.rs` `hold_plan`, `hold_at`; `value.rs` `money_card_pays`, `HeldMoney` | when a money card pays most | the owner's history; bot runs that hold one |
 | A dollar in Best play by Ante 8: what +$10 does, taken as linear | `play.rs` `dollar_gain` | money won this round | **measured** (H107): $1 to $20 more buy 0.8 to 1.15 times that rate in the middle, $1 alone 0.3 to 2.7 times; its size checked only as far as the next ante's boss (gap 30) |
 | Comparison: at most 3,200 rounds an option, batches doubling from 16; "clearly worse" at 95% (paired; where a round can be lost outright, one unseen round in its favour counted); "equal" within 1% of the leader's value | `compare.rs` `MAX`, `EQUAL` | when a difference is real enough to act on | raised from 1,600 on 2026-12-23: 6 picks moved, none worse, each closer to the reference's best; hands +3%, face-down hands +15%. Stopping near-ties sooner: not kept (H46) |
 | The live page's time limit: a blind's quick pass answers by 30 s with what it has (the owner's call, 2026-11-23); shops, packs and full passes run on. botrun's process limit with `--deadline S` is S + 120 s, at least 300 s. Best play's race can stop inside a batch (8 pieces), the others only between batches | `ui.rs` `DEFAULT_DEADLINE_S`; `botrun.py` `DEADLINE_MARGIN_S`; `compare.rs` `race_with` | the owner's wait against the advice's strength (97% of quick passes were within 30 s) | the history check at the limit (`BAV_DEADLINE`); `timings.jsonl`'s "time limit" passes |
-| The bot's work budgets (D22): `small` 57,000 and `large` 570,000 simulated decisions; a race at a budget stops only between batches; parallel pieces get equal shares; process limit 1,200 s | `progress.rs` `BUDGETS`; `botrun.py` `BUDGET_COUNTS`, `BUDGET_TIMEOUT_S` | about what 3 s and 30 s hold, so a run replays on any machine | over the benchmark's seeds `small` plays worse than no limit (mean ante 4.24 against 4.96; part may be the code), so reruns stay without one; `large` not run (the queue's parked card) |
+| The bot's work budgets (D22): `small` 57,000 and `large` 570,000 simulated decisions; a race at a budget stops only between batches; parallel pieces get equal shares; process limit 1,800 s | `progress.rs` `BUDGETS`; `botrun.py` `BUDGET_COUNTS`, `BUDGET_TIMEOUT_S` | about what 3 s and 30 s hold, so a run replays on any machine | over the benchmark's seeds `small` plays worse than no limit (mean ante 4.24 against 4.96; part may be the code), so reruns stay without one; `large` not run (the queue's parked card) |
 | Best play's search budget: first batch 16 rounds; then at least half the moves for each doubling, and never fewer than 48 after 16 and 32 rounds, 24 after 64, 12 after 128, 8 after that, kept by how little they are shown worse than the leader | `advise.rs` `SEARCH_FIRST`, `SEARCH_BUDGET`; `compare::halving` | cost vs. coverage | `search_against_reference`: every pick passes on 11 fixtures (gap 1). A near-hopeless round races to the cap, 2-3 times the rounds |
-| Best play on a hand of more than 12 cards: the structure's plays, each also topped up with up to the 5 least-worth cards outside it, the best 8 of each kind, then the best by score now, 256 in all, plus the structure's discards (D10); the first 64 cards, the first 10 Stone cards. Face-down cards: the structure of 4 draws (`BIG_HAND_DRAWS`) and every play holding one, ranked over up to 128 draws (`BIG_HAND_RANK_DRAWS`, at most 16 million scores) | `sim.rs` `BIG_HAND_*`, `big_hand_moves` | cost vs. coverage | a big hand against a reference with every play the structure gives |
+| Best play on a hand of more than 12 cards: the structure's plays, each also topped up with up to the 5 least-worth cards outside it, the best 8 of each kind (`BIG_HAND_PER_KIND`), then the best by score now, 256 in all, plus the structure's discards (D10); the first 64 cards, the first 10 Stone cards. Face-down cards: the structure of 4 draws (`BIG_HAND_DRAWS`) and every play holding one, listed for at least 16 draws (`BIG_HAND_LIST_DRAWS`), ranked over up to 128 (`BIG_HAND_RANK_DRAWS`, at most 16 million scores, `BIG_HAND_RANK_SCORES`) | `sim.rs` `BIG_HAND_*`, `big_hand_moves` | cost vs. coverage | a big hand against a reference with every play the structure gives |
 | Face-down cards drawn: card by card in the rank sort's order, at most 4,096 choices before a constraint is dropped (`HIDDEN_TRIES`: the boss's rule first, then their order, then their bounds), then each redrawn 16 times given the others (`HIDDEN_SWEEPS`). A play holding one is shown over 64 draws (`SHOWN_DRAWS`) | `sim.rs` `Hidden::draw`, `play.rs` | every set of cards that fits what the sorts and the boss show, about equally likely (gap 25) | the draws' shares against an exact count on small hands |
-| The simulated player in a hand of more than 16 cards (`SUBSETS_MAX`), 14 where every card can count (`SUBSETS_MAX_KICKED`: Splash, Half Joker, Blackboard, The Psychic): it picks from the strongest few plays of each poker hand, not every subset (`STRONG_STRAIGHTS` 10, `STRONG_TRIPS` 3, `STRONG_FILLED` 4, `STRONG_CHANGED` 5 hands; the first 32 cards held) | `sim.rs` `best_play_strong`, `strong_plays` | an answer within the page's 30 s (gap 20) | at 17 cards −0.1 points of a round's chance on average, −3.5 at worst; Photograph with Hanging Chad beside Half Joker, Hiker, Splash or The Psychic loses 2 points (H118) |
-| The simulated player with a face-down card in hand: decides on 4 draws of it (`UNSEEN_DRAWS`): the consumable most use first; else, where not every draw has a sure win and they disagree, the action its own estimates value most summed over the draws; else the action most make | `sim.rs` `decide_unseen`, `policy_estimates` | deciding over everything the card could be (gap 25 (a)) | 2 draws: one pick 12% worse, 3: up to 7.5 points lost on big hands; 8: none better for twice the time. Still 5 points under an oracle that can't see either. Kept at 4, the bot too |
+| The simulated player in a hand of more than 16 cards (`SUBSETS_MAX`), 14 where every card can count (`SUBSETS_MAX_KICKED`: Splash, Half Joker, Blackboard, The Psychic): it picks from the strongest few plays of each poker hand, not every subset (`STRONG_STRAIGHTS` 10, `STRONG_TRIPS` 3, `STRONG_FILLED` 4, `STRONG_CHANGED` 5 hands, 2 where every card can count, `STRONG_CHANGED_KICKED`; the first 32 cards held); a part of at most 8 cards still tries every play (`BIG_PART_MAX`) | `sim.rs` `best_play_strong`, `strong_plays` | an answer within the page's 30 s (gap 20) | at 17 cards −0.1 points of a round's chance on average, −3.5 at worst; Photograph with Hanging Chad beside Half Joker, Hiker, Splash or The Psychic loses 2 points (H118) |
+| The simulated player with a face-down card in hand: decides on 4 draws of it (`UNSEEN_DRAWS`): the consumable most use first; else, where not every draw has a sure win and they disagree, the action its own estimates value most summed over the draws; else the action most make | `sim.rs` `decide_unseen`, `policy_estimates` | deciding over everything the card could be (gap 25 (a)) | 2 draws: one pick 12% worse, 3: up to 7.5 points lost on big hands; 8: none better for twice the time. Still 6.4 points under an oracle that can't see either, on the bosses that hide cards (gap 25 (a)). Kept at 4, the bot too |
 | A tie takes n shared rounds with 3 × the largest round value / n ≤ 1% of the leader's value (about 300), and a round worth something seen | `compare.rs` `paired` | a rare round where they part ways: the rule of three | — |
 | Which hands carry your points: shown, those of the ante's hardest round from its start; for the hand planets go to by Ante 8 (`run_hand`) and what growing jokers are played for, a round of a boss's size without its rule | `advise.rs` `hand_mix`, `run_mix`, `plain_rounds_of` | your hands in a typical round | — |
 | The simulated player's digs. Plans (`aims`): a flush of a suit you hold 2+ of; a straight you hold all but 1 or 2 ranks of (Four Fingers, Shortcut); a straight flush by the game's rule; one more of a rank you hold 2+ of; a Full House from Two Pair; a Two Pair from a Pair or a Full House from Three of a Kind. Each is chased dig by dig (`chase`) when the points the rest of the round is expected to score with it beat playing on; on the round's last hand by the chance to reach the score still needed (`reached`, `play_reach`), points again where nothing reaches. On pace only one card away, when the best hand would spend 2+ of its cards, and by more than half a best play (`ON_PACE_MARGIN` 0.5). Odds: exact for a flush (`flush_odds`), else the digs' cards read as one draw (`draw_odds`). A made hand is played once, later hands at `playing_on`'s average; a dig with a junk hand costs that hand. A lesser plan whose cards it keeps can end the chase. A plan is screened on its middle completion, the best 2 in full (`AIM_FINALISTS`; on the last hand all) | `sim.rs` `decide_cards`, `aims`, `chase`, `aim_odds`, `aim_score` | how a player digs | the player benchmark and the oracle (D9): 50.1% → 65.65% at the fixed targets, 2026-10-05; margin 0.5 against 0 to 1.0: +1.71 points against +1.22 to +1.67; blinds shown at 10-90% read 11 points low, why open (gap 6) |
@@ -368,10 +371,10 @@ and every shop seen). "At half" or "kept" with no other source is H89/H97: each 
 | Playing on's later hands search only the plays a full search left unbeaten: of each hand type, those no other beats in both chips and Mult. Searched in full again after a step that moves plays of one hand apart (a level changed, The Arm, a joker gone, Dusk's last hand). Missed: an effect that differs by play scored after a joker whose numbers moved, unless both add | `sim.rs` `later_best`, `front_of`; `Board::after_hand` | cost vs. coverage: searching again was ~63% of a late shop's time | 0-3 of 24,000 totals differ, worst 1.6% low (`the_later_hands_front_finds_what_searching_them_all_finds`) |
 | What a round leaves the jokers it changes (`engine::CHANGE_IN_ROUND`): their Mult, ×Mult and Chips after the round against before, each at what one more adds by Ante 8, measured on a step of +2 Mult, +×0.25 or +10 Chips (`GROWTH_STEPS`) and taken as linear; several jokers multiplied. A fall never costs more than losing the joker; used up costs that. Nothing for a joker the projection drops or replaces, or a debuffed one. A counter (`Joker::counter`: Loyalty Card, Yorick, Seltzer) counts in this ante's blinds ahead, Yorick's also as progress to its next step. Not counted: what a hand does to your cards (Vampire, Midas Mask, Hiker, Glass), hand levels it changes, how often each hand was played, consumables used in the round | `value.rs` `joker_worth`; `sim.rs` `RoundGoals::jokers`, `JokerWorth::of` | what a joker's growth is worth | linearity: steps of half and double size (not checked) |
 | Where a Loyalty Card's count stands in a later blind: the hands the blinds before it take, each played by the simulated player; in a round that stands for any blind, each of its six places as often | `sim.rs` `RoundStart::later`, `board_in_round`; `advise.rs` `blinds_before` | the hands you'll have played by then | the counts at which the owner's blinds start; gap 28's chain |
-| What a round leaves does in this ante's blinds still ahead (`value::Ahead`): the Big Blind and the boss played one after another on 300 runs (`sim::chained_runs`) by the player without goals. The board carries the shops' find: every score ×x, sized so the boss gets through as often as the shops' estimate says (`size_find`, at most 6 searches of runs, ×1000), and where the runs get through under 10%, every blind raised until they do (`AHEAD_FLOOR`). Each change is a shift of the log-odds, counted only where the paired runs show it, the shifts added. A joker's numbers one step up, one down and none; a counter at up to 8 values (`COUNTER_POINTS`); a dollar as a tenth of what $10 more finds in the shops before each blind, not gated. A card worth drawing only once its Ante 8 worth passed. None of the shops' part in the quick pass. Not counted: the next ante, a skipped Big Blind, the game's other round-end steps between the blinds. Skip-or-play reads the same runs for what the Big Blind does to the boss's chance | `value.rs` `Ahead`, `size_find`, `FIND_STEPS`, `FIND_MAX`; `sim.rs` `chained_runs`, `AheadWorth`, `CounterWorth`, `Grown`, `log_odds`; `advise.rs` `Ctx::ahead`, `survival_with` | what surviving this ante is worth | log-odds add within 0.02-0.06 of the joint runs, shares were off by 0.1-0.9; the measured find is within 0.08 of a round of another find's; a dollar within 0.021. On boards the runs leave near none no measure on them shows a reset's cost (gap 18) |
-| A card's cost at The Pillar, for Best play's round: 32 random sets (`PILLAR_SETS`) of 5 cards not played this ante, on the chained runs; each card the sum of its groups' weights (played, suit, rank, enhancement, edition, seal) by ridge least squares shrunk by one set, a weight kept past two standard errors | `value.rs` `PILLAR_*`, `Ahead::played` | what playing a card does to the chance through The Pillar | as set, 38 picks moved on 175 states, 4 better, 2 worse; a joint test of the groups on resampled runs |
+| What a round leaves does in this ante's blinds still ahead (`value::Ahead`): the Big Blind and the boss played one after another on 300 runs (`sim::chained_runs`) by the player without goals. The board carries the shops' find: every score ×x, sized so the boss gets through as often as the shops' estimate says (`size_find`, at most 6 searches of runs, ×1000), and where the runs get through under 10%, every blind raised until they do (`AHEAD_FLOOR`). A joker's fall leaves at least a millionth of the run's worth (`LEAST_FACTOR`). Each change is a shift of the log-odds, counted only where the paired runs show it, the shifts added. A joker's numbers one step up, one down and none; a counter at up to 8 values (`COUNTER_POINTS`); a dollar as a tenth of what $10 more finds in the shops before each blind, not gated. A card worth drawing only once its Ante 8 worth passed. None of the shops' part in the quick pass. Not counted: the next ante, a skipped Big Blind, the game's other round-end steps between the blinds. Skip-or-play reads the same runs for what the Big Blind does to the boss's chance | `value.rs` `Ahead`, `size_find`, `FIND_STEPS`, `FIND_MAX`; `sim.rs` `chained_runs`, `AheadWorth`, `CounterWorth`, `Grown`, `log_odds`; `advise.rs` `Ctx::ahead`, `survival_with` | what surviving this ante is worth | log-odds add within 0.02-0.06 of the joint runs, shares were off by 0.1-0.9; the measured find is within 0.04 of a round of another find's (a change moved over from runs without it was 0.08 off); a dollar within 0.021. On boards the runs leave near none no measure on them shows a reset's cost (gap 18) |
+| A card's cost at The Pillar, for Best play's round: 32 random sets (`PILLAR_SETS`) of 5 cards (`PILLAR_SET_SIZE`) not played this ante, on the chained runs; each card the sum of its groups' weights (played, suit, rank, enhancement, edition, seal) by ridge least squares shrunk by one set (`PILLAR_RIDGE`), a weight kept past two standard errors | `value.rs` `PILLAR_*`, `Ahead::played` | what playing a card does to the chance through The Pillar | as set, 38 picks moved on 175 states, 4 better, 2 worse; a joint test of the groups on resampled runs |
 | Cards worth drawing this round: for each held consumable that goes on one card, its value on each kind of card in the draw pile against its target in hand (48-round screen, kept when over 1% on the full projection). One that takes more cards isn't counted | `play.rs` `seen`, `sim::RoundGoals::seen` | a better target may come | — |
-| A consumable's targets: every set in the hand it's used from, else 4 sampled hands for one you can buy, pick or hold, 1 for the rest of the pool, at a fresh round's hand size (not modelled: a Juggle Tag's or The Manacle's size at the next blind, gap 12's card). Race on the deck projection: first batch 16 rounds, at most 12 sets undecided after 16, 6 after 32, 3 after that, 128 rounds (48 for one no option takes). The money a set earns: its own in a race of at most 4 (`TARGET_FINALISTS`), else one per effect, and the leaders raced again on their own. "No target" is never cut and wins a tie for a held card (D8); not for one only the open pack offers | `advise.rs` `TARGET_FIRST`, `TARGET_MAX`, `TARGET_BUDGET`; `value.rs` `deck_rounds`, `deck_value` | cost vs. accuracy | whether better targets are ever cut; 2 sampled hands instead of 4 moved no top option of 48 shops (−4% time) |
+| A consumable's targets: every set in the hand it's used from, else 4 sampled hands for one you can buy, pick or hold, 1 for the rest of the pool, at a fresh round's hand size (not modelled: a Juggle Tag's or The Manacle's size at the next blind, gap 12's card). Race on the deck projection: first batch 16 rounds, at most 12 sets undecided after 16, 6 after 32, 3 after that, 128 rounds (48 for one no option takes, `TAROT_SCREEN_ROUNDS`, projected to Ante 8 on 100, `TAROT_SCREEN_LONG`). The money a set earns: its own in a race of at most 4 (`TARGET_FINALISTS`), else one per effect, and the leaders raced again on their own. "No target" is never cut and wins a tie for a held card (D8); not for one only the open pack offers | `advise.rs` `TARGET_FIRST`, `TARGET_MAX`, `TARGET_BUDGET`; `value.rs` `deck_rounds`, `deck_value` | cost vs. accuracy | whether better targets are ever cut; 2 sampled hands instead of 4 moved no top option of 48 shops (−4% time) |
 | A face-down card a consumable goes on: each target race round on a draw of its own; the pick's odds and decks on the first 8 (`TARGET_DRAWS`) | `advise.rs` `TARGET_DRAWS` | cost | the pick on a face-down fixture with 32 draws |
 | Tarots and spectrals no option takes as its own value (`valued_singly`: they only go into averages and bests) on 60 rounds this ante and the next, a target race of at most 48, projected on 100. So a pack's or the money's value can move a little when another shop slot changed | `advise.rs` `TarotBudget`; `value.rs` `deck_value_part` | cost vs. accuracy | against the full budget: every option in the same order on 10 shops, for 20% less time |
 | Random effects (Immolate, Familiar, Grim, Incantation, Aura, Sigil, Ouija) and sampled hands: several outcomes (6 for the destroyers, Aura's 3 editions, Sigil's 4 suits, Ouija's 13 ranks), the projection's 300 rounds split between them; the destroyers' odds this round come from one outcome | `advise.rs` `RANDOM_OUTCOMES`; `value.rs` `LongRun::decks_value` | the average outcome | — |
@@ -389,20 +392,20 @@ and every shop seen). "At half" or "kept" with no other source is H89/H97: each 
 | Glass cards: about 1.5 scores an ante before breaking; what a deck's extra Glass adds counts for the share of the antes left they last | `advise.rs` `glass_presence`; `value.rs` `without_new_glass` | Glass breaking | — |
 | A Standard pack card with a held consumable on it: credited only when the best targets include the card and beat the best set without it (paired, 95%); labelled "assuming you draw it while you still hold" it | `advise.rs` standard pack cards, `target_race` | you'll draw it and keep the consumable for it | the chance to draw it first (`seal_round_chance`) |
 | Deck changes (tarots, pack cards): 300 rounds against your deck (100 for a tarot no option takes); the odds of one on offer, this ante and the next, on half `Options::sims`; a board without a chips joker (`CHIP_JOKERS`) gets a +60 Chips find | `value.rs` `deck_stats`, `TAROT_ROUNDS` | deck changes are small; a chips gap closes by Ante 8 | at half: no top option of 48 shops moved, 10 of 129 hands' picks with a held tarot did, not settled |
-| A shop's Standard Pack: the expected best of its cards, each drawn as the game rolls it (card.lua `Card:open`), by kinds: a plain card by rank; each enhancement, edition and seal alone; a card with two or three as the best of them; a Mega's second pick not counted. Each kind played on 150 rounds at this ante's hardest round (not where your board passes it 97% of the time, `STANDARD_SURE`) and the next ante's boss; at this ante's other blinds your board's chance | `advise.rs` `standard_odds`, `standard_pack_kinds`, `standard_pack_draws`, `added_card_rounds` | the gains of two modifiers together and the suit or rank you'd want aren't counted (reads low); 0-5% high By Ante 8 against rolled cards on six shops (H119) | each kind's best front, or the modifiers' pairs, where a fixture shows it matters |
+| A shop's Standard Pack: the expected best of its cards, each drawn as the game rolls it (card.lua `Card:open`), by kinds, each half of the rounds 75 (`ADDED_CARD_ROUNDS`): a plain card by rank; each enhancement, edition and seal alone; a card with two or three as the best of them; a Mega's second pick not counted. Each kind played on 150 rounds at this ante's hardest round (not where your board passes it 97% of the time, `STANDARD_SURE`) and the next ante's boss; at this ante's other blinds your board's chance | `advise.rs` `standard_odds`, `standard_pack_kinds`, `standard_pack_draws`, `added_card_rounds` | the gains of two modifiers together and the suit or rank you'd want aren't counted (reads low); 0-5% high By Ante 8 against rolled cards on six shops (H119) | each kind's best front, or the modifiers' pairs, where a fixture shows it matters |
 | Vouchers: Overstock half a reroll a shop, Reroll Surplus $2 a shop, Clearance 25% of ~$8, Hone one buy an ante, a voucher shows 1 in 16, Planet Merchant one in as many planets as the game offers on your main hand (`main_planet_share`). One that changes slots, hands, discards or hand size by what it changes in the run (`plan::apply_voucher`); a slot only by its Blue Seal planets, and says so. Hieroglyph and Petroglyph are not valued, and say so | `advise.rs` economy and voucher values, `voucher_gain` | what each voucher saves | logged shops |
 | Tags, packs and made jokers. **Planets:** Meteor's main-hand planet 5 in as many as the game offers. **Investment Tag:** $25 at the next boss's cash-out, held or skipped for; nothing at the last boss; not discounted for losing first. **Tarots made:** Emperor the average tarot raised to the slots free when used; High Priestess assumes 2 planets. **Packs:** a Mega Buffoon's second pick $2.50; Spectral cards from the 16 in the game's pool, The Soul and Black Hole counted as never (0.3%); any pack at least its skip. **Money tags** (Handy, Garbage) pay now from the save's counts. **When:** a tag that acts at once lifts the Big Blind, Juggle gives it the hand size, the others count from the shop after. **Double Tag:** copies the tag a skip takes, a pack or joker tag's each the same again (gap 21). **Joker tags** (Rare, Uncommon, Buffoon, edition): the pool's jokers of that rarity, with the stake's stickers (`sticker_mix`), at shop price though free; an edition as one multiplier measured on a typical find (Foil and Holographic read high beside a joker that adds the same); in a free slot, sold on the walk for what its rarity does on average, read at 1 at the next ante's boss; the best of those made in one shop at this ante's boss. **Skipped blind's growth** (Throwback) counted by Ante 8 and at both bosses | `advise.rs` skip-or-play, packs, tarots, `pack_value`, `take`, `tag_joker`, `sticker_mix`, `made`; `value.rs` `finds_score`, `at_boss` | — | logged tags and packs; the tag joker's strength at the next ante, the pack's rarity odds |
 | The tag a kept Double Tag copies: playing keeps the Doubles for the next tag you skip for, worth what their copies add to that tag, each blind ahead skipped as often as the owner skipped for it (`TAG_SKIPS`: 62 of 421 blinds). In playing's long run only; an unvalued tag's copy as the mean of those valued; as if taken now | `advise.rs` `TAG_SKIPS`, skip-or-play's `kept` | what the Doubles bring a later skip | the tags taken with Doubles held; the advice's own verdicts at the blinds ahead |
 | Skip-or-play "close": tied as two shop options are (2 standard errors and the 3% margin), each side on the ranking's measure; not in the error: the long run's rounds, the pool screen, a tag's own estimate, the Big Blind's chained runs. This ante and the next ante's boss each count at least three wins in their rounds on both sides; a side is better only where its own chance through this ante is that high, and with neither, "play", whatever the tag gives (the owner's call, 2026-12-07, not measured). A tag's pack or joker isn't counted at the next ante's boss. A tag not valued gives no verdict. A boss reroll is still close within 3% | `advise.rs` `skip_verdict`, `SkipCompare::lost`, `BossReroll` | noise | (should become `compare.rs`) |
-| Shop ranking: an option is above another when its rank is higher by more than 2 standard errors (`SHOP_ERRORS`): what the paired rounds and walks show, and a margin for what no round shows, 3% of the higher rank (`SHOP_TIE`; 1% for a held planet), for the long run's own luck, a pack's unseen cards and what the estimates leave out. Order: the options better than the status quo (leaving, skipping the pack, holding the card), then it with what it isn't clearly better than, then the rest; within each, ties by value. In its own tie leaving and holding come first (D8), a pack's skip after the picks worth more. With a pack open, its picks, your cards and the shop behind it are three lists (`rank_on_screen`). A chance is told from none at 3 wins in its rounds (`three_wins`), so a round hopeless whatever you pick is the same factor for all; a joker the shops may show counts only from 3 wins (`measured_p`) | `advise.rs` `rank_options`, `clearly_better`, `tie_margin`, `slope_at`, `three_wins`; `compare.rs` `Noise`, `over` | noise and hopeless rounds | the 3% covers the long run's luck at the median and 75th percentile (0.3%, 1.1%), not one option in ten (2-3%); 1% made wrong sales findings. Its luck by pairing the long run too; its left-out worth by closing gaps 33, 36 (a) (gap 7) |
+| Shop ranking: an option is above another when its rank is higher by more than 2 standard errors (`SHOP_ERRORS`): what the paired rounds and walks show, and a margin for what no round shows, 3% of the higher rank (`SHOP_TIE`; 1% for a held planet), for the long run's own luck, a pack's unseen cards and what the estimates leave out. Order: the options better than the status quo (leaving, skipping the pack, holding the card), then it with what it isn't clearly better than, then the rest; within each, ties by value. In its own tie leaving and holding come first (D8), a pack's skip after the picks worth more. In a shop a card you hold is told from holding it: found better used it goes among the options above leaving, even if worth less than leaving; else after holding, below the shop's options, one that can't be used on that screen last (`waits`). With a pack open, its picks, your cards and the shop behind it are three lists (`rank_on_screen`). A chance is told from none at 3 wins in its rounds (`three_wins`), so a round hopeless whatever you pick is the same factor for all; a joker the shops may show counts only from 3 wins (`measured_p`) | `advise.rs` `rank_options`, `clearly_better`, `tie_margin`, `slope_at`, `three_wins`; `compare.rs` `Noise`, `over` | noise and hopeless rounds | the 3% covers the long run's luck at the median and 75th percentile (0.3%, 1.1%), not one option in ten (2-3%); 1% made wrong sales findings. Its luck by pairing the long run too; its left-out worth by closing gaps 33, 36 (a) (gap 7) |
 | A joker that saves a lost round (Mr. Bones): on the board each option leaves, chained runs through every blind of this ante and the next (its boss any the game can draw); of the runs that lose a round, the share the saves get through is applied to the option's own losses, not told from fewer than 3. Its luck isn't in the error | `advise.rs` `save_lift`, `SAVE_DRAWS` | a save spent once on the rounds ahead | the save played on in the shop judge |
 | The next ante's bosses read off scores: your board against each boss it can be on a third of the rounds each (`NEXT_BOSS_SHARE`, at least 20), a lognormal each, all as likely, shifted together to your simulated chance; an option's chance is the mix's at its multiplier, on a grid of 4,097 (`MIX_POINTS`). With a boss reroll in hand, each boss kept or rerolled, whichever is better by two standard errors; one reroll a boss | `value.rs` `Scores::mixed`, `with_reroll`; `advise.rs` `Ctx::next_bosses`, `reroll_into` | how a stronger board's chance moves against different bosses | each boss simulated on the option's board (cost); the fits' luck on rounds the ranking pairs |
-| Joker pool: every joker the shops could offer screened on 60 rounds of each blind (`screen_sims`; the next boss's up to as many as your board gets) and 100 typical hands (`SCREEN_DEALS`), read against your board on the same rounds; the best 12 (`rescue_top`) simulated in full, by `rank_value`: this ante's hardest round ×10, the best later round's change ×5, the typical hand's gain ×0.1 | `advise.rs` `Options`, `rank_value` | the pool's budget, and a ranking of this ante against the next | the shop ranking's own measure. Both at half: −16% of a shop's time, but a rank's error a third larger at its 90th percentile: kept |
+| Joker pool: every joker the shops could offer screened on 60 rounds of each blind (`screen_sims`; the next boss's up to as many as your board gets) and 100 typical hands (`SCREEN_DEALS`), read against your board on the same rounds; the best 12 (`rescue_top`) simulated in full, by `rank_value`: this ante's hardest round ×10, the best later round's change (at most 1) ×5, the typical hand's gain (at most 5) ×0.1 | `advise.rs` `Options`, `rank_value` | the pool's budget, and a ranking of this ante against the next | the shop ranking's own measure. At half: the screen −7%, the refine −3% of a shop's time, but with both a rank's error is a third larger at its 90th percentile: kept |
 | A pack's or tarot's chance at this ante's blinds before its hardest round, not simulated: read off its scores there from its reach at the hardest round, else from that round's multiplier where your board passes it 10% of the time (`BEFORE_READ_FLOOR`), below that from its strength at the next boss. A voucher that changes none of those rounds, a boss reroll and a Standard Pack play them as your board does | `advise.rs` `BEFORE_READ_FLOOR`; `value.rs` `Scores::ratio_for` | an option not simulated there | **measured** on 20 shops: off by 0.03 on average (your board's own chance 0.099) |
-| The joker a buy replaces (no slot free): every sale and place raced from 32 rounds (`SWAP_FIRST`) to 300, at most 6 swaps after 32, 4 after 64, 3 after 128 (`SWAP_BUDGET`), on the ranking's measure round by round (`SwapRound::value`), the ante's rounds, the next boss and the strength there on draws of their own; a lost round counted at the chance told from none, so where no swap gets through, what each sale leaves decides. The pool's screen uses the same in expectation (`swap_measure`). Not counted: the survival money left adds, money past the cap | `advise.rs` `evaluate_candidate`, `shop_measure` | noise and cost | every swap on 1,600 rounds against the pick |
+| The joker a buy replaces (no slot free): every sale (only the perished joker's, if you hold one you can sell) and place raced from 32 rounds (`SWAP_FIRST`) to 300, at most 6 swaps after 32, 4 after 64, 3 after 128 (`SWAP_BUDGET`), on the ranking's measure round by round (`SwapRound::value`), the ante's rounds, the next boss and the strength there on draws of their own; a lost round counted at the chance told from none, so where no swap gets through, what each sale leaves decides. The pool's screen uses the same in expectation (`swap_measure`). Not counted: the survival money left adds, money past the cap | `advise.rs` `evaluate_candidate`, `shop_measure` | noise and cost | every swap on 1,600 rounds against the pick |
 | Perishable gone by Ante 8 if its rounds < 3 × antes left | `value.rs` `lasts` | — | game source (exact) |
 | Gros Michel held to Ante 8, though he breaks 1 in 6 a round; only a perishable one on offer counts the Cavendish his break lets in | `value.rs` `lasts`, `advise.rs` (after `long_mult`) | his break and Cavendish | a known error, small on the picks (H104) |
-| Full-row consumables that make a joker (Judgement, Wraith, The Soul, The Fool copying one; the game needs a free slot): commits to selling the one weakest joker (`weakest_swappable`, the screen's `removal_rank`; no race of every sale) before the random joker is seen, and names it. Valued on the pool against that sale as the dud. Wraith leaves $0 (`wipes_money`). The made joker is read at shop price though free (a Buffoon pack about 2% low, H102), and the sold one isn't put back in the pool. Said in the output (`ROW_SALE_NOTE`) | `advise.rs` `RowCreateSale`, `build_row_pool`, `tarot_values`; `value.rs` `replace_base` | a single committed sale | racing every sale when a fixture shows the wrong sacrifice (seen once on a nearly lost board: Ramen sold in Raised Fist's place) |
+| Full-row consumables that make a joker (Judgement, Wraith, The Soul, The Fool copying one; the game needs a free slot): commits to selling the one weakest joker (`weakest_swappable`, a perished one first, never an Eternal, a Negative or a charged Invisible Joker; the screen's `removal_rank`; no race of every sale) before the random joker is seen, and names it. Valued on the pool against that sale as the dud. Wraith leaves $0 (`wipes_money`). The made joker is read at shop price though free (a Buffoon pack about 2% low, H102), and the sold one isn't put back in the pool. Said in the output (`ROW_SALE_NOTE`) | `advise.rs` `RowCreateSale`, `build_row_pool`, `tarot_values`; `value.rs` `replace_base` | a single committed sale | racing every sale when a fixture shows the wrong sacrifice (seen once on a nearly lost board: Ramen sold in Raised Fist's place) |
 
 ## Retire list
 
@@ -494,7 +497,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    this blind but leave a weaker deck aren't tried. The general fix: the race's best sets go to Best play
    as separate uses, told apart by the deck they leave (gap 4), each one more way to start raced over
    every move. A target that wins this blind is a small case, measured and not built: of 23 blinds with
-   one held, 1 was lost for want of it (the parked card "A tarot whose target wins this blind is used":
+   one held, one was at risk where Best play didn't use it, and its best target lifts that only from 2.8% to
+   4.8% (the parked card "A tarot whose target wins this blind is used":
    weigh each round's projection by whether the blind is won on it with the set used). In an open pack
    the same choice costs little too: on 50 of the owner's picks their targets were +0.3 points (± 0.3) at
    this ante's boss; two clear misses, 35K1TYBU a2-r2 (Death on 3♥, a Mult Q♣) and GA74B7U3 a4-r8 (The
@@ -592,7 +596,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    [the text of 2026-12-25](design-2026-12-25.md), gap 6): the old odds × score rule in five forms; never chasing
    on pace; no one-card-away rule on pace; a junk hand's points counted; lesser plans found in the hand a dig
    leaves; a floor under which every last-hand chase counts points; the plain discard's redraw simulated (3.4
-   times the time).
+   times the time); before the last hand, a made flush as a plan or the discards burned in every completion
+   (4-5 points lost on a board).
 
    **Blinds at risk: their chances read low; why isn't settled** (`crates/core/tests/blind_odds.rs`,
    2026-12-22). 125 blinds shown at 10-90% were won 76.8% of the time, 65.5% expected: +11.3 ± 4.2 points. On the 106
@@ -614,7 +619,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    option is above another by a finding (`clearly_better`) when it's ahead by more than 2 standard errors,
    the paired error and a 3% margin for what no round shows added in squares. Slopes are read each way over
    two standard errors of the chance (`slope_at`), because the walk bends near no chance. The order is
-   anchored on keeping your money (D8): nothing sits above "next round" that isn't found better. The bot
+   anchored on keeping your money (D8): nothing of the shop's sits above "next round" that isn't found better. The bot
    buys on that (`beats_keep`). The rank reads every blind left this ante (`Ctx::before`): simulated on the
    option's board where it has one, else read off its scores (register "A pack's or tarot's chance"). A
    joker the shops may still show is read beside your board on the same rounds (`beside_yours`,
@@ -633,7 +638,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      what one blind leaves the next is missing (over 0.05 off in roughly 11% of the owner's shops, the top
      pick moved in about 1.5%: gap 28). And the walk lifts the hardest round only: where a blind before the
      boss is at risk, keeping your money, a reroll or a buy that can wait reads low against what lifts that
-     blind now (by how much: not measured). `Ahead`'s lift at each blind, sized from each option's own walk,
+     blind now (by how much: not measured). A second walk for the Big Blind beside the boss's was tried for
+     skip-or-play and taken out: it spent the money twice. `Ahead`'s lift at each blind, sized from each option's own walk,
      would carry both.
    - *A joker that reads your money is played with the money you hold before paying for it*
      (`Board::dollars`), and a sale's board misses the sale's money: BAVANG04-3's Ante 3 Bootstraps read as
@@ -676,7 +682,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    - *Skip-or-play ties as the shop's options do* (gap 39 (a)), so it leaves out the same and more: the Big
      Blind's chained runs and the skip side's boards read on your board's rounds.
    - A sale's score ratio also scales what its money finds (gap 17), so what moves that ratio moves
-     near-ties too. Still reading a debuffed joker: Constellation's growth (the retire list) and the joker
+     near-ties too.
+   - The simulated player's play rules read only the jokers and boss that act this round, never a debuffed or
+     disabled one (`BlindRules::active`, H64). Still reading a debuffed joker: Constellation's growth (the retire list) and the joker
      order search (harmless).
    What's left but the first is one parked card, "What's left of gap 7".
 8. **The policy weighs what a discard does to the jokers only in this round's points, and only in
@@ -690,7 +698,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    wasn't built: beyond winning, the oracle's gap there was at most 0.005 of a round (H24, H25).
    - Left in the policy: burning discards on pace (`burn_pays`) looks only at jokers that score by discards
      left (burning on the discard's lift was measured and lost up to 10.8 points); a chase counts only its
-     first dig's board, playing on only its first fallback discard, and not what its redraw adds; the cards
+     first dig's board, playing on only its first fallback discard, not what its redraw adds, and scores there the
+     plays the board before it picks (low with Burnt Joker, whose level can make another hand the best); the cards
      are ordered by each one's discard alone (not Burnt Joker's level for the set, Faceless's three faces);
      a junk hand's cards are the lowest whatever their play does to the jokers; cashing paying discards is a
      threshold, and Delayed Gratification's money isn't weighed.
@@ -742,7 +751,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    or a joker that gives it, not from a voucher you might buy later; and a consumable slot is worth something
    only for Blue Seal planets, not for a tarot you'd hold in it.
    A voucher on sale is played: By Ante 8 through its `Gain` field (`voucher_gain`), at the next ante's boss
-   with its own hand, discard or card.
+   with its own hand, discard or card. A planet's chance there is still read off its scores, a tarot's off its
+   reach.
    - *Worth* ([H109](design-history.md#h109)): a slot more is hardly used; a growing joker's growth on the
      voucher's round moves By Ante 8 by ×0.87-1.24 (Grabber beside Green Joker reads low, Wasteful high) and
      no first pick. Not measured: Antimatter (not valued by Ante 8: a joker slot is worth what the shops
@@ -837,7 +847,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    every seed).
 
    **Verdant Leaf** debuffs every card until a joker is sold. Best play tries selling each joker as a first step
-   against keeping them all (`leaf_sales`, "Sell X, then"), a step clearly worse dropped early; the simulated
+   against keeping them all (`leaf_sales`, "Sell X, then"), a step clearly worse dropped early, and on a tie a move that wins now with no sale first; the simulated
    player sells the joker that leaves the round scoring most over its hand and 8 deals (`leaf_sale`,
    `LEAF_DEALS`), 0.012 under the best sale on average. A sale is worth only what it does to the round, as winning
    there wins the run. A bend of rule 1 for now: its money is left out in the code rather than valued at nothing,
@@ -876,7 +886,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      price saved at $20 a level, an option's own price on the `spendable` curve, which bends "One source of
      truth": on a board between $25 and $55 an $8 joker comes out about 0.05 of a level ahead of the $5
      find where it should be behind. The fix is the option's price above the line at the walk's rate, or one
-     curve for both. (ii) A debt read as what paying it back costs, bounded by the room. (iii) `saved` reads
+     curve for both. (ii) A debt at the end counts as $0, so on a board in debt either way a rental can read
+     higher than before; the fix would read a debt as what paying it back costs, bounded by the room. (iii) `saved` reads
      three references, so an option can add levels past the cap. All three tried as local fixes and not
      kept: the spare difference on `spendable` moved prices the wrong way; (ii) moved nothing where it was
      written for; (iii) is sound but moved no state tried. Which of the two rates is right: not measured.
@@ -940,7 +951,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    - Every option's branch then shops the rest of this shop by its policy, while leaving walks out. So an
      option is credited with what is bought after it; each is also read walking out after it, and a pack
      that beats a pair by buying the pair too shows there ([H111](design-history.md#h111)).
-   - Written `-`, not played: a Standard pack, a pick from an open pack, vouchers but Seed Money, Money Tree
+   - Written `-`, not played: a Standard pack, a playing card picked from an open pack (a joker picked, or
+     the skip but with Red Card, is played: gap 32), vouchers but Seed Money, Money Tree
      and the six that change a round. It doesn't count a tarot held for a better moment, or a second deck
      change after one that destroyed or added cards (the queue's "The shop judge's policy reads a held joker
      as the rounds left it").
@@ -973,8 +985,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    - *To the Moon owned:* its interest past the cap and the levels read the jokers' money apart, so a dollar
      can count both ways, and past the line it buys levels only. No saved state owns one.
    - *Boards an option leaves:* a Negative's rent once it runs out or is let go is paid on to Ante 8; what an
-     unopened Arcana or Spectral pack does to the row, and Ectoplasm's Negative slot, aren't seen; Ankh's and
-     Hex's row is an expected one; a made joker sells for its rarity's mean; a running-out rental's later rent
+     unopened Arcana or Spectral pack does to the row, and Ectoplasm's Negative slot, aren't seen; Ankh's and Hex's row is an expected one (heuristic, labelled); a made joker sells for its rarity's mean; a running-out rental's later rent
      isn't saved with an Eternal or a pair in its place ((ak), (al)). Skip-or-play has no next-ante strength of a tag's joker,
      and reads money past the cap on your row on both sides ((s)).
    - *Hermit's and Temperance's win chance* reads higher on some weak boards since the walk gives a find under
@@ -1020,7 +1031,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      a board the shops leave near none, `AHEAD_FLOOR` binds, and what $10 adds there has no measure (with two
      blinds ahead the dollar is off by 0.018 of a round). A card worth drawing is added, not combined in the
      odds, so with growth it can pass a sure pass. Money made before a mid-round outcome isn't carried.
-     `ride_the_bus_queens_dig` waits on The Pillar's own rule (gap 15).
+     `ride_the_bus_queens_dig` is pending on gap 15: The Pillar's cost per card, fitted on few sets, doesn't
+     show on every seed.
    - **Counters:** measured from your board as it is and added to the numbers' shift; the reference is a count
      no won round leaves; Yorick's 23 values read between 8 measured. By Ante 8 only as progress to a step
      (`counter_lasting`), credited in the last turn too though no step lands (gap 13).
@@ -1034,7 +1046,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    - **The hands' times played:** Supernova's counts are carried to Ante 8 (`Growths::plays`,
      [H92](design-history.md#h92)). What one play leaves it isn't counted in Best play: to settle it, a judge
      that plays each pick past this ante and leaves the worth under test out of its score (a queue card).
-     Obelisk's aren't carried: which hand leads is a threshold, neither a mean nor a rate says it. A Supernova
+     Obelisk's aren't carried: which hand leads is a threshold, neither a mean nor a rate says it (but where a
+     Supernova is yours or on offer, a projected Obelisk reads the mean counts too). A Supernova
      the shop could still offer is read on today's count and says so; the next ante's part of a shop's rank
      reads every grower at today's size. The quick pass counts no shop ahead, so `Ahead` can read a joker's change
      there far too big (seen for Supernova, others not measured).
@@ -1165,8 +1178,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      bosses that hide cards, so chances under The House, The Mark, The Wheel and The Fish lean low by about
      that. Tried, not kept: valuing each decision on 8 futures (The Mark lost 1.5, 14 times the time); 8 draws;
      a cap on the points; counting only face-up cards in the dig odds (lost up to 20 points: both sorts show
-     where a hidden card falls); digs weighed by the round's goals there (too small to queue). This bends rule 3 for
-     now: the choice is ranked in points, so what else the round is worth isn't weighed there. Left: a
+     where a hidden card falls).
+     This bends rule 3: the choice over a face-down card is ranked in points, so what else the round is worth
+     isn't weighed there. Fixing it isn't queued, the owner's call (2026-11-09): it changes at most about 3
+     decisions in 100 rounds. Left: a
      fallback discard's draw isn't valued (gap 6); a dig is credited its plan's full draws however few cards it
      throws; only the draws' own decisions are candidates; what a card seen earlier in the round showed isn't
      remembered; each draw's look-ahead knows that draw's card; `playing_on` doesn't see The Fish's hidden draw;
@@ -1199,7 +1214,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    - A hand left short by a destroyed card makes its next move as it is, the draw after filling it, as the game
      does. The Serpent's 3-card draws aren't modelled.
    Fixtures: `house_facedown_spades_flush`, `mark_facedown_spade_kept` (the owner's line, keeping the leftmost
-   spade, pending on gap 1: inside a tie of over 100 moves), `house_all_face_down_burglar`.
+   spade: expected since 2026-12-22, but inside a tie of over 100 moves, so a change can move it out: gap 1), `house_all_face_down_burglar`.
 26. **A joker added to a board goes in one fixed place, so the jokers' order isn't the one you'd
    pick.** Jokers act left to right (state_events.lua `evaluate_play`), so +Mult before ×Mult scores more, and
    you can reorder them for free. Every board is now valued with its jokers as you'd arrange them, by one step
@@ -1227,7 +1242,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    top 3 single jokers, on 32 rounds (can't tell two pairs 7% apart), against a fixed boss two antes ahead, listed by odds
    per shop even when one is on screen.
    - **A partner.** *Measured 2026-12-05,* 173 of the owner's offers: stand-ins drawn as real jokers from the pool
-     are the wrong model (a random joker is weaker than a chosen find: 4.9% moved, not by partners). The best
+     are the wrong model (they move an offer's By Ante 8 by 4.9% on average, because a random joker is weaker
+     than a chosen find, not by partners). The best
      partner bought once seen (4-32% likely by Ante 8) adds 10% or more on 26 of 173 and would cross leaving on
      11, about 5 past noise: Photograph with Hanging Chad, Mime with Baron. It costs 6-23% of a shop's time, and
      the judge can't see that far. Not built (the parked card "Gap 27: a future partner bought once seen…").
@@ -1259,24 +1275,26 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
 
    The blind odds, the next ante's boss and the style outlook each start from the current board
    (`Board::at_blind_set`), so what a round does to the jokers, or its setup makes (Riff-raff, Marble Joker), is
-   undone before the next. Played on already: the run's hands for Loyalty Card
+   undone before the next. Carried from blind to blind already: the run's hands for Loyalty Card
    ([H117](design-history.md#h117)); the long run's growth (`sim::grown_over`); Best play's blinds ahead
    (`value::Ahead`, gap 18); the shop judge's bosses (`whatif::chained`).
    - *Measured 2026-12-03* on 173 of the owner's shops: with a joker a round fades or grows the odds are off
      by over 0.05 on roughly 11% (this ante) and 18% (the next boss) of all shops, up to 0.57, too low for a
      grower and too high for a fader; without one they agree. The first pick moves outside a tie on about 1.5% of
-     shops, all toward the grower; judged, 2 of 6 better, 2 worse. So the fix is parked on the owner's word
-     (2026-12-04); they had asked for it "only if picks move".
+     all shops, always toward the grower; of the six moved picks judged (ties too) 2 were better, 2 worse. The
+     owner had wanted it "only if picks move"; as they move seldom and about even, it's parked on their word
+     (2026-12-04; the queue's parked card).
    - One slice since leans for it: counting Popcorn's Mult and a perishable's rounds at the bosses ahead changed
-     10 of 36 first picks at Antes 1-3, +1.00 ± 0.33 in all, half from one shop
+     the first pick in 10 of the 36 of the owner's shops at Antes 1-3 that had such a joker first; the judge has the new
+     picks ahead by 1.00 ± 0.33 of a chance to get through, summed, half from one shop
      ([H103](design-history.md#h103)). Not built.
    - The general fix: the rounds ahead chained, each from the board the simulated round before leaves (its jokers'
-     state, the perishables' rounds, its money). It retires gap 7's second reading of this ante's blinds
-     (`BEFORE_READ_FLOOR`). Pillar antes would then read low: the simulated player spends the cards the owner
+     state, the perishables' rounds, its money). It would replace the shop's separate reading of this ante's earlier blinds
+     (`BEFORE_READ_FLOOR`, gap 7). Pillar antes would then read low: the simulated player spends the cards the owner
      keeps for it (gap 15).
    - The judge's chain doesn't model what a round does to the deck (Hiker, Midas Mask, Vampire), what a shop
-     does to a joker (Campfire, Flash Card), Riff-raff's jokers, a perishable sticker on a drawn joker, or the
-     money. The outlook's boss two antes ahead: not measured.
+     does to a joker (Campfire, Flash Card), Riff-raff's jokers, a perishable sticker on a drawn joker, the money, or, for The Pillar, the cards its
+     own simulated rounds play (it reads those the save marks: likely high before a Pillar). The outlook's boss two antes ahead: not measured.
 29. **Plays that win the round now and are worth the same are shown as one arbitrary pick.** When several plays
    win on the spot and leave the same, the last tie-break is the cards themselves (`advise/play.rs`), and the
    page shows that one, not marked as a tie, so it can name a card that does nothing (I6XKKH65, The Plant:
@@ -1321,7 +1339,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    - *Seen along the way:* tied planets go by the easier hand first, which compares only planets, so with other
      options in the tie the order isn't a total one (parked: "The shop ranking's planet tie-break…";
      `pack_planet_skip_tie`'s `pending_expect`: Mercury first).
-   - *The judge doesn't play:* a playing card from a pack, a card bought to hold, a second deck change after a
+   - *The judge doesn't play:* a playing card from a pack, skipping a pack with Red Card, a card bought to hold, a second deck change after a
      card was destroyed, a joker with a state of its own (To Do List's hand, Loyalty Card's count), holding a
      Hermit or Temperance; it never uses a held card later, so it leans to using it.
 33. **Selling a Negative joker is counted as making room.**
@@ -1330,7 +1348,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    your jokers in its slot: counted in the shop's sale and the antes ahead since 2026-12-23.
 
    Fixed: a sale is a step of the engine that leaves a row (`Board::take_off`, `slots_freed_by_sale`: 1, 0 or
-   −1; H95), read by every caller that makes room. An Invisible Joker charged by Ante 8 is held for its copy
+   −1; H95), read by every caller that makes room. An Invisible Joker charged by Ante 8 is sold for its copy
    where the average over the jokers it could copy is clearly more than keeping it (`Fate::Copied`; the
    projected board holds the one copy nearest that average, heuristic). The projection decides which of your
    jokers to keep in one ordered pass, letting one go only where that is clearly better (`Fate`).
@@ -1442,44 +1460,45 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      played one after the other (`Ahead::before_boss`). Playing has the shop more; its walk is never lower than
      skipping's from the same money (`Shops::prepaid`). A tag that gives something at once lifts the Big Blind
      too; a Juggle Tag held or taken acts on the next round played.
-   - *The next ante:* the side's finds there. A tag's joker is on the board the skip leaves for this ante's
-     chance, not the next's (only with a shop before this ante's boss).
+   - *The next ante:* the side's finds there. A tag's joker counts in this ante's chance (where a shop comes
+     before the boss), not in the next's.
    - *An Investment Tag's $25* comes at the boss that pays it, on both sides, one you hold included
      (`LongRun::at_boss`, [H122](design-history.md#h122)).
    - *An ante neither side gets through is played,* for the shop: the owner's call (2026-12-07: "Yes, play
      there"), not something the numbers show ([H106](design-history.md#h106)). The line is three wins in the
      rounds simulated, 3% at the bot's 100 and 1% at the page's 300, so the two can differ; a skip at 4% on its
      tag's cards alone still reads better.
-   - *A tag whose effect isn't valued* gives no verdict (the bot plays): 53% of the owner's saved blind selects before the edition and Juggle Tags were valued.
+   - *A tag whose effect isn't valued* gives no verdict (the bot plays): 53% of the owner's saved blind selects when counted, before the edition and Juggle Tags were valued.
    - From Red Stake the Small Blind pays no reward of its own (game.lua `no_blind_reward.Small`), and a skipped
      round charges no rent, so on a poor rental board skipping can save money. The owner calls that a backwards
      reason: a weak board skipping is "running into losing".
 
    On 75 of the owner's blind selects with a valued tag (2026-12-04) the advice was against their choice on 13,
-   all where they played, with it on 37, close on the rest; two seeds differ on 17, none play against skip (the
-   error stated is too small by about 1.0-1.2 against 0.67). **No judge reads skip verdicts**, so which side
+   all where they played, with it on 37, close on the rest. Run again on another seed 17 verdicts change, none from
+   play to skip: a seed moves the lead by more than its stated error says (1.0-1.2 of it at the median, 0.67 if it were right). **No judge reads skip verdicts**, so which side
    is right isn't known; one would play both sides on through the next ante's boss, its shops bought by the
-   advice, on the same seeds. Following the verdicts against playing every blind: no difference 25 seeds can
+   advice, on the same seeds. The bot following the verdicts did no better or worse than playing every blind, as far as 25 seeds can
    tell. Fixtures: `skip_or_play_unvalued_tag`, `skip_or_play_weak_board_plays`, `skip_or_play_money_tag_skips`,
    `skip_or_play_next_ante_hopeless_plays`, `shop_rare_tags_free_jokers`.
 
    **Left** (the queue's and the parked "What's left of gap 39"):
-   - A skip that wins without counting its tag would win with it; tried and not kept: it turned 4 no-verdicts to skip,
+   - A tag whose effect isn't valued: a skip that wins without it would win with it. Tried, not kept until a judge
+     can say: it turned 4 no-verdicts to skip,
      all on Gold Stake rental boards (rent, above).
    - The same card is read two ways, a bend of "The same measure ranks shop options, skip-or-play and the best
      play": a tag's pack or joker isn't counted at the next ante's boss, where the shop's is. Reading it as the
-     shop does turned more verdicts against the owner (24 → 30 of 75); not kept until a judge says which is right.
+     shop does turned more verdicts against the owner (24 → 30 of 75); on an earlier build; not kept until a judge says which is right.
    - The Big Blind's multiplier is sized on the boss (heuristic: far too large where the boss is hard for its
      own rule); the play side's Big Blind is played from your board as it is, without what the Small leaves, and
      its next ante from it too (a played round's Blue Seal planets count in its long run only, Meteor's in both).
-   - The boss reroll still multiplies the long run in whole and closes within 3% (gap 13 (a)). Not in the noise: the
-     Big Blind's chained runs.
+   - The boss reroll still multiplies the long run in whole and closes within 3% (gap 13 (a)). The verdict's error leaves out the luck in
+     the Big Blind's own rounds.
    - A Rare, Uncommon or Buffoon Tag's joker with Throwback held: a walk selling the joker sells the skip's own growth too
      (one bot state; the one try divided by the wrong number, dividing by `p_boss` is untried).
-   - Money tags that give up some of this ante's chance ((k)): BAVANG15's second skip is close now; BAVANG14's at
+   - Money tags that give up some of this ante's chance (the parked card's (k)): BAVANG15's second skip is close now; BAVANG14's at
      Ante 1 (the $25 against the chance and shop given up) stands, and whether it's right isn't known.
-   - `shop_blueprint_sold_unarranged`: leaving the extra shop wasn't among the walk's policies; the version that
-     adds it moved every shop's walk (the fixtures repo's `patches/gap39-walk-leave-ladder-2026-12-02.patch`,
+   - Playing's extra shop can read a little worse than not having it, as the walk never tries leaving it (seen at the
+     blind before `shop_blueprint_sold_unarranged`'s shop); a version that does moved every shop's walk (the fixtures repo's `patches/gap39-walk-leave-ladder-2026-12-02.patch`,
      for the shop judge).
 40. **Money held is worth less to the advice than to the owner (closed 2026-11-22 for joker buys
    below the interest line: it isn't).** On 174 rental-free first shops at Antes 2-4 the advice buys about as often as
