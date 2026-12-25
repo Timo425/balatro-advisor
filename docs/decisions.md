@@ -268,7 +268,7 @@ the best `BIG_HAND_PLAYS` by score now, or a discard outside the structure's), o
 Approved by the owner 2026-10-08; the simulated player's part amended 2026-12-24, on the owner's
 idea that a person with a huge hand doesn't search it all either.
 
-## D11. Review: the Opus reviewer, plus narrow Haiku checks on changes that touch many places (accepted, amended 2026-12-02, 2026-12-04, 2026-12-10)
+## D11. Review: the Opus reviewer, plus narrow Haiku checks on changes that touch many places (accepted, amended 2026-12-02, 2026-12-04, 2026-12-10, 2026-12-25)
 
 **Decision.** Step 5 of the workflow keeps one `advisor-reviewer` on the model the session
 runs (Opus), open-ended over the whole change, and once more on the fixes. A change to how
@@ -370,6 +370,14 @@ about model choice or effort.
 **Amended 2026-12-23.** One outside reviewer instead of one per family: Astra on high, by the
 skill's §0 (the scorecards and the fallback are there). The owner's call: the quota covers more
 tasks with one reviewer each than with two.
+
+**Amended 2026-12-25: code changed after the last review gets a fresh reader too.** Step 5 ended with
+the second review, and the task-end one with its answers, so fixes made on those two went to main on
+their own tests or one small check. The outside reviews of 0625b26 (three, 2026-12-24 and 25) found
+three low problems in such fixes, one of them a fix that covered half its case; the one medium
+problem was in the draft and had been missed, so this closes that gap and no other. One round only, on
+the changed lines. This is what the 2026-12-04 amendment waited for before adding a review rule.
+Approved by the owner 2026-12-25. Revisit if these readers find nothing over several cards.
 
 ## D12. Proof in two tiers; picks a change moves on the owner's history, judged by the oracle (accepted, amended 2026-10-23, 2026-11-03, 2026-11-14, 2026-11-29, 2026-12-02)
 

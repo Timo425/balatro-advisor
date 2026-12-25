@@ -159,6 +159,10 @@ decides or values things follows these steps, in order:
    writes their checks, starts them and verifies what they find (the second starts them only for the
    message's counts and verdicts against the outputs); you start its checks, as `advisor-checker`
    (in Codex or Antigravity, as the reviewer's file says), when it lists them as not run.
+   Code changed after the last review, the task-end one included, gets one more fresh
+   `advisor-reviewer` before the push, on the diff since the revision that review read, with what
+   each change answers; then only its own findings are fixed, each with its test, and the report
+   says so. Docs and message fixes don't need it.
    Return raw results for verification if it can resume, otherwise verify them yourself (D11).
    Keep both rounds local to the host. The task-end fan-out is the cross-provider review.
 6. **Record.** The commit message starts with the stage (`valuation: …`, `simulated player: …`,
