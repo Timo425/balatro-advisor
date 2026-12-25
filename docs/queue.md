@@ -971,6 +971,7 @@ What's wrong (read from the code at b2cab22, by the outside reviewer and again b
 3. `one_more_long` takes `s` off by `weakest_swappable` even where the long run has a slot coming free (a perishable of yours gone by then: `full` false), while `pool_own` keeps `s` there: the same fault as 1.
 4. No test or fixture has a full row with a joker to sell, nor a Polychrome Tag.
 5. Small: a shop joker that already has an edition (about 4%, more with Hone or Glow Up) is passed over by the tag (tag.lua `Tag:apply_to_run`); not modelled, not said.
+6. Run on 69fb3b5 (a unit-test probe: four eternal Jokers and a fifth, Ante 4, $15, a Negative Tag on offer; the fixtures' `reviews/69fb3b5-outside-review-evidence/`): skip's By Ante 8 is ×4.20 with a sellable Cavendish fifth and ×1.25 with it eternal, the same tag in both; ×1.40 with a sellable Joker fifth; a Foil Tag ×1.94 with the Cavendish. Since 69fb3b5 the same reaches the tags you hold, on both sides, and two more places: with a Negative and another tag, `jokers_long` reads `one_more_long` once with `s` kept and once without, so their order matters; `rent_long` sells `s` for a Negative too.
 
 1. First, a scratch build on those 34 selects and the bot's: skip over play's By Ante 8 and boss chance with the tag's joker held against your row as it is, old against new, and which verdicts move.
 2. Fix 1 to 3 at one place: what a tag's joker adds to the row you have, `s` kept unless the joker is worth more.
@@ -986,7 +987,7 @@ Where: any (the code; the owner's saved blind selects with a joker tag)
 
 _In play: skip-or-play leans a little too far to playing the Big Blind while you hold a joker tag and have money for more._
 
-Worth: (h) is the largest: with the tags' jokers taking the whole shop, the most it can be, skip over play rises ×1.01 in the median of the owner's 19 Big Blind selects with a joker tag held (×1.23 at most, none of their 13 verdicts moved) and ×1.11 in the median of the bot's 15 (one of 10 verdicts moved, BAVANG10-9 Ante 8, play to skip): playing's chance at the boss with the tags' jokers alone against with the shop's cards too, the fixtures repo's `reviews/skip-tag-jokers-2026-12-23/bound.tsv`; Small Blinds not measured. (b): 0 of 3 Small Blind selects with a Negative Tag moved. (c)-(g): not measured; (c) reads a skip high, (d) is about $1 at most. (f): 52 saved shops hold such a tag with a blind to choose next (48 the owner's).
+Worth: (h) is the largest: with the tags' jokers taking the whole shop, the most it can be, skip over play rises ×1.01 in the median of the owner's 19 Big Blind selects with a joker tag held (×1.23 at most, none of their 13 verdicts moved) and ×1.11 in the median of the bot's 15 (×1.41, ×1.87 and ×12.5 at most: BAVANG06-9 Ante 4, BAVANG02-5 Ante 3, BAVANG10-9 Ante 8, the last from a chance of 0.012; one of 10 verdicts moved, BAVANG10-9's, play to skip): playing's chance at the boss with the tags' jokers alone against with the shop's cards too, the fixtures repo's `reviews/skip-tag-jokers-2026-12-23/bound.tsv`; the bot's 2 other Big Blind selects with a joker tag held (BAVANG08-11 Ante 4, whose verdict the change moved skip to close on the build before its last review's fixes, and BAVANG02-11 Ante 2, both in `joker-tag-on-offer.tsv`) and Small Blinds not measured. (b): 0 of 3 Small Blind selects with a Negative Tag moved. (c)-(g): not measured; (c) reads a skip high, (d) is about $1 at most. (f): 52 saved shops hold such a tag with a blind to choose next (48 the owner's).
 
 What's left:
 - (h) A tag's jokers come on top of a full shop: this ante's chance starts with them, and the walk's first shop then still draws every card, though they take some of them. Tell the walk how many of its first shop's cards the tags took, on both sides.
@@ -999,6 +1000,28 @@ What's left:
 - (a) No value known to be wrong: `LongRun::finds_score` repeats `long_of_pair`'s path for several stand-ins, without `project_with`'s income or `grown_by_end`, which a stand-in doesn't have. One projection for n jokers that both call would keep them together. Not beside a claim on `project_with`.
 
 What it changes: skip-or-play's chances, its By Ante 8 and its walks (valuation). Test level 1: snapshots, the owner's joker-tag selects old against new (docs/design-history.md H99).
+
+## Fix-forward after 69fb3b5: a tag's rental read cheaper than a plain joker, four slow tests, a note on a joker with no place (gap 21)
+
+Where: any (`crates/core/src/advise.rs`: skip-or-play's `rent_long`, `offer_longs`, the tag tests; the bot's saved shops named below)
+
+_In play: at Gold Stake late in a run, the chance that a Rare, Uncommon or edition Tag's free joker comes as a rental makes skipping for it look a little better, not worse._
+
+Not beside "Fix-forward after 412d099" or "What's left of a skip tag's jokers" (the same block).
+
+Worth: item 1, a unit-test probe on 69fb3b5 (a Rare Tag on offer, Ante 8, $15, two Jokers, five slots): skip's By Ante 8 ×1.2431 at Orange Stake, ×1.2550 at Gold, playing's ×1.1268 at both; both verdicts close there, the saves not run. Item 2: 478 s of tests run one at a time on a loaded PC; their share of a whole `cargo test` not measured. The rest: small. Reports: the fixtures' `reviews/69fb3b5-outside-review-evidence/`.
+
+What's wrong (lines on main at 70f59f1):
+1. `rent_long` (advise.rs:4174) divides a rental bought at $1 (`value::shop_price`) by a plain joker bought at its full price. The tag makes both free (card.lua `Card:set_cost`: `couponed` sets the cost to 0 after a rental's $1), so a rental reads cheaper than a plain one by its price less $1 ($7 on an $8 Rare), more than its rent where little of the run is left. Measure both at one price, the one `pool_own` reads (the shop's, labelled), so the rent alone is left. `made`'s `held_money` has the same split, and its cost leaves out the edition's extra cost that its sale counts (`sell_value(c.cost + extra_cost)`).
+2. The four whole-analysis tests the commit added or widened ran 234, 139, 41 and 64 s, each alone at 69fb3b5 (load average 14-16 on the main PC). They analyse 32 states to check pairings, texts, tag order and the stake's direction. Move what a helper can show to helper-level tests (`made_in_one_shop` has one already; the pairing and `held_note`'s texts, `jokers_long` on a `with_long_run`) and keep one or two analyses.
+3. `offer_longs` (advise.rs:2649): a perishable on offer with no place (a full row, nothing to sell) gets no By Ante 8 since 69fb3b5, yet a perishable Gros Michel there still gets its Cavendish note. Skip the note where `long_mult` is `None`. The path never ran on a state that reaches it: none of the fixtures does; 24 of the bot's saved shops do, by Opus's count in its review, not repeated (BAVANG22-4 `a5-r9-041-shop.jkr`, BAVANG22-9 `a6-r12-072-shop.jkr`, …; how many seeds not counted). Run those old (69fb3b5~1) against new and say which picks move.
+4. `with_the_small_blind_on_offer_both_sides_get_your_tags_joker` asserts a held Rare Tag with Charm's pack above the pack alone, never above the held Rare alone, so the two lifts combined (H99: "only the unit test shows it") aren't shown. Add that assert.
+5. Text: advise.rs:4191 still says a Double Tag not copying a Double is "not read in the Lua here" (tag.lua `Tag:apply_to_run`, read when the Double Tag card closed); `takes` names one edition for several Rare or Uncommon copies (with a Foil and a Polychrome Tag held, two Rares: the Polychrome isn't named); a tag's Buffoon pack reads the stake's stickers, the shop's own Buffoon pack reads the pool's plain `long_mult` (`long_draw`), and `SKIP_NOTE` says the first only.
+6. Edge: in a shop the pool's jokers are read selling `c.sell_index` with `after = first_shop(run)` (`evaluate_candidate`'s `after`, 0 in a shop), while skip-or-play's `sold` uses `first_shop(run).max(1)`: on a full row whose weakest joker is an Invisible Joker one round from its copy, `pool_own` and `finds_score` take off different jokers.
+
+What it changes: skip-or-play's By Ante 8 at Gold Stake (item 1), the shop's text (item 3), tests. Test level 1: the snapshot; item 3's 24 shops old against new.
+
+Done = 1 to 5 done, 6 done or said in gap 21; committed and pushed.
 
 ## Every tarot and spectral that goes on cards is raced for its targets in every shop
 
