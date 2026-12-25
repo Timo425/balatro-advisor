@@ -1342,6 +1342,7 @@ pub fn chance_ratio(base: f64, by: f64, from: f64) -> f64 {
 /// The rounds numbered `range` after `first` (round i always draws the same cards, whatever
 /// the move, so moves compare on the same draws and more rounds can be added later).
 pub fn outcomes_after(b: &Board, start: &RoundStart, first: &Move, range: std::ops::Range<usize>, seed: u64, uses: &[Use]) -> Vec<Outcome> {
+    let b: &Board = &before_move(b, start, first);
     range.map(|i| round_after(b, start, Some(first), i, seed, uses, false).0).collect()
 }
 
@@ -1349,6 +1350,7 @@ pub fn outcomes_after(b: &Board, start: &RoundStart, first: &Move, range: std::o
 /// plays it from `start` on the same draws (round i as `outcomes_after`'s round i), for comparing
 /// boards a step before the move leaves (Best play's first steps, `advise/play.rs`)
 pub fn outcomes_played(b: &Board, start: &RoundStart, range: std::ops::Range<usize>, seed: u64, uses: &[Use]) -> Vec<Outcome> {
+    let b: &Board = &with_lock_deals(b, std::slice::from_ref(start));
     range.map(|i| round_after(b, start, None, i, seed, uses, false).0).collect()
 }
 
@@ -1356,7 +1358,16 @@ pub fn outcomes_played(b: &Board, start: &RoundStart, range: std::ops::Range<usi
 /// them, the cards it played this ante in `Board::played_ante`, a boss beaten ending the ante:
 /// `Board::won_round`, as `play_round` leaves it); a lost round's board is none
 pub fn outcomes_and_boards_after(b: &Board, start: &RoundStart, first: &Move, range: std::ops::Range<usize>, seed: u64, uses: &[Use]) -> Vec<(Outcome, Option<Board>)> {
+    let b: &Board = &before_move(b, start, first);
     range.map(|i| round_after(b, start, Some(first), i, seed, uses, true)).collect()
+}
+
+/// `b` with The Mouth's deals (`with_lock_deals`) when the hand to lock is still open after `first`
+fn before_move<'a>(b: &'a Board, start: &RoundStart, first: &Move) -> std::borrow::Cow<'a, Board> {
+    match first {
+        Move::Play(_) => std::borrow::Cow::Borrowed(b),
+        _ => with_lock_deals(b, std::slice::from_ref(start)),
+    }
 }
 
 /// Round `i` of `outcomes_after`, with the board a won round ends on when `keep`; with no
@@ -1370,6 +1381,7 @@ fn round_after(b: &Board, start: &RoundStart, first: Option<&Move>, i: usize, se
     let uses = &uses_on(b, uses, &start.hand);
     // a fresh round's blind set per round (its random part drawn from the round's own)
     let set;
+    let given = (b, start);
     let (b, start) = if start.fresh {
         set = b.at_blind_set_drawn(start, set_seed(&rng));
         (&set.0, &set.1)
@@ -1382,6 +1394,10 @@ fn round_after(b: &Board, start: &RoundStart, first: Option<&Move>, i: usize, se
     shuffle(&mut deck, &mut rng);
     let mut hand = start.hand.clone();
     let mut bb = b.clone();
+    // The Mouth's deals from the cards the round has before the move: a discard keeps the lock open
+    if bb.next_hand_locks() && bb.lock_deals.is_none() && !matches!(first, Some(Move::Play(_))) {
+        bb.lock_deals = Some(LockDeals::of(given.0, given.1));
+    }
     // the draw owed before the first move (`RoundStart::first_fill`): a hand short since
     // its last draw plays as it is, and the draw after the move fills it
     let fill = start.first_fill(&hand, size);
@@ -2396,7 +2412,8 @@ enum Action {
 
 /// Cards that pay at the end of the round while held (`pays_at_end`) stay out of play as long
 /// as the rest of the hand keeps you on pace for the target; then the usual policy decides
-/// with the rest.
+/// with the rest. Under The Mouth, the first hand it plays is the one worth locking
+/// (`lock_instead`).
 fn decide(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i64, need: f64, size: usize) -> Action {
     decide_with(b, hand, deck, hands, discards, need, size, None)
 }
@@ -2411,13 +2428,280 @@ fn decide_with(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
         let free: Vec<usize> = (0..hand.len()).filter(|i| !keep.contains(i)).collect();
         let cards: Vec<Card> = free.iter().map(|&i| hand[i]).collect();
         if keeps_pace(b, &cards, hands, need) {
-            return match decide_cards(b, &cards, deck, hands, discards, need, size.saturating_sub(keep.len()).max(1), true) {
+            let act = decide_cards(b, &cards, deck, hands, discards, need, size.saturating_sub(keep.len()).max(1), true);
+            return match lock_instead(b, &cards, hands, discards, need, act) {
                 Action::Play(v, d) => Action::Play(v.into_iter().map(|k| free[k]).collect(), d),
                 Action::Discard(v) => Action::Discard(v.into_iter().map(|k| free[k]).collect()),
             };
         }
     }
-    decide_cards_with(b, hand, deck, hands, discards, need, size, true, parts, true)
+    let act = decide_cards_with(b, hand, deck, hands, discards, need, size, true, parts, true);
+    lock_instead(b, hand, hands, discards, need, act)
+}
+
+/// The deals `lock_deals` scores each hand type on: a budget (32 won 0.2 points of rounds less on
+/// average, 128 the same, 2026-12-24)
+const LOCK_DEALS: usize = 64;
+
+/// The rests of a round `lock_instead` puts together from those deals for each hand type: a budget
+const LOCK_ROUNDS: usize = 256;
+
+/// What coming near the score needed counts for beside reaching it in `lock_instead` (a share of
+/// a won round): it only orders the hands where none is likely to win (heuristic)
+const LOCK_NEAR: f64 = 0.05;
+
+/// The hands a round of The Mouth is read on (`lock_deals`), dealt when a simulated round first
+/// comes to lock its hand there: most rounds whose boss could be The Mouth meet another
+pub struct LockDeals {
+    given: (Board, RoundStart),
+    dealt: std::sync::OnceLock<Option<std::sync::Arc<Dealt>>>,
+}
+
+impl LockDeals {
+    fn of(b: &Board, start: &RoundStart) -> std::sync::Arc<LockDeals> {
+        std::sync::Arc::new(LockDeals { given: (Board { lock_deals: None, ..b.clone() }, start.clone()), dealt: Default::default() })
+    }
+
+    fn dealt(&self) -> Option<&Dealt> {
+        self.dealt.get_or_init(|| lock_deals_of(&self.given.0, &self.given.1)).as_deref()
+    }
+}
+
+/// For each deal, each hand type's (`HandType as usize`) best play as dealt and after one discard
+/// toward it: its average over the rolls (0: it can't be made)
+type DealtPlays = Vec<[[f64; 2]; 12]>;
+
+/// What each hand type scores on hands dealt from a round's cards (`lock_deals`)
+struct Dealt {
+    /// the board they're scored on: the round's as it starts
+    board: Board,
+    pile: Vec<Card>,
+    size: usize,
+    /// at each place of the cycle a joker counts the run's hands by (`Joker::hands_cycle`: Loyalty
+    /// Card), by the run's hands played modulo the cycle; one without such a joker
+    at: Vec<std::sync::OnceLock<DealtPlays>>,
+}
+
+impl Dealt {
+    /// The deals as the hand made after `hands_played` hands of the run scores them
+    fn plays(&self, hands_played: i64) -> &DealtPlays {
+        let place = hands_played.rem_euclid(self.at.len() as i64);
+        self.at[place as usize].get_or_init(|| {
+            let mut later = Board { hands_played: place, ..self.board.clone() };
+            // a later hand repeats the type locked (Card Sharp pays on it)
+            for l in &mut later.levels {
+                l.played_this_round = l.played_this_round.max(1);
+            }
+            lock_plays(&later, &self.pile, self.size)
+        })
+    }
+}
+
+/// Named only: what a board is told apart by (`leaf_deals`) doesn't read them
+impl std::fmt::Debug for LockDeals {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("LockDeals")
+    }
+}
+
+/// Each hand type's best play of `hand` (of up to `ALL_MOVES_MAX` cards): its score with every
+/// roll failing (0: it can't be made) and its cards, as a mask
+fn type_plays(b: &Board, hand: &[Card]) -> [(f64, u32); 12] {
+    let mut scored = Vec::new();
+    best_play_among(b, hand, (1 << hand.len()) - 1, true, None, None, Some(&mut scored), false);
+    let mut out = [(0.0, 0); 12];
+    for (mask, h, _, _, floor, _) in scored {
+        if floor > out[h as usize].0 {
+            out[h as usize] = (floor, mask);
+        }
+    }
+    out
+}
+
+/// `LOCK_DEALS` hands of `start`'s size dealt from all its cards (hand and pile, in a fixed order,
+/// on a seed of their own), each hand type's best score on each: as dealt, and after one dig that
+/// keeps the cards toward it (the ranks held twice or more, else the highest card; the suit held
+/// most; the straight's run held most) and draws up to 5 others anew. `b`, `start`: the round with
+/// its blind set. They don't read the hand held, so every round of a start shares them:
+/// remembered by all that goes in. None where The Mouth isn't being played with no hand locked, or
+/// the hand is too big to search so often.
+fn lock_deals(b: &Board, start: &RoundStart) -> Option<std::sync::Arc<Dealt>> {
+    use std::collections::HashMap;
+    use std::hash::{Hash, Hasher};
+    use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+    type Cache = Mutex<HashMap<u64, Arc<Dealt>>>;
+    static CACHE: LazyLock<Cache> = LazyLock::new(Default::default);
+    let size = start.hand_size.max(1) as usize;
+    if !b.next_hand_locks() || start.hands <= 1 || size > ALL_MOVES_MAX {
+        return None;
+    }
+    let mut pile: Vec<Card> = start.hand.iter().chain(start.deck.iter()).copied().collect();
+    pile.sort_by(Card::order_cmp);
+    // (the hands played so far left out: `Dealt::plays` is asked at a count)
+    let places = b.jokers.iter().find_map(Joker::hands_cycle).unwrap_or(1);
+    let board = Board { hands_left: start.hands, discards_left: start.discards, hands_played: 0, goals: None, lock_deals: None, ..b.clone() };
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (serde_json::to_string(&board).unwrap_or_default(), size).hash(&mut h);
+    for c in &pile {
+        c.order_key().hash(&mut h);
+    }
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if cache.len() > 1024 {
+        cache.clear();
+    }
+    Some(cache.entry(h.finish()).or_insert_with(|| {
+        Arc::new(Dealt { board, pile, size, at: (0..places).map(|_| OnceLock::new()).collect() })
+    }).clone())
+}
+
+/// `lock_deals` of a round as it's given: a fresh one with its blind set, the random part left out,
+/// The Mouth among the bosses it can be (`RoundStart::pool`) taken as drawn
+fn lock_deals_of(b: &Board, start: &RoundStart) -> Option<std::sync::Arc<Dealt>> {
+    if !start.fresh {
+        return lock_deals(b, start);
+    }
+    let (b, start) = b.at_blind_set(&RoundStart { blind: "bl_mouth".into(), pool: None, ..start.clone() });
+    lock_deals(&b, &start)
+}
+
+/// `b` with The Mouth's deals of the first of `rounds` played there (`LockDeals`): found once
+/// for the rounds simulated from them, and shared by those chained one after another, where each
+/// run reaches The Mouth on a board of its own that would deal anew (`lock_instead` reads the
+/// deals by what the board has become since). A round under way keeps the ones its board carries
+pub(crate) fn with_lock_deals<'a>(b: &'a Board, rounds: &[RoundStart]) -> std::borrow::Cow<'a, Board> {
+    use std::borrow::Cow;
+    let mouth = |r: &&RoundStart| if r.fresh { r.blind == "bl_mouth" || r.pool.as_ref().is_some_and(|p| p.iter().any(|x| x.0 == "bl_mouth")) } else { b.next_hand_locks() };
+    match rounds.iter().find(mouth) {
+        Some(r) if r.fresh || b.lock_deals.is_none() => Cow::Owned(Board { lock_deals: Some(LockDeals::of(b, r)), ..b.clone() }),
+        _ => Cow::Borrowed(b),
+    }
+}
+
+/// `mean_score` of `play`, in one scoring pass where it asks for no roll
+fn lock_score(b: &Board, hand: &[Card], play: &[usize]) -> f64 {
+    let meta = score::BoardMeta::of(b);
+    let played: Vec<Card> = play.iter().map(|&i| hand[i]).collect();
+    let held: Vec<Card> = (0..hand.len()).filter(|i| !play.contains(i)).map(|i| hand[i]).collect();
+    let info = hand::detect(&played, meta.flags);
+    let mut probe = score::Probe { asked: false };
+    let score = score::score_eval_with_meta(b, &meta, &played, &held, info, &mut probe).score;
+    if probe.asked { mean_score(b, hand, play, f64::NEG_INFINITY) } else { score }
+}
+
+/// `lock_deals`' plays, dealt from `pile`
+fn lock_plays(b: &Board, pile: &[Card], size: usize) -> Vec<[[f64; 2]; 12]> {
+    let f = b.rule_flags();
+    let runs = straight_runs(if f.four_fingers { 4 } else { 5 }, f.shortcut);
+    let suited = |h: HandType| matches!(h, HandType::Flush | HandType::StraightFlush | HandType::FlushHouse | HandType::FlushFive);
+    let mut rng = Rng::new(0x6d_6f75_7468);
+    let mut order: Vec<usize> = (0..pile.len()).collect();
+    // each type's best play of the cards at `at`
+    let plays_at = |at: &[usize]| -> [f64; 12] {
+        let hand: Vec<Card> = at.iter().map(|&i| pile[i]).collect();
+        type_plays(b, &hand).map(|(floor, mask)| {
+            if floor > 0.0 { lock_score(b, &hand, &mask_cards(mask as u64)) } else { 0.0 }
+        })
+    };
+    (0..LOCK_DEALS)
+        .map(|_| {
+            shuffle(&mut order, &mut rng);
+            let (at, rest) = order.split_at(size.min(pile.len()));
+            let hand: Vec<Card> = at.iter().map(|&i| pile[i]).collect();
+            let mut out = plays_at(at).map(|p| [p; 2]);
+            let ids: Vec<i32> = (0..hand.len()).map(|i| hand::card_id(&hand[i], i)).collect();
+            let mut sets: Vec<usize> = (0..hand.len()).filter(|&i| ids.iter().filter(|&&x| x == ids[i]).count() >= 2).collect();
+            if sets.is_empty() {
+                sets.extend((0..hand.len()).max_by_key(|&i| ids[i]));
+            }
+            let suit = Suit::ALL.iter().map(|&s| (0..hand.len()).filter(|&i| hand::is_suit(&hand[i], s, false, true, f.smeared)).collect::<Vec<_>>()).max_by_key(Vec::len);
+            let run = runs.iter().map(|run| run.iter().filter_map(|&r| ids.iter().position(|&x| x == if r == 1 { 14 } else { r })).collect::<Vec<_>>()).max_by_key(Vec::len);
+            // each kept set, and the hands it's kept toward
+            let straight = |h: HandType| h == HandType::Straight;
+            for (keep, aim) in [(sets, 0), (suit.unwrap_or_default(), 1), (run.unwrap_or_default(), 2)] {
+                let mut toss: Vec<usize> = (0..hand.len()).filter(|i| !keep.contains(i)).collect();
+                toss.sort_by(|&x, &y| hand[x].own_chips().total_cmp(&hand[y].own_chips()).then(x.cmp(&y)));
+                let mut dug = at.to_vec();
+                for (&i, &c) in toss.iter().take(5).zip(rest) {
+                    dug[i] = c;
+                }
+                let plays = plays_at(&dug);
+                for h in HandType::ALL.into_iter().filter(|&h| aim == if suited(h) { 1 } else if straight(h) { 2 } else { 0 }).map(|h| h as usize) {
+                    if plays[h] > out[h][1] {
+                        out[h][1] = plays[h];
+                    }
+                }
+            }
+            out
+        })
+        .collect()
+}
+
+/// Under The Mouth with no hand locked yet, the hand to lock in place of the play `act` the policy
+/// chose by its points: the round's later hands score only as the type played first, so what
+/// counts is how often it can be made again. Each type's best play now, then `LOCK_ROUNDS` rests
+/// of the round put together from the round's deals (`lock_deals`: each later hand one deal's best
+/// play of that type, a discard spent where it can't be made, and where it still can't, a junk
+/// hand played that keeps the cards toward it), the same deals for every type: the one that
+/// reaches `need` most often (then nearest, `LOCK_NEAR`), the policy's own on a tie. A deal's score
+/// is taken by what the play made now scores against the round's first board (its rolls on average,
+/// the jokers as the round's discards left them). A heuristic: each later hand is a whole new deal
+/// (what a play leaves is weaker, so High Card reads too well, most on rounds of many hands), the
+/// jokers' growth over the later hands isn't counted, nor what pays by the hands or discards left (Acrobat, Dusk, Banner, Mystic Summit), nor
+/// whether to discard first (the policy's own choice).
+fn lock_instead(b: &Board, hand: &[Card], hands: i64, discards: i64, need: f64, act: Action) -> Action {
+    let (Action::Play(own, _), Some(deals)) = (&act, &b.lock_deals) else { return act };
+    if own.is_empty() || !b.next_hand_locks() || hands <= 1 || hand.len() > ALL_MOVES_MAX {
+        return act;
+    }
+    let Some(deals) = deals.dealt() else { return act };
+    // each later hand's deals, at its own count of hands played
+    let later: Vec<&DealtPlays> = (1..hands).map(|k| deals.plays(b.hands_played + k)).collect();
+    let own_hand = hand::detect(&picked(hand, own), b.rule_flags()).hand;
+    let now = type_plays(b, hand);
+    // (the round's own targets, drawn anew each round of a chain: Ancient Joker's suit, The Idol's
+    // card; and where a later round's hands played stand, `board_in_round`: Loyalty Card's ×4 on the
+    // hand made now pays on no other; so `by` below holds what the round changed)
+    let start = Board { hands_played: b.hands_played, idol: b.idol, mail_rank: b.mail_rank, ancient_suit: b.ancient_suit, castle_suit: b.castle_suit, ..deals.board.clone() };
+    // the deals the later hands get in each rest, the same for every type
+    let n = LOCK_DEALS;
+    let mut rng = Rng::new(0x6c6f_636b);
+    let drawn: Vec<usize> = (0..LOCK_ROUNDS * (hands - 1) as usize).map(|_| rng.below(n)).collect();
+    let worth = |h: HandType, play: &[usize]| -> f64 {
+        let mean = lock_score(b, hand, play);
+        let first = lock_score(&start, hand, play);
+        let by = if first > 0.0 { mean / first } else { 1.0 };
+        let round = |rest: &[usize]| {
+            let (mut total, mut digs, mut kept) = (mean, discards, false);
+            for (&deal, plays) in rest.iter().zip(&later) {
+                let mut at = deal;
+                let mut score = plays[at][h as usize][kept as usize];
+                while score <= 0.0 && digs > 0 {
+                    // (another deal for a second discard: one dig more on the cards kept)
+                    at = if kept { (at + 1) % n } else { at };
+                    (digs, kept) = (digs - 1, true);
+                    score = plays[at][h as usize][1];
+                }
+                kept = score <= 0.0;
+                total += by * score;
+            }
+            (total >= need) as u8 as f64 + LOCK_NEAR * (total / need).min(1.0)
+        };
+        drawn.chunks(hands as usize - 1).map(round).sum()
+    };
+    let most: f64 = (0..LOCK_ROUNDS).map(|_| 1.0 + LOCK_NEAR).sum();
+    let mut best = (worth(own_hand, own), None);
+    for h in HandType::ALL.into_iter().filter(|&h| now[h as usize].0 > 0.0) {
+        // (the score reached in every rest: none does better)
+        if best.0 >= most {
+            break;
+        }
+        let play = with_fillers(b, hand, &mask_cards(now[h as usize].1 as u64));
+        let w = worth(h, &play);
+        if w > best.0 {
+            best = (w, Some(play));
+        }
+    }
+    best.1.map_or(act, |play| Action::Play(play, false))
 }
 
 /// Whether the best play in `hand` scores more with no discards left than with the board's
@@ -6119,7 +6403,12 @@ fn same_step(x: &(Vec<usize>, Action), y: &(Vec<usize>, Action)) -> bool {
 pub(crate) fn play_round(board: &Board, start: &RoundStart, rng: &mut Rng, uses: &[Use]) -> (RoundResult, Board) {
     let mut used = vec![false; uses.len()];
     let dealt = start.deck.len();
+    let given = (board, start);
     let (mut b, mut start) = board.at_blind_set_drawn(start, set_seed(rng));
+    // The Mouth's deals, on the blind's set without its random part (else each round has its own)
+    if b.next_hand_locks() && b.lock_deals.is_none() {
+        b.lock_deals = Some(LockDeals::of(given.0, given.1));
+    }
     // the face-down cards drawn anew for this round
     if let Some(s) = deal_hidden(&b, &start, rng) {
         start = s;
@@ -6288,6 +6577,7 @@ pub fn grown_over(b: &Board, starts: &[RoundStart], checkpoints: &[usize], chain
         return (vec![None; b.jokers.len()], vec![]);
     }
     let last = *checkpoints.last().expect("checkpoints");
+    let b: &Board = &with_lock_deals(b, starts);
     // each run's jokers at each checkpoint (`None`: used up), by place on the board
     type At = (Vec<Option<[f64; 3]>>, [f64; 12]);
     let chain = |c: usize| -> Vec<At> {
@@ -6342,6 +6632,7 @@ pub fn chained_runs(b: &Board, rounds: &[RoundStart], sims: usize, seed: u64) ->
 /// where the chain reaches it, the rounds before it drawing their round targets as their start
 /// would (Ancient Joker's suit, never the one before: `Board::draw_round_targets`) but unplayed
 pub fn chained_runs_from(b: &Board, rounds: &[RoundStart], from: usize, sims: usize, seed: u64) -> Vec<bool> {
+    let b: &Board = &with_lock_deals(b, rounds);
     over_runs(sims, |i| {
         let mut board = b.clone();
         for (k, start) in rounds.iter().enumerate().take(from) {
@@ -6375,6 +6666,7 @@ pub fn chained_through(b: &Board, rounds: &[RoundStart], sims: usize, seed: u64)
 /// The chained runs: a lost round ends a run unless `saves` and a joker saves it. A round in
 /// progress keeps its round targets; a fresh one draws them anew.
 fn chained(b: &Board, rounds: &[RoundStart], sims: usize, seed: u64, saves: bool) -> Vec<(usize, u64)> {
+    let b: &Board = &with_lock_deals(b, rounds);
     over_runs(sims, |i| match chain_from(b.clone(), rounds, 0, i, seed, saves) {
         Ok((_, saved)) => (rounds.len(), saved),
         Err(at) => at,
@@ -6412,6 +6704,7 @@ fn chain_from(mut board: Board, rounds: &[RoundStart], from: usize, i: usize, se
 /// draws, the rounds before `from` (none of which reads what was played: The Pillar is round
 /// `from`) played once for every set: for each set, whether each run gets through
 pub fn chained_runs_played(b: &Board, rounds: &[RoundStart], from: usize, played: &[Vec<Card>], sims: usize, seed: u64) -> Vec<Vec<bool>> {
+    let b: &Board = &with_lock_deals(b, rounds);
     let runs = over_runs(sims, |i| match chain_from(b.clone(), &rounds[..from.min(rounds.len())], 0, i, seed, false) {
         Err(_) => vec![false; played.len()],
         Ok((before, _)) => played
@@ -6537,6 +6830,12 @@ pub fn typical_hands_detail(b: &Board, deck: &[Card], hand_size: usize, samples:
 
 /// Rounds `range` one by one, each drawing the same cards as round i of `round_odds`.
 pub fn round_results(b: &Board, start: &RoundStart, range: std::ops::Range<usize>, seed: u64) -> Vec<RoundResult> {
+    round_results_lent(&with_lock_deals(b, std::slice::from_ref(start)), start, range, seed)
+}
+
+/// `round_results`, picking the hand to lock The Mouth on by the deals `b` carries (`LockDeals`):
+/// for boards that differ from one another by a card of the deck, on one board's deals
+pub(crate) fn round_results_lent(b: &Board, start: &RoundStart, range: std::ops::Range<usize>, seed: u64) -> Vec<RoundResult> {
     range.map(|i| sim_round(&board_in_round(b, start, i, seed), start, &mut Rng::new(seed.wrapping_add(i as u64 * 7919)))).collect()
 }
 
@@ -6550,9 +6849,10 @@ pub fn round_odds(b: &Board, start: &RoundStart, sims: usize, seed: u64) -> (f64
 /// `round_odds` of a board that can be any of `boards`, each as likely (what a random effect
 /// leaves, with the round's start on it): round i played on the i-th of them in turn
 pub fn round_odds_in_turn(boards: &[(&Board, &RoundStart)], sims: usize, seed: u64) -> (f64, Stats) {
+    let boards: Vec<_> = boards.iter().map(|&(b, start)| (with_lock_deals(b, std::slice::from_ref(start)), start)).collect();
     let run_one = |i: usize| {
         let mut rng = Rng::new(seed.wrapping_add(i as u64 * 7919));
-        let (b, start) = boards[i % boards.len()];
+        let (b, start) = &boards[i % boards.len()];
         sim_round(&board_in_round(b, start, i, seed), start, &mut rng)
     };
     let results: Vec<RoundResult> = crate::progress::par_chunks_split(sims, 16, run_one);
@@ -6978,6 +7278,90 @@ mod tests {
         // one face-up card: a face-down card is played like any other
         hand[0].face_down = false;
         assert_eq!(all_plays(&hand).len(), 218);
+    }
+
+    #[test]
+    fn the_player_locks_the_mouth_on_a_hand_it_can_make_again() {
+        // blind.lua `Blind:debuff_hand`: The Mouth takes only the hand type played first. The
+        // Flush held scores most now but seldom comes back; a Pair nearly always does
+        let b = sample_board(&["j_jolly"]);
+        let mut mouth = b.clone();
+        mouth.blind.key = "bl_mouth".into();
+        let hand = Card::parse_list("AS 9S 7S 4S 2S 8H 8D KC").unwrap();
+        let deck: Vec<Card> = standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.same_kind(c))).collect();
+        let start = RoundStart { hand: hand.clone(), deck: deck.clone(), hand_size: 8, hands: 4, discards: 0, scored: 0.0, target: 900.0, fresh: false, ..Default::default() };
+        let plays = |b: &Board, hands: i64| match decide_with(b, &hand, &deck, hands, 0, 900.0, 8, None) {
+            Action::Play(v, _) => v,
+            Action::Discard(_) => panic!("no discards left"),
+        };
+        let first = |b: &Board, hands: i64| hand::detect(&picked(&hand, &plays(b, hands)), b.rule_flags()).hand;
+        let open = with_lock_deals(&mouth, std::slice::from_ref(&start));
+        assert!(open.lock_deals.is_some());
+        assert_eq!(first(&open, 4), HandType::Pair);
+        // the rounds say so too: the Pair locked wins more of them than the Flush
+        let won = |play: Vec<usize>| outcomes_after(&mouth, &start, &Move::Play(play), 0..200, 3, &[]).iter().map(|o| o.won).sum::<f64>();
+        let (pair, flush) = (won(plays(&open, 4)), won(plays(&b, 4)));
+        assert!(pair > flush + 100.0, "{pair} against {flush}");
+        // and the round's own odds are the Pair's: the player plays its first hand itself
+        let (odds, _) = round_odds(&mouth, &start, 200, 3);
+        assert!(odds * 200.0 > flush + 100.0, "{odds} against {flush} of 200");
+        // off The Mouth, with a hand locked, or on the last hand: the policy's own Flush
+        assert_eq!(first(&b, 4), HandType::Flush);
+        assert_eq!(first(&open, 1), HandType::Flush);
+        let mut locked = open.clone().into_owned();
+        locked.blind.mouth_only = Some(HandType::Flush);
+        assert_eq!(first(&locked, 4), HandType::Flush);
+        // no deals where The Mouth isn't being played, or its hand is locked
+        for (b, start) in [(&b, start.clone()), (&Board { lock_deals: None, ..locked }, start.clone()), (&mouth, RoundStart { fresh: true, blind: "bl_wall".into(), ..start.clone() })] {
+            assert!(with_lock_deals(b, &[start]).lock_deals.is_none());
+        }
+        // a fresh round of The Mouth, or of a boss that can be it, deals its own
+        for start in [RoundStart { fresh: true, blind: "bl_mouth".into(), ..start.clone() }, RoundStart { fresh: true, pool: Some(vec![("bl_wall".into(), 2.0), ("bl_mouth".into(), 2.0)].into()), ..start.clone() }] {
+            assert!(with_lock_deals(&b, &[start]).lock_deals.is_some());
+        }
+    }
+
+    #[test]
+    fn a_loyalty_card_pays_on_its_own_hand_of_the_ones_the_mouth_is_locked_for() {
+        // A round reached later starts further on in Loyalty Card's cycle than the board its deals
+        // are found from (`board_in_round`): each hand is read at its own place there, as on a
+        // board whose card stands at that place to begin with
+        let data = crate::data::GameData::bundled();
+        let mut b = sample_board(&["j_jolly"]);
+        b.blind.key = "bl_mouth".into();
+        b.jokers.push(Joker::made("j_loyalty_card", data, 0).unwrap());
+        let hand = Card::parse_list("AS 9S 7S 4S 2S 8H 8D KC").unwrap();
+        let deck: Vec<Card> = standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.same_kind(c))).collect();
+        let start = RoundStart { hand: hand.clone(), deck, hand_size: 8, hands: 4, discards: 0, target: 900.0, fresh: false, ..Default::default() };
+        let of = |b: &Board| with_lock_deals(b, std::slice::from_ref(&start)).into_owned();
+        let found = of(&b);
+        let deals = found.lock_deals.clone().unwrap();
+        assert!(deals.dealt.get().is_none(), "dealt only once a hand is to be locked");
+        let high = |done: i64| deals.dealt().unwrap().plays(done).iter().map(|p| p[HandType::HighCard as usize][0]).sum::<f64>();
+        for done in 0..12 {
+            let times = if done % 6 == 5 { 4.0 } else { 1.0 };
+            assert!((high(done) / high(0) - times).abs() < 1e-9, "after {done} hands");
+        }
+        let ace = [0];
+        let lock = |b: &Board, need: f64| match lock_instead(b, &hand, 4, 0, need, Action::Play(ace.to_vec(), false)) {
+            Action::Play(v, _) => hand::detect(&picked(&hand, &v), b.rule_flags()).hand,
+            Action::Discard(_) => panic!("no discards left"),
+        };
+        let needs = || (1..=60).map(|k| k as f64 * 20.0);
+        let locks: Vec<Vec<HandType>> = (0..6)
+            .map(|done| {
+                let moved = Board { hands_played: done, ..found.clone() };
+                let mut there = b.clone();
+                there.jokers[1].set_counter(0, done as f64);
+                let there = of(&there);
+                needs().map(|need| (lock(&moved, need), lock(&there, need))).map(|(a, b)| { assert_eq!(a, b, "after {done} hands"); a }).collect()
+            })
+            .collect();
+        // (three High Cards of four without the ×4 don't make 200: due on the hand made now, it pays
+        // on none of the later ones; and a ×4 still to come changes what to lock)
+        assert_eq!(lock(&Board { hands_played: 5, ..found.clone() }, 60.0), HandType::HighCard);
+        assert_ne!(lock(&Board { hands_played: 5, ..found.clone() }, 200.0), HandType::HighCard);
+        assert_ne!(locks[0], locks[2]);
     }
 
     #[test]

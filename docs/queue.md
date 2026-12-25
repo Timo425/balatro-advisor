@@ -142,6 +142,7 @@ Finished since the last direction check:
 - Gap 7's joker pool: a joker the shops may still show, read against your board on the same rounds
 - What's left of gap 17: the shop judge plays an option with the rest of its shop, and past the next ante's boss
 - Skip for money now, or live through this ante: is the $25 worth what the skip gives up? (gap 39 (k))
+- The simulated player at The Mouth: 25 points under Best play on one hand
 
 ## Queue
 
@@ -406,16 +407,6 @@ What's wrong (docs/design.md gap 7, "Left"), each its own step:
 Code: advise.rs `clearly_better`, `SHOP_TIE`, `slope_at`, `rank_options`, the noise block in `analyze_as_given`'s `valued` closure; advise/compare.rs `Noise`, `over`. Fixtures also: shop_mail_in_sold_rich, shop_gluttonous_spent_below_interest.
 
 Done = one letter closed and proven, the rest left here.
-
-## The simulated player at The Mouth: 25 points under Best play on one hand
-
-Where: any (the owner's saved states)
-
-_Moved up 2026-12-23 by the direction check: 39 of the owner's saved hands on 10 of 53 runs are played at The Mouth (counted 2026-12-23), and the same player reads the boss in the shops before it. Count first how often its first hand is the wrong one to lock._
-
-_Found 2026-12-05 by the owner's BAVANG15 run (a5-r11, `BAVANG15/1796488622266-a5-r11-SelectingHand.jkr`): The Mouth's row read 64.3% where Best play's Two Pair read 88.9% (the owner: "i wonder which sees the actual chance better"; they won it). After Best play's first move the same simulated player plays both, so the likely 25 points is its own first move, the hand it locks The Mouth on: not checked. The same player plays The Mouth in the shops' survival before it. Changes the simulated player; the player benchmark (D9) and step 4._
-
-Worth: The Mouth in the owner's saved in-blind states: not counted; one state measured, 25 points.
 
 ## Your board's baseline on a full row holds a typical find past the slots (`l0`)
 
@@ -744,6 +735,16 @@ _In play: in the last shops of the run, whether to put the money left into packs
 Worth: a lead, not a diagnosis. The owner opened 43 of the 50 packs they could pay for at Ante 8 (11 runs); the bot's advice put leaving first on all 21 of its saved Ante 8 visits (8 runs), 15 with a pack it could pay for.
 
 Most of those bot boards stood above 90%, where little more is needed; 4 of the 15 under 30%, one holding $103 at 3%. Look at those first: does the pack's best card, at the win ante's own rounds, lift the chance by more than the advice says (H119)? Money has no later use there. Script: `patches/gap10-standard-2026-12-24/ante8.py`. Test level 1, then 3.
+
+## The simulated player at The Mouth, what's left: up to 13 points under a careful player
+
+Where: any (the player benchmark's `_mouth` boards)
+
+_In play: The Mouth reads harder than it is on some boards, in the blind and in the shops before it._
+
+Worth: a slow, careful player (the oracle) wins 13.0 ± 2.8 points more on the Pair board with 1 discard, 12.5 ± 3.5 on Card Sharp's with 3, 4.5 or less on the other 4-hand ones. On the owner's saved hands the blind's row still reads 20 points under Best play on V7Q6FBFM a2-r6, 12 on 35K1TYBU a3-r7.
+
+What's left after H123: the player doesn't discard to look for a better hand to lock, hands over 12 cards keep the old choice, and it locks High Card too often (-20.5 on BAVANG17-6 a2, -13.0 on BAVANG09 a4), since a later hand is read as a whole new deal, not as what a play leaves. Reading it so took those losses away and a third of the gain with them, why isn't known (`patches/mouth-lock-2026-12-24/after-one-play.patch` in the fixtures repo). Look first at which choices the oracle makes differently on those two boards. Test level 1, then the player benchmark.
 
 ## The tip "Use Immolate before The Hermit" where Immolate can't be used
 
@@ -1217,7 +1218,7 @@ Worth: the charge changed what the bot does on 24 of the 65 moments where it cou
 (d) Open-pack picks moved 4 times (BAVANG11 a2-r3-014, BAVANG22 a2-r3-013, a2-r3-015, a3-r5-027), and the judge can't play them.
 (e) A copy of an eternal (Ankh, a charged Invisible Joker) keeps the sticker (`copy_card`), uncharged and unlabelled. A Buffoon Pack's pick sells for half the pack's price (`buffoon_pick`), not its own.
 
-The owner's word waits here: fixture `shop_splash_eternal_rental_half_renting` (BAVANG07 a2-r5), leaving above an eternal rental Splash, is pending: its chance at the next ante's boss puts it above on 4 of 5 seeds in spite of ×0.76 By Ante 8 (H120).
+The owner's word waits here: fixture `shop_splash_eternal_rental_half_renting` (BAVANG07 a2-r5), leaving above an eternal rental Splash, holds by the tie margin only, on 3 of 5 seeds (H123): its chance at the next ante's boss still ranks it near leaving in spite of ×0.76 By Ante 8 (H120).
 
 Test level: snapshots and the shop check.
 

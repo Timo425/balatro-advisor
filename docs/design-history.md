@@ -3713,6 +3713,69 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
     advice, on the same seeds.
   The raw output, the lists of states and the scripts: the fixtures repo's `patches/gap39k-2026-12-25/`.
 
+### H123
+
+- **Done 2026-12-25** (gap 6; measured on 91889e2 where not said, a cloud VM): under The Mouth the simulated player locks the
+  hand type it can make again. The boss takes only the type played first (blind.lua
+  `Blind:debuff_hand`), but the policy picks its hands by points and counts the same cards coming back
+  every hand (`playing_on`), so it locked Full Houses and Flushes it couldn't repeat. On the owner's
+  BAVANG15 a5-r11 hand the blind's row read 65% where Best play's Two Pair read 88%; it reads 86% now.
+  **How often:** the owner's 39 saved hands at The Mouth, 10 seeds (quick pass, seed 42, on cc6c729);
+  16 have no hand locked yet, the only ones it can change: 8 of their blind rows moved, all up, 5 of them by 10 points or more: 20% to 70% (MXW8ATQD), 46% to 79% (35K1TYBU), 65% to
+  86% and 71% to 81% (BAVANG15), 80% to 90% (545MMUWQ). Best play's own move changed on 3, the only 3
+  of 102 saved hands at The Mouth or on the way to it; the judge calls all three unclear, each a
+  little better at both its seeds. No top option of the 144 judge shops moved (6 of them before The
+  Mouth; on 891e47f). On 4e40d92: of 26 of the owner's shops and 3 open packs before it, one a round, one top option moved (a Celestial
+  Pack to leaving, judged better); at 26 blind selects the boss's chance rose by 3 to 20 points on 14
+  and skip-or-play went from "close" to "play" on one and back on another.
+  **What it does:** after the policy's decision to play, each type it holds a play of is tried as the
+  lock, and the one that reaches the score most often over rests of the round put together from 64
+  dealt hands wins (`lock_instead`; the register has the numbers).
+  **What it gains**, a fresh Mouth round on every boss blind select saved, one an ante, old player
+  against new on the same deals (boards both sides always win or lose left out):
+
+  | boards | undecided | mean | at 10-90% | clearly better / worse (2 errors) | time a round there |
+  |---|---|---|---|---|---|
+  | the owner's, 400 rounds | 174 of 206 | +3.3 | +3.8 | 100 / 2 | 551 to 723 µs |
+  | the bot's, 200 rounds | 436 of 561 | +2.5 | +2.9 | 158 / 8 | 515 to 643 µs |
+
+  Many of the bot's boards repeat across batches of one seed. The same rounds with no boss are
+  identical, all 767. The worst board (-20.5, BAVANG17-6 a2: Burglar with Blueprint, 10 hands, no
+  discards) locks High Card too often, and so do the next, BAVANG09 a4 (-13.0, 236 locks in 400 where
+  the old player made 48, a third of them won) and BAVANG03-4 a3 (-8.0, 170 against 52; `lock_counts.txt`): the estimate
+  deals each later hand whole, where the cards a play leaves are weaker than a new deal.
+  The player benchmark has The Mouth since: pairs 50.3% to 55.8% and 51.5% to 58.8% (3 and 1
+  discards), flushes 52.3% to 52.8% and 50.1% to 56.5%, Card Sharp with Acrobat and Obelisk 50.0% to
+  51.0% and 50.1% to 50.9%; every other board identical. The oracle still wins more there: 13.0 ± 2.8
+  points on pairs with 1 discard (11.0 ± 2.6 before: it plays with the new player), 12.5 ± 3.5 on Card
+  Sharp's with 3 (15.5 ± 3.6); 5.5 on average over the six 4-hand boards, 7.1 before.
+  **Tried, not kept:** full simulated futures for each type (about 24 times a round's time, for about
+  as much); no card played twice in the rests (0.2-0.3 points less); later hands at their score with
+  every roll failing (Misprint boards lost up to 25 points); each later hand a fresh deal with only
+  discards as digs (0.4 less than with a junk hand digging too); the jokers' growth over the later
+  hands (0.1 more on average, 13.5 less on one board); each later hand dealt as what one play of the
+  type leaves and the draw (the worst boards' losses gone, none past -5.2, but +2.3 and +1.8 on
+  average, and more time: `after-one-play.patch`). All but the last were measured on earlier versions,
+  their outputs not kept.
+  **Time:** on the last code (against f221a87, `timing_last.txt`): 6 hands at The Mouth 47.4 to 49.0 s
+  (+3%), 9 shops before one or with a Standard Pack 196.8 to 207.4 s (+5%); two of the hands are slower
+  each time (6.1 to 7.0 s, 5.4 to 6.9 s). A round there takes 13-22% more (the table's times are
+  from 91889e2). The usual set, on b2cab22: +3% on hands, -1% on shops.
+  What costs: 64 hands dealt and searched for each board that comes to lock a hand there (about 30 ms
+  of one core), and about 0.1 ms at each lock.
+  **Loyalty Card** (its ×4 comes every sixth hand): the deals are scored at each place of its cycle, so
+  each later hand reads the ×4 where it is due, also in a round reached later (H117). A Standard Pack's
+  rounds (H119) lock by your own deck's deals: dealing for each of its 832 cards would cost more than
+  the rounds do (about 25 s of one core against 3 s, a reviewer's estimate). Both came with other changes of the day, so the table was run again on the last
+  code: the same (+3.3 on 174, +2.5 on 436); no saved state has Loyalty Card at The Mouth.
+  **Splash, eternal and rental** (`shop_splash_eternal_rental_half_renting`, BAVANG07 a2-r5, a shop
+  before The Mouth): leaving ranks above it on 3 of seeds 42-46, on 1 before, by the tie margin; its
+  fixture, pending on gap 27 since H120, is expected again. Why Splash comes so near is still gap 27's.
+  **Left:** the player doesn't discard to look for a better hand to lock (on the saved hands, letting a
+  careful player do it added little but on one, V7Q6FBFM), and hands over 12 cards keep the old choice.
+  A what-if chain through The Mouth shares its deals too, read in the code only: no test plays one.
+  Scripts and outputs: the fixtures repo's `patches/mouth-lock-2026-12-24/`.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6

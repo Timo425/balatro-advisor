@@ -48,6 +48,10 @@ const BOARDS: &[(&str, &[&str], bool, &str)] = &[
     ("faces_mark", &["j_scary_face", "j_smiley", "j_photograph"], false, "bl_mark"),
     ("pairs_wheel", &["j_jolly", "j_duo", "j_sly"], false, "bl_wheel"),
     ("straight_fish", &["j_crazy", "j_order", "j_devious"], false, "bl_fish"),
+    // the boss that takes only the hand type played first (blind.lua `Blind:debuff_hand`)
+    ("pairs_mouth", &["j_jolly", "j_duo", "j_sly"], false, "bl_mouth"),
+    ("flush_mouth", &["j_droll", "j_tribe", "j_crafty"], false, "bl_mouth"),
+    ("memory_mouth", &["j_card_sharp", "j_acrobat", "j_obelisk"], false, "bl_mouth"),
 ];
 
 /// A deck as a run has it by Ante 3 or 4: the standard 52 with these cards changed (Bonus 3s,
@@ -171,6 +175,17 @@ const TARGETS: &[(&str, f64)] = &[
     ("straight_fish_4h3d", 8856.0),
     ("straight_fish_4h1d", 8027.0),
     ("straight_fish_1h3d", 8592.0),
+    // the boards added 2026-12-24 (The Mouth): the half points of the player at a581a45 (before it
+    // picked the hand it locks by how often it comes back)
+    ("pairs_mouth_4h3d", 7260.0),
+    ("pairs_mouth_4h1d", 6120.0),
+    ("pairs_mouth_1h3d", 3144.0),
+    ("flush_mouth_4h3d", 8708.0),
+    ("flush_mouth_4h1d", 336.0),
+    ("flush_mouth_1h3d", 4368.0),
+    ("memory_mouth_4h3d", 1376.0),
+    ("memory_mouth_4h1d", 1164.0),
+    ("memory_mouth_1h3d", 972.0),
 ];
 
 /// Each board's rounds; a board without a target yet gets 0 (`player_targets` finds it). The

@@ -674,6 +674,16 @@ pub fn chained(run: &RunState, data: &GameData, legs: &[Vec<String>], sims: usiz
     // kept on every simulated run: the n-th of a kind and edition at that kind's n-th place (one
     // a run used up leaves the rest as placed; matched by kind and edition alone, not stickers or
     // growth, which holds because this loop and the runs' build their rows the same way)
+    let start_at = |js: &[Joker], k: usize| {
+        let m = mods(js);
+        let mut start = rounds[k].start.clone();
+        start.hand_size = (start.hand_size + m.0 - yours.0).max(1);
+        start.hands = (start.hands + m.1 - yours.1).max(1);
+        start.discards = (start.discards + m.2 - yours.2).max(0);
+        start
+    };
+    // The Mouth's deals of each round on that same row, one set for every run
+    let mut lock_deals = Vec::with_capacity(rounds.len());
     let placed: Vec<Vec<(String, Option<Edition>)>> = {
         let mut js = start_board.jokers.clone();
         let mut prev = &owned;
@@ -689,6 +699,9 @@ pub fn chained(run: &RunState, data: &GameData, legs: &[Vec<String>], sims: usiz
             // the first of a key, so the same copy is kept on both)
             let old = std::mem::take(&mut js);
             js = order.iter().map(|&i| old[i].clone()).collect();
+            b.jokers = js.clone();
+            b.round_resets = (0, 0, 0);
+            lock_deals.push(sim::with_lock_deals(&b, &[start_at(&js, k)]).lock_deals.clone());
         }
         out
     };
@@ -719,11 +732,8 @@ pub fn chained(run: &RunState, data: &GameData, legs: &[Vec<String>], sims: usiz
             board.jokers = swapped(std::mem::take(&mut board.jokers), prev, &parsed[k], k == 0, data, board.hands_played);
             arrange(&mut board.jokers, k);
             prev = &parsed[k];
-            let m = mods(&board.jokers);
-            let mut start = round.start.clone();
-            start.hand_size = (start.hand_size + m.0 - yours.0).max(1);
-            start.hands = (start.hands + m.1 - yours.1).max(1);
-            start.discards = (start.discards + m.2 - yours.2).max(0);
+            let start = start_at(&board.jokers, k);
+            board.lock_deals = lock_deals[k].clone();
             // (the jokers' hand size, hands and discards are counted above from the row itself)
             board.round_resets = (0, 0, 0);
             // The Pillar reads the cards played this ante: those the simulated rounds before it

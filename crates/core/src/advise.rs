@@ -1440,17 +1440,20 @@ const ADDED_CARD_ROUNDS: usize = 75;
 /// halves of `ADDED_CARD_ROUNDS`: a card picked on one is valued on the other, not on its own luck
 fn added_card_rounds(ctx: &Ctx, spec: &Spec, kinds: &[PackKind]) -> [Vec<CardRounds>; 2] {
     let deck = &spec.start.deck;
+    // (The Mouth's hand is locked by your own deck's deals, with the card added too: dealt once, not
+    // for every card, and the two rounds of a pair then differ by the card alone)
+    let base = sim::with_lock_deals(&ctx.base, std::slice::from_ref(&spec.start));
     let played = |i: usize, card: Option<Card>| {
         let d: Vec<Card> = deck.iter().copied().chain(card).collect();
         let dealt = value::dealt_order(&d, &value::pair_decks(deck, &d), ctx.opts.seed, 0, i);
         let start = RoundStart { deck: dealt, ordered: true, ..spec.start.clone() };
         // (jokers that count your deck's cards count this one: Steel Joker, Stone Joker, Erosion,
         // Driver's License; and Hologram grows as it's added, card.lua `calculate_joker`)
-        let mut b = board_with_deck(&ctx.base, &d);
+        let mut b = board_with_deck(&base, &d);
         for jk in b.jokers.iter_mut().filter(|jk| card.is_some() && jk.key == "j_hologram" && !jk.debuff) {
             jk.x_mult += jk.extra.n;
         }
-        let r = &sim::round_results(&b, &start, i..i + 1, ctx.opts.seed)[0];
+        let r = &sim::round_results_lent(&b, &start, i..i + 1, ctx.opts.seed)[0];
         (r.total, if r.won { 1.0 } else { 0.0 })
     };
     let n = ADDED_CARD_ROUNDS;

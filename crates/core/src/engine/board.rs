@@ -75,6 +75,7 @@ impl Board {
             castle_suit: s.round_targets.castle_suit,
             planet_slots: (s.consumable_slots - s.consumables.len() as i64).max(0),
             goals: None,
+            lock_deals: None,
             played_ante: Vec::new(),
             ante_over: false,
             round_resets: (0, 0, 0),

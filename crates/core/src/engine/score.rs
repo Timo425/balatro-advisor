@@ -138,6 +138,11 @@ pub struct Board {
     /// (none: it just plays to win).
     #[serde(skip)]
     pub goals: Option<crate::sim::RoundGoals>,
+    /// Under The Mouth, what each hand type scores on hands dealt from the round's cards
+    /// (`sim` `lock_deals`), which the simulated player picks the hand to lock by; none outside
+    /// a simulated round with no hand locked yet
+    #[serde(skip)]
+    pub lock_deals: Option<std::sync::Arc<crate::sim::LockDeals>>,
     pub mail_rank: Option<u8>,
     /// Castle's suit this round (it grows from discarded cards of it).
     #[serde(default)]
@@ -211,6 +216,7 @@ impl Board {
             castle_suit: None,
             planet_slots: 2,
             goals: None,
+            lock_deals: None,
             played_ante: Vec::new(),
             ante_over: false,
             round_resets: (0, 0, 0),
@@ -1712,6 +1718,12 @@ impl Board {
         self.blind.active("bl_final_leaf")
     }
 
+    /// Whether the next hand played fixes the one hand type that scores for the rest of the round
+    /// (blind.lua `Blind:debuff_hand`: The Mouth, until its `only_hand` is set)
+    pub fn next_hand_locks(&self) -> bool {
+        self.blind.active("bl_mouth") && self.blind.mouth_only.is_none()
+    }
+
     /// A round won on this board, or saved by Mr. Bones (state_events.lua `end_round`): a boss
     /// beaten ends the ante, and with it every card's `played_this_ante` (`played_ante`,
     /// `ante_over`). Not here yet: what else a boss's end does to the jokers (Campfire's reset)
@@ -1822,6 +1834,7 @@ impl Board {
         }
         if self.blind.key == "bl_mouth" && self.blind.mouth_only.is_none() {
             self.blind.mouth_only = Some(o.hand);
+            self.lock_deals = None;
         }
         // blind.lua `Blind:press_play`: the draw after this hand is The Fish's to turn down
         if self.blind.key == "bl_fish" {
@@ -1967,8 +1980,8 @@ impl<R: Rolls + ?Sized> Rolls for Fwd<'_, R> {
 
 /// Rolls that fail every chance (`Unlucky`) and note whether any was asked for at all, a pick
 /// included: none asked, the pass is what any rolls give
-struct Probe {
-    asked: bool,
+pub(crate) struct Probe {
+    pub(crate) asked: bool,
 }
 
 impl Rolls for Probe {
