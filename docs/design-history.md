@@ -2925,6 +2925,72 @@ at the end of this section with the next number.
   price is $0 then, and the count isn't loaded), so the next paid one is up to that many dollars low.
   Outputs: the fixtures repo's `reviews/shop-judge-chaos-2026-12-25/`.
 
+### H112
+
+- **Measured 2026-12-24, the rule left as it is** (gap 4; on 1630842, before 0625b26's spectral hand
+  rules; a cloud VM): what does it cost that using a held tarot or keeping it, and on which cards,
+  turns on the seed? Where it does, 0.5% of the deck's worth on average, up to 4%, mostly by its target.
+  **How often:** the first in-blind state of every second of the owner's 98 blinds holding one (49; 45
+  finished), quick pass, seeds 42-44: 19 never name a use, and the other 26 all differ: 14 use or keep,
+  2 which tarot, 10 only its cards. The other 49 and H88's 69 last states weren't run.
+  **What it costs:** on 28 differing states (those and a few more of the 98; four of 7JR7ZTZ6's, with
+  big hands and cards for three, left out for time) each set the seeds named was read again on 2,000
+  rounds no analysis used, seed 9001, and 24 later hands, their targets raced on other rounds, on the
+  first 400 of them, against the sets' own 400 (keeping's error 0.1-0.7%). On the 23 with one such tarot, the deck Best play's
+  pick leaves against the best of keeping it and those sets:
+
+  | keeping is worth | picks | mean loss | over 1% | over 2% | worst |
+  |---|---|---|---|---|---|
+  | one later hand, the average | 69 | 0.54% | 14 | 5 | 3.8% |
+  | the best of 2 hands | 69 | 0.67% | 17 | 7 | 4.0% |
+  | the best of 3 | 69 | 0.74% | 20 | 7 | 4.3% |
+
+  (Best of: a bar set on half of the rounds, paid on the other half.) By kind, on the first row:
+  states where use or keep differs 45 picks, 0.48%, 8 over 1%; only the cards 24, 0.67%, 6 over 1%.
+  *Where the 14 come from:* 5 used it on a worse set, 4 found no target worth it (kept, where a set
+  another seed named was 1.2-3.8% better), 5 used it where keeping was better. So mostly the target race, not the
+  use-or-keep rule. Over all 62 uses, the set alone: 0.33%, 6 over 1%.
+  *What that leaves out:* a set none of the seeds named (reads low); the best is picked on the rounds it
+  is read on (reads high); the later hands' own spread, 0.5-0.7% on Death, The Magician and Strength, so 1.0-1.6%
+  there isn't clearly over 1%; the pick's chance to win the blind; the slot a use frees.
+  Which of two tarots first (each on its best set, the other kept): within 0.7% on four of the five
+  states; on LVZ4W3KB a4-r11 The Hanged Man first reads about 5% higher, on 4 later hands of a tarot
+  whose worth parts widely, so not told apart.
+  LK1JWUX3 a6-r14's Death (save 1792352000676), 3♥ or 8♣ made the K♠: 3♥ 0.9% ± 0.5% better.
+  **How long is waiting?** In the owner's saves 98 such cards were held in a blind and then used or
+  sold: 85 within the one blind, after 2 hands seen (median; mean 2.9, a saved hand counted once).
+  **The money.** The first reading of the same decks said up to 17.7% lost (BLZMQ7NJ a5-r13): Lucky on
+  Q♠ J♥ +3.6%, on A♥ J♥ +26%. Both are +17% to +19%. A deck change's money is measured once on 96
+  rounds and counted only past two standard errors (`deck_income`), so $20 at 1 in 15 reads $0 or
+  $4.48 an ante for about $3. One Gold card read $1.25 to $2.62 by the seed (892GTHNB a2-r5), a Steel
+  one $0 or about $0.8 (41EW553P a2-r3). A dollar an ante is worth 0-5% By Ante 8 on these boards, near nothing in Ante 8. Read here over
+  24 seeds of it (8 for a later hand's deck), without the threshold, Lucky's $20 at its chance.
+  **Rules tried offline** on 69 readings at the three seeds that found a use worth over 1% (26 states, so none of
+  the "no target" ones), after seeing them; loss with keeping worth 1 / 2 hands, and tarots of 29 that flip:
+
+  | used when it reads | mean loss | over 2% | flip |
+  |---|---|---|---|
+  | at least as good as keeping (now) | 0.23 / 0.30% | 1 / 3 | 15 |
+  | 0.5% better | 0.19 / 0.23% | 1 / 3 | 11 |
+  | 1% better | 0.16 / 0.18% | 1 / 2 | 7 |
+  | 2% better | 0.15 / 0.12% | 1 / 0 | 5 |
+  | as good as the best of 2 of the 4 hands | 0.27 / 0.32% | 2 / 3 | 17 |
+  | as good as the best of 3 | 0.33 / 0.36% | 2 / 3 | 20 |
+
+  The two decks' money measured against each other in place of each against yours: no fewer flips. The margin is a
+  lead, not built: it saves 0.07-0.18% on these states, was picked on them, and what isn't counted (the
+  slot, a better deck sooner in this ante) leans the other way.
+  **Built:** the tip calls it a close call where the rounds find using and keeping as good: on 4 of 18
+  analyses of six of these states (seeds 42-44). Read closely, three are within 0.7%; the fourth, The
+  Magician on 545MMUWQ a3-r9, is 1.9% better kept. The money's error can hide a difference as it can invent
+  one, and other Gold and Lucky calls that flip aren't named close. One still undecided at the screen's cap isn't either (how often: not counted).
+  And `use_or_keep`'s later hands get equal rounds where the target is face down. Old against new (on
+  3dfe4b8, quick pass) on 8 of the owner's 12 saved states with a card face down and such a tarot held, moments of three
+  hands (six at seeds 42-44, two of 7JR7ZTZ6's at 42): one hand moves its pick, at one seed (Q84UC3NR a4-r12, The World, seed 43), keep to
+  use, a close call (99.9% and 99.5% to win the blind); at seed 44 it gains a "Keep for later" tip; one
+  7JR7ZTZ6 state keeps its pick and loses the "better for your deck" beside it (+5.3%, no longer shown by the rounds).
+  Scripts, hook and raw outputs: the fixtures repo's `patches/gap4-use-or-keep-cost-2026-12-24*`.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6

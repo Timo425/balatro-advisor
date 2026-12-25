@@ -148,7 +148,8 @@ dropped before the race are played too, or the reference can't see what the scre
 those after a sale screened out at Verdant Leaf. A move that can't be the best stops at 200 rounds:
 over 1% below the best of them by more than four standard errors, a rare lost round not yet seen
 counted for it (`compare::means_stopping`). It's then read as that best less their difference, so
-it can't pass a move played to the end.
+it never passes the move that led after those 200 rounds: the best move isn't touched, nor the
+pick's gap to it, which has rounds of its own. It can read above another move played to the end.
 
 **Why.** Several fixtures sit within the 1% tie margin of other moves, so any change to how the
 search cuts or ties options shuffled which one came first, and fixing one fixture broke another

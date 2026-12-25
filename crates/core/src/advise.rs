@@ -297,8 +297,9 @@ pub struct PlayAdvice {
     #[serde(skip_serializing_if = "is_zero_usize")]
     pub ties: usize,
     /// Cards worth drawing this round: (card, the consumable you hold that would be worth more
-    /// on it, how much more by Ante 8 than on the best target in your hand or kept for a later
-    /// hand, whichever is worth more, as a share of your run)
+    /// on it, how much more: by Ante 8 than on the best target in your hand or kept for a later
+    /// hand, whichever is worth more, plus what it adds in this ante's blinds still ahead, as a
+    /// share of your run)
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub worth_drawing: Vec<(String, String, f64)>,
     /// What the round leaves the jokers in `grows` (see `PlayOption::grown`)
@@ -15835,6 +15836,7 @@ mod tests {
         };
         let (bp, t) = best("KS:steel QH QC 9C 7S 5H 4D 2C", "");
         assert!(bp.use_first.as_deref() == Some("Death"), "{bp:?} {}", t.note);
+        assert!(!bp.tip.as_ref().is_some_and(|x| x.contains("close call")), "clearly better used: {:?}", bp.tip);
         assert_eq!(bp.use_targets.as_ref().map(|x| &x.places), t.targets.as_ref().map(|x| &x.places));
         // the use needs the card it copies in hand, as the one it changes
         let (u, b) = (t.use_effect.as_ref().unwrap(), Board::empty());
@@ -15887,8 +15889,9 @@ mod tests {
     fn no_card_is_worth_drawing_for_a_consumable_used_first_and_keeping_it_is_in_the_reference() {
         // Two red-sealed Kings to draw: K♠ now reads at least as good as a later hand's target, so
         // The Chariot is used first, and the red Kings, better for it still, aren't listed: it's gone.
+        // The rounds can't tell that from keeping it, so the tip calls it close.
         let (bp, _) = chariot_with_red_kings_to_draw("KH:red KC:red", true);
-        assert!(bp.use_first.as_deref() == Some("The Chariot") && bp.worth_drawing.is_empty() && bp.tip.is_none(), "{:?}", bp.tip);
+        assert!(bp.use_first.as_deref() == Some("The Chariot") && bp.worth_drawing.is_empty() && bp.tip.as_deref() == Some("The Chariot now or later: close call"), "{:?}", bp.tip);
         // the screen dropped keeping it before the moves were raced: the reference still plays
         // every move after it (a hand of 8, no discards: 218 plays each way), so a pick the screen
         // cost shows there

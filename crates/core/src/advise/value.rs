@@ -2982,7 +2982,7 @@ impl<'a> LongRun<'a> {
         let on = |decks: &[Vec<Card>]| self.deck_rounds(decks, 0.0, 0..TAROT_ROUNDS, None, 1.0).0;
         // each later hand against every deck of `now` in turn, so none of them meets only one of
         // what a face-down card could be (round i: `now`'s i-th, the hand `hand_of` it)
-        let (draws, hand_of) = (now.len().max(1), |i: usize| i / now.len().max(1) % kept.len().max(1));
+        let (draws, hand_of) = (now.len().max(1), |i: usize| later_hand(i, now.len(), kept.len()));
         let kept_by_round: Vec<Vec<Card>> = (0..draws * kept.len()).map(|i| kept[hand_of(i)].clone()).collect();
         let (n, k, b) = (on(now), on(&kept_by_round), on(std::slice::from_ref(&self.ctx.fresh_deck)));
         let (k, hands) = if mean(&k) > mean(&b) { (k, kept.len()) } else { (b, 1) };
@@ -3993,6 +3993,14 @@ impl<'a> Ahead<'a> {
     pub fn deck(&self, deck: &[Card], against: &[f64]) -> f64 {
         self.share(self.shift_of(&self.deck_runs(deck), against)).max(0.0)
     }
+}
+
+/// The later hand round `i` is played on, of `hands`, where the use now leaves one of `decks`
+/// (round i its i-th): each run of `decks` rounds starts one hand further on, so every hand
+/// meets every deck and all get the same number of rounds (to within one, at 1, 4 or 8 decks)
+fn later_hand(i: usize, decks: usize, hands: usize) -> usize {
+    let decks = decks.max(1);
+    (i % decks + i / decks) % hands.max(1)
 }
 
 /// A consumable used now against kept for a later hand (`LongRun::use_or_keep`)
@@ -5231,6 +5239,19 @@ fn sell_cost(cost: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_later_hand_gets_the_same_rounds_and_meets_every_deck() {
+        // 300 rounds over 4 later hands: 75 each, whether the use now leaves one deck or, on a
+        // face-down card, 4 or 8. By blocks of 8 the first hand got 80 and the last two 72.
+        for decks in [1, 4, 8] {
+            let mut met = vec![vec![0; 4]; decks];
+            (0..TAROT_ROUNDS).for_each(|i| met[i % decks][later_hand(i, decks, 4)] += 1);
+            let each: Vec<usize> = (0..4).map(|h| met.iter().map(|m| m[h]).sum()).collect();
+            assert_eq!(each, vec![75; 4], "{decks} decks");
+            assert!(met.iter().flatten().all(|&n| n > 0), "{decks} decks: {met:?}");
+        }
+    }
 
     #[test]
     fn the_pillars_fit_reads_each_group_and_shrinks_one_seen_once() {

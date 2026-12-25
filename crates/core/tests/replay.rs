@@ -519,7 +519,7 @@ fn a_deadline_past_answers_with_what_it_has_said_so() {
 /// compared with it on another `compare::MAX` rounds (paired, with its standard error). For
 /// each fixture in a blind and each seed in `BAV_SEEDS` (default 42,43,44): how far the pick
 /// is below the best, its rank, and how many moves are within the 1% tie margin. A pick
-/// passes when it could be within the tie margin: gap − 2·se ≤ 1%. Prints; asserts nothing.
+/// passes when it could be within the tie margin: gap − 2·se ≤ 1%. Prints; fails only when it compared no hand.
 /// Slow (`BAV_ONLY=a,b`, `BAV_HOLDS` as for `snapshot`, for some fixtures). `BAV_REF_STATES`: a
 /// folder of saved states (`<seed>/*.jkr`) read instead, on the quick pass a hand's first answer
 /// is; `BAV_HISTORY`'s own layout, so a copied set serves both checks.
@@ -540,11 +540,13 @@ fn search_against_reference() {
         }
         None => fixtures().into_iter().map(|(_, name, v)| (name, serde_json::from_value(v["state"].clone()).unwrap())).collect(),
     };
+    let mut compared = 0;
     for (name, run) in &runs {
         for &seed in &seeds {
             let a = advise::analyze(run, GameData::bundled(), None, &advise::Options { sims: 300, seed, reference: true, quick: saved.is_some(), ..Default::default() });
             let Some(bp) = a.best_play else { continue };
             let Some((gap, se)) = bp.reference_gap else { continue };
+            compared += 1;
             let best = bp.reference[0].1;
             let pick = format!("{} {} [{}]", bp.action, bp.cards.join(" "), bp.first_steps());
             let rank = bp.reference.iter().position(|(l, ..)| l == &pick);
@@ -558,6 +560,8 @@ fn search_against_reference() {
             }
         }
     }
+    // (without the private fixtures there is nothing to compare: `fixtures`)
+    assert!(compared > 0 || saved.is_none() && runs.is_empty(), "no hand compared: {} states read{}", runs.len(), saved.as_ref().map_or(String::new(), |d| format!(" from {} (<seed>/*.jkr there)", d.display())));
 }
 
 /// Times the analysis of a built big face-down hand (gap 20, gap 25 (c)): the first House hand of

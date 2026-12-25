@@ -136,7 +136,8 @@ pub(super) fn dips_below(a: &[f64], b: &[f64]) -> bool {
 /// best's value below the best of those first rounds, paired, with four standard errors to spare
 /// and the round not yet seen counted for it (`better_by`'s: a rare round the best loses). A
 /// stopped one reads as that best on every round plus their paired difference on the first, never
-/// its own mean on them: they can be lucky, and it would then pass the options with every round.
+/// its own mean on them (they can be lucky), so it never passes that best. It can still read above
+/// another option played on every round.
 pub(super) fn means_stopping<F: Fn(usize, std::ops::Range<usize>) -> Vec<f64> + Sync>(n: usize, first: usize, all: usize, values: F) -> (Vec<f64>, Vec<bool>) {
     let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len().max(1) as f64;
     let idx: Vec<usize> = (0..n).collect();
@@ -522,7 +523,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_reference_move_stopped_early_never_passes_one_played_to_the_end() {
+    fn a_reference_move_stopped_early_never_passes_the_move_that_led_then() {
         // The first 200 rounds are lucky: the best wins 60% of them and 50% after. A move worth 10%
         // less every won round stops there; its own mean on them (0.54) is above the best's on all
         // 1,600 (0.5125), yet it reads below it. One whose rounds part both ways plays them all.

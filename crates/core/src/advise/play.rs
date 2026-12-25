@@ -32,6 +32,14 @@ fn drawn_over(now: f64, gain: f64, kept: f64) -> (f64, f64) {
     (on_it / kept - 1.0, on_it / kept.max(now) - 1.0)
 }
 
+/// A consumable to keep as the tip names it: a close call where the rounds find using it now as
+/// good (`even`). That's told against using none only: beside another used first, or with a card
+/// still to draw for it, just its name.
+fn kept_as(name: &str, even: &[String], another_used: bool, worth_drawing: &[(String, String, f64)]) -> String {
+    let close = even.iter().any(|n| n == name) && !another_used && !worth_drawing.iter().any(|w| w.1 == name);
+    if close { format!("{name} (close call)") } else { name.to_string() }
+}
+
 /// A move of the group as good as the leader, by what its order reads (`group_keys`)
 struct Near {
     /// Shown as good as the leader (or the leader), not only undecided at the round cap
@@ -342,6 +350,11 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
         // the moves of the ways to start the screen below drops, never raced: the reference plays
         // them too (`Options::reference`), so what the screen loses is in the pick's gap
         let mut dropped: Vec<Cand> = vec![];
+        // the consumables worth using here that the screen below finds as good used now as kept,
+        // either way (a difference in the decks they leave the rounds don't show counts nothing in it,
+        // `sim::Use::long`; one still undecided at its cap isn't among them): a close call, which another
+        // seed can turn (docs/design.md gap 4), said in the tip
+        let mut even: Vec<String> = vec![];
         let firsts = std::iter::once((None, &bb, &start)).filter(|_| keep_in).chain(sales.iter().enumerate().map(|(s, x)| (Some(s), &x.board, &x.start)));
         for (sale, bb, start) in firsts {
             // the ways to start: no consumable used first, or each of them (the board and hand it
@@ -402,6 +415,11 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
                 let value = |c: usize| screen.samples[c].iter().map(|o| goals.value(o)).collect::<Vec<f64>>();
                 let none = (0..screened.len()).find(|&c| as_good(c) && step(c).0.is_none()).map(value);
                 let one = (0..screened.len()).filter(|&c| as_good(c) && (step(c).0.is_none() || !none.as_ref().is_some_and(|n| compare::dips_below(&value(c), n)))).max_by(|&x, &y| prefer(x, y));
+                if let Some(n) = none.as_ref().filter(|_| sale.is_none()) {
+                    let worth_it = |t: &&TarotValue| t.long_mult.unwrap_or(1.0) - 1.0 > compare::EQUAL;
+                    let close = (0..screened.len()).filter(|&c| as_good(c) && !compare::dips_below(&value(c), n) && !compare::dips_below(n, &value(c))).filter_map(|c| step(c).0.as_ref());
+                    even.extend(close.filter(|u| tarots.iter().find(|t| &&t.name == u).filter(worth_it).is_some()).cloned());
+                }
                 for (c, &at) in screened.iter().enumerate() {
                     keep[at] = Some(c) == one || (!as_good(c) && screen.left[c].is_none());
                 }
@@ -420,7 +438,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
         // a hand the game allows a move from always has one; none means nothing to race: the fallback below (the best play of your hand, if any) instead of
         // ranking an empty field
         if cands.is_empty() {
-            return (vec![], vec![], None, vec![], None);
+            return (vec![], vec![], None, vec![], None, vec![]);
         }
         // All compared in one race (see `compare`), on one measure per simulated round, as
         // the shop ranking does: winning it, times the long-run value of what it leaves you
@@ -695,12 +713,13 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
         let reference: Vec<(String, f64, String)> = by_value.into_iter().map(|c| (opts.get(c).map_or_else(|| label_dropped(c), &label), reference[c], fate(c))).collect();
         let mut sorted: Vec<PlayOption> = order.into_iter().map(|c| opts[c].clone()).collect();
         sorted.dedup_by(|a, b| a.action == b.action && a.cards == b.cards && a.use_first == b.use_first && a.sell_index == b.sell_index);
-        (sorted, reference, gap, judged, time_limit)
+        (sorted, reference, gap, judged, time_limit, even)
     });
     let reference = look.as_ref().map_or(vec![], |l| l.1.clone());
     let reference_gap = look.as_ref().and_then(|l| l.2);
     let judged = look.as_ref().map_or(vec![], |l| l.3.clone());
     let time_limit = look.as_ref().and_then(|l| l.4.clone());
+    let even = look.as_ref().map_or(vec![], |l| l.5.clone());
     match look.map(|l| l.0).filter(|o| !o.is_empty()) {
         Some(mut opts) => {
             let best = opts.remove(0);
@@ -718,12 +737,12 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
                 data.center(key).and_then(|x| crate::engine::consumable::card_effect(key, &x.config)).is_some_and(|(e, ..)| usable(e)) && tarots.iter().any(|t| t.key == key && t.simulated)
             };
             let keep = |key: &str| tarots.iter().any(|t| t.key == key && best.use_first.as_ref() != Some(&t.name)) && keeping_of(key).is_some_and(|k| k.kept - 1.0 > compare::EQUAL);
-            let mut keeps: Vec<&str> = vec![];
+            let mut keeps: Vec<String> = vec![];
             let mut missing: Vec<&str> = vec![];
             let mut no_cards: Vec<&str> = vec![];
             for c in run.consumables.iter().filter(|c| data.center(&c.key).is_none_or(|x| x.set != "Planet")) {
                 if keep(&c.key) {
-                    keeps.push(&c.name);
+                    keeps.push(kept_as(&c.name, &even, best.use_first.is_some(), &worth_drawing));
                 } else if !tarots.iter().any(|t| t.key == c.key && (t.use_effect.is_some() || t.targets.is_none() && modelled(&c.key))) {
                     missing.push(&c.name);
                 } else if !super::run_ends_here(run) && tarots.iter().any(|t| t.key == c.key && t.targets.is_none() && modelled(&c.key)) {
@@ -733,6 +752,9 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             let mut tips: Vec<String> = vec![];
             if !missing.is_empty() {
                 tips.push(format!("Not modelled on this hand: {}", missing.join(", ")));
+            }
+            if let Some(u) = best.use_first.as_ref().filter(|u| even.contains(u) && best.sell_first.is_none()) {
+                tips.push(format!("{u} now or later: close call"));
             }
             if !keeps.is_empty() {
                 tips.push(format!("Keep for later: {}", keeps.join(", ")));
@@ -1446,6 +1468,16 @@ mod tests {
         hand[0].face_down = true;
         let known = RoundStart { hand, changes: vec![(CardEffect::CopyLeftToRight, vec![0, 1])], ..Default::default() };
         assert_eq!((0..3).map(|i| drawn(&known, i)).collect::<Vec<_>>(), vec![true, false, false]);
+    }
+
+    #[test]
+    fn a_consumable_to_keep_is_a_close_call_only_against_using_none() {
+        let even = vec!["Death".to_string()];
+        let draw = |by: &str| vec![("K♠".to_string(), by.to_string(), 0.02)];
+        assert_eq!(kept_as("Death", &even, false, &draw("The Chariot")), "Death (close call)");
+        assert_eq!(kept_as("Death", &even, false, &draw("Death")), "Death");
+        assert_eq!(kept_as("Death", &even, true, &[]), "Death");
+        assert_eq!(kept_as("The Star", &even, false, &[]), "The Star");
     }
 
     #[test]
