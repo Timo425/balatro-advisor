@@ -1,74 +1,190 @@
 # balatro-advisor work queue
 
-The order to run the "Balatro advisor decision gaps" chat's work in. This file (`docs/queue.md` in the balatro-advisor repo) is the queue; nothing for it waits as a Desktop task card. To run a card, paste its Background and Prompt into a new Claude Code chat in the repo folder (drop step 0, the detach, outside the Desktop app). A chat puts its follow-ups here, as a new or amended card at the place "Placing a card" below gives it, instead of offering a task card. The file's order is the priority: cards have no numbers and refer to each other by title.
+What to work on, in order of priority. Cards have no numbers and name each other by title. How the
+queue came to work this way: docs/decisions.md D21 and D23. Older direction checks, and where the
+queue lived before 2026-12-04: [queue-history.md](queue-history.md). Terms like "the money's walk":
+`docs/design.md`, "Words used here".
 
-**In short.** What a chat does with this file; the paragraphs below are the rules in full.
+### Taking a card
 
-1. *Pick:* read this file as on origin/main, run `tools/claim.py list`, take the first card above "Found along the way" that nobody has claimed, whose `After:` card is gone from here, whose `Where:` fits your machine and whose code no other claim touches. On one of the owner's PCs, the first such `Where: local` card comes before any `any` card.
-2. *Claim it* before starting (`tools/claim.py take`), and look at the list once more after pushing.
-3. *Do it* by the repo's CLAUDE.md. A card's `In play` line says what the player would notice; the rest is for the work.
-4. *Finish:* cut the card, add its title under `Finished since the last direction check`, release the claim.
-5. *Something new turned up?* It goes under "Found along the way" with what it's worth, not on top.
-   A card is what the next chat needs to do the work: what's wrong, what it's worth, what to change, when it's done. The evidence is a link to the report or H number. A change to a card rewrites the sentence it changes; who moved or found it, when and why goes in the commit message, not in the card. The owner's own word on it stays, quoted.
-6. *Five finished titles* call for a direction check on the main PC only. Cloud sessions and other PCs keep taking eligible cards.
+1. **Read the queue as on origin/main** (`git fetch origin main && git show origin/main:docs/queue.md`;
+   your checkout can be behind) and the claims (`python3 tools/claim.py list`).
+2. **Take the first card that is free:** above "Found along the way", nobody has claimed it, the card
+   its `After:` line names is gone from here, its `Where:` fits your machine, and no claim touches the
+   same functions, `docs/design.md` sections or fixtures. A parked card (below "Found along the way")
+   only when nothing above is free.
+   - `Where: any` runs anywhere, a cloud session too (it has the game's source, the parity tier and
+     native bot runs). `Where: local` needs one of the owner's PCs, the reason in brackets: the live
+     page, the owner's own game, profile, vault, global rules or sign-ins, timing on a quiet PC.
+     Needing the game is no reason for `local`. A card without the line: judge by its text, and add the
+     line when you next commit to this file anyway.
+   - A cloud session takes only `any` cards. A chat on the owner's PCs takes the first free `local` card
+     it can run, and an `any` card only when there is none: nothing else does the local ones.
+   - *"Not beside X"* in a card: the two change the same code. Skip it while X is claimed.
+3. **Claim it before starting:** `python3 tools/claim.py take "<its title>" <file|->` (`--help` has the
+   text to write). If another chat was first, read queue and claims again and pick again. Look at the
+   list once more after pushing: if two new claims overlap, the later one releases and picks again.
+4. **Keep the claim true.** The card stays here while claimed. Before a proof's heavy runs and before
+   committing, run `claim.py list`, read the relays for your machine and `git fetch`. If you now touch another claim's code, design
+   section or fixtures, widen yours (`take ... --replace`) and send that chat a relay saying what you
+   touch. If main moved under files you change or call, rebase and rerun the checks whose inputs moved,
+   or the proof is of a base that's gone. The claim names the fixtures it will change.
+   - Pausing on purpose: `claim.py update <slug> "paused: <reason>"`, and update it again when you go on.
+     Others skip a paused claim without asking.
+   - A claim marked stale (a day without a change): ask the owner whether that chat still runs. Never
+     take one over silently.
+   - A claim whose card is gone from here is finished: its chat releases it.
+5. Heavy jobs run one at a time per machine, across all its chats (CLAUDE.md, "Heavy jobs").
 
-Older checks and finished steps: [queue-history.md](queue-history.md). Words like "the money's walk" or "the let-go": `docs/design.md`, "Words used here".
+### Finishing or stopping
 
-**Before 2026-12-04** the queue lived in the owner's Obsidian note, whose copy is now read-only: where to dig for older cards, claims and results is in [queue-history.md](queue-history.md#where-it-lived-before) (why it moved: docs/decisions.md D23).
+- **Finished:** in the commit that lands the work or the one right after, cut the card, add its
+  follow-ups (below) and add its title to "Finished since the last direction check"; then
+  `claim.py release`. That commit's message has a line `Check-time: <hours> h, claim <slug>`: the hours
+  of heavy checks, both sides, on every machine, thrown-away runs included (`tools/checks.py --total
+  --since "<when you claimed>"` on each; `0 h` for none). `tools/status.py` shows it beside the card's
+  wall time, which also counts sleep and waiting: so a workflow that makes cards slower shows.
+- **Stopping without committing:** amend the card with what you learned, then release.
+- **The card needs something that isn't there yet:** tell the owner in one line, put the missing piece
+  as a card above this one, give this one an `After:` line and what you learned, commit only what is
+  proven (its gap names the rest), release and move on. Don't go on testing with a check that can't see
+  what the change moves.
+- A step you split off and go on doing yourself goes into your claim, not here: a card no claim names is
+  free to anyone.
 
-**Claims and queue edits (2026-12-04; docs/decisions.md D23).** Several chats can run at once, on any machine and in the cloud, when their cards don't overlap. A claim is a file in the private fixtures repo's `claims/`, made only with `tools/claim.py` (`--help`: the commands and the claim's text); every machine and cloud session reaches the same claims, at once, whether or not the main PC is on. To take a card: read the queue as on origin/main (`git fetch origin main && git show origin/main:docs/queue.md`: a checkout can be behind), run `claim.py list`, and take the first free card (on the owner's PCs a `local` one first: "Where a card runs") whose areas (the same functions, the same `docs/design.md` sections, the same fixtures) overlap no claim, with `python3 tools/claim.py take "<its title>" <file|->` (see `--help` for the claim text). If another chat wins, refresh both the queue and claims and pick again. After pushing, check an online `claim.py list` before starting. If two new claims overlap, the later chat in the list releases its claim and picks again. The card stays here while claimed. To keep a reservation during an intentional pause, use `claim.py update <slug> "paused: <reason>"`, then update the state when work resumes. Skip paused claims without asking. For other claims marked stale (unchanged for over a day), ask the owner whether the chat still runs. Never take over a claim silently. Claims are checked again before a proof's heavy runs and before committing (`claim.py list`, and the relay messages for your machine): when what you now touch overlaps another claim's code, `docs/design.md` section or fixtures (a fix that grew counts), widen yours (`take ... --replace`) and send that chat a relay saying what you touch. Before a proof's heavy runs and before committing, `git fetch`: when main moved under files your change touches or calls, rebase and rerun the checks whose inputs moved, so a proof is never of a base that's gone. Heavy jobs (cargo test, the history check, the bench, the shop judge) run one at a time per machine, across all chats on it. Every edit of this file is a small commit of its own (`docs: queue, ...`), made right before committing and pushed at once, holding only your edit (`git diff docs/queue.md` first: another chat's uncommitted edit there waits for that chat); a cloud session edits it the same way. Finishing a card: in the commit that lands its work or the one right after, the card cut, its follow-ups added (one exact-match edit each, placed as "Placing a card" says) and its title added to the list under `Finished since the last direction check`; then `claim.py release`. That commit's message carries a line `Check-time: <hours> h, claim <slug>`: the hours the card's heavy checks ran, both sides, on every machine, runs thrown away included (`tools/checks.py --total --since "<when you claimed>"` on each; `0 h` for none). `tools/status.py` shows it beside the card's wall time from claim to release: the clock counts sleep and waiting, the check hours count work, so a workflow that makes cards slower shows there. A chat that stops without committing amends its card here with what it learned, then releases. A claim whose card is gone from origin/main's queue is finished (`list` says so): its chat releases it. A claim names the fixtures it will change; fixtures go to the fixtures repo with the commit they belong to (the repo's CLAUDE.md, "Private fixtures").
+### Writing a card
 
-**Prerequisites (2026-10-28).** A card that needs another card's work first says so in a line `After: <card title>` under its title, and sits below that card. A chat inserting a card places it after its prerequisites; a chat picking work skips a card whose `After:` card is still in the queue (claimed or not). When a task turns out halfway to need something not there yet (2026-10-27: gap 17's moved picks went to tarot packs the shop judge can't play): say so to the owner in one line, write the prerequisite as a card placed before this one, amend this card with an `After:` line and what was learned and move it behind that card, commit only what is already proven (the unproven part named in its gap), release your claim and move on. Don't iterate on a proof that can't see where the change moves things. A step you split off your card and go on doing yourself goes into your claim (`take ... --replace`), not into this file: a card here no claim names is free to any chat.
+A card is what the next chat needs to do the work: `Where:`, any `After:`, `_In play:_` (what the player would
+notice), `Worth:`, what's wrong, what to change, whether that is the advice, the bot or both, the test level
+(CLAUDE.md, "Test a card by what it changes") and when it's done.
 
-**Bot runs and tests.** Each card says what it changes (the advice, the bot, or both) and which test level it needs, by the repo CLAUDE.md's "Test a card by what it changes"; the rules there aren't repeated here or in the cards.
+- The evidence is a link to the report or H number. Who found or moved it, when and why goes in the
+  commit message. A change rewrites the sentence it changes. The owner's own words on it stay, quoted.
+- `Worth:` says how often its situation comes up in the saved games it is about (states, of how many of
+  their kind) and how far it can move the pick, the chance or a run's money; `not measured` when it isn't.
+- It must run to its end without the owner's approval in the middle: the review at the end checks it.
+  Ask mid-card only about scope, a heavy dependency or what the advice should value in play.
 
-**Where a card runs (2026-12-04).** Each card has a line `Where:` under its title: `any` (a cloud session too: since 2026-12-21 it has the game's source, the parity tier and native bot runs, `tools/cloud-setup.sh`), or `local` (one of the owner's PCs: the live page, the owner's own game or profile, their vault, global rules or sign-ins, timing on a quiet PC), with the reason in brackets. Needing the game is no reason for `local`. A cloud session takes only `any` cards. A chat on one of the owner's PCs takes the first free `local` card its machine can run, and an `any` card only when there is none: the cloud can do those, and nothing else does the `local` ones (the owner, 2026-12-23). What makes a card free is the same for both: above "Found along the way", its `After:` card gone, no claim on its code. A chat writing or amending a card gives it the line; a chat picking work that meets a card without one decides from its text, and adds the line only in a queue commit it makes anyway (finishing its card, amending one), never in a commit of its own.
+**Where it goes.** The file's order is the priority, and a chat doesn't set it by where it inserts.
 
-**Placing a card (2026-11-10; the repo's `docs/decisions.md` D21).** The file's order is the priority. A chat doesn't decide it by where it inserts; a direction check sets it (below), and the owner can change it by saying so. Cards should run end to end without mid-card owner-approval stops: implement, verify, and let the end-of-task review check the result (ask mid-card only for scope, heavy dependencies, or what the advice should value in play, per `CLAUDE.md`). (1) A card the owner asks for isn't a follow-up and isn't parked: it goes where the owner says, and with no place said, the chat asks in one line (top, or below which card). A follow-up found while working a card is not put on top, nor next to the card that found it. It goes under "Found along the way" near the file's end, with a line `Worth:` under its title: how often its situation comes up in the saved games it is about (states, of how many of their kind) and how far it can move the pick, the chance or a run's money there; `not measured` when it isn't. (2) It moves up from there only at a direction check, on the owner's word, or as a prerequisite: a card above that can't be done without it names it in an `After:` line, and it then sits right above that card. (3) The chat's final report says in one line how many it parked and what the biggest is worth; the next direction check places them, not the owner card by card. (4) What is left of a gap once its main card is done (reads still wrong in the safe direction, ties, the cases the fix didn't reach) is one parked card, `What's left of gap N`, amended as more turns up, not a row of cards. (5) A chat picking work takes the first free card above "Found along the way" (on the owner's PCs a `local` one first); a parked card only when nothing above is free. Cards placed before 2026-11-10 stay where the queue had them until a direction check moves them.
+- A card the owner asks for goes where they say; if they didn't, ask in one line (top, or below which card).
+- A follow-up you found goes under "Found along the way" (not into a Desktop task card), never on top or next to the card that found it. It moves up
+  only at a direction check, on the owner's word, or when a card above can't be done without it: that
+  card gets an `After:` line and this one goes right above it.
+- What is left of a gap once its main card is done is one parked card, `What's left of gap N`, amended as
+  more turns up, not a row of cards.
+- The final report says in one line how many cards you parked and what the biggest is worth. The next
+  direction check places them; the owner isn't asked card by card.
 
-**Direction check (2026-11-11; D21 as amended, last 2026-12-05).** The owner doesn't order cards ("im also not too interested in micromanaging the tasks order myself"; "just order and dont randomly throw cards at the top") or rate them (`docs/owner-view.md`, 2026-12-05: "i'd like to be less involved in rating cards not more"): the check places them. A chat finishing a card adds its title as a line of its own to the list under `Finished since the last direction check` below. At five or more finished titles, only a chat on the main PC (the machine with both budgets in `tools/timing-states.txt` and the benchmark note in the vault) reserves and runs the check. Cloud sessions and other PCs keep taking eligible cards in the current order, even before anyone reserves the check. On the main PC, reserve it with `python3 tools/claim.py take --name direction-check -` (normal claim text on stdin). Only the winner runs the check. Other chats keep taking eligible cards. First refresh origin/main and count again in case a previous check just finished. If fewer than five remain, release and skip the check. Otherwise record the revision and finished titles you are checking. The check, under an hour, no code and no new cards but one for an open gap with none (below): (a) Where things stand: `tools/status.py`, `docs/owner-view.md`, the owner's played benchmark seeds not yet triaged against the bot's (the fixtures repo's `owner-play/`: their notes triaged and the two runs compared, as BAVANG15's), and the bot's runs on recent code (where they end, what advice the bot couldn't carry out); a measurement made on older code is named as that and not read as today's. With them, the bot benchmark (vault `Arvutimängud/Balatro/advisor-bot-benchmark.md`, its last row in `tools/status.py`): first the advice commits since its last batch (`git log --grep=Shop-check --grep=History-check <its commit>..`, their check lines and what the messages say moved): none that moved a pick, no rerun; otherwise `tools/botcheck.py --reanalyse bench-gold-<its commit>` on the main PC (alone; the shortest seeds first, stopped at 50 minutes, so about 7 of the 25, the runs that ended early). A new batch (`tools/botrun.py --bench`, about 11 hours, overnight, the vault note's command) when a fifth or more of the seeds read changed (5 of 25, a heuristic), or, by judgement, when the commits moved picks the read seeds can't reach (later antes' shops, plays in a blind) on spots the bot meets; otherwise the note gets a row "no rerun" with the seeds read, how many changed, and why. A bot change since the batch that changes what every run holds (`tools/botrun.py`, the bot's mods: 1c91aa0, the cash-out paid each round's money a round late) is one `--reanalyse` can't see (it replays the old saved moments): it calls a new batch by judgement, read as a new baseline, its change from the last mixing the bot's fix with the advice's. With them, the timing ceiling (`tools/timing-states.txt`): each group's newest total on the main PC (the timing lines of the advice commits since the last check, `git log -i --grep=timing`, those naming its hostname), or with none there, one `tools/timing.py --new <main's release build>` on the main PC (about 5 minutes). A total inside the ceiling counts at any load (load only slows a run); one over it read at a load over 2 is timed again when the PC is quiet. A group over its ceiling goes into the five lines as the owner's call: raise the ceiling again, or move a speedup card up (docs/design-history.md H89, the depth table, names what each budget costs and buys; H97 what the four cheapest to halve lose). (b) The cards above "Found along the way" put in order: first what the goal needs most (where runs are lost: what the owner's seeds show the bot missing, and how often the benchmark's runs meet it; what makes every later card cheaper to do; last, the owner's gap ratings, an old rough input), a prerequisite before what needs it. The cards parked since the last check (`git log -p` of this file since the revision the last check read, or its commit if no revision was recorded) are each read against the cards above: one whose `Worth:` beats a card above moves up, with that reason; a `Worth:` not measured is weighed by what (a) shows of its gap, then by the gap's rating. A gap `tools/status.py`'s gap list shows with `NO CARD`, or named only in passing in another card, read and still open, gets a card (what's wrong, what it changes, which test level), placed by this step like the rest. A parked card comes up only with its reason from (a), written in the commit message, to the place that reason gives it, never to the top because it's new or was just found; a card whose reason is gone goes down to the parked ones. Each move is one exact-match cut and insert. (c) Refresh the queue before pushing. Remove only the finished titles you checked, leaving later completions for next time. Date the heading and record the revision you read, how many newly parked cards you read and which moved up. The next check starts from that revision so it sees follow-ups parked while you worked. Run `python3 tools/claim.py release direction-check` after pushing or if you stop early. Tell the owner in at most five lines, in game terms, what comes next and why, and what moved.
+**Every edit of this file is a small commit of its own** (`docs: queue, ...`), or part of the commit that
+finishes a card, made right before pushing and holding only your edit (`git diff docs/queue.md` first:
+another chat's uncommitted edit waits for that chat).
 
-**The last direction check** (2026-12-24, main PC, read at 602081d; [in full](queue-history.md#the-direction-check-of-2026-12-24)): 13 newly parked cards read, 4 of them up; 5 placed cards further up, 1 back to parked; no open gap without a card. What it leaves for now:
+### The direction check
 
-- *What can start:* 8 cards are claimed. About 10 more share no code with them, and about as many share a file but perhaps not a function: read the claims' `changes:` first. The skip cards (down to Anaglyph Deck's tags) change the same code and run one after another; so do the shop judge cards (`shop_playon.rs`).
-- *"Not beside X"* in a card: they change the same code. While X is claimed, take the next card; once its claim is released the card is free, whatever is left of X here.
-- *Many advice changes land on each other:* before the final checks, `git fetch` and rebase, and run the before side on that base. Cards that measure first don't have this until they find something.
-- *The bot's benchmark:* no rerun (2026-12-24). The last batch, 412d099 (4 of 25 won, mean ante 5.76), was replayed on 602081d's advice for its 7 shortest seeds: 1 plays differently (BAVANG04, one reroll fewer at Ante 2). Later antes and hands inside a blind weren't replayed; the commits since moved few picks there by their own checks. A new batch is worth its hours once the advice cards claimed on 2026-12-24 have landed. Install the patched `buy` first (parked: "The bot's patched `buy` on the main PC"). Read it then as a new baseline: it also has the bot's card-order fix (89a30d6), and 3 of 412d099's lost runs died on a hand played in the wrong order.
-- *Old batches can read wrong:* botrun reuses a run's folder, so 67 of 277 rows in `bot/runs.jsonl` (counted 2026-12-20) point at folders gone or reused. 56b00e3's are intact; 0e95d7f's and 8faf446's BAVANG23 aren't.
-- *Not the bot's benchmark:* the LLM runs (BAVANG02's, and the batch started on 2026-12-24), 01b59e6's runs on BAVANG23 with a Blueprint and a Brainstorm added, and the runs set up from saved states for a8cc104 and 57dea21.
+It orders the cards, because the owner doesn't want to: "im also not too interested in micromanaging the
+tasks order myself", "just order and dont randomly throw cards at the top", "i'd like to be less involved
+in rating cards not more". It runs once five or more titles are under "Finished since the last direction
+check", **on the main PC only** (it has both timing budgets and the benchmark note in the vault). Everyone else goes on
+taking cards in the current order.
+
+Reserve it: `python3 tools/claim.py take --name direction-check -`; only the winner runs it. Fetch and
+count again: under five left, release and stop. Write down the revision and the titles you check. It
+takes under an hour: no code, and no new card except for an open gap that has none.
+
+1. **Where things stand.** `tools/status.py`, `docs/owner-view.md`, and the bot's runs on recent code
+   (where they end, what advice the bot couldn't carry out). A number measured on older code is named as
+   that. Benchmark seeds the owner played that nobody has compared with the bot's yet (the fixtures
+   repo's `owner-play/`): sort their notes and compare the two runs, as was done for BAVANG15.
+2. **The bot's benchmark** (vault `Arvutimängud/Balatro/advisor-bot-benchmark.md`; its last row is in
+   `tools/status.py`). Read the advice commits since its last batch (`git log --grep=Shop-check
+   --grep=History-check <its commit>..`).
+   - None moved a pick: no rerun.
+   - Otherwise `tools/botcheck.py --reanalyse bench-gold-<its commit>`, alone on the main PC, stopped at
+     50 minutes: about 7 of the 25 seeds, the ones that ended early.
+   - A new batch (`tools/botrun.py --bench`, about 11 hours, overnight; the command is in the note) when a
+     fifth or more of the seeds read changed (5 of 25; a heuristic), or, by judgement, when the commits
+     moved picks those seeds don't reach (later antes, plays in a blind) on spots the bot meets.
+   - `--reanalyse` replays old saved moments, so it can't see a bot change that alters what every run holds
+     (as 1c91aa0 did). That calls for a new batch by judgement, read as a new baseline.
+   - No new batch: a row "no rerun" in the note, with the seeds read, how many changed and why.
+3. **The timing ceiling** (`tools/timing-states.txt`): each group's newest total on the main PC, from the
+   commits since the last check (`git log -i --grep=timing`) that name its hostname; with none, one
+   `tools/timing.py --new <main's release build>` (5 minutes). A total inside the ceiling counts at any
+   load, as load only slows it; one over it at a load above 2 is timed again when the PC is quiet. Over
+   the ceiling is the owner's call: raise it, or move a speedup card up (docs/design-history.md H89 and
+   H97: what each budget costs and buys).
+4. **Order the cards above "Found along the way":** first what the goal needs most, which is where runs are
+   lost (what the owner's seeds show the bot missing, how often the benchmark's runs meet it), then what
+   makes later cards cheaper, last the owner's gap ratings, an old rough input. A prerequisite goes before
+   what needs it.
+   - Read each card parked since the revision the last check read (`git log -p` of this file). One whose `Worth:`
+     beats a card above moves up, to the place its reason gives, never to the top for being new; the
+     reason goes in the commit message. `not measured` is weighed by what step 1 shows of its gap, then
+     by the gap's rating.
+   - A placed card whose reason is gone goes down to the parked ones.
+   - A gap `tools/status.py` lists with `NO CARD`, or that another card names only in passing, still open
+     when read: write its card.
+   - Each move is one exact cut and insert.
+5. **Finish.** Fetch before pushing. Take out only the finished titles you checked. Rewrite the section
+   below with the date, the revision you read, how many parked cards you read and which moved. Release the claim
+   (`claim.py release direction-check`), also when you stop early. Tell the owner in at most five lines, in
+   game terms, what comes next and why, and what moved.
+
+### The last direction check
+
+2026-12-24, main PC, read at 602081d ([in full](queue-history.md#the-direction-check-of-2026-12-24)): 13
+newly parked cards read, 4 of them moved up; 5 placed cards further up, 1 back to parked. What still holds:
+
+- The skip cards (down to Anaglyph Deck's tags) change the same code and run one after another; so do the
+  shop judge cards (`shop_playon.rs`). Other cards may share a file but not a function: read the claims'
+  `changes:`.
+- Advice changes land on each other often: rebase before the final checks and run the before side on that
+  base. A card that measures first doesn't need this until it finds something.
+- **The bot's benchmark:** no rerun. The last batch, 412d099, won 4 of 25 (mean ante 5.76); of its 7
+  shortest seeds 1 played differently on 602081d. A new batch is worth its hours once the advice cards
+  claimed on 2026-12-24 have landed; first install the patched `buy` (parked: "The bot's patched `buy` on
+  the main PC"). Read it as a new baseline: it also has the bot's card-order fix (89a30d6), and 3 of
+  412d099's lost runs died on a hand played in the wrong order.
+- **Old batches can read wrong:** botrun reuses a run's folder, so 67 of 277 rows in `bot/runs.jsonl`
+  (counted 2026-12-20) point at folders gone or reused. 56b00e3's are intact; 0e95d7f's and 8faf446's
+  BAVANG23 aren't.
+- **Not the bot's benchmark:** the LLM runs, 01b59e6's runs on BAVANG23 with a Blueprint and a Brainstorm
+  added, and the runs set up from saved states for a8cc104 and 57dea21.
 
 Finished since the last direction check:
-What's left of gap 21: the edition tags' joker as the shop makes it, one projection for a tag's jokers
-Gap 27's deck half: tarots that build toward a hand, valued by where the deck is heading
-The bot buys both jokers of a pair
-By Ante 8 against the final bosses: the long run sees the boss the board must beat to win
-The bot's money by ante on today's code: a ledger of what comes in and goes out
-A joker made or picked for free read at the price a shop asks for it: measured, nothing built
-What's left of gap 16: rent and debt in the long run's money model, and the money cards held
-The shop judge commits full-row Judgement/Wraith/Soul sales instead of peeking
-Fix-forward after 240471b: the shop judge's last illegal uses, and two comparisons that aren't choices (gap 32)
-Gros Michel's break in the long run, and the Cavendish it lets into the shops: measured, nothing built
-What's left of gap 10: Standard packs against the owner's, and one pack valuation
-What's left of gap 32: a card you hold told from holding it, in the shop and at a blind select
-Gap 39 (j): a skip with the ante nearly lost either way (it plays, keeping the shop)
-Gap 30: the dollar's weight in Best play, measured
-The Hook: one card order for every pair it could take
-The long run's money split decided once per growers, whatever the option's edition (determinism)
-What's left of gap 12: slots, vouchers to come, a tarot's targets in a bigger hand, Wasteful (measured, nothing built)
-What's left of gap 6: the last hand's reach estimates at one resolution
-The shop judge's new play checked with the game: the pack that "beat" the pair was buying the pair too
-The analysis panics on the save between selecting the boss and its first hand (with its parked double)
-What's left of gap 4: a held tarot kept for the best of several hands, and a use that doesn't turn on the seed: measured, the tip says a close call
-Does keeping a slot open repay the survival it costs? The eternal slot's charge over whole runs (gap 27)
-The history judge plays each pick's own consumable target
-Rich, a tie goes to leaving the shop: played both ways it costs about a point in all, so it stays (measured, nothing built)
-The bot leaves out the work it never acts on: the outlook, a blind select with nothing to decide, an open pack's background
-A blind's quick pass works out the odds of planets you don't hold
-Loyalty Card's turn in the rounds ahead: its ×4 counts where the blinds before leave it
-A huge hand answered in time: a simpler simulated player past about a dozen cards
-Gap 7's joker pool: a joker the shops may still show, read against your board on the same rounds
-What's left of gap 17: the shop judge plays an option with the rest of its shop, and past the next ante's boss
-Skip for money now, or live through this ante: is the $25 worth what the skip gives up? (gap 39 (k))
+
+- What's left of gap 21: the edition tags' joker as the shop makes it, one projection for a tag's jokers
+- Gap 27's deck half: tarots that build toward a hand, valued by where the deck is heading
+- The bot buys both jokers of a pair
+- By Ante 8 against the final bosses: the long run sees the boss the board must beat to win
+- The bot's money by ante on today's code: a ledger of what comes in and goes out
+- A joker made or picked for free read at the price a shop asks for it: measured, nothing built
+- What's left of gap 16: rent and debt in the long run's money model, and the money cards held
+- The shop judge commits full-row Judgement/Wraith/Soul sales instead of peeking
+- Fix-forward after 240471b: the shop judge's last illegal uses, and two comparisons that aren't choices (gap 32)
+- Gros Michel's break in the long run, and the Cavendish it lets into the shops: measured, nothing built
+- What's left of gap 10: Standard packs against the owner's, and one pack valuation
+- What's left of gap 32: a card you hold told from holding it, in the shop and at a blind select
+- Gap 39 (j): a skip with the ante nearly lost either way (it plays, keeping the shop)
+- Gap 30: the dollar's weight in Best play, measured
+- The Hook: one card order for every pair it could take
+- The long run's money split decided once per growers, whatever the option's edition (determinism)
+- What's left of gap 12: slots, vouchers to come, a tarot's targets in a bigger hand, Wasteful (measured, nothing built)
+- What's left of gap 6: the last hand's reach estimates at one resolution
+- The shop judge's new play checked with the game: the pack that "beat" the pair was buying the pair too
+- The analysis panics on the save between selecting the boss and its first hand (with its parked double)
+- What's left of gap 4: a held tarot kept for the best of several hands, and a use that doesn't turn on the seed: measured, the tip says a close call
+- Does keeping a slot open repay the survival it costs? The eternal slot's charge over whole runs (gap 27)
+- The history judge plays each pick's own consumable target
+- Rich, a tie goes to leaving the shop: played both ways it costs about a point in all, so it stays (measured, nothing built)
+- The bot leaves out the work it never acts on: the outlook, a blind select with nothing to decide, an open pack's background
+- A blind's quick pass works out the odds of planets you don't hold
+- Loyalty Card's turn in the rounds ahead: its ×4 counts where the blinds before leave it
+- A huge hand answered in time: a simpler simulated player past about a dozen cards
+- Gap 7's joker pool: a joker the shops may still show, read against your board on the same rounds
+- What's left of gap 17: the shop judge plays an option with the rest of its shop, and past the next ante's boss
+- Skip for money now, or live through this ante: is the $25 worth what the skip gives up? (gap 39 (k))
 
 ## Queue
 
@@ -502,7 +618,7 @@ Done = a short written answer: what a missed shop is worth, whether the advice l
 
 ## Found along the way
 
-_Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+_Parked follow-ups ("Where it goes" above): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
 
 ## The huge hands timed at the page's 30 s on a main PC
 
