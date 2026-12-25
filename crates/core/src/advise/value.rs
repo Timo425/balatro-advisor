@@ -17,7 +17,7 @@ use crate::model::Card;
 use crate::save::RunState;
 use crate::sim::{JokerGrowth, RoundStart, Stats};
 use serde::Serialize;
-use super::{measured_p, shops_ahead, spec_rounds, three_wins, BOSS_REROLL_COST, SHOP_ERRORS};
+use super::{measured_p, shops_ahead, three_wins, BOSS_REROLL_COST, SHOP_ERRORS};
 
 /// Deck changes are small, so they get more rounds than the rest (and the same seeds).
 pub(super) const TAROT_ROUNDS: usize = 300;
@@ -4458,7 +4458,7 @@ impl Kept<'_> {
     pub(super) fn of(&self, ctx: &Ctx, c: &Candidate, now: f64) -> (f64, f64) {
         match self {
             Kept::Chances(s) => {
-                let n = ctx.specs.get(s.round).map_or(c.sims, |sp| spec_rounds(sp, c.sims));
+                let n = ctx.specs.get(s.round).map_or(c.sims, |sp| ctx.rounds_on(sp, c.sims));
                 let mean = c.reach.get(s.round).zip(ctx.specs.get(s.round)).map(|(r, sp)| r * sp.start.target / s.mean);
                 (measured_p(ctx, c, s.round, now), c.p_win.get(s.round).map_or(1.0, |&p| s.ratio_for(p, n, mean)))
             }

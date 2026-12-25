@@ -2737,17 +2737,18 @@ fn money_finds(path: &str, trials: usize, sims: usize) -> String {
             fresh(keys)
         })
         .collect();
-    // the screen's gains as the advice reads them (`measured_p`: at least 3 wins), the fresh ones
-    let n_key = pool.first().map_or(60, |c| c.sims);
-    let n_hz = (n_key / 3).max(20);
-    let screened = |i: usize, r: usize, p0: f64, n: usize| pool[i].p_win.get(r).copied().filter(|&p| p >= 3.0 / n as f64).map_or(0.0, |p| (p - p0).max(0.0));
-    let g_key: Vec<f64> = (0..pool.len()).map(|i| screened(i, key, p_now, if pool[i].precise { 300 } else { n_key })).collect();
-    let g_hz: Vec<f64> = (0..pool.len()).map(|i| screened(i, hz, p_next, if pool[i].precise { 100 } else { n_hz })).collect();
+    // the screen's gains as the advice reads them (`measured_p`: at least 3 wins' share of the
+    // rounds each was simulated on), the fresh ones
+    let rounds = |i: usize, r: usize| pool[i].rounds.get(r).and_then(|x| x.as_ref()).map_or(1, |x| x.len());
+    let screened = |i: usize, r: usize, p0: f64| pool[i].p_win.get(r).copied().filter(|&p| p >= 3.0 / rounds(i, r) as f64).map_or(0.0, |p| (p - p0).max(0.0));
+    let g_key: Vec<f64> = (0..pool.len()).map(|i| screened(i, key, p_now)).collect();
+    let g_hz: Vec<f64> = (0..pool.len()).map(|i| screened(i, hz, p_next)).collect();
     let f_key: Vec<f64> = again.iter().map(|x| (x.0 - fb).max(0.0)).collect();
     let f_hz: Vec<f64> = again.iter().map(|x| (x.1 - fnx).max(0.0)).collect();
     // each mean's standard error: a chance on n rounds has p(1-p)/n, the gains' chances and your
-    // board's taken as unpaired (the rounds share a seed: an upper bound only while the pool's
-    // boards covary with each other less than with yours); the 12 are picked by the screened gain
+    // board's taken as unpaired (the rounds share a seed, and a screened chance is read beside your
+    // board's on them, `beside_yours`: an upper bound only while the pool's boards covary with each
+    // other less than with yours); the 12 are picked by the screened gain
     // itself, so its selection's bias and the clamp at 0 aren't in it (the run again tests those)
     let var = |p: f64, n: usize| p * (1.0 - p) / n as f64;
     let top = |g: &[f64], f: &[f64], k: usize, screen_p: &dyn Fn(usize) -> (f64, usize), again_p: &dyn Fn(usize) -> f64, base: (f64, usize), again_base: f64| {
@@ -2759,9 +2760,9 @@ fn money_finds(path: &str, trials: usize, sims: usize) -> String {
         let se_f = (ix.iter().map(|&i| var(again_p(i), FRESH)).sum::<f64>() / (k * k) + var(again_base, FRESH)).sqrt();
         (ix.iter().map(|&i| g[i]).sum::<f64>() / k, se_s, ix.iter().map(|&i| f[i]).sum::<f64>() / k, se_f)
     };
-    let sp = |i: usize, r: usize, n: usize| (pool[i].p_win.get(r).copied().unwrap_or(0.0), if pool[i].precise { if r == key { 300 } else { 100 } } else { n });
-    let (s12, ss12, f12, sf12) = top(&g_key, &f_key, 12, &|i| sp(i, key, n_key), &|i| again[i].0, (p_now, n_key), fb);
-    let (sn12, ssn12, fn12, sfn12) = top(&g_hz, &f_hz, 12, &|i| sp(i, hz, n_hz), &|i| again[i].1, (p_next, n_hz), fnx);
+    let sp = |i: usize, r: usize| (pool[i].p_win.get(r).copied().unwrap_or(0.0), rounds(i, r));
+    let (s12, ss12, f12, sf12) = top(&g_key, &f_key, 12, &|i| sp(i, key), &|i| again[i].0, (p_now, 300), fb);
+    let (sn12, ssn12, fn12, sfn12) = top(&g_hz, &f_hz, 12, &|i| sp(i, hz), &|i| again[i].1, (p_next, 100), fnx);
     out += &format!(
         "  your board again: this boss {fb:.3}, next {fnx:.3} · the 12 best screened gains: this boss {s12:+.3} ± {ss12:.3} → {f12:+.3} ± {sf12:.3} again, next {sn12:+.3} ± {ssn12:.3} → {fn12:+.3} ± {sfn12:.3} again\n"
     );

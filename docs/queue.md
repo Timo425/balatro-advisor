@@ -66,6 +66,7 @@ The bot leaves out the work it never acts on: the outlook, a blind select with n
 A blind's quick pass works out the odds of planets you don't hold
 Loyalty Card's turn in the rounds ahead: its ×4 counts where the blinds before leave it
 A huge hand answered in time: a simpler simulated player past about a dozen cards
+Gap 7's joker pool: a joker the shops may still show, read against your board on the same rounds
 
 ## Queue
 
@@ -266,7 +267,7 @@ Where: any (the saved shops and packs)
 
 _Moved up 2026-12-23 by the direction check: another seed changes the first buy on 7 of 54 saved shops, and which card leads on 5 of 36 packs. Begin with the lead of 2026-12-21 (tarots and spectrals read on 150 rounds)._
 
-The joker pool's rounds put more error in a rank than By Ante 8's do (docs/design-history.md H97). Whether more of them pay isn't measured. Two leads, apart: (a) a pool joker's chance (60 rounds, 300 if refined) is set against your board's on 300 without pairing (`measured_p`, read by `Kept::of`, `expected_best`, skip-or-play); a screened tarot's change is read on its own rounds and added to your board's (`odds_at`): do the same for the pool, at next to no time. (b) A joker counts as no help below 3 wins in its rounds (`three_wins`), so at 5% if only screened and 1% if refined: read that on the paired difference. Then see whether the screen needs more depth. Measure with `money_finds` and H97's reference (scripts: the fixtures' `reviews/half-budgets-2026-12-23/`), and judge the moved picks.
+The joker pool is read beside your board since 2026-12-24 (docs/design-history.md H120). Left of it: at the bot's 100 simulations every board plays the next ante's boss on 33 rounds, and a chance under 3 wins in them (9%) reads as none; 60 there is untried (`spec_rounds`: test on the bot's shops at 100, time included). A board that won every one of the screen's rounds (98% shops) gives a joker nothing to be read against. How far the pool's reading still is from a deep one: H120's tables and scripts.
 
 _Amended 2026-12-21 by "Tarots and spectrals that shape the deck toward one hand", corrected 2026-12-22: a lead to test, not a fix to build: the odds of a tarot or spectral on offer are read on 150 rounds as they come (advise.rs `tarot_values`, `full` in `TarotBudget`), and their luck moves picks: on 36 of the owner's packs another card led in 5 than at 2,400 rounds, 0.5% of the best rank a pack lost on average. First sort the moved picks by kind (which kind the 5 were isn't known): between a tarot and skipping or a money card, or between two tarots. For the first kind, test pairing this ante's chance as `odds_at` does a screened tarot's: its change on its own 150 rounds against your board's on the same 150, on top of your board's 300 (`base_odds`). It costs next to nothing, but moves every tarot by the same points, so it can't settle two tarots, and the 300-round run, already on your board's rounds, lost 0.4%. Leave the next ante out of it: a tarot there is already read against your board on the same rounds (`reach_now`), and `base_odds` has only 100. For the second kind, more rounds for the close options only (a race) or for all (600: +14% on the one pack timed, over `tools/timing.py`'s 10% limit, so the commit says what it buys). Judge every variant against one reference: many rounds, the same ones for every option, skipping included, on a seed no variant used; the 2,400 of 2026-12-21 were neither. A change of the deck's length (The Hanged Man, Cryptid) doesn't pair (below). Measure the time and the picks on packs, in shops with a tarot or spectral on offer (382 of the owner's 2,104 readable saved shops; 643 with those holding one) and on held ones in a blind (288 of 2,423 hands): they read the same budget. Numbers and what's wrong with them in docs/design.md gap 7, scripts in the fixtures repo's `patches/deck-shaping-count-2026-12-21.py`._
 
@@ -1125,6 +1126,8 @@ _Counted 2026-12-23: 12 of the 412d099 batch's 25 runs ended with 3 or more eter
 The second slot's weight is the unsure one: 1.3 in use, 1.5 on the owner's last late shops. More pairs (H113's scripts; BAVANG22, 05, 13 and 10 split too and weren't played, 8 hours or more in the cloud; they test the rule over the whole run, `branch.py`'s `first` arm the one purchase) are worth it only beside a change to the charge, not to settle it alone. RB51DNGQ a3-r6 is a spot it likely reads wrong: Arrowhead held, Green Joker then The Tribe, which the owner bought.
 
 What it changes: the second slot's weight at 1.5 against 1.3 (first how many of H113's moments it moves); place an eternal on offer among the eternals you hold by their own By Ante 8 (the long run has one only for jokers it can sell, `sell_base`: the held eternals need one); the pool's finds carry the stake's eternal share (30% of eternal-compatible jokers from stake 4, functions/common_events.lua `create_card`; docs/design-history.md H80); an open pack's joker picks judged (the judge plays shop picks only). Test level: snapshots and the shop check.
+
+The owner's word waits here too: fixture `shop_splash_eternal_rental_half_renting` (BAVANG07 a2-r5), leaving above an eternal rental Splash, is pending on gap 27: its chance at the next ante's boss puts it above on 4 of 5 seeds in spite of ×0.76 By Ante 8 (docs/design-history.md H120).
 
 ## Vouchers the shop doesn't value say so
 
@@ -2166,7 +2169,7 @@ _In play: with $10-19 the advice spends in 59 of the owner's 70 such shops at An
 
 Worth: 29% of the bot's shops before Ante 4 are entered with $10-19 (412d099, the 20 runs that reached it). It spends $6.7 there against the owner's $3.3 and enters the next shop with $14.7 against $21.2 (docs/design-history.md H101). How much of its $12 less by Ante 4 comes from this, and whether it costs wins, isn't measured.
 
-What's wrong: maybe nothing. The shop judge found such joker buys right, but it stops at the next ante's boss (docs/design.md gap 40).
+What's wrong: maybe nothing. The shop judge found such joker buys right, but it stops at the next ante's boss (docs/design.md gap 40). One packs-side lead: on P4NKP4S7 a2-r4 ($17) the advice puts a $4 Celestial Pack first (with a deep joker pool on 2 of 3 seeds), and the judge has leaving well ahead (0.176 ± 0.032, H120).
 
 Prompt:
 ```

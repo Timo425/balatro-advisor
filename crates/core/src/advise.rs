@@ -1727,9 +1727,18 @@ impl Ctx<'_> {
             .iter()
             .map(|spec| {
                 let start = apply_mods(&spec.start, added, removed);
-                sim::round_odds(b, &start, spec_rounds(spec, sims), self.opts.seed)
+                sim::round_odds(b, &start, self.rounds_on(spec, sims), self.opts.seed)
             })
             .collect()
+    }
+
+    /// The rounds `odds` plays a board on at `spec`, from `sims`: `spec_rounds`, but a screen's
+    /// (fewer than the analysis's own) all at the next ante's boss too, up to as many as your
+    /// board gets there. A budget: on a third of 60 a pool joker's chance there was off by 4.3
+    /// points and its mean score by 6.2%, on 60 by 2.7 and 3.9% (docs/design.md gap 7)
+    fn rounds_on(&self, spec: &Spec, sims: usize) -> usize {
+        let own = spec_rounds(spec, sims);
+        if sims < self.opts.sims { own.max(sims.min(spec_rounds(spec, self.opts.sims))) } else { own }
     }
 
     fn odds_one(&self, b: &Board, spec: &Spec, sims: usize) -> (f64, Stats) {
@@ -5746,7 +5755,11 @@ fn evaluate_candidate(lr: &value::LongRun, j: Joker, cost: i64, rental: bool, ba
     };
     let simulate = |(label, b, removed, t, (slot, _)): &Pick, n: usize| {
         let r: Vec<&Joker> = removed.iter().collect();
-        let odds = ctx.odds(b, &[&j], &r, n);
+        let mut odds = ctx.odds(b, &[&j], &r, n);
+        // (on fewer rounds than your board's, a screen's: read against yours on the same ones)
+        for (own, yours) in odds.iter_mut().zip(base_odds) {
+            beside_yours(own, yours);
+        }
         // (this ante's blinds before its hardest round, for the shop ranking: the shop's offers,
         // on the full count)
         let before = if full && n >= ctx.opts.sims { ctx.before_odds(b, &[&j], &r, &odds, n) } else { vec![] };
@@ -9491,12 +9504,38 @@ fn three_wins(n: usize) -> f64 {
     3.0 / n.max(1) as f64
 }
 
+/// A board's chance and mean score on fewer rounds than your board's (`own`, a screen's), read
+/// against your board on the same rounds (round i is dealt alike for both, `sim::round_odds`):
+/// each less what your board's first rounds were luckier than all of its own (`yours`), by the
+/// share the two boards' rounds move together (their covariance over your board's variance: 1 for
+/// a board that does what yours does, 0 for one that wins every round or has nothing to do with
+/// yours). For the chance that is how often the board wins the rounds yours wins and those yours
+/// loses, weighted by how often yours wins in all its rounds. As it was where the counts are the
+/// same, or where your board did the same in every round they share: one that wins nearly always
+/// and won all of those leaves a joker's own luck in, up to your board's chance of losing (gap 7)
+fn beside_yours(own: &mut (f64, Stats), yours: &(f64, Stats)) {
+    let (Some(o), Some(y)) = (own.1.rounds.clone(), yours.1.rounds.as_deref()) else { return };
+    let n = o.len();
+    if n == 0 || n >= y.len() {
+        return;
+    }
+    let read = |f: fn(&sim::Sampled) -> f64| -> f64 {
+        let mean = |v: &[sim::Sampled]| v.iter().map(f).sum::<f64>() / v.len() as f64;
+        let (its, shared, all) = (mean(&o), mean(&y[..n]), mean(y));
+        let (cov, var) = o.iter().zip(y).fold((0.0, 0.0), |(c, v), (a, b)| (c + (f(a) - its) * (f(b) - shared), v + (f(b) - shared).powi(2)));
+        if var > 0.0 { its - cov / var * (shared - all) } else { its }
+    };
+    own.0 = read(|r| if r.won { 1.0 } else { 0.0 }).clamp(0.0, 1.0);
+    own.1.mean = read(|r| r.total).max(0.0);
+}
+
 /// A candidate's win chance in round `i` as a gain over `none` (your board's): only when it's
-/// at least 3 wins in the rounds it was simulated on there (`spec_rounds` of its count), so
-/// a joker's lucky round or two isn't a joker worth buying. Every survival and expected-buy
+/// at least 3 wins' share of the rounds it was simulated on there (`Ctx::rounds_on`; a screened
+/// one's chance as `beside_yours` reads it), so a joker's lucky round or two isn't a joker worth
+/// buying. Every survival and expected-buy
 /// estimate reads the pool through this.
 fn measured_p(ctx: &Ctx, c: &Candidate, i: usize, none: f64) -> f64 {
-    let n = ctx.specs.get(i).map_or(c.sims, |sp| spec_rounds(sp, c.sims));
+    let n = ctx.specs.get(i).map_or(c.sims, |sp| ctx.rounds_on(sp, c.sims));
     c.p_win.get(i).copied().filter(|&p| p >= three_wins(n)).unwrap_or(none)
 }
 
@@ -12017,8 +12056,10 @@ mod tests {
         let data = GameData::bundled();
         let read = |shop: bool| {
             let mut r = shop_run(&[("j_red_card", None, None)], &["j_jolly"]);
-            // (slots free and money for the rerolls that leaving gives up)
+            // (slots free and money for the rerolls that leaving gives up, in the last shop before
+            // the boss: with shops still to come the finds are as good from those)
             (r.dollars, r.joker_slots) = (45.0, 5);
+            r.blinds[..2].iter_mut().for_each(|b| b.state = "Defeated".into());
             r.screen = crate::save::Screen::PlanetPack;
             r.open_pack = vec![crate::save::ItemCard { set: "Planet".into(), ..test_item(data, "c_mercury", 0) }];
             r.consumables = vec![crate::save::ItemCard { set: "Planet".into(), ..test_item(data, "c_mars", 0) }];
@@ -12038,7 +12079,7 @@ mod tests {
             assert!(skip.rank > hold.rank, "Red Card grows from the skip: {:?} {:?}", skip.rank, hold.rank);
             assert_eq!(mars.vs_keep.as_ref().map(|v| v.gap), Some(mars.rank.unwrap() - hold.rank.unwrap()));
             if let Some(l) = at("leave") {
-                assert_ne!(a.options[l].rank, hold.rank, "leaving gives up the rest of the shop");
+                assert!(a.options[l].rank < hold.rank, "leaving gives up the rest of the shop: {:?} {:?}", a.options[l].rank, hold.rank);
             }
             assert_eq!(a.heuristics.contains(&BESIDE_PACK_NOTE), shop);
         }
@@ -17738,6 +17779,61 @@ mod tests {
             analyze(&x, data, None, &quick()).tarots.iter().find(|t| t.key == "c_wraith").unwrap().long_mult.unwrap()
         };
         assert!(long(-10.0) > long(0.0), "{} against {}", long(-10.0), long(0.0));
+    }
+
+    #[test]
+    fn a_screened_board_is_read_beside_yours_on_the_same_rounds() {
+        // (`won` and a score a round)
+        let odds = |v: &[(bool, f64)]| -> (f64, Stats) {
+            let rounds: Vec<sim::Sampled> = v.iter().map(|&(won, total)| sim::Sampled { won, total }).collect();
+            let mut st = Stats::of(v.iter().map(|x| x.1).collect());
+            st.rounds = Some(rounds.into());
+            (v.iter().filter(|x| x.0).count() as f64 / v.len() as f64, st)
+        };
+        let read = |own: &[(bool, f64)], yours: &(f64, Stats)| {
+            let mut o = odds(own);
+            beside_yours(&mut o, yours);
+            (o.0, o.1.mean)
+        };
+        // yours: 1 of the first 4 rounds won, 5 of all 8 (an unlucky start)
+        let y = [(true, 300.0), (false, 100.0), (false, 100.0), (false, 100.0), (true, 300.0), (true, 300.0), (true, 300.0), (true, 300.0)];
+        let yours = odds(&y);
+        let close = |a: (f64, f64), b: (f64, f64)| assert!((a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9, "{a:?} {b:?}");
+        // the same board reads as yours does on all its rounds, not 1 in 4
+        close(read(&y[..4], &yours), (yours.0, yours.1.mean));
+        // one that wins them all, always scoring the same, stays a sure pass
+        close(read(&[(true, 500.0); 4], &yours), (1.0, 500.0));
+        // one that wins yours and a third of what yours loses: 5/8 + 3/8 × 1/3, not 2 in 4
+        let third = [(true, 400.0), (true, 200.0), (false, 200.0), (false, 200.0)];
+        close(read(&third, &yours), (0.75, 325.0));
+        // on as many rounds as yours, or beside a board that did the same in each: as it is
+        close(read(&y, &yours), (yours.0, yours.1.mean));
+        close(read(&third, &odds(&[(false, 100.0); 8])), (0.5, 250.0));
+    }
+
+    /// The shop's pool through the whole analysis: a joker that does nothing in a round reads your
+    /// board's own chance and score there, however lucky the screen's few rounds were; and the
+    /// screen plays the next ante's boss on all its rounds, up to as many as your board gets
+    #[test]
+    fn a_pool_joker_that_does_nothing_reads_your_own_chance() {
+        let data = GameData::bundled();
+        let mut r = shop_run(&[("j_joker", None, None)], &[]);
+        r.joker_slots = 5;
+        for b in &mut r.blinds {
+            b.target = 1500.0;
+        }
+        for (sims, next) in [(300, 60), (100, 33)] {
+            let a = analyze(&r, data, None, &Options { sims, screen_sims: 60, ..quick() });
+            let (key, hz) = (a.options_round, a.rounds.iter().position(|x| x.horizon).unwrap());
+            let c = a.pool.iter().find(|c| c.key == "j_credit_card").unwrap();
+            assert!(!c.precise, "screened");
+            let rounds = |i: usize| c.rounds[i].as_ref().unwrap().len();
+            assert_eq!((rounds(key), rounds(hz)), (60, next), "at {sims}");
+            let own = c.rounds[key].as_ref().unwrap().iter().filter(|x| x.won).count() as f64 / 60.0;
+            let yours = a.rounds[key].p_win;
+            assert!((own - yours).abs() > 1e-3, "at {sims} the first rounds were as lucky as all: {own} against {yours}");
+            assert!((c.p_win[key] - yours).abs() < 1e-9 && c.reach_delta[key].abs() < 1e-9, "at {sims}: {} against {yours}, reach {:+}", c.p_win[key], c.reach_delta[key]);
+        }
     }
 
     #[test]

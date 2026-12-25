@@ -3496,6 +3496,75 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   runs; each visit's last save), 15 of them with a pack it could pay for. Most stood above 90% there; 4 of the
   15 stood under 30%, one of them holding $103 at 3%.
 
+### H120
+
+- **The joker pool read beside your board, and deeper at the next ante's boss (2026-12-24;** gap 7,
+  valuation; measured on 92ab324, a cloud VM). Every reroll, pack, voucher and dollar kept is valued by
+  the jokers the shops may still show, each simulated on 60 rounds and 20 at the next ante's boss (the
+  best 12 on 300 and 100), and set against your board's chance on its 300 and 100.
+  **One joker's reading.** 11 of H97's 36 shops, a quarter of the pool each, 900 or 1,800 rounds a
+  board, cut into blocks: a block's first rounds read as the screen does, the other blocks the truth.
+  How far off the chance gained over your board (points, root mean square) and the mean score against
+  yours (%):
+
+  | | this ante's hardest round | the next ante's boss |
+  |---|---|---|
+  | as it was (60 and 20 rounds) | 4.5, 3.6% | 5.4, 8.7% |
+  | the difference on the shared rounds | 4.3, 3.4% | 4.6, 7.1% |
+  | `beside_yours` | 3.6, 2.8% | 4.3, 6.2% |
+  | 60 rounds at the next boss alone | as it was | 2.8, 4.6% |
+  | `beside_yours`, 60 rounds at the next boss | 3.6, 2.8% | 2.7, 3.9% |
+  | on your board's own count (300 and 100) | 2.1, 1.7% | 2.1, 3.0% |
+
+  The plain difference overshoots for a joker that wins whatever your board does, so the share taken off
+  is the two boards' covariance over your board's variance. It helps most where your chance is neither
+  near none nor sure (20-80% at the next boss: 12.3 points to 6.8) and nearly nothing where your board hardly
+  ever wins (under 3%: 4.0 to 3.9), so at the next boss the rounds do most of the
+  work.
+  **What counts as help** (the card's lead (b)): the best of three random jokers, by the same blocks. At
+  the next boss on 20 rounds the rule of 3 wins read it 0.7 points low, on 60 not at all; 3 rounds won
+  more than your board instead, 1.2 and 0.2 low. Kept, now asked of the chance read beside your board
+  (the same to 0.1 as asking it of the joker's own wins).
+  **Not reached:** a board that won every shared round (nothing to compare): the joker's own share
+  stays. Shrinking each side toward what your board does by 0.1 to 2 rounds left the error the same
+  there (this ante at 95-99.9%: 1.0 points as built, 1.1) and moved it by at most 0.1 over all.
+  **A shop's ranks,** 14 shops at Antes 1-5, against the same analysis with the whole pool on 299 rounds
+  (99 at the next boss), at 300 simulations: each option's rank against leaving's, how far off.
+
+  | | median | 75th | 90th | root mean square | "better than leaving" other than the reference | first pick other |
+  |---|---|---|---|---|---|---|
+  | as it was | 2.1% | 6.3% | 14.0% | 8.5% | 7 of 118 | 2 |
+  | beside your board | 1.0% | 4.2% | 11.9% | 8.8% | 1 | 0 |
+  | and 60 rounds at the next boss | 1.3% | 4.4% | 8.3% | 6.4% | 1 | 0 |
+
+  The two shops run on more seeds, picked because something moved there (BAVANG07 a2-r5 on 5, P4NKP4S7 a2-r4
+  on 3), don't show it: 3.1% at the 90th percentile and 6 of 82 before and after. So the gain is an average
+  over shops, not one to expect in each.
+  The reference holds the last row's rounds (60 of its 99 at the next boss, 20 for the other two), so
+  that row's lead is partly shared luck; the table above is free of it. The first pairing alone read one
+  shop further off (1% at the next boss: P(next) 0.45 to 0.50, the reference 0.31), where the mean score
+  stands in for a chance under 3 wins in 20.
+  **The picks** (891e47f against the change; the same 9 on a37dcff): 9 of the 144 judge shops' first picks moved. The judge (24
+  trials) played 8: 7 within its error (5 of them up) and one worse, summing −0.11. The worse is
+  P4NKP4S7 a2-r4 ($17): leaving to a $4 Celestial Pack, −0.176 ± 0.032. The pool isn't what puts the pack
+  there: by value it led before too (0.957 to 0.934, shown as a tie), it was already first on seeds 43
+  and 44, and the pool on 299 rounds has it first on 42 and 44. Why the advice likes it more than the
+  judge is open (the queue's "Spending at $10-19 or saving past $20").
+  **The fixtures** (008f9a7 against the change, 97): one first pick moved, the new fixture this was
+  measured for (`shop_pool_beside_yours_arcana_a3`: leaving to an Arcana Pack, better than leaving on seeds
+  42-44 where the old code tied them on 42); 10 options in 7 shops moved across "better than leaving", 9 of
+  them to better; one skip verdict of 54, close to play (`shop_hermit_held_while_poor`); no Best play
+  pick (its values moved on 3 hands, the ties shown on 2). One owner fixture no longer holds:
+  `shop_splash_eternal_rental_half_renting` (BAVANG07 a2-r5), leaving above an eternal rental Splash. By
+  value Splash was over leaving already (0.911 to 0.872), told apart on some seeds: of 42-46, 3 before,
+  4 after, 4 with the pool on 299 rounds, its lead now nearer that pool's on 4 of the 5. Its next-boss chance outweighs its By Ante 8: pending on gap 27.
+  **At the bot's 100 simulations** the screen plays the next boss on 33 rounds, as many as your board, so
+  only the count changes there. 12 shops of the bot's (Antes 2-5, a seed each): no first pick moved, 3
+  options on 2 of them moved across "better than leaving". The tables above weren't measured there.
+  **A unit test** of gap 32's told leaving from holding by a 0.7% that was the screen's luck (leaving the
+  higher); it now stands in the last shop before the boss, where leaving gives up the rest of the shop.
+  Raw runs and scripts: the fixtures repo's `reviews/pool-beside-yours-2026-12-24/`.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6
