@@ -217,7 +217,7 @@ impl Card {
     /// a rank or a suit either: a Stone has none in play (`Card:get_id`, `Card:is_suit`), and
     /// its chips are `own_chips`. What still does: a Stone taken off by Vampire or Midas Mask in a
     /// simulated round (the register, docs/design.md), and `order_key`, which puts Stones first, so
-    /// they're among the 16 cards a bigger hand's best play is looked for in (`sim::best_play`):
+    /// they're among the 32 cards a bigger hand's best play is looked for in (`sim::best_play`):
     /// 50 Chips that always score.
     pub fn front_hidden(self) -> Card {
         if self.is_stone() { Card { rank: Rank::ACE, suit: Suit::Spades, ..self } } else { self }

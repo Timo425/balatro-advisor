@@ -2295,7 +2295,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             best_play: None,
             gold: gold.map(|g| GoldSummary { have: g.have_gold, total: g.total, this_run_counts: run.stake >= 8 }),
             caveats: run.snapshot.caveats.clone(),
-            heuristics: analysis_notes(&ctx, run, false, false, false, false).into_iter().chain(opts.bot.then_some(BOT_NOTE)).collect(),
+            heuristics: analysis_notes(&ctx, run, None, false, false, false).into_iter().chain(opts.bot.then_some(BOT_NOTE)).collect(),
             save_age_secs: run.snapshot.age_secs,
             live: run.snapshot.live,
             order_tips: vec![],
@@ -3701,7 +3701,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 best_play: None,
                 gold: gold.map(|g| GoldSummary { have: g.have_gold, total: g.total, this_run_counts: run.stake >= 8 }),
                 caveats: run.snapshot.caveats.clone(),
-                heuristics: analysis_notes(&ctx, run, false, holds, false, false).into_iter().chain((!pairs.sims.is_empty()).then_some(PAIR_NOTE)).chain(beside_pack).chain([FIRST_RANKING_NOTE]).collect(),
+                heuristics: analysis_notes(&ctx, run, None, holds, false, false).into_iter().chain((!pairs.sims.is_empty()).then_some(PAIR_NOTE)).chain(beside_pack).chain([FIRST_RANKING_NOTE]).collect(),
                 save_age_secs: run.snapshot.age_secs,
                 live: run.snapshot.live,
                 order_tips: vec![],
@@ -4856,7 +4856,9 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
     // left by then)
     let assemble = |outlook: Option<Outlook>, best_play: Option<PlayAdvice>, pending: Vec<String>, steps_ms: Vec<(String, u128)>| -> Analysis {
         let grows = best_play.as_ref().is_some_and(|b| !b.grows.is_empty());
-        let skips = blind_views.iter().any(|b| b.skip.is_some());
+        // the Juggle Tags the skips on show give (`round_start_bonus`), the most of them
+        let gives = |b: &BlindView| b.skip_tag.as_ref().and_then(|t| data.tag(&t.key)).is_some_and(|t| t.config.get("type").and_then(|x| x.as_str()) == Some("round_start_bonus"));
+        let skips = blind_views.iter().filter_map(|b| b.skip.as_ref().map(|s| if gives(b) { s.copies as i64 } else { 0 })).max();
         let counts_ahead = best_play.as_ref().is_some_and(|b| b.counts_ahead);
         let sells_first = row_sale.is_some();
         Analysis {
@@ -4952,14 +4954,15 @@ fn in_blind_with_cards_to_change(run: &RunState) -> bool {
 }
 
 /// The heuristics an analysis names (`Analysis::heuristics`): every analysis' (`HEURISTICS`), then
-/// those of what it holds: the next ante's boss, a skip-or-play verdict (`skips`), a money card
+/// those of what it holds: the next ante's boss, a skip-or-play verdict (`skips`: the Juggle Tags
+/// its skip gives), a money card
 /// held to a shop ahead (`holds`), one that goes on cards held in a blind (`KEEP_NOTE`), a Standard pack, Best play's growth (`grows`) and blinds ahead (`counts_ahead`), face-down cards, a boss
 /// that turns cards down, a big hand
-fn analysis_notes(ctx: &Ctx, run: &RunState, skips: bool, holds: bool, grows: bool, counts_ahead: bool) -> Vec<&'static str> {
+fn analysis_notes(ctx: &Ctx, run: &RunState, skips: Option<i64>, holds: bool, grows: bool, counts_ahead: bool) -> Vec<&'static str> {
     HEURISTICS
         .into_iter()
         .chain(ctx.specs.iter().any(|x| x.start.pool.is_some()).then_some(NEXT_ANTE_NOTE))
-        .chain(skips.then_some(SKIP_NOTE))
+        .chain(skips.map(|_| SKIP_NOTE))
         .chain(holds.then_some(HOLD_NOTE))
         .chain(run.shop.iter().flat_map(|s| &s.boosters).any(|b| b.key.starts_with("p_standard")).then_some(STANDARD_NOTE))
         // an eternal joker on offer whose slot is held for good (`LongRun::slot_held`), by the
@@ -4982,14 +4985,39 @@ fn analysis_notes(ctx: &Ctx, run: &RunState, skips: bool, holds: bool, grows: bo
         // a joker that pays by the run's hands played (`Joker::hands_cycle`), yours or on offer
         .chain((ctx.base.jokers.iter().any(|j| j.hands_cycle().is_some()) || run.shop.iter().flat_map(|s| &s.jokers).map(|j| &j.key).chain(run.open_pack.iter().map(|c| &c.key)).any(|k| Joker::from_key(k, ctx.data).is_some_and(|j| j.hands_cycle().is_some()))).then_some(CYCLE_NOTE))
         .chain((run.hand.len() > sim::ALL_MOVES_MAX).then_some(
-            "A big hand: Best play's moves come from the hand's structure (its plays whose cards can all score, and with face-down cards every play holding one, the best few of each kind and then by score now; its structure's discards), not every move; the simulated player's best play looks only at its 16 highest cards.",
+            "A big hand: Best play's moves come from the hand's structure (its plays whose cards can all score, and with face-down cards every play holding one, the best few of each kind and then by score now; its structure's discards), not every move.",
         ))
+        .chain((!sim::tries_every(&ctx.base, run.hand.len()) || starts_big(&ctx.base, &ctx.specs, run.round_start_tags() + skips.unwrap_or(0))).then_some(BIG_HAND_NOTE))
         .collect()
 }
 
 /// Said where you hold a joker that pays by the run's hands played, or one is on offer
 /// (`sim::RoundStart::later`)
 const CYCLE_NOTE: &str = "Loyalty Card's ×4 is read from its count in the blind you're playing, or the next one when you're between blinds. For a later blind, the blinds before it are played to see how many hands they take; by Ante 8 each of its six places counts as often (heuristic).";
+
+/// Whether one of these rounds is played with a hand too big for `sim::tries_every`: the hand
+/// size it starts with (`Board::at_blind_set`, under each boss it can be), with `juggle` Juggle
+/// Tags (those held, and those a skip gives) where it isn't being played yet
+fn starts_big(base: &Board, specs: &[Spec], juggle: i64) -> bool {
+    let big = |b: &Board, size: i64| !sim::tries_every(b, size.max(0) as usize);
+    specs.iter().any(|x| {
+        if x.in_progress() {
+            return big(base, x.start.hand_size);
+        }
+        let under = |blind: &str| {
+            let (b, s) = base.at_blind_set(&RoundStart { juggle, blind: blind.to_string(), pool: None, ..x.start.clone() });
+            big(&b, s.hand_size)
+        };
+        match x.start.pool.as_deref() {
+            Some(pool) if !pool.is_empty() => pool.iter().any(|(k, _)| under(k)),
+            _ => under(&x.start.blind),
+        }
+    })
+}
+
+/// Said where a round is simulated with a hand too big for `sim::tries_every`
+/// (`sim::best_play_strong`, `sim::MASK_MAX`)
+const BIG_HAND_NOTE: &str = "With more than 16 cards in hand (more than 14 where every card you play or hold can count, as with Splash, Half Joker or The Psychic), the simulated player picks its plays (the winning one too) among the strongest few of each poker hand and those with one card changed, not every play, and only in the first 32 cards it holds. Heuristic, for speed.";
 
 /// Said where an eternal joker on offer takes a slot of your row (`LongRun::slot_held`,
 /// `value::ANTE8_SLOTS`)
@@ -15533,6 +15561,50 @@ mod tests {
         assert!(plain.iter().any(|m| matches!(m, sim::Move::Play(v) if v.contains(&2))));
         let (plain8, used8, _) = moves("8S");
         assert_eq!((plain, used), (plain8, used8));
+    }
+
+    #[test]
+    fn a_big_hands_later_plays_come_from_every_card() {
+        // 26 cards, two hands left: only the two straight flushes of Glass 2s to 6s, the last ten
+        // cards, make the score (31,200 each), one a hand. Best play finds the first; the simulated player
+        // has to find the second, at places 17 to 21 of what's left. Fails if it looks at the
+        // first 16 only (the round then reads as lost whatever is played).
+        let high: Vec<String> = "AKQJ".chars().flat_map(|r| "SHDC".chars().map(move |s| format!("{r}{s}"))).collect();
+        let low: Vec<String> = "65432".chars().flat_map(|r| "DC".chars().map(move |s| format!("{r}{s}:glass"))).collect();
+        let mut r = blind_run(&[("j_joker", None, None)], &format!("{} {}", high.join(" "), low.join(" ")), "", ("c_pluto", "Pluto", "Planet"), 60_000.0);
+        (r.hands_left, r.discards_left) = (2, 0);
+        let bp = analyze(&r, GameData::bundled(), None, &Options { quick: true, ..quick() }).best_play.unwrap();
+        assert!(bp.action == "play" && bp.cards.len() == 5 && bp.indices.iter().all(|&i| i >= 16), "{:?}", bp.cards);
+        assert_eq!(bp.p_win, Some(1.0), "{:?}", bp.cards);
+    }
+
+    #[test]
+    fn a_big_hand_ahead_says_how_its_rounds_are_played() {
+        // The note on hands of more than 16 cards (14 where every card can count: The Psychic, a
+        // Half Joker held) shows where a round ahead is played with one, by
+        // its hand size and the Juggle Tags held or given by a skip (+3 each; The Manacle takes
+        // one card), at a Big Blind select whose skip gives two
+        let mut r = shop_run(&[("j_joker", None, None)], &[]);
+        r.screen = crate::save::Screen::BlindSelect;
+        r.shop = None;
+        r.blinds[0].state = "Defeated".into();
+        r.blinds[1].state = "Select".into();
+        let big = |hand_size: i64, boss: &str, juggle: i64| {
+            let mut r = r.clone();
+            r.hand_size = hand_size;
+            r.blinds[2].key = boss.into();
+            starts_big(&Board::from_run(&r, GameData::bundled()), &[upcoming_spec(&r.blinds[2], &r, &r.draw_pile, 0)], juggle)
+        };
+        assert!(!big(11, "bl_hook", 1) && big(11, "bl_hook", 2) && big(17, "bl_hook", 0) && !big(16, "bl_hook", 0));
+        assert!(!big(17, "bl_manacle", 0) && big(18, "bl_manacle", 0) && big(12, "bl_manacle", 2));
+        assert!(!big(14, "bl_psychic", 0) && big(15, "bl_psychic", 0) && !big(15, "bl_hook", 0));
+        let half = Board::from_run(&shop_run(&[("j_half", None, None)], &[]), GameData::bundled());
+        assert!(!sim::tries_every(&half, 15) && sim::tries_every(&half, 14));
+        r.hand_size = 11;
+        r.tags = vec!["tag_double".into()];
+        r.blinds[1].skip_tag = Some("tag_juggle".into());
+        let a = analyze(&r, GameData::bundled(), None, &Options { sims: 10, screen_sims: 5, hand_samples: 20, quick: true, ..quick() });
+        assert!(a.blinds[1].skip.is_some() && a.heuristics.contains(&BIG_HAND_NOTE), "17 cards in the round after the skip");
     }
 
     #[test]

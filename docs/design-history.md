@@ -3255,6 +3255,175 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   `loyalty_card_new_counts_past_the_next_blind` (fails without the change),
   `loyalty_card_spent_before_the_boss` (guards against the first version).
 
+### H118
+
+- **Done 2026-12-24:** a huge hand answers at about the page's limit (gap 20, gap 25; the owner's idea
+  that a person with a huge hand doesn't search it all). The states are the fixtures repo's
+  `huge-hands`: 17 hands of 13 to 32 cards (11 with cards face down) and 2 blind selects before one.
+  Times are the quick pass the page runs (300 rounds) on the cloud VM (4 vCPU), taken as about a
+  third of the main PC's speed (`docs/cloud-sessions.md`), so 90 s there stands for the page's 30 s;
+  not run on the main PC. Before is 6901547, both sides at `BAV_DEADLINE=90`, one hand at a time
+  ("cut": answered with moves still undecided).
+
+  The new player against the old one, on the same rounds of each saved hand from the first card on
+  (no move chosen by Best play), at two scores needed: what the old one reaches in half its rounds
+  ("half-won"; most rounds of up-20, mark-26 and real-28 end on that same score), and the save's
+  own, where most rounds are won and what differs is what they leave (a joker's growth, Gold cards,
+  Blue Seals, money).
+
+  | Hand (cards) | s before | s now | rounds won at the half-won target, old → new | points | value of a round at the save's own target, new − old |
+  |---|---|---|---|---|---|
+  | real-13 | 4 | 4 | the same player | | |
+  | house-15 | 28 | 19 | 38 → 38% of 400 | +0.0 ± 0.0 | none |
+  | fish-17 | 12 | 6 | 67 → 75% of 400 | +8.2 ± 2.3 | none |
+  | up-17 | 85 | 65 | 54 → 57% of 400 | +3.0 ± 1.3 | 0 of 400 won by either |
+  | wheel-17 | 91 (cut) | 90 (cut) | 16 → 20% of 400 | +4.0 ± 1.2 | +0.5% ± 2.4 |
+  | real-wheel-17 | 316 (cut) | 90 (cut) | 55 → 60% of 400 | +5.2 ± 1.5 | +6.1% ± 1.4 |
+  | house-20 | 231 (cut) | 38 | 42 → 55% of 160 | +12.5 ± 4.4 | −0.5% ± 0.2 |
+  | mark-20 | 91 (cut) | 43 | 44 → 49% of 160 | +5.0 ± 3.8 | −0.4% ± 0.9 |
+  | up-20 | 42 | 16 | 88 → 100% of 160 | +11.9 ± 2.6 | −0.2% ± 0.02 |
+  | mark-26 | 30 | 90 | 98 → 99% of 400 | +1.2 ± 0.7 | +12.0% ± 0.1 |
+  | up-26 | 144 (cut) | 77 | 49 → 100% of 160 | +51.2 ± 4.0 | +0.6% ± 0.2 |
+  | wheel-26 | 89 | 87 | 51 → 54% of 400 | +3.5 ± 3.1 | +9.3% ± 0.8 |
+  | real-28 | 91 (cut) | 90 (cut) | 100 → 100% of 160 | +0.0 ± 0.0 | 0 → 14% won |
+  | house-32 | 153 (cut) | 104 (cut) | 49 → 45% of 160 | −4.4 ± 3.6 | +0.1% ± 0.1 |
+  | real-32 | 90 (cut) | 90 (cut) | 51 → 68% of 160 | +16.9 ± 4.6 | +3.5% ± 0.3 |
+  | wheel-32 | 30 | 33 | 36 → 99% of 160 | +63.1 ± 3.8 | none |
+
+  The times were taken 2026-12-24, old and new in turn on each hand. Before, 8 of the 16 were cut,
+  their answers after 90 to 316 s (the steps before the race run past a limit); now 5, after 90 s
+  but for house-32: three hands finish that didn't, real-32 is cut on both. fish-26 (26 cards, 5
+  face down) isn't in the table: before, no answer in over 8 minutes; now cut. These two run past
+  the limit, fish-26 up to 116 s and house-32 up to 119 s in five runs each: the steps before Best
+  play (what each joker adds, which cards a held consumable goes on) use the limit up, and Best play
+  then still plays the first two rounds of its 270 to 300 moves, 12 to 26 s. With no limit real-32
+  takes longer than before, 220 s for 122 (one run each). mark-26 takes three times as long (a round
+  of it takes the player 23 ms for 1, most of it the look-ahead). The machine is shared and its
+  speed varies by half from hour to hour, so a hand near the limit falls on either side of it: on
+  91889e2 mark-26 and wheel-26 were cut too, and before the change real-32 and mark-20 weren't. The
+  owner's own 28-card hands of BLZMQ7NJ (seven saved at The Eye, one of them real-28): four cut on
+  either, the others 23 → 32, 34 → 26 and 12 → 8 s; four more saved hands of 13 and 14 cards take 2
+  to 8 s on either. The two blind selects: 62 → 54 s, and 90 s on both for the one before
+  real-wheel-17 (its outlook cut).
+
+  At the half-won targets nine hands win clearly more rounds (3 to 63 points), none clearly fewer;
+  mark-20, mark-26, wheel-26 and house-32 can't be told apart. At the saves' own, it leaves clearly
+  less on two, 0.5% of a round's value on house-20 and 0.2% on up-20 (why isn't looked into; the
+  finish coming from the short list too is one candidate for house-20, which holds a Gold card, not
+  for up-20, which holds nothing that pays at the round's end), and wheel-26 wins 98% of its rounds
+  for 100% but grows its copied Obelisks more, +9.3% of a round's value as the goals weigh it. Most
+  of the gain is the cards past the 16th: the opening hand is held highest first and later draws go
+  to its end, so of 5 cards drawn after a play the old player missed one in a 17-card hand and all
+  from 21 cards on (a 26-card hand that wins only with a straight flush past the 16th card read as
+  lost whatever was played: the test `a_big_hands_later_plays_come_from_every_card`). How it
+  compares turns on the score needed (house-32: at 689,232, another score tried, the new player wins
+  71% of its rounds for 58%, +13.2 points ± 2.6; at 701,028, the half-won one, 45% for 49%, −4.4 ±
+  3.6; at its own 220,000 both always win); why isn't looked into.
+
+  *Judged:* at the limit 12 saved hands got another pick (9 here, 3 more of BLZMQ7NJ's;
+  real-wheel-17's other save reads as it does). The history judge plays the old and the new one on
+  from the same moment, 40 paired rounds at each of two seeds, both sides on 91889e2; percent of a
+  round's value:
+  - none reads clearly better or worse on both seeds;
+  - ahead, noisily: real-28 +33 ± 20 and +86 ± 43, wheel-17 +19.5 ± 8.8 and +5.3 ± 3.6,
+    real-wheel-17 +8.0 ± 6.5 and +30 ± 10 (Mars used first), BLZMQ7NJ's 1791747521069 +105 ± 45 and
+    +15 ± 32;
+  - can't be told apart: mark-20 −0.2 ± 1.3 and +4.4 ± 2.9, up-26 +0.9 ± 0.9 and 0, wheel-26 +0.6 ±
+    2.7 and −2.7 ± 3.8, mark-26 within 0.1 on both (a tie);
+  - behind: real-32, five 8s now against a High Card with The Hierophant used first, −6.1 ± 1.0 and
+    −2.0 ± 1.5 on a37dcff, whose judge puts The Hierophant on the pick's own cards (−4.1 ± 1.3 and
+    −0.9 ± 1.8 before): clear at one seed only, but about 4 worse with both seeds together. The
+    round is won with either, what differs is what it leaves; the new code was cut at the limit
+    there, the old one had finished. With no limit the new pick there is another, a discard after
+    The Hierophant, tied with the five 8s;
+  - not judged: house-20 on one seed (+0.2 ± 0.3 on the other) and two of BLZMQ7NJ's, where the old
+    discard isn't among the moves the judge's own analysis raced.
+  - On 6901547 the same 12 moved and none read clearly better or worse either. A pick cut by the
+    limit can differ from run to run: against the other old pick real-28 read −6 ± 18 and +22 ± 26
+    there, wheel-17 +0.3 ± 5.5 and +5.5 ± 3.7.
+
+  On normal boards: the jokers, deck and levels of 37 saved runs (the fixtures' states with 3 jokers
+  or more, one a seed) given a bigger hand on a Big Blind, at the score the new player reaches in
+  about half its rounds, 200 paired rounds each, without the goals Best play's rounds have (Blue
+  Seals, money, a joker's growth), against every subset of the first 16 cards of each hand it
+  searches:
+
+  | cards | points on average | clearly more | clearly fewer | time a round, median |
+  |---|---|---|---|---|
+  | 17 | +7.2 | 29 of 37 | 0 | 0.75 of it |
+  | 20 | +23.3 | 36 of 37 | 0 | 0.41 of it |
+
+  Against every subset of all 17 cards: the same on 31, −0.1 on average, at worst −3.5 ± 1.9
+  (Photograph with Hanging Chad).
+
+  Kept:
+  - *The simulated player's plays from its strongest few in a hand of more than 16 cards*
+    (`best_play_strong`), the card's cut (a), over the first 32 cards held instead of the first 16;
+    from 15 cards on where every card played or held can count (`KickerRule::Any`: Half Joker,
+    Blackboard, Raised Fist, Splash, Hiker, The Psychic). Up to that every subset is tried, as
+    before. Against every play of 1 to 5 cards on 1,980 random hands of the sizes it is used for (15
+    or 17 to 22, 26 and 32 cards) over 22 boards (the test
+    `a_big_hands_strongest_plays_hold_its_best_play`): the same best score on 1,974, the worst miss
+    0.86 of it (Flower Pot). Those hands chose what the search tries, so three fresh samples of the
+    same size say more: the same on 5,910 of 5,940, at least 99.4% of it on average on every board,
+    the worst miss 0.58 (Flower Pot with Seeing Double); 17 of the 30 misses with one of those two.
+    What the search tries was settled by its misses, each found by measuring whole rounds or hands
+    the test didn't hold (now in it, or in
+    `a_big_hands_search_finds_plays_its_strongest_cards_dont_make`): the plays with one card
+    changed; cards ranked by what they score on a Flush, not a High Card, where a Glass card's ×2 is
+    worth little; every Two Pair, and each Two Pair, straight and Full House in as many suits as its
+    ranks hold (with Two Pairs of the 4 best pairs only, 9–10 points of a round's chance lost at 15
+    and 16 cards on a saved board with Seeing Double and Flower Pot); each suit's best Flush that
+    starts at each card, as a face card has to score before the Ace for Photograph with Hanging Chad
+    and the engine doesn't try that order in a play that holds the Ace (with Joker beside them K A A
+    Q J scores 3,852 with the King first, 1,308 as the engine orders it; gap 19, which these flushes
+    stand in for; the measurements here share its blind spot) (without it 3 to 6 points lost at 15
+    cards with a joker that counts every card, 31 of 360 random hands missed; now 3, two of them one
+    card from a Flush that isn't the hand's best, whose cards aren't changed). *Why 14 and 16:* the
+    short list at 15 and 16 cards against every subset, on the same 37 boards: on the 12 where every
+    card can count (Half Joker 5, Blackboard 5, Raised Fist 3) no loss, a round in 0.33 (15 cards)
+    and 0.17 (16) of the time all told; on the other 25 1.17 and 0.96 of the time, and −3.5 ± 1.5
+    points on one (Photograph with Hanging Chad), so every subset stays there. With a round's goals,
+    11 sets of jokers on two saved decks at 15 and 16 cards, 200 rounds each (before the last fix to
+    which card stands for a suit): Photograph with Hanging Chad loses 2.0 ± 0.3 points on average
+    over 16 runs, about 4% of the round's value (Half Joker −2.9, Hiker and under The Psychic −1.9,
+    Splash −1.4), at worst 5.5 ± 1.6, 15% of the value (Half Joker); at 17 cards and more those four
+    weren't measured against every subset. Splash with Hack, Seeing Double and Baseball Card, Baron
+    with Raised Fist, and Seeing Double with Flower Pot beside Hiker or Splash or under The Psychic:
+    between −0.4 and +0.4; beside Blackboard 0, 0, +1.0 and +19.5 ± 3.8, a search that sees fewer
+    plays winning more, so the best score now isn't always the round's best (why isn't looked into).
+    0.2 to 0.5 of the time on most. Every subset at 15 and 16 cards there made the slowest hand miss
+    the limit (real-wheel-17, Splash: 125 s against 90), so the 2 points are the price. Square alone
+    keeps 16: its rounds are the same with either, and quick except with Four Fingers (50 to 130 ms
+    a round, as before this change). The list that lost nothing on Seeing Double costs about 8% more
+    time at 17 cards and 17% at 20 than the first (single runs).
+  - *Drawing what face-down cards could be, the same draws and rolls, faster* (`Hidden::draw`: the
+    pool cards each could be, kept as bit sets). In hands of any size: 8 cards with 1, 2, 3 or all 8
+    down 3.8, 8.3, 15 and 274 µs a draw before, 0.9, 3.7, 6.7 and 47 now; 20 and 32 cards all down
+    5.1 and 10.3 ms before, 0.35 and 0.50 now.
+  - *A consumable's sets of targets told apart without writing their decks out* (`deck_change`,
+    `value::merged_decks`), the same picks to the last bit. With 32 cards face down there are about
+    5,500 sets of 1 to 3 cards, each on 128 draws of what they could be; the 700,000 decks they
+    leave were written out as text twice. The process grew to 9.5 GB on house-32, on b0ce603's code
+    too (a computer running the game beside it could run out), and is at 51 MB now.
+
+  Tried and not kept (measured on earlier versions of the new player, 2026-12-23):
+  - *No look-ahead in such a hand* (c). At the half-won targets above it looked free (at most 0.6%);
+    at the saved hands' own targets, where the round is mostly won and what is left to choose is
+    what it leaves, it lost 31.6% ± 0.9% of the round's value on wheel-26, 2.5% ± 0.1% on mark-26,
+    0.6% ± 0.2% on real-32 and at most 0.1% on 9 more, 1.1% ± 1.1% on wheel-17 (400 rounds each; 4
+    hands not measured). It is most of a round's cost there (wheel-26 1 ms against 76), but the
+    hands answer in time with it, and with it Best play picked a better play on both: wheel-26 Three
+    of a Kind over a Straight Flush, +0.191 ± 0.030 of a round's value (200 paired rounds, both
+    played on by the player that looks ahead), mark-26 a Straight over a Flush, +0.0032 ± 0.0004.
+  - *2 or 3 draws of the face-down cards instead of 4* (b): 3 lost up to 7.5 ± 1.9 points of the
+    round's chance, 2 up to 19.8 ± 2.4 (on hands up to 20 cards, four with cards face down).
+  - *Fewer candidate plays* (e): 192 for 256 left out nothing better on 5 hands and saved about 15%;
+    128 left out 2.5% ± 1.5% of a won round on mark-20 and 5.7% ± 4.6% on wheel-26.
+  - *A first batch of 8 rounds*: up to 0.9% ± 0.2% lost, 10–30% fewer rounds; of 4, up to 4%.
+  - *The race stopped once every move wins almost surely* (d): not tried, the hands answer in time
+    without it.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6

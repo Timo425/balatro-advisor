@@ -247,9 +247,10 @@ all, a budget; and the discards the hand's structure gives (the oracle's:
 applies (`heuristics`). Rule 2 and "Search, then narrow" in design.md are widened to say
 so: where candidates are more than a race can take, a generator over every card by the
 game's rules (a superset of a defined class, checked against every candidate on small
-cases), and any cut beyond it a budget named in the register and the output. The simulated player's best play keeps its cut (every subset of the
-first 16 cards by rank): over every card it cost ~10x on a 32-card hand, where it's chosen
-hundreds of thousands of times an analysis (gap 20).
+cases), and any cut beyond it a budget named in the register and the output. The simulated player's plays in a big hand are a budget
+too, as they're chosen hundreds of thousands of times an analysis: until 2026-12-24 every
+subset of the first 16 cards held, since then past 16 cards (14 where every card played or held can
+count, as with Splash) the strongest few plays of each poker hand among the first 32 (gap 20, `docs/design-history.md` H118).
 
 **Why.** Raised in play (gap 20): 8 Juggle Tags gave a 32-card hand, which has 242,824 plays
 and as many discards, each needing simulated rounds, so "every move" can't be run; the
@@ -264,7 +265,8 @@ and the noise stage then decides as usual.
 the best `BIG_HAND_PLAYS` by score now, or a discard outside the structure's), or hands over
 12 cards become common enough for the budget to matter.
 
-Approved by the owner 2026-10-08.
+Approved by the owner 2026-10-08; the simulated player's part amended 2026-12-24, on the owner's
+idea that a person with a huge hand doesn't search it all either.
 
 ## D11. Review: the Opus reviewer, plus narrow Haiku checks on changes that touch many places (accepted, amended 2026-12-02, 2026-12-04, 2026-12-10)
 
