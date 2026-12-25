@@ -586,6 +586,9 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
     - [H87](design-history.md#h87) 2026-12-21 (gaps 27, 7, 2): the owner's deck-shaping tarot and
       spectral picks counted against the advice's: it agrees less often there, part of it luck in
       the odds; through the next boss its leaders mostly do better; nothing built (Ante 8: H98).
+    - [H109](design-history.md#h109) 2026-12-25 (gap 12): Crystal Ball's slot is hardly used; a grower's
+      extra hands from a voucher count for up to ×1.24 By Ante 8 and change no first pick on the shops
+      read; nothing built. Antimatter and vouchers to come: open.
     - [H84](design-history.md#h84) 2026-12-21 (gap 12): Paint Brush's extra card is counted, and
       its price takes most of it back; the picks there judged mixed (2 better, 2 worse, 6 within).
     - [H80](design-history.md#h80) 2026-12-11 (gap 27): from the second one on, an eternal on offer
@@ -1908,6 +1911,11 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    *In play:* one more hand, discard, card in hand or consumable slot is counted from a voucher on
    sale now or a joker that gives it, not from a voucher you might buy later; and a consumable slot is worth something only for
    Blue Seal planets, not for a tarot you'd hold in it.
+   *Worth, measured 2026-12-25* ([H109](design-history.md#h109)): a slot more is hardly used (a third card
+   in none of the owner's 76 rounds with one), except perhaps where a joker or seal makes cards; a tarot
+   aimed with Paint Brush just bought and a held card's Blue Seal planets are small. A growing joker's
+   growth on the voucher's round moves its By Ante 8 by ×0.87-1.24, no first pick on the shops read. Not
+   measured: Antimatter (it needs Blank first, which the bot never buys) and what vouchers to come do to a pick.
    Your slots and your round (hand size, hands, discards) by
    Ante 8 are projected quantities (`LongRun::consumable_slots`; `long_spec_for` from the
    jokers of the board scored), and a voucher that adds to them (Crystal Ball, Grabber, Wasteful,
@@ -1926,7 +1934,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    the round's money (`LongRun::income`, measured on this ante's plain blinds: a hand left
    at cash-out, a discard that pays), not the rest that reads today's round: joker
    growth in rounds is measured at this ante's three plain blind sizes with your board as it is
-   (`value::Growths`), DNA's opening hand today's hand size (`round_decks`). Projected rounds are
+   (`value::Growths`; so Grabber beside Green Joker reads low, ×1.24 By Ante 8 at the most seen, and
+   Wasteful high, ×0.87: H109), DNA's opening hand today's hand size (`round_decks`). Projected rounds are
    played out with no target, so a discard
    more is worth what the simulated player makes of it when it's always behind (its dig
    threshold scales with the hands left against the best hand, not with what's needed): about
