@@ -3642,6 +3642,77 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   settings the judge read two options on two shops the same as before the first, 6 trials each. Logs, the choices and
   the scripts: `reviews/judge-antes-2026-12-25/`.
 
+### H122
+
+- **2026-12-25: an Investment Tag's $25 counts from the boss that pays it, held or skipped for**
+  (gap 39 (k)). The game pays it with the next boss's cash-out, whatever you do until then (tag.lua
+  `Tag:apply_to_run`, 'eval'; state_events.lua `evaluate_round` takes the interest on the money
+  before it). A held one was in no number, so a second one was priced as the first; the one a skip
+  takes was money in hand by Ante 8, and one paid by the run's last boss still counted.
+  - Asked by the bot's skips at 412d099 that died at the Ante 1 boss. Each lead alone, 100 rounds,
+    skip's value over playing's, on 008f9a7:
+    - paid at the boss, not now: BAVANG14 ×1.228 → 1.213, BAVANG15 1.238 → 1.223 (the owner's save
+      1.263 → 1.248), BAVANG20 ($75) 1.524 → 1.481, BAVANG24 (Economy) unmoved: no verdict moves;
+    - the held tag: BAVANG15 1.238 → 1.022 (the owner's save 1.263 → 0.993), skip → close;
+    - the kept Double Tags, counted outside the long run too: not built, by arithmetic only (the
+      queue's "Skip-or-play's kept Double Tags" has it);
+    - the next ante's walk buying jokers only: on BAVANG14 and BAVANG20 both sides' walks end with
+      $4-7 unspent; what a pack or planet would add instead isn't measured.
+  - As shipped (both sides also one blind nearer the boss, `Gain::blinds_behind`; nothing after the
+    run's last boss): BAVANG15 ×0.962, close (the owner's save ×0.935, close), BAVANG14 ×1.213,
+    BAVANG20 ×1.480 and BAVANG24's ×1.324 (Ante 4) and ×1.573 (Ante 2) still skip.
+  - Two ways of spending the money that were tried and dropped, both found by a review: past the
+    interest line the boss's money buying that ante's finds while money now doesn't ($50 at the boss
+    read above $50 in hand), and the walks past the planet-level cap spending a held tag's money
+    before the boss pays it. A test holds the order now: never worth more at the boss than in hand.
+  - What BAVANG14's skip rests on: 73% against 88% to live through Ante 1, for a next ante's boss read
+    at 86% against 71% and a strength there ×1.21, both from jokers the shops after the boss sell for
+    the $25. The bot's own runs, read from their saves: skips for an
+    Investment Tag at Antes 1-4 on 8 spots of 7 seeds (a spot: a seed's blind, its runs averaged),
+    the ante shown at 0.83 and got through 0.47 of the time. Too few, and BAVANG15's 12
+    largely one game replayed, to say that the chance reads high.
+  - Old (008f9a7) against new on saved blind selects (100 rounds): the owner's 23 with an Investment
+    Tag held or on offer and 4 with a Double Tag held, 18 of the bot's (one a spot). Verdicts moved on 4
+    spots: BAVANG15 above (both saves), skip → close; BAVANG16's Ante 1 Big Blind, ×1.113 → 1.085, skip →
+    close (a skip at 80% against 89%, its lead only just past the error before; the bot skipped and
+    got through); and two Juggle Tags with Investment Tags held, play → close, as the held money fills the
+    next ante's shops on both sides and the shop playing keeps is worth less: BLZMQ7NJ's Ante 3 Big
+    Blind, three held, ×0.684 → 0.971 (the owner played), and BAVANG11's Ante 1 Big Blind, one held, ×0.813 →
+    1.007. A Boss Tag (BUIGUYZ3 Ante 1, one held) went ×0.587 → 0.744, not modelled either way. At Ante 8
+    (545MMUWQ) the $50 after the last boss no longer lifts the skip (×0.927 → 0.809, play both). The other
+    skips for an Investment Tag lost up to 8% of their ratio, none gained. An Economy Tag's skip
+    at $24 with one held rose (41EW553P Ante 2, ×1.033 → 1.075): its $48 and the $25 to come pass $55
+    together, where money starts to count as rerolls and packs (likely the jump at that cap; not taken apart).
+    Six more selects with a Double Tag held were left out for time.
+  - In the shops after a skip for one (9 saved shops and 9 open packs with one held, `shop_picks`): 6 of
+    27 top picks moved: three from leaving to a pack, two from one buy to another, one from a reroll to
+    leaving. `shop_judge` (24 trials, in a scratch copy
+    that pays the held tags too; as committed the judge doesn't): 2 better, 0 worse, 4 within, summing
+    +0.126 (BAVANG15's Ante 1 shop, Zany Joker → Buffoon Pack +0.053 ± 0.013; BLZMQ7NJ's Ante 3,
+    leaving → Celestial Pack +0.047 ± 0.016). In a blind with one held (17 of the owner's hands): 4 picks
+    moved, one tie, three unclear (−0.3% ± 1.0% and −0.5% ± 1.5% at the judge's two seeds; −1.0% ±
+    0.6% and +0.4% ± 0.7%; −0.8% ± 0.7% and −0.5% ± 0.6%).
+  - Found by the review and fixed with it: with a Blue Seal in the deck, playing's side left out what
+    its money past $55 buys in rerolls and packs (a held tag brings that down to $30), so playing read low. On 9 of the
+    owner's selects with a Blue Seal and $45 or more (one a seed's ante) no verdict moved; the largest,
+    P4NKP4S7's Ante 5 Big Blind at $53, ×1.151 → 1.099, skip. Of the 102
+    fixtures on 70f59f1, one did by this: `shop_next_ante_hopeless`, close → play (×0.957 → 0.899). With
+    this and the held tags' money in the kept Doubles together, A7LD1T91's Ante 7 with six
+    Economy copies went skip → close (×1.054 → 1.027; the owner played and won: the fixture that waited on
+    gap 13 expects it now).
+  - The fixtures on 70f59f1, old against new, moved two first picks, both with Investment Tags held.
+    BLZMQ7NJ's Ante 3 shop, Arcana → Celestial Pack: +0.033 ± 0.034 by the judge paying the tags, Celestial
+    +0.036 ± 0.017 over leaving (as committed, without the tags' money, the judge has it 0.072-0.094 worse).
+    LK1JWUX3's a6-r14 hand (H112's): Death used first → a hand played first, Death kept. The judge
+    reads that worse at every seed, −5% to −31%, but at three of four its Death goes on a card the new pick plays, so it
+    never uses it; at the fourth, −4.9% ± 0.4%, it could. Death now is worth about a third over keeping it with
+    and without the change (seeds 42-49), and the page's own rounds, which may use it later in the
+    blind, put the two orders level. Main keeps it first at 1 seed of 8, this at 5: not explained.
+  - No judge reads skip verdicts, so which side is better isn't measured on any of them. One would
+    play both sides on from the blind select through the next ante's boss, its shops bought by the
+    advice, on the same seeds.
+  The raw output, the lists of states and the scripts: the fixtures repo's `patches/gap39k-2026-12-25/`.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6

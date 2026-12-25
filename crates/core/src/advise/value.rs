@@ -335,6 +335,9 @@ pub(super) struct LongRun<'a> {
     /// A typical find's price (`find_price`): what a joker the projection replaces nets is its
     /// sale less this
     find_price: f64,
+    /// What the tags you hold pay at the next boss's cash-out (`tags_at_boss`), and the blinds
+    /// from here through that boss, its cash-out the last of theirs: on every board's walk
+    pub(super) at_boss: (f64, usize),
     /// Your board as it is on the money's walk (`fill_split`): what the walk leaves at the end
     /// there (a board that leaves more buys main-hand planets with the difference, one that
     /// leaves less loses them), the room for them `levels_per_ante`'s cap leaves there (at
@@ -540,6 +543,13 @@ pub(super) const GROWTH_STEPS: [f64; 3] = [2.0, 0.25, 10.0];
 pub(super) struct Gain {
     /// One-off money (dollars, a price is negative), one budget with the money held (`fill_long`)
     pub money: f64,
+    /// Money the next boss's cash-out pays besides (an Investment Tag's), on top of what the tags
+    /// you hold pay there (`tags_at_boss`): on the money's walk from then on (`walk`)
+    pub at_boss: f64,
+    /// Blinds of this ante behind it: played, their cash-out in `money`, or skipped. The next
+    /// boss's cash-out comes that many sooner (`walk`), so the two sides of skip or play, one
+    /// blind behind each, get your tags' money at the same boss
+    pub blinds_behind: usize,
     /// Extra money held every ante (an economy voucher's interest)
     pub held: f64,
     /// Planets used: (hand, how many). Each levels its hand and grows Constellation ×0.1
@@ -728,6 +738,35 @@ pub(super) struct Walk {
     /// Money past the interest line at the ends of the antes, summed: the spare money that
     /// ante, which the levels and events take (`fill_split`), so the walk doesn't save it
     pub spare: f64,
+    /// Of the money the boss's cash-out pays besides (`walk`'s `later`), what the walk's money
+    /// then leaves past the interest line: spent once, as one-off money past it is now
+    /// (`split_once`, `spent_above`)
+    pub over: f64,
+}
+
+/// The blinds left in this ante, its boss the last (0: its cash-out, the save already on the next
+/// ante, before what the boss pays has come)
+fn blinds_to_boss(run: &RunState) -> usize {
+    run.blinds.iter().filter(|b| matches!(b.state.as_str(), "Select" | "Upcoming" | "Current")).count()
+}
+
+/// Whether the next boss's cash-out comes after the run the advice plays (the win ante's boss, or
+/// a later one's: `antes_left`'s horizon): money paid there buys nothing
+pub(super) fn next_boss_ends(run: &RunState) -> bool {
+    run.ante >= run.win_ante && blinds_to_boss(run) > 0
+}
+
+/// What the tags you hold pay at the next boss's cash-out (tag.lua `Tag:apply_to_run`, 'eval': an
+/// Investment Tag's `dollars`, each its own, on top of the reward and the interest, which doesn't
+/// count it), and how many blinds are left through that boss (at least one). Nothing where that
+/// boss is the last the advice plays to (`next_boss_ends`)
+pub(super) fn tags_at_boss(run: &RunState, data: &GameData) -> (f64, usize) {
+    if next_boss_ends(run) {
+        return (0.0, 1);
+    }
+    let left = blinds_to_boss(run).max(1);
+    let pays = |k: &String| data.tag(k).filter(|t| t.config.get("type").and_then(|t| t.as_str()) == Some("eval")).and_then(|t| t.config.get("dollars")).and_then(|d| d.as_f64());
+    (run.tags.iter().filter_map(pays).sum(), left)
 }
 
 impl std::ops::Deref for Projected {
@@ -837,6 +876,7 @@ impl<'a> LongRun<'a> {
             let_go: vec![None; run.jokers.len()],
             copies: vec![vec![]; run.jokers.len()],
             find_price: find_price(pool, data),
+            at_boss: tags_at_boss(run, data),
             left_base: (0.0, 0.0, 0.0, 0.0, 0.0),
             l0: 0.0,
             full: false,
@@ -1644,7 +1684,10 @@ impl<'a> LongRun<'a> {
     /// order (`cash_out`): from the money held up to the interest line (what's above it is the
     /// spare money the levels and events take every ante, `fill_split`; an economy voucher's
     /// money isn't, for now: `board_with`) and `once`, the one-off money that changes the money
-    /// below the line (a price, a sale: `split_once`; a debt is paid back first), each round the
+    /// below the line (a price, a sale: `split_once`; a debt is paid back first), `later` (money,
+    /// blinds) on top of the cash-out of the first ante's blind so many on, the next boss's
+    /// (`tags_at_boss`: no interest on it there, as the game counts it apart; up to the line
+    /// it's on the walk, as `once` is; what's past it is `Walk::over`), each round the
     /// jokers' money less rent (`flow`), then this ante's blind's reward, the interest on what's
     /// left (at the run's rate changed by the projected board's, `rate`: a To the Moon it puts
     /// on pays on what the walk holds then, one of yours it lets go stops paying; `flow` holds
@@ -1659,18 +1702,29 @@ impl<'a> LongRun<'a> {
     /// planets once (`fill_split`). So rent costs the planets first (`levels_per_ante` reads the
     /// money net of rent), then the interest and the finds; a debt takes the finds and
     /// then the planets; on a full board too. A heuristic, in the register.
-    pub(super) fn walk(&self, held: f64, once: f64, flow: f64, want: f64, rate: f64) -> Walk {
+    pub(super) fn walk(&self, held: f64, once: f64, later: (f64, usize), flow: f64, want: f64, rate: f64) -> Walk {
         let price = self.find_price;
         let levels = LEVEL_BELOW_LINE * self.levels_per_ante(held + flow, flow, 0.0);
         let (rewards, round) = self.round_base();
         let (mut m, mut bought, mut short, mut left, mut spare) = (held.min(self.line) + once, 0.0, 0.0, self.antes_left, 0.0);
+        let (mut to_come, mut over) = (later.0, 0.0);
         if price <= 0.0 {
             bought = want.max(0.0);
         }
         while left > 1e-9 {
             // (the last ante a part of one: its share of what an ante brings)
             let share = left.min(1.0);
-            let end = rewards.iter().fold(m, |m, &r| self.cash_out(m, -flow / 3.0, r, round, rate));
+            let end = rewards.iter().enumerate().fold(m, |m, (k, &r)| {
+                let m = self.cash_out(m, -flow / 3.0, r, round, rate);
+                // (one-off money, as `once` is: up to the line it's on the walk, what's past it
+                // is spent once, `split_once`)
+                if to_come == 0.0 || k + 1 < later.1 {
+                    return m;
+                }
+                let below = to_come.min((self.line - m).max(0.0));
+                (to_come, over) = (0.0, to_come - below);
+                m + below
+            });
             m += share * (end - m);
             // the finds first, then the planets from what's left
             if bought < want {
@@ -1693,7 +1747,7 @@ impl<'a> LongRun<'a> {
             bought += part;
             m -= part * price;
         }
-        Walk { finds: bought.min(want.max(0.0)), short, left: m, spare }
+        Walk { finds: bought.min(want.max(0.0)), short, left: m, spare, over }
     }
 
     /// The finds the money pays for on your board as it is (`walk`), of the empty slots it has
@@ -1702,7 +1756,7 @@ impl<'a> LongRun<'a> {
     pub fn your_finds(&self) -> (f64, f64) {
         let p = self.project(&|_| true, self.run.dollars);
         let want = (p.joker_slots - p.empty - p.jokers.len() as i64 - 1).max(0) as f64;
-        let w = self.walk(p.held, self.split_once(p.held, p.sales).0, p.flow, want + 1.0 + p.replaced as f64, p.rate);
+        let w = self.walk(p.held, self.split_once(p.held, p.sales).0, self.at_boss, p.flow, want + 1.0 + p.replaced as f64, p.rate);
         ((w.finds - 1.0).clamp(0.0, want), want)
     }
 
@@ -1730,7 +1784,7 @@ impl<'a> LongRun<'a> {
         let room = (LEVELS_MAX - self.levels_per_ante(p.dollars, p.flow, (p.dollars - self.line).max(0.0))).max(0.0) * self.antes_left * LEVEL_ONCE;
         let want = 1.0 + (p.joker_slots - p.empty - p.jokers.len() as i64 - 1).max(0) as f64 + p.replaced as f64;
         let once = self.split_once(p.held, p.sales).0;
-        (self.walk(p.held, once, p.flow, want, p.rate).left, room, want, once, p.rate)
+        (self.walk(p.held, once, self.at_boss, p.flow, want, p.rate).left, room, want, once, p.rate)
     }
 
     /// A typical find's price (`find_price`): what the projection pays for each find
@@ -2051,6 +2105,12 @@ impl<'a> LongRun<'a> {
         self.fill_split(p, option, once, None)
     }
 
+    /// `fill_long` with `more` paid at the next boss's cash-out besides what your tags pay there
+    /// (`Gain::at_boss`), `behind` of the blinds before it behind you (`Gain::blinds_behind`)
+    fn fill_long_later(&self, p: Projected, once: f64, more: f64, behind: usize) -> Board {
+        self.fill_later(p, &[], None, once, (self.at_boss.0 + more, self.at_boss.1.saturating_sub(behind).max(1)), None).0
+    }
+
     /// `fill_long` with `pushed` on the board too, each as it is by Ante 8 (a Negative with its
     /// slot), before the option: a pair's first joker (`long_of_pair`)
     fn fill_long_with(&self, p: Projected, pushed: &[Joker], option: Option<Joker>, once: f64) -> Board {
@@ -2065,6 +2125,11 @@ impl<'a> LongRun<'a> {
     /// `fill_split`, also returning the `(growers, events_first)` split chosen when
     /// `events_first` is `None` and a bought-event grower is on the board
     fn fill_split_with(&self, p: Projected, pushed: &[Joker], option: Option<Joker>, once: f64, events_first: Option<bool>) -> (Board, Option<(Vec<String>, bool)>) {
+        self.fill_later(p, pushed, option, once, self.at_boss, events_first)
+    }
+
+    /// `fill_split_with`, the next boss's cash-out paying `later` besides (`walk`)
+    fn fill_later(&self, p: Projected, pushed: &[Joker], option: Option<Joker>, once: f64, later: (f64, usize), events_first: Option<bool>) -> (Board, Option<(Vec<String>, bool)>) {
         let bought: Vec<Joker> = pushed.iter().chain(&option).filter(|j| grows_from_events(j)).cloned().collect();
         let Projected { board: mut b, dollars, flow, held, top_base, sales, empty, replaced, rate } = p;
         for j in pushed {
@@ -2104,7 +2169,7 @@ impl<'a> LongRun<'a> {
         // leaves nothing: it costs the planets the walk couldn't pay on the way (`short`), and a
         // smaller debt, still a debt, buys none.
         let (below, above) = self.split_once(held, once + sales);
-        let walk = self.walk(held, below, flow, want, rate);
+        let walk = self.walk(held, below, later, flow, want, rate);
         // (and at your board's interest rate: what a To the Moon put on or let go adds past the
         // line is money every ante, as a joker's money is: it buys main-hand levels as
         // `levels_per_ante` does (not events, as a joker's money can: gap 17) and grows no Constellation, which grows at its own rate an ante,
@@ -2114,8 +2179,8 @@ impl<'a> LongRun<'a> {
         // of it, the part `past_of` already counts past the planet-level cap at the money you
         // hold is left to `Spending` there, as a joker's money past the cap is)
         let (base, room, base_want, base_once, base_rate) = self.left_base;
-        let without = if below != base_once || want != base_want || rate != base_rate { self.walk(held, base_once, flow, base_want, base_rate) } else { walk };
-        let one_off = if rate != base_rate { self.walk(held, below, flow, want, base_rate) } else { walk };
+        let without = if below != base_once || later != self.at_boss || want != base_want || rate != base_rate { self.walk(held, base_once, self.at_boss, flow, base_want, base_rate) } else { walk };
+        let one_off = if rate != base_rate { self.walk(held, below, later, flow, want, base_rate) } else { walk };
         let past = self.antes_left * (self.past_money(flow, rate) - self.past_money(flow, base_rate));
         let rate_spare = walk.spare - one_off.spare;
         let rate_spare = if rate_spare >= 0.0 { (rate_spare - past.max(0.0)).max(0.0) } else { (rate_spare - past.min(0.0)).min(0.0) };
@@ -2123,7 +2188,7 @@ impl<'a> LongRun<'a> {
         let planets = (one_off.left.max(0.0) - base.max(0.0)) + (one_off.spare - without.spare) * LEVEL_ONCE / LEVEL_ABOVE_LINE;
         let saved = (planets + every).min(room);
         let planets = planets.min(room);
-        let once = self.spent_above(held, above);
+        let once = self.spent_above(held, above + one_off.over);
         let mut finds = walk.finds;
         let mut take = |n: f64| {
             let t = finds.min(n).max(0.0);
@@ -2635,7 +2700,7 @@ impl<'a> LongRun<'a> {
         // ante, `flow`, gap 16)
         p.held = self.run.dollars;
         let past = self.past_cap(&p);
-        let mut b = self.fill_long(p, None, g.money);
+        let mut b = self.fill_long_later(p, g.money, g.at_boss, g.blinds_behind);
         if g.all_levels != 0 {
             for l in b.levels.iter_mut() {
                 *l = add_levels(*l, g.all_levels as f64);
@@ -2670,6 +2735,7 @@ impl<'a> LongRun<'a> {
 
     /// `past_of` for a board whose jokers pay `flow` an ante and change the interest rate by `rate`
     fn past_money(&self, flow: f64, rate: f64) -> f64 {
+        // (the tags' money left out, as the levels leave it out: it comes once, not every ante)
         let (held, cap) = (self.run.dollars, Spending::starts_at(self));
         // (a To the Moon's interest is money every ante too, at the money you hold, as the rest:
         // the board's whole, yours and what `rate` puts on or lets go, since `flow` holds none of
@@ -3100,7 +3166,7 @@ pub(super) struct Spending {
 
 /// What `Spending::rerolls` remembers a walk by; the last, which of yours the long run walked keeps
 /// (where they were read on another, `Spending::told`)
-type RerollsKey = (i64, i64, super::BoardChangeKey, u64, Vec<bool>);
+type RerollsKey = (i64, i64, i64, super::BoardChangeKey, u64, Vec<bool>);
 
 /// What `Spending` values money past the cap from: the joker pool with each joker's By Ante 8
 /// (what rerolls find), a typical pack's best pick, and your jokers a find may take the place of,
@@ -3166,9 +3232,10 @@ impl Spending {
     /// than your board's (a third before each shop: rent in reverse; the walk pays your board's
     /// own at each cash-out), on the board an option leaves (`row`; `own`, the By Ante 8 of the
     /// joker it puts on). By Ante 8 is a ratio, so what the finds add is a share of that board,
-    /// whatever it is over yours: that's its own long run's. Remembered by the two amounts and
+    /// whatever it is over yours: that's its own long run's. `late`: what of the tags' money the
+    /// next boss's cash-out pays past the cap (`factor_rows`). Remembered by the amounts and
     /// the row: one long run's (`lr`) only
-    pub(super) fn rerolls(&self, lr: &LongRun, excess: f64, flow: f64, row: &super::BoardChange, own: f64) -> f64 {
+    pub(super) fn rerolls(&self, lr: &LongRun, excess: f64, late: f64, flow: f64, row: &super::BoardChange, own: f64) -> f64 {
         // (no pool, a quick pass's: nothing to find)
         if self.curve.pool.is_empty() {
             return 1.0;
@@ -3178,7 +3245,7 @@ impl Spending {
         let yours = self.yours(lr);
         let keeps = |i: usize| self.told && !lr.lets_go(i) && lr.holds_place(i);
         let kept: Vec<bool> = yours.iter().map(|&(i, o)| o.ends.is_some() && keeps(i)).collect();
-        let key = ((excess / 5.0).round() as i64, flow.round() as i64, row.key(), if row.added.is_some() { own.to_bits() } else { 0 }, kept);
+        let key = ((excess / 5.0).round() as i64, flow.round() as i64, (late / 5.0).round() as i64, row.key(), if row.added.is_some() { own.to_bits() } else { 0 }, kept);
         if let Some(v) = self.rerolls.lock().unwrap().get(&key) {
             return *v;
         }
@@ -3215,16 +3282,25 @@ impl Spending {
         let rent = super::board_rent(lr.run) - key.1 as f64 / 3.0 - off(|o| o.rent);
         let from = Start { ratio: 1.0, slots, owned: &mine, rent, money: -off(|o| o.money), interest: -off(|o| o.interest), card: None, replaced: &[] };
         let long = |c: &Candidate| c.long_mult.unwrap_or(1.0);
-        let v = money_value_with(lr, &self.curve.pool, &Kept::Weighted(&long), 1.0, key.0 as f64 * 5.0, Shops::after(self.shops), from);
+        // (the boss pays the part of the tags' money past the cap, `late`, instead of the whole)
+        let shops = Shops { boss_bonus: key.2 * 5 - lr.at_boss.0 as i64, ..Shops::after(self.shops) };
+        let v = money_value_with(lr, &self.curve.pool, &Kept::Weighted(&long), 1.0, key.0 as f64 * 5.0, shops, from);
         self.rerolls.lock().unwrap().insert(key, v);
         v
     }
 
     /// The money rerolls and packs start from (the planet-level cap: the interest line, the run's
     /// interest cap, + $30, a register value): every amount up to it has the same `factor`, so between two such amounts
-    /// there is nothing to apply (a shop's first ranking holds only those, `advise::FirstSink`)
+    /// there is nothing to apply (with a tag held that pays at the next boss, up to `starts_now`: a
+    /// shop's first ranking holds only those, `advise::FirstSink`)
     pub fn starts_at(lr: &LongRun) -> f64 {
         lr.line + 30.0
+    }
+
+    /// The most money you hold that passes the cap neither now nor with what the tags you hold pay
+    /// at the next boss (`LongRun::at_boss`)
+    pub fn starts_now(lr: &LongRun) -> f64 {
+        Self::starts_at(lr) - lr.at_boss.0
     }
 
     /// What holding `m` is worth by Ante 8 through rerolls and packs (a factor; compare two
@@ -3236,10 +3312,17 @@ impl Spending {
     /// `factor` at `m` over `factor` at `from`: exactly 1, nothing walked, where neither is past
     /// the cap
     pub fn ratio(&self, lr: &LongRun, m: f64, from: f64) -> f64 {
-        if m.max(from) <= Self::starts_at(lr) {
+        self.ratio_later(lr, m, 0.0, from)
+    }
+
+    /// `ratio` with `later` more paid at the next boss's cash-out than the tags you hold pay there
+    /// (`Gain::at_boss`)
+    pub fn ratio_later(&self, lr: &LongRun, m: f64, later: f64, from: f64) -> f64 {
+        if (m + later).max(from) <= Self::starts_now(lr) {
             return 1.0;
         }
-        self.factor(lr, m) / self.factor(lr, from).max(1e-9)
+        let row = super::BoardChange::default();
+        self.factor_rows(lr, m, later, 0.0, 0.0, &row, 1.0) / self.factor(lr, from).max(1e-9)
     }
 
     /// `factor` from the joker row a shop option leaves (`row`: the jokers it takes off and the
@@ -3250,7 +3333,7 @@ impl Spending {
     /// doesn't see your row full, in the place of the one that runs out, the joker it replaces
     /// counted as kept: the queue's "What's left of gap 17", (ab))
     pub fn factor_on(&self, lr: &LongRun, m: f64, row: &super::BoardChange, own: f64) -> f64 {
-        self.factor_rows(lr, m, 0.0, 0.0, row, own)
+        self.factor_rows(lr, m, 0.0, 0.0, 0.0, row, own)
     }
 
     /// `factor` on a board whose jokers pay `flow` every ante past the cap (their money less
@@ -3262,7 +3345,7 @@ impl Spending {
     /// than the money held (paid back from the rounds' money first). The difference in $1 steps
     /// an ante, in both.
     pub fn factor_with(&self, lr: &LongRun, m: f64, flow: f64, yours: f64) -> f64 {
-        self.factor_rows(lr, m, flow, yours, &super::BoardChange::default(), 1.0)
+        self.factor_rows(lr, m, 0.0, flow, yours, &super::BoardChange::default(), 1.0)
     }
 
     /// What a shop option's money `m` past the cap buys, as the factor on its long run the
@@ -3271,7 +3354,7 @@ impl Spending {
     /// does to the shops ahead, which its long run counts (a sale's free slot filled), isn't
     /// counted again; on your row `ratio(m, now)`
     pub fn option_factor(&self, lr: &LongRun, m: f64, row: &super::BoardChange, own: f64, now: f64) -> f64 {
-        let cap = Self::starts_at(lr);
+        let cap = Self::starts_now(lr);
         // (no money past the cap: the same walk on its row, the ratio 1)
         if m <= cap {
             return self.ratio(lr, cap, now);
@@ -3279,18 +3362,23 @@ impl Spending {
         self.factor_on(lr, m, row, own) / self.factor_on(lr, cap, row, own).max(1e-9) * self.ratio(lr, cap, now)
     }
 
-    fn factor_rows(&self, lr: &LongRun, m: f64, flow: f64, yours: f64, row: &super::BoardChange, own: f64) -> f64 {
-        let excess = (m - Self::starts_at(lr)).max(0.0);
+    /// `factor_on` and `factor_with` in one, `later` as in `ratio_later`: what the tags pay past
+    /// the cap comes on the rerolls' walk at the boss that pays it, not before
+    #[allow(clippy::too_many_arguments)]
+    fn factor_rows(&self, lr: &LongRun, m: f64, later: f64, flow: f64, yours: f64, row: &super::BoardChange, own: f64) -> f64 {
+        let cap = Self::starts_at(lr);
+        let excess = (m - cap).max(0.0);
+        let late = (m + lr.at_boss.0 + later - cap).max(0.0) - excess;
         let more = (flow - yours).round();
-        let total = excess + (yours + more) * self.shops as f64 / 3.0;
-        let mut best = self.rerolls(lr, excess, more, row, own);
+        let total = excess + late + (yours + more) * self.shops as f64 / 3.0;
+        let mut best = self.rerolls(lr, excess, late, more, row, own);
         let mut packs = 0.0;
         for p in 1..=(2 * self.shops) {
             if PACK_PRICE * p as f64 > total {
                 break;
             }
             packs += self.curve.pack_gain * 0.8f64.powi(p as i32 - 1);
-            best = best.max((1.0 + packs) * self.rerolls(lr, excess - PACK_PRICE * p as f64, more, row, own));
+            best = best.max((1.0 + packs) * self.rerolls(lr, excess - PACK_PRICE * p as f64, late, more, row, own));
         }
         best
     }
@@ -4707,7 +4795,8 @@ impl Start<'static> {
 /// compared on the same shops ahead); `left`: you're in a shop and leave it, so the shops after
 /// it are drawn as they are for an option that stays in it (leaving and buying are compared on
 /// the same shops ahead); `boss_bonus`: dollars the next Boss Blind's cash-out pays besides its
-/// reward (an Investment Tag taken, tag.lua `Tag:apply_to_run` 'eval': its `dollars` after the
+/// reward and what the tags you hold pay there (`LongRun::at_boss`, on every walk): those of an
+/// Investment Tag a skip would take (tag.lua `Tag:apply_to_run` 'eval': its `dollars` after the
 /// boss is beaten)
 #[derive(Clone, Copy)]
 pub(super) struct Shops {
@@ -4877,9 +4966,10 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
     let boss = run.blinds.iter().find(|b| b.slot == "Boss").map_or(0, |b| b.reward);
     let cycle: Vec<i64> = std::iter::once(boss).chain(run.blinds.iter().filter(|b| b.slot != "Boss").map(|b| b.reward)).collect();
     let mut rewards: Vec<i64> = before.iter().copied().chain(cycle.iter().copied().cycle()).skip(dropped).take(future).collect();
-    // (the next boss's cash-out: the blinds before it, less the ones skipped)
+    // (the next boss's cash-out: the blinds before it, less the ones skipped; the tags you hold
+    // pay there whatever you do now)
     if let Some(r) = before.len().checked_sub(dropped).and_then(|i| rewards.get_mut(i)) {
-        *r += boss_bonus;
+        *r += boss_bonus + lr.at_boss.0 as i64;
     }
     // free rerolls a shop (state_events.lua `new_round`: one for each Chaos the Clown, a name in
     // valuation: retire list); in the shop you're in, the ones the save says are left
