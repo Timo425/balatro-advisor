@@ -821,8 +821,7 @@ at the end of this section with the next number.
   ranked first. On the 12 fixtures offering one, the first option shown is unchanged and the pack
   is never clear of leaving (above it but tied with it in 5); on 17 bot seeds' first Ante 2-4
   shop with one, first and clear in 1, clear in 4 more; a bot run on BAVANG06 bought and opened
-  one. The owner opened 93 of the 238 offered: whether the advice reads them low against that
-  isn't measured (the queue's "What's left of gap 10"). Shops +6% on the timing set.
+  one. The owner opened 93 of the 238 offered: the advice did read them low (H119). Shops +6% on the timing set.
 
 ### H57
 
@@ -3423,6 +3422,79 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   - *A first batch of 8 rounds*: up to 0.9% ± 0.2% lost, 10–30% fewer rounds; of 4, up to 4%.
   - *The race stopped once every move wins almost surely* (d): not tried, the hands answer in time
     without it.
+
+### H119
+
+- **Done 2026-12-25** (gap 10; the queue card "What's left of gap 10: Standard packs against the owner's"; a
+  cloud VM; the owner's shops measured on 69fb3b5, the change on 91889e2): a shop's Standard Pack counts what
+  its card does at this ante's hardest round and at the next ante's boss.
+  *The owner's shops.* 258 Standard packs the owner could pay for, in 220 visits. By the money at the visit's
+  first save, they opened 74 of the 95 that left them $25 or more and 27 of the other 179 they could pay for
+  then. On 15 shops where they opened one (chosen, not drawn), the advice had the pack clear of leaving in 8,
+  and in only 3 of those ahead of the reroll: in the rest any way of keeping the shop open read as well, for
+  the money.
+  *Why it read low.* The pack's price counted at both chances, this ante's hardest round and the next ante's
+  boss, and its card at neither: only By Ante 8 had it. A joker, a planet or a tarot pack counts at both. On
+  1,500-3,000 paired rounds a kind the card gives ×1.006 to ×1.040 of the scores at the next boss, and this
+  ante's chance +0.6 to +4.1 points on seven boards, about none on LVZ4W3KB a4 (a round never won) and −1.7 on
+  GA74B7U3 a8, whose best card by Ante 8 isn't its best there.
+  *Not the cause.* By Ante 8 itself: against packs of cards rolled one by one through the same projection,
+  −0.1% to +5.1% on six shops, mean +1.7%, so not low. `Spending` counting Standard packs: the first pick
+  moved on none of 12 shops holding $58-169, more than the cap; what it does to money still flowing in below
+  the cap isn't measured.
+  *What was tried.*
+  - The chances read off the scores' gain, as other packs' chance at the next boss is: this ante's 1.2 to 4.5
+    times too high on six boards, a third of its size on M9T2ND47 a6 and 0 against −1.7 points on GA74B7U3 a8.
+    So both are simulated.
+  - All kinds on one set of 300 rounds: up to 1.7 points of luck in the chance (one shop read +5.6, true
+    +2.5). Each kind on 150 of its own costs the same and has half to nine tenths of that luck (three boards,
+    8 seeds).
+  - The card picked and valued on the same rounds read its own luck as a gain, so it's picked on one half and
+    valued on the other.
+  - The card picked by its chances too, through the ranking's own walks, each drawn in by the share of the
+    kinds' spread that is luck: on 15 packs (13 shops), both picks valued on 150 other rounds a kind by the
+    ranking's measure, it gave −2.0% to +0.6% of rank against picking by By Ante 8 × scores, −0.4% on average.
+    Dropped (the fixtures' `walks-pick.patch`).
+  - The card first played on your board's own counts of your deck: a Steel card did nothing for Steel Joker.
+    Now counted (`board_with_deck`). An open pack's cards still aren't, at this ante's blinds.
+  - Hologram growing X0.25 as the card is added: now in those rounds (545MMUWQ a7's pack, X2: this ante's
+    chance 0.21 → 0.40 where it read 0.23, against leaving +505% where it read +341%), not By Ante 8, whose
+    projection has it grow the same with or without the pack.
+  *What moved.* 41 shops with a payable Standard pack, old code (4e40d92, or older with the same shop code)
+  against new (on 91889e2), 100 simulations (17 of the owner's; 24 picked at random from the bot's 147): the
+  first pick on 5, each to the Standard pack: 2 of the owner's (M9T2ND47 a6 and B43IFPN9 a4: they opened it in
+  both) and 3 of the bot's (BAVANG09-10 a6, BAVANG10-9 a4, BAVANG24-14 a2). The pack is clear of leaving on 11
+  of the 17 (was 8) and 3 of the 24 (was none). Seven shops' packs read up to 1.4% lower. The 5 and two others
+  were run again with the old code on 91889e2: the same packs' ranks, and no option but Standard packs differs
+  from the change's. For the other 34 the two commits are mixed: 91889e2 itself moves other options there by
+  up to 9%, so their counts are near, not exact.
+  On the 96 fixtures 22 change, each only in its Standard packs' values, places and tie marks; one first pick
+  moves, shop_negative_rental_swashbuckler_kept from the pack (+3.3%, just past the 3% margin) to leaving
+  (+2.7%): the card's scores at the next boss read ×0.985 there. Time: hands 31.3 → 31.6 s, shops 123.3 →
+  131.2 s (+6%).
+  Read again on a37dcff, the 5 first picks move the same way, and N2ELPHBR a4-r10's pack falls just
+  short of clear (+4.4%): 10 of the 17, if the shops not run again there stand. Of the checks, the whole test suite and the snapshot ran on b2f80a5;
+  on a37dcff those 5 shops and two more, the fixtures the change moves, clippy and the tests the merged commits share
+  with it.
+  *How it was checked.* The shop judge can't play a Standard pack, so none of the 5 is judged. The credit was
+  read against 150 other paired rounds a kind on 15 packs, the 5 among them (with the dropped pick by chances,
+  which changes which card, not how it's read). This ante's chance: 11 packs played there, within 1.4 points
+  but GA74B7U3 a4 (read −0.6, there +1.4). The next boss's: within 1.7 points. Scores there: within 2 points
+  of 100 but BAVANG10-9 a4 (×1.032 read, ×0.999 there). BAVANG10-9 a4's next boss missed by 3.0 points on an
+  earlier version's check. BAVANG09-10 a6, read +2.3 on this ante's chance, came out at +0.9 there and +0.2 on
+  another set. That checks the credit, not the decision: whether the money is better spent so rests on the
+  ranking.
+  *A bend left.* The card is picked by By Ante 8 × scores and "or skip it" is weighed there too, so where the
+  card costs this ante's chance the pack reads below skipping it: GA74B7U3 a8's Jumbo, −1.4% (0.79 → 0.77).
+  Weighing the skip by that chance as well would act on 75 rounds' luck, which on a weak board is most of it.
+  *Its luck.* What the cards add is told on rounds of their own, whose luck is in the ranking's error
+  (`ADDED_ROUNDS`). It reads short: BAVANG10-9 a4 stood −11.6% to +16.1% against leaving on six seeds, first
+  on two of them, its error read at 3 to 7% down and 4 to 13% up (with the dropped pick), as gap 7 has it for
+  other packs (2 to 2.5 times short).
+  *A lead, not followed.* At Ante 8 the owner opened 43 of the 50 packs of any kind they could pay for at the
+  visit's first save (11 runs); the bot's advice put leaving first on all 21 of its Ante 8 shop visits (8
+  runs; each visit's last save), 15 of them with a pack it could pay for. Most stood above 90% there; 4 of the
+  15 stood under 30%, one of them holding $103 at 3%.
 
 ## The parity tier's first run
 

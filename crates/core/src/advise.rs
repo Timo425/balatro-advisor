@@ -725,7 +725,8 @@ pub struct ShopOption {
     /// there), what its leftover money buys in the shops before it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub survive_next: Option<f64>,
-    /// Win chance against the next ante's boss right after taking it (jokers and sales)
+    /// Win chance against the next ante's boss right after taking it, where simulated (jokers,
+    /// sales, a Standard pack's cards)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_p: Option<f64>,
     /// How much stronger your board is at the next ante's boss after taking it (its mean round
@@ -842,6 +843,20 @@ pub struct OptionRounds {
     /// It plays this ante's blinds before the hardest round as your board does (a voucher that
     /// changes none of them, a boss reroll)
     pub before_yours: bool,
+    /// What it adds to your board, where that is simulated on rounds of its own (a Standard
+    /// pack's cards): its chances are your board's rounds' and these together
+    pub added: Option<AddedRounds>,
+}
+
+/// Round by round, what an option adds to your board on rounds of its own (`ADDED_ROUNDS`)
+#[derive(Debug, Clone, Default)]
+pub struct AddedRounds {
+    /// To your chance at this ante's hardest round
+    now: Vec<f64>,
+    /// To your chance at the next ante's boss
+    next: Vec<f64>,
+    /// To your mean score there, as a share of it
+    ahead: Vec<f64>,
 }
 
 type SampledRounds = std::sync::Arc<Vec<sim::Sampled>>;
@@ -1354,13 +1369,13 @@ fn standard_pack_kinds(edition_rate: f64) -> Vec<PackKind> {
 }
 
 /// A Standard pack's cards as the game rolls them (`standard_odds`: the enhancement, the edition
-/// and the seal each on its own roll), each worth its kind's value (`vals`, in
-/// `standard_pack_kinds`' order): a plain card its rank's; a card with one or more of the three the
-/// best of their kinds' (heuristic: their gains together not counted, so it reads low unless one of
-/// them costs the card, as Stone takes its rank and suit). Chances add to 1.
-fn standard_pack_draws(edition_rate: f64, vals: &[f64]) -> Vec<(f64, f64)> {
+/// and the seal each on its own roll), each with the kind it counts as (its place in
+/// `standard_pack_kinds`' order, `worth` by it): a plain card its rank's; a card with one or more
+/// of the three the best of their kinds (heuristic: their gains together not counted, so it reads
+/// low unless one of them costs the card, as Stone takes its rank and suit). Chances add to 1.
+fn standard_pack_draws(edition_rate: f64, worth: &[f64]) -> Vec<(f64, usize)> {
     let mut at = 13;
-    // each roll: lands on none, or on one of its kinds (its index in `vals`)
+    // each roll: lands on none, or on one of its kinds (its index in `worth`)
     let rolls: Vec<Vec<(f64, Option<usize>)>> = standard_odds(edition_rate)
         .iter()
         .map(|o| {
@@ -1374,14 +1389,100 @@ fn standard_pack_draws(edition_rate: f64, vals: &[f64]) -> Vec<(f64, f64)> {
         for &(pd, d) in &rolls[1] {
             for &(ps, s) in &rolls[2] {
                 let p = pe * pd * ps;
-                match [e, d, s].into_iter().flatten().map(|i| vals[i]).reduce(f64::max) {
-                    Some(v) => out.push((p, v)),
-                    None => out.extend(vals[..13].iter().map(|&v| (p / 13.0, v))),
+                match [e, d, s].into_iter().flatten().max_by(|&a, &b| worth[a].total_cmp(&worth[b])) {
+                    Some(i) => out.push((p, i)),
+                    None => out.extend((0..13).map(|i| (p / 13.0, i))),
                 }
             }
         }
     }
     out
+}
+
+/// What a kind of card in your deck does in a round, on `ADDED_CARD_ROUNDS` rounds with it and
+/// without: round by round (`added_card_rounds`)
+#[derive(Clone, Debug)]
+struct CardRounds {
+    /// Your mean score with it over the one without
+    times: f64,
+    /// Each round's part in it
+    parts: Vec<f64>,
+    /// Each round won with it less won without
+    won: Vec<f64>,
+}
+
+/// The chance of each kind (its place in `by`) to be the card you'd pick of `k` drawn from `draws`
+/// (chance, kind): the kind worth most by `by`, or none of them where that's no more than `none`,
+/// what skipping is worth (then the chances add to less than 1)
+fn picked_of_drawn(draws: &[(f64, usize)], by: &[f64], k: usize, none: f64) -> Vec<f64> {
+    let mut v: Vec<(f64, usize)> = draws.iter().copied().filter(|&(_, i)| by[i] > none).collect();
+    v.sort_by(|a, b| by[a.1].total_cmp(&by[b.1]));
+    let total: f64 = draws.iter().map(|x| x.0).sum::<f64>().max(f64::MIN_POSITIVE);
+    let mut below = 1.0 - v.iter().map(|x| x.0).sum::<f64>() / total;
+    let mut picked = vec![0.0; by.len()];
+    for (p, i) in v {
+        let upto = below + p / total;
+        picked[i] += upto.clamp(0.0, 1.0).powi(k as i32) - below.clamp(0.0, 1.0).powi(k as i32);
+        below = upto;
+    }
+    picked
+}
+
+/// The rounds a kind of card is played on, with it and without, in each half of
+/// `added_card_rounds` (a budget)
+const ADDED_CARD_ROUNDS: usize = 75;
+
+/// What a card of each of `kinds` in your deck does in round `spec`: your mean score there over
+/// the one without it, and the chance to beat it less yours, on rounds dealt in pairs
+/// (`value::dealt_order`: the added card shows only where it's drawn), round after round on another
+/// of the kind's cards. Each kind on rounds of its own, so a pack's luck averages over its kinds
+/// (all on one set at the same cost, more of it: docs/design-history.md H119), and in two
+/// halves of `ADDED_CARD_ROUNDS`: a card picked on one is valued on the other, not on its own luck
+fn added_card_rounds(ctx: &Ctx, spec: &Spec, kinds: &[PackKind]) -> [Vec<CardRounds>; 2] {
+    let deck = &spec.start.deck;
+    let played = |i: usize, card: Option<Card>| {
+        let d: Vec<Card> = deck.iter().copied().chain(card).collect();
+        let dealt = value::dealt_order(&d, &value::pair_decks(deck, &d), ctx.opts.seed, 0, i);
+        let start = RoundStart { deck: dealt, ordered: true, ..spec.start.clone() };
+        // (jokers that count your deck's cards count this one: Steel Joker, Stone Joker, Erosion,
+        // Driver's License; and Hologram grows as it's added, card.lua `calculate_joker`)
+        let mut b = board_with_deck(&ctx.base, &d);
+        for jk in b.jokers.iter_mut().filter(|jk| card.is_some() && jk.key == "j_hologram" && !jk.debuff) {
+            jk.x_mult += jk.extra.n;
+        }
+        let r = &sim::round_results(&b, &start, i..i + 1, ctx.opts.seed)[0];
+        (r.total, if r.won { 1.0 } else { 0.0 })
+    };
+    let n = ADDED_CARD_ROUNDS;
+    let half = |h: usize| {
+        par_map(&(0..kinds.len()).collect::<Vec<_>>(), |&k| {
+            let cards = &kinds[k].1;
+            let from = (2 * k + h) * n;
+            // (7 has no factor in common with 4 or 52: every card of a kind comes up)
+            let with: Vec<(f64, f64)> = (from..from + n).map(|i| played(i, Some(cards[i * 7 % cards.len()].1))).collect();
+            let yours: Vec<(f64, f64)> = (from..from + n).map(|i| played(i, None)).collect();
+            let mean = |v: &[(f64, f64)]| v.iter().map(|x| x.0).sum::<f64>() / n as f64;
+            let (mine, base) = (mean(&with), mean(&yours));
+            let times = if base > 0.0 { mine / base } else { 1.0 };
+            // (the ratio of two means: each round's score less the ratio times yours, over your mean)
+            let parts = with.iter().zip(&yours).map(|(a, b)| if base > 0.0 { (a.0 - times * b.0) / base } else { 0.0 }).collect();
+            CardRounds { times, parts, won: with.iter().zip(&yours).map(|(a, b)| a.1 - b.1).collect() }
+        })
+    };
+    [half(0), half(1)]
+}
+
+/// What a pack's card gives in a round, the kinds at the chance they're picked on the one half of
+/// their rounds (`picked`, by half) read on the other half's (`added_card_rounds`), so that no
+/// round both picks a card and says what it's worth: round by round what it adds to your chance and
+/// its part in your mean score, and that score over yours
+fn on_picked(picked: &[Vec<f64>; 2], rounds: &[Vec<CardRounds>; 2]) -> (Vec<f64>, Vec<f64>, f64) {
+    let halves = [0, 1].map(|h| (&picked[1 - h], &rounds[h]));
+    let by_round = |of: fn(&CardRounds) -> &Vec<f64>| -> Vec<f64> {
+        halves.iter().flat_map(|(w, r)| (0..r.first().map_or(0, |c| of(c).len())).map(move |i| w.iter().zip(*r).map(|(w, c)| w * of(c)[i]).sum())).collect()
+    };
+    let times = halves.iter().map(|(w, r)| 1.0 + w.iter().zip(*r).map(|(w, c)| w * (c.times - 1.0)).sum::<f64>()).sum::<f64>() / 2.0;
+    (by_round(|c| &c.won), by_round(|c| &c.parts), times)
 }
 
 /// A pack's value from the expected best of its cards (`best(floor)`: each card worth at least
@@ -2693,6 +2794,8 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
     // value, every tarot's and every planet's are there. `first` keeps the options that read none
     // of those (`FIRST_KINDS`) and names the others (`Valued::later`); nothing else differs, so an
     // option of the first ranking has the numbers the full one gives it.
+    // (what a Standard pack's cards do at the rounds ahead, by the first ranking that needs it)
+    let standard_rounds: std::cell::OnceCell<[Option<[Vec<CardRounds>; 2]>; 2]> = std::cell::OnceCell::new();
     let valued = |first: bool, pool_entries: &[Candidate], lr: &value::LongRun, row_sale: Option<&RowCreateSale>| -> Valued {
         // (on the long run given: this one, or the one that counts money past the cap, below)
         let (l0, skip) = (lr.l0, lr.event(RunEvent::SkipPack));
@@ -2931,11 +3034,45 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             let decks: Vec<(f64, Vec<Card>)> = cards.iter().map(|(w, c)| (*w, ctx.fresh_deck.iter().copied().chain([*c]).collect())).collect();
             lr.decks_value(&decks, 0.0, value::TAROT_ROUNDS, (0, 0, 0))
         });
-        let standard_draws = if standard_long.is_empty() { vec![] } else { standard_pack_draws(standard_rate, &standard_long) };
-        for o in options.iter_mut().filter(|o| standard(o) && !standard_draws.is_empty()) {
-            let Some((k, choose)) = o.key.as_deref().and_then(|k| pack_size(data, k)) else { continue };
-            o.long_mult = Some(pack_value_by(|floor| best_of_drawn(&standard_draws, k, floor), (choose > 1).then_some(1.0), skip) * price(o.cost));
-            o.say(&skip_note);
+        // ... and what it does at this ante's hardest round (its chance, not simulated where your
+        // board passes it `STANDARD_SURE` of the time) and at the next ante's boss (its chance and
+        // scores), on the rounds themselves: read off the scores' gain this ante's
+        // came out 0.3 to 4.5 times its size (docs/design-history.md H119)
+        let hz = ctx.specs.iter().position(|x| x.horizon);
+        let key = ctx.specs.iter().rposition(|x| !x.horizon);
+        // (the same on any long run: simulated once)
+        let standard_at = |i: Option<usize>| i.map(|i| added_card_rounds(&ctx, &fresh_round(&ctx.specs[i], run, &ctx.fresh_deck), &standard_kinds));
+        let simulated = || [standard_at(key.filter(|&i| hz.is_none() || base_odds[i].0 < STANDARD_SURE)), standard_at(hz)];
+        if !standard_kinds.is_empty() {
+            let [now, next] = standard_rounds.get_or_init(simulated);
+            // One card is picked for all it gives, by its By Ante 8 and scores together as the
+            // ranking weighs them (`shop_measure`; the scores at this ante's hardest round where it's
+            // the win ante's): on each half of its rounds in turn, and valued on the other. Not by
+            // its chances, whose luck cost what they told apart (docs/design-history.md H119)
+            let by = [0, 1].map(|h| -> Vec<f64> { standard_long.iter().enumerate().map(|(i, &long)| shop_measure(1.0, 1.0, 0.0, long, next.as_ref().or(now.as_ref()).map_or(1.0, |r| r[h][i].times))).collect() });
+            let draws = by.each_ref().map(|b| standard_pack_draws(standard_rate, b));
+            for o in options.iter_mut().filter(|o| standard(o)) {
+                let Some((k, choose)) = o.key.as_deref().and_then(|k| pack_size(data, k)) else { continue };
+                // (a Mega's second pick not counted, only skipping instead of it: `pack_value_by`)
+                let (none, second) = if choose > 1 { (1.0, skip.max(1.0)) } else { (skip, 1.0) };
+                let picked = [0, 1].map(|h| picked_of_drawn(&draws[h], &by[h], k, shop_measure(1.0, 1.0, 0.0, none, 1.0)));
+                let long = |w: &Vec<f64>| none + w.iter().zip(&standard_long).map(|(w, l)| w * (l - none)).sum::<f64>();
+                o.long_mult = Some((long(&picked[0]) + long(&picked[1])) / 2.0 * second * price(o.cost));
+                let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len().max(1) as f64;
+                let mut added = AddedRounds::default();
+                if let Some(r) = now {
+                    (added.now, _, _) = on_picked(&picked, r);
+                    o.p_win = (o.p_win + mean(&added.now)).clamp(0.0, 1.0);
+                }
+                if let (Some(r), Some(h)) = (next, hz) {
+                    let (won, parts, times) = on_picked(&picked, r);
+                    (added.next, added.ahead) = (won, parts);
+                    o.next_p = Some((base_odds[h].0 + mean(&added.next)).clamp(0.0, 1.0));
+                    o.next_strength = Some(times);
+                }
+                o.rounds.added = Some(added);
+                o.say(&skip_note);
+            }
         }
         for o in options.iter_mut() {
             let size = o.key.as_deref().and_then(|k| pack_size(data, k));
@@ -3216,7 +3353,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                     extra_money.insert(label.clone(), -money);
                 }
                 options.push(ShopOption { then: None, waits: false, hold: None, offer: None, board: BoardChange::sale(run, &ctx.base, i, Some(lr)),
-                rounds: OptionRounds { now: st.rounds.clone(), next: hz.and_then(|h| odds.get(h)).and_then(|o| o.1.rounds.clone()), next_base: None, before: before.iter().map(|(p, st)| (*p, st.rounds.clone())).collect(), before_yours: false },
+                rounds: OptionRounds { added: None, now: st.rounds.clone(), next: hz.and_then(|h| odds.get(h)).and_then(|o| o.1.rounds.clone()), next_base: None, before: before.iter().map(|(p, st)| (*p, st.rounds.clone())).collect(), before_yours: false },
                     sell_index: Some(i),
                     sell_key: Some(sj.key.clone()),
                     key: Some(sj.key.clone()),
@@ -3391,7 +3528,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 let o = &options[k];
                 let stay = Stay::of(o);
                 // its own chance there: simulated (a joker bought, a sale, a pair, a voucher that
-                // changes the round), else read off its scores
+                // changes the round, a Standard pack's cards), else read off its scores
                 // against yours on your board's (`Scores`)
                 let strength = o.next_strength.unwrap_or(1.0);
                 let own = o.next_p.unwrap_or_else(|| scores.chance(strength));
@@ -3566,6 +3703,9 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 {
                     let on = (1.0 - save_now) / survive;
                     noise.add(ROUNDS, (on * slope_now.0, on * slope_now.1), won(r));
+                    if let Some(a) = o.rounds.added.as_ref().filter(|a| !a.now.is_empty()) {
+                        noise.add(ADDED_ROUNDS, (on * slope_now.0, on * slope_now.1), a.now.iter().copied());
+                    }
                     noise.add(SHOP_WALKS, (on * through[k], on * through[k]), walks[k][0].iter().copied());
                     // the blinds before it, a factor each of the survival before a save's
                     // rescue (`s`: the rescue lifts it to s + (1 − s)·save), on their rounds (round
@@ -3597,6 +3737,15 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                     match (&o.rounds.next, o.next_p) {
                         // your board's chance there
                         _ if on_board => noise.add(ROUNDS, on_chance, won(base)),
+                        // yours, and what it adds on rounds of its own: to the chance, and to the
+                        // strength in the long-run half of the rank (its square root)
+                        _ if o.rounds.added.is_some() => {
+                            noise.add(ROUNDS, on_chance, won(base));
+                            let a = o.rounds.added.as_ref().unwrap();
+                            noise.add(ADDED_ROUNDS, on_chance, a.next.iter().copied());
+                            let s = own_strength.max(1e-9);
+                            noise.add(ADDED_ROUNDS, (0.5 / s, 0.5 / s), a.ahead.iter().copied());
+                        }
                         // its own, simulated
                         (Some(r), Some(_)) => noise.add(ROUNDS, on_chance, won(r)),
                         // read off its strength on your board's scores: your chance's part and its
@@ -5043,8 +5192,12 @@ const HELD_BESIDE_PACK_NOTE: &str = "With a pack open, the cards you hold are ra
 /// Said where you hold a card in the shop or at a blind select (`rank_on_screen`)
 const HELD_NOTE: &str = "A card you hold is ranked against holding it, as you stay where you are either way: one found better used (a planet by 1%, another by 3%, and by more than the rounds' noise) is listed among the shop's options, above leaving; the others come after them, beside holding. Holding a card counts nothing for using it later, but for a money card held to a shop ahead (heuristic), and one that goes on cards in hand can't be used here: its row says what using it is worth.";
 
+/// Your chance at this ante's hardest round from which a Standard pack's card isn't simulated there
+/// (a budget: it could add 3 points at most), but at the win ante, where that round is all that's left
+const STANDARD_SURE: f64 = 0.97;
+
 /// Said where a Standard pack is on offer (`standard_pack_kinds`)
-const STANDARD_NOTE: &str = "A Standard pack is valued by its best card added to your deck, projected to Ante 8, or skipping it: the expected best of as many cards as the pack holds, at the game's odds (Enhanced 40%, a seal 20%, an edition 8%, more with Hone or Glow Up, each its own roll; a plain card by its rank, its suit as an average; an enhanced, sealed or edition card as an average over the 52 it can be, not the card you'd pick; one with two or three of them by the best of them, not all together: heuristic, reads low unless one of them costs your deck, as a Stone card's lost rank and suit can); the blinds ahead are played as on your board (one card more in your deck: heuristic), a consumable you hold that could go on the card isn't counted, nor a Mega pack's second pick (not modelled).";
+const STANDARD_NOTE: &str = "A Standard pack is valued by its best card added to your deck, projected to Ante 8 and played at this ante's hardest round and the next ante's boss, or skipping it: the expected best of as many cards as the pack holds, at the game's odds (Enhanced 40%, a seal 20%, an edition 8%, more with Hone or Glow Up, each its own roll; a plain card by its rank, its suit as an average; an enhanced, sealed or edition card as an average over the 52 it can be, not the card you'd pick; one with two or three of them by the best of them, not all together: heuristic, reads low unless one of them costs your deck, as a Stone card's lost rank and suit can); this ante's blinds before its hardest, and a hardest round you pass 97% of the time before Ante 8, are played as on your board (one card more in your deck: heuristic); a consumable you hold that could go on the card isn't counted, nor a Mega pack's second pick, nor by Ante 8 what the card adds to Hologram (not modelled).";
 /// How often the owner skipped a blind for each tag: (tag, blinds offered with it, skipped),
 /// from their saved history (2026-12-05: 421 Small and Big Blind selects in 53 runs whose choice
 /// the next save shows, 62 skipped). Read where playing keeps the Double Tags you hold for the
@@ -5260,6 +5413,9 @@ pub fn shop_pool(run: &RunState, data: &GameData) -> Vec<String> {
 /// (`money_value_with`)
 const ROUNDS: u8 = 0;
 const SHOP_WALKS: u8 = 1;
+/// The rounds what a Standard pack's cards add is told on (`added_card_rounds`): the same for
+/// every such pack in the shop
+const ADDED_ROUNDS: u8 = 2;
 
 /// The slopes of `f` at `x` (where it is `at`), a chance simulated on `n` rounds: down to two
 /// standard errors of `x` below it and up to two above (a standard error at least a round's
@@ -5900,7 +6056,7 @@ fn pair_options(ctx: &Ctx, lr: &value::LongRun, run: &RunState, data: &GameData,
             hold: None,
             offer: Some(first),
             tied: false,
-            rounds: OptionRounds { now: odds.get(round).and_then(|o| o.1.rounds.clone()), next: hz.and_then(|h| odds.get(h)).and_then(|o| o.1.rounds.clone()), next_base: None, before: before.clone(), before_yours: false },
+            rounds: OptionRounds { added: None, now: odds.get(round).and_then(|o| o.1.rounds.clone()), next: hz.and_then(|h| odds.get(h)).and_then(|o| o.1.rounds.clone()), next_base: None, before: before.clone(), before_yours: false },
             noise: Default::default(),
             vs_keep: None,
             beats_keep: None,
@@ -6552,7 +6708,7 @@ fn shop_options(
         let next = ctx.specs.iter().find(|x| x.horizon).map(|h| ctx.odds_one(&b, h, (ctx.opts.sims / 2).max(60)).1);
         // (this ante's blinds before its hardest round, for the ranking's survival)
         let before = ctx.before_odds(&b, &[], &[], &[], ctx.opts.sims).into_iter().map(|(p, st)| (p, st.rounds)).collect();
-        (p, st.mean / spec.start.target.max(1.0), next.as_ref().map(|n| n.mean), OptionRounds { now: st.rounds, next: next.and_then(|n| n.rounds), next_base: None, before, before_yours: false })
+        (p, st.mean / spec.start.target.max(1.0), next.as_ref().map(|n| n.mean), OptionRounds { added: None, now: st.rounds, next: next.and_then(|n| n.rounds), next_base: None, before, before_yours: false })
     });
     // (your board there, read by the planets alone)
     let next_base = ctx.specs.iter().find(|x| x.horizon && !planets.is_empty()).map(|h| ctx.odds_one(&ctx.base, h, (ctx.opts.sims / 2).max(60)).1);
@@ -6886,9 +7042,10 @@ fn shop_options(
             desc: None,
         });
     }
-    // Standard packs: valued by the run with their best card in your deck, with the packs' long
-    // values (`standard_long`); this ante's rounds played as yours (one card more in your deck:
-    // heuristic, `STANDARD_NOTE`)
+    // Standard packs: valued by the run with their best card in your deck, and by what it does at
+    // this ante's hardest round and the next ante's boss, beside the packs' long values
+    // (`standard_long`, `added_card_rounds`); this ante's blinds before its hardest round played as
+    // yours (heuristic, `STANDARD_NOTE`)
     for pk in run.shop.as_ref().map(|s| s.boosters.clone()).unwrap_or_default().iter().filter(|p| p.key.starts_with("p_standard")) {
         let Some((_, choose)) = pack_size(data, &pk.key) else { continue };
         out.push(ShopOption { then: None, waits: false, board: Default::default(), hold: None, offer: None, tied: false, rounds: OptionRounds { before_yours: true, ..Default::default() }, noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None,
@@ -6973,7 +7130,7 @@ fn shop_options(
         };
         let note = [stickers, Some(action).filter(|a| !a.is_empty()), c.note.clone(), later].into_iter().flatten().collect::<Vec<_>>().join(" · ");
         let from_pack = offer.from_pack;
-        out.push(ShopOption { then: None, waits: false, board: BoardChange::joker(run, &ctx.base, (j, *rental, *sells), c.sell_index, Some(lr)), hold: None, offer: Some(at), tied: false, rounds: OptionRounds { now: c.rounds.get(round).cloned().flatten(), next: ctx.specs.iter().position(|x| x.horizon).and_then(|h| c.rounds.get(h).cloned().flatten()), next_base: None, before: c.before.clone(), before_yours: false }, noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, survive: None, survive_next: None, flex: None, reach: c.reach.get(round).copied(),
+        out.push(ShopOption { then: None, waits: false, board: BoardChange::joker(run, &ctx.base, (j, *rental, *sells), c.sell_index, Some(lr)), hold: None, offer: Some(at), tied: false, rounds: OptionRounds { added: None, now: c.rounds.get(round).cloned().flatten(), next: ctx.specs.iter().position(|x| x.horizon).and_then(|h| c.rounds.get(h).cloned().flatten()), next_base: None, before: c.before.clone(), before_yours: false }, noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, survive: None, survive_next: None, flex: None, reach: c.reach.get(round).copied(),
             sell_index: c.sell_index,
             sell_key: c.sell_index.and_then(|i| run.jokers.get(i)).map(|j| j.key.clone()),
             label: {
@@ -14327,7 +14484,7 @@ mod tests {
             let marked = |m: &[(usize, f64)]| {
                 let mut v = vec![1.0; ks.len()];
                 m.iter().for_each(|&(i, x)| v[i] = x);
-                standard_pack_draws(r, &v)
+                standard_pack_draws(r, &v).into_iter().map(|(p, i)| (p, v[i])).collect::<Vec<_>>()
             };
             let at = |d: &[(f64, f64)], f: &dyn Fn(f64) -> bool| d.iter().filter(|(_, v)| f(*v)).map(|(p, _)| p).sum::<f64>();
             assert!((at(&marked(&[]), &|_| true) - 1.0).abs() < 1e-12, "the chances add to 1");
@@ -14343,13 +14500,24 @@ mod tests {
             assert!((best_of_drawn(&kinds, k, 0.0) - (2.0 - 0.9f64.powi(k as i32))).abs() < 1e-12);
         }
         assert!((best_of_drawn(&kinds, 3, 1.5) - (1.5 + 0.5 * (1.0 - 0.9f64.powi(3)))).abs() < 1e-12, "each at least the floor");
+        // one pick a pack: the kind worth most, at the chance a pack of k holds it and none better
+        let draws = [(0.8, 0), (0.1, 1), (0.1, 2)];
+        for k in [1, 3, 5] {
+            let (first, either) = (1.0 - 0.9f64.powi(k as i32), 1.0 - 0.8f64.powi(k as i32));
+            let w = picked_of_drawn(&draws, &[1.0, 2.0, 1.5], k, 1.0);
+            // (a card no better than skipping isn't picked)
+            assert!(w[0] == 0.0 && (w[1] - first).abs() < 1e-12 && (w[2] - (either - first)).abs() < 1e-12, "{k}: {w:?}");
+        }
+        let w = picked_of_drawn(&draws, &[1.0, 2.0, 1.5], 1, 1.8);
+        assert!(w[0] == 0.0 && (w[1] - 0.1).abs() < 1e-12 && w[2] == 0.0, "skipped where that's worth more: {w:?}");
+        let w = picked_of_drawn(&draws, &[1.2, 2.0, 1.5], 3, 1.0);
+        assert!((w.iter().sum::<f64>() - 1.0).abs() < 1e-12, "with every kind worth more than skipping, one is always picked: {w:?}");
     }
 
     #[test]
-    fn a_standard_pack_is_an_option_and_a_bigger_one_worth_no_less() {
+    fn a_standard_pack_is_an_option_and_its_card_is_played_at_the_rounds_ahead() {
         // Every pack on offer is an option ("unmodelled is reported as not modelled"): a Standard
-        // pack by the best of its playing cards added to your deck, or skipping it; free here, so
-        // the Jumbo's five cards are worth at least the normal pack's three
+        // pack by the best of its playing cards added to your deck, or skipping it (free here)
         let pack = |key: &str, name: &str| crate::save::ItemCard { key: key.into(), name: name.into(), set: "Booster".into(), cost: 0, edition: None, card: None, rental: false, eternal: false, perishable: None, ability: serde_json::Value::Null };
         let mut r = shop_run(&[("j_joker", None, None)], &[]);
         r.shop.as_mut().unwrap().boosters = vec![pack("p_standard_normal_1", "Standard Pack"), pack("p_standard_jumbo_1", "Jumbo Standard Pack"), pack("p_standard_mega_1", "Mega Standard Pack")];
@@ -14359,7 +14527,18 @@ mod tests {
         assert!(normal.note.is_empty() && jumbo.note.is_empty(), "{} / {}", normal.note, jumbo.note);
         assert!(mega.note.starts_with("counts your best 1 only"), "{}", mega.note);
         let (n, j) = (normal.long_mult.expect("valued"), jumbo.long_mult.expect("valued"));
-        assert!(n >= 1.0 - 1e-9 && j >= n - 1e-9, "skipping ×1.00 ≤ normal ×{n:.4} ≤ jumbo ×{j:.4}");
+        assert!(n >= 1.0 - 1e-9 && j >= 1.0 - 1e-9, "skipping ×1.00 at least: normal {n}, jumbo {j}");
+        let leave = a.options.iter().find(|o| o.kind == "leave").expect("leaving");
+        // its card is played at the next ante's boss: its own chance there, and what it adds, round
+        // by round, in the ranking's error
+        for o in [normal, jumbo, mega] {
+            let added = o.rounds.added.as_ref().expect("played on rounds of its own");
+            assert_eq!((added.next.len(), added.ahead.len()), (2 * ADDED_CARD_ROUNDS, 2 * ADDED_CARD_ROUNDS), "{}", o.label);
+            assert!(o.next_p.is_some() && o.next_strength.is_some_and(|s| s != 1.0), "{}: {:?} {:?}", o.label, o.next_p, o.next_strength);
+            // at this ante's hardest round too, unless your board is as good as sure of it
+            assert_eq!(added.now.is_empty(), leave.p_win >= STANDARD_SURE, "{}: {}", o.label, leave.p_win);
+            assert!(o.noise.parts.iter().any(|(set, r)| *set == ADDED_ROUNDS && r.iter().any(|v| v[0] != 0.0)), "{}: its card's luck is in its error", o.label);
+        }
         assert!(a.heuristics.contains(&STANDARD_NOTE));
     }
 
@@ -14397,6 +14576,60 @@ mod tests {
         assert!(reroll_usable(&picked, None, true), "the boss behind a picked Small Blind can still be rerolled");
         picked.screen = crate::save::Screen::SelectingHand;
         assert_eq!(to_play(&picked), ["Big", "Boss"]);
+    }
+
+    #[test]
+    fn at_the_win_ante_a_standard_packs_card_is_played_at_its_hardest_round_alone() {
+        let pack = crate::save::ItemCard { key: "p_standard_normal_1".into(), name: "Standard Pack".into(), set: "Booster".into(), cost: 0, edition: None, card: None, rental: false, eternal: false, perishable: None, ability: serde_json::Value::Null };
+        // (a board that sometimes gets through, and one that's sure to)
+        for (jokers, sure) in [(vec![("j_joker", None, None)], false), (vec![("j_cavendish", None, None), ("j_duo", None, None), ("j_joker", None, None)], true)] {
+            let mut r = shop_run(&jokers, &[]);
+            r.win_ante = r.ante;
+            r.shop.as_mut().unwrap().boosters = vec![pack.clone()];
+            let a = analyze(&r, GameData::bundled(), None, &quick());
+            let get = |kind: &str| a.options.iter().find(|o| o.kind == kind).expect("an option");
+            let (o, leave) = (get("pack"), get("leave"));
+            assert_eq!(leave.p_win >= STANDARD_SURE, sure, "{}", leave.p_win);
+            let added = o.rounds.added.as_ref().expect("played on rounds of its own");
+            assert_eq!((added.now.len(), added.next.len()), (2 * ADDED_CARD_ROUNDS, 0));
+            assert!(o.next_p.is_none() && o.next_strength.is_none(), "{:?} {:?}", o.next_p, o.next_strength);
+            // its chance is your board's and what the card adds on those rounds
+            let adds = added.now.iter().sum::<f64>() / added.now.len() as f64;
+            assert!(sure || adds != 0.0);
+            assert!((o.p_win - (leave.p_win + adds).clamp(0.0, 1.0)).abs() < 1e-9, "{} against {} + {adds}", o.p_win, leave.p_win);
+        }
+    }
+
+    #[test]
+    fn a_standard_packs_card_is_picked_on_one_half_of_its_rounds_and_valued_on_the_other() {
+        // two kinds, each half picking another one; what they add is told apart by half and kind
+        let kind = |times: f64, won: f64| CardRounds { times, parts: vec![times; 2], won: vec![won; 2] };
+        let rounds = [vec![kind(1.1, 0.1), kind(1.2, 0.2)], vec![kind(1.3, 0.3), kind(1.4, 0.4)]];
+        let (won, parts, times) = on_picked(&[vec![1.0, 0.0], vec![0.0, 0.5]], &rounds);
+        // (the first half's rounds on the second half's pick, half the time none, and the reverse)
+        assert_eq!((won, parts), (vec![0.1, 0.1, 0.3, 0.3], vec![0.6, 0.6, 1.3, 1.3]));
+        assert!((times - (1.1 + 1.3) / 2.0).abs() < 1e-12, "{times}");
+    }
+
+    #[test]
+    fn a_standard_packs_card_counts_for_the_jokers_that_count_your_deck() {
+        // Stone Joker: +25 Chips for each Stone card in your full deck, drawn or not. On the same
+        // deals a Stone card is worth more beside it than on the board without it
+        let kinds: Vec<PackKind> = standard_pack_kinds(1.0).into_iter().filter(|(_, c)| c.iter().all(|(_, c)| c.enhancement == Some(crate::model::Enhancement::Stone))).collect();
+        assert_eq!(kinds.len(), 1);
+        let times = |key: &str| {
+            let r = shop_run(&[(key, None, None)], &[]);
+            let (data, fresh_deck) = (GameData::bundled(), fresh_deck_of(&r));
+            let start = RoundStart { hand: vec![], deck: fresh_deck.clone(), hand_size: 8, hands: 4, discards: 3, scored: 0.0, target: 1e9, fresh: true, blind: String::new(), disabled: false, juggle: 0, ordered: false, ..upcoming_spec(&r.blinds[0], &r, &fresh_deck, 0).start };
+            let spec = Spec { label: "Next: Big".into(), blind_key: "bl_big".into(), blind_name: "Big Blind".into(), start, horizon: false };
+            let ctx = Ctx { run: &r, removal_rank: Default::default(), next_bosses: Default::default(), reroll_into: Default::default(), arrange: false, orders: Default::default(), data, base: Board::from_run(&r, data), specs: vec![], ahead: vec![], before: vec![], fresh_deck, opts: quick() };
+            let [a, b] = added_card_rounds(&ctx, &spec, &kinds);
+            (a[0].times + b[0].times) / 2.0
+        };
+        // ... and Hologram grows by it, X1 to X1.25
+        let (stone, hologram, plain) = (times("j_stone"), times("j_hologram"), times("j_joker"));
+        assert!(stone > plain + 0.1, "beside Stone Joker {stone}, without {plain}");
+        assert!(hologram > plain + 0.15, "beside Hologram {hologram}, without {plain}");
     }
 
     #[test]

@@ -48,6 +48,7 @@ What's left of gap 16: rent and debt in the long run's money model, and the mone
 The shop judge commits full-row Judgement/Wraith/Soul sales instead of peeking
 Fix-forward after 240471b: the shop judge's last illegal uses, and two comparisons that aren't choices (gap 32)
 Gros Michel's break in the long run, and the Cavendish it lets into the shops: measured, nothing built
+What's left of gap 10: Standard packs against the owner's, and one pack valuation
 What's left of gap 32: a card you hold told from holding it, in the shop and at a blind select
 Gap 39 (j): a skip with the ante nearly lost either way (it plays, keeping the shop)
 Gap 30: the dollar's weight in Best play, measured
@@ -258,29 +259,6 @@ Not in this card: the Challenge Decks, and other stakes ("The bot at Red Deck Wh
 
 Done = the table, a clean run on each deck, each missing rule fixed or shown as `not modelled`, and README saying which decks were checked.
 
-## What's left of gap 10: Standard packs against the owner's, and one pack valuation
-
-Where: any (the owner's saved shops)
-
-_Moved up 2026-12-23 by the direction check: the owner opened 93 of the 238 Standard packs offered, the advice ranks one clear of keeping the money in none of the 12 fixtures offering one: a place where a better player and the advice part. Step 1 is a measurement._
-
-_Found 2026-11-23 by "A Standard pack in the shop is an option: valued, or shown as not valued" (a9dc446). Every Standard pack in the shop is now an option, valued by its best card by Ante 8 or skipping it (docs/design.md gap 10). Left there: (a) whether that reads them low: the owner opened 93 of the 238 offered, while the advice ranks one clear of keeping the money in none of the 12 fixtures offering one (above leaving but tied in 5), and the register's known errors read low (a card's modifiers not added together, its rank and suit averaged); (b) `Spending` (the money past the cap) counts a Standard pack as 0 (the register's row; "What's left of gap 36 (a)" item (a) also reads `Spending`: whichever runs first takes it); (c) the Standard Tag's pack isn't valued; (d) one pack valuation for shop packs, tags and the open pack (a tag's pack still has its size in code); (e) Hone's and Glow Up's own value counts the editions of shop jokers only, not those of a Standard pack's cards. Changes valuation._
-
-Worth: (a) 238 of the owner's 540 shop visits offer a Standard pack; how often the advice agrees with the owner's opening it: not measured, step 1 measures it. (b)-(e): not measured.
-
-Background:
-```
-balatro-advisor (Rust, this folder): docs/design.md gap 10 and the register rows "A shop's Standard Pack" and "Spending"; advise.rs `standard_odds`, `standard_pack_kinds`, `standard_pack_draws`, `best_of_drawn`, `pack_value_by`, `pack_size`, STANDARD_NOTE; advise/value.rs `Spending`; choices.rs reads a pack bought in the shop (`Choice::Buy { item: "pack" }`), `balatro-advisor overrides`.
-```
-
-Prompt:
-```
-1. Measure (a) first: on a sample of about 20 of the owner's shops offering a Standard pack (`overrides`, or `analyze --file`), the owner's choice against the advice's rank of the pack and of leaving.
-2. If the advice reads them low where the owner opens them, diagnose which assumption does it (CLAUDE.md "Refining the advice"), and fix that stage generally; else record the agreement in gap 10 and take (b)-(e) by their worth.
-3. Prove it per CLAUDE.md step 4, reviewer, record (gap 10), commit and push. Amend this card with what's left.
-
-Done = (a) measured and acted on; the rest left here or closed.
-```
 
 ## What's left of gap 7
 
@@ -291,6 +269,8 @@ _Moved up 2026-12-23 by the direction check: another seed changes the first buy 
 The joker pool's rounds put more error in a rank than By Ante 8's do (docs/design-history.md H97). Whether more of them pay isn't measured. Two leads, apart: (a) a pool joker's chance (60 rounds, 300 if refined) is set against your board's on 300 without pairing (`measured_p`, read by `Kept::of`, `expected_best`, skip-or-play); a screened tarot's change is read on its own rounds and added to your board's (`odds_at`): do the same for the pool, at next to no time. (b) A joker counts as no help below 3 wins in its rounds (`three_wins`), so at 5% if only screened and 1% if refined: read that on the paired difference. Then see whether the screen needs more depth. Measure with `money_finds` and H97's reference (scripts: the fixtures' `reviews/half-budgets-2026-12-23/`), and judge the moved picks.
 
 _Amended 2026-12-21 by "Tarots and spectrals that shape the deck toward one hand", corrected 2026-12-22: a lead to test, not a fix to build: the odds of a tarot or spectral on offer are read on 150 rounds as they come (advise.rs `tarot_values`, `full` in `TarotBudget`), and their luck moves picks: on 36 of the owner's packs another card led in 5 than at 2,400 rounds, 0.5% of the best rank a pack lost on average. First sort the moved picks by kind (which kind the 5 were isn't known): between a tarot and skipping or a money card, or between two tarots. For the first kind, test pairing this ante's chance as `odds_at` does a screened tarot's: its change on its own 150 rounds against your board's on the same 150, on top of your board's 300 (`base_odds`). It costs next to nothing, but moves every tarot by the same points, so it can't settle two tarots, and the 300-round run, already on your board's rounds, lost 0.4%. Leave the next ante out of it: a tarot there is already read against your board on the same rounds (`reach_now`), and `base_odds` has only 100. For the second kind, more rounds for the close options only (a race) or for all (600: +14% on the one pack timed, over `tools/timing.py`'s 10% limit, so the commit says what it buys). Judge every variant against one reference: many rounds, the same ones for every option, skipping included, on a seed no variant used; the 2,400 of 2026-12-21 were neither. A change of the deck's length (The Hanged Man, Cryptid) doesn't pair (below). Measure the time and the picks on packs, in shops with a tarot or spectral on offer (382 of the owner's 2,104 readable saved shops; 643 with those holding one) and on held ones in a blind (288 of 2,423 hands): they read the same budget. Numbers and what's wrong with them in docs/design.md gap 7, scripts in the fixtures repo's `patches/deck-shaping-count-2026-12-21.py`._
+
+_Amended 2026-12-24 by "What's left of gap 10: Standard packs against the owner's": how often the 3% margin alone holds back an option ranked above leaving, over the bot's stored advice (56 runs: 48 on 56b00e3, 6 on 412d099, 2 on 0e95d7f): 115 of 673 shop visits, 2.1 a run (69 rerolls, 13 Celestial, 9 Standard Packs, 24 others), up to 5.3% of rank a run if every gap were real. An upper reading: the best of several near-ties is biased up. Script: the fixtures' `patches/gap10-standard-2026-12-24/margin_cost.py`. A Standard Pack's luck at the blinds ahead is in the noise since docs/design-history.md H119, and short by about as much as other packs': BAVANG10-9 a4-r11 stood −11.6% to +16.1% against leaving on six seeds, its error read at 3 to 7% down and 4 to 13% up (an earlier pick rule's runs)._
 
 _Amended 2026-11-23 by "A Standard pack in the shop is an option" (a9dc446): gap 7 now also names a deck change of another length (a Standard pack's card, Cryptid, Hanged Man), which isn't paired with your deck (`sim::shuffle` over 53 cards shares no order with 52). The long value has no error term in the ranking's noise (`noise` empty on a Standard pack), and a pack's floor at skipping makes its luck one-sided: under 1% where no card matters (worked out, not measured). Measured on the first, sampled version only: plain cards within 1% of ×1.00 on two boards, 0.98–1.10 on one with rank and suit jokers (part real); the modified kinds, now averaged over 52 fronts, not measured._
 
@@ -651,6 +631,26 @@ Worth: small in count. On the raised blind (I6XKKH65 a5-r11, $7) it decides 2 of
 (d) The moves shown beside the pick show their chance on fewer rounds where they were dropped early, so a worse move can read 100% beside a 94% pick (GA74B7U3 a5-r12, the quick pass): the page could leave the number out or play those moves on.
 
 Changes the advice (Best play's goals) but for (d), the page's text. Test level 1.
+
+## What's left of gap 10: one pack valuation
+
+Where: any
+
+_In play: a pack is worth the same whether you see it in the shop, get it from a tag or have it open._
+
+Worth: not measured as picks moved. The open Standard pack's picks and the tarot packs' chances below are the two likeliest to move one.
+
+The owner's "we dont want to value them in 2 places?" (`docs/owner-view.md`). Left, most worth first: (a) a card picked from an open Standard pack counts at this ante's blinds and By Ante 8, not at the next ante's boss, where the same card in the shop's pack now does (docs/design-history.md H119), so a pack can be bought for a card the open pack's list doesn't put first; and at this ante's blinds it's played without counting it for the jokers that count your deck's cards (Steel Joker, Stone Joker, Erosion, Driver's License), nor Hologram grown by it (`with_card`; `added_card_rounds` does both). By Ante 8 neither counts what a card adds to Hologram (`grow_antes`: +X0.25 an ante whatever you take). One function for both, with the shop's. (b) An Arcana, Spectral or Celestial Pack's chance at the next ante's boss is read off its scores there, which for one playing card at this ante's hardest round came out 0.3 to 4.5 times its size (H119; not measured for these packs), and its best card is picked and valued on the same rounds. Measure it on their cards first. (c) A shop pack, a tag's pack and an open one valued by one function (a tag's pack still has its size in code; the Standard Tag's pack isn't valued, which is (d) of "Anaglyph Deck: the rest of what its tags do"). (d) `Spending` counts a Standard pack as 0: counted, no first pick moved on 12 shops holding $58-169; money still flowing in below the cap not measured. (e) Hone's and Glow Up's own value leaves out a Standard pack's cards' editions: payable in 25 of the bot's shops, never clear of leaving, within 5% in 7. (f) The shop judge can't play a Standard pack, so H119's moved picks have no verdict. Scripts: the fixtures' `patches/gap10-standard-2026-12-24/`. Test level 1.
+
+## Packs at Ante 8: the owner opens them, the advice leaves
+
+Where: any (Ante 8 shops)
+
+_In play: in the last shops of the run, whether to put the money left into packs._
+
+Worth: a lead, not a diagnosis. The owner opened 43 of the 50 packs of any kind they could pay for at Ante 8 (at the visit's first save; 11 runs); the bot's advice put leaving first on all 21 of its saved Ante 8 shop visits (8 runs), 15 of them with a pack it could pay for.
+
+Most of those bot boards stood above 90%, where little more is needed; 4 of the 15 stood under 30%, one of them holding $103 at 3%. Look at those first: does the pack's best card, at the win ante's own rounds, lift the chance by more than the advice says (docs/design-history.md H119)? Money has no later use there. Scripts: the fixtures' `patches/gap10-standard-2026-12-24/ante8.py`. Test level 1, then 3.
 
 ## The tip "Use Immolate before The Hermit" where Immolate can't be used
 
