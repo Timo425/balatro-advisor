@@ -234,6 +234,10 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
   - [H1](#h1) 2026-10-11 (gap 1): the search budget halves the moves instead of
     cutting to 48.
 - *Bosses and the round's start:*
+  - [H124](#h124) 2026-12-25 (gaps 15, 28): a strong board that draws the one boss it can't beat is
+    rare (8 of 259 antes; 3 of the 45 deaths from Ante 2 on, 6 by a looser cut) and 5 of the 8 got through: left as it is. Three
+    faults in how bosses are read are cards: The Serpent's 3-card draws (shown at about twice what the boards were worth), Crimson
+    Heart read at 0%, the bosses the bot has met still in the next ante's pool.
   - [H108](#h108) 2026-12-24 (gap 15): under The Hook Best play shows one card
     order good for whichever 2 cards it takes; before, the costliest pair's, up to 9% short on
     the owner's hands there.
@@ -4088,6 +4092,86 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   careful player do it added little but on one, V7Q6FBFM), and hands over 12 cards keep the old choice.
   A what-if chain through The Mouth shares its deals too, read in the code only: no test plays one.
   Scripts and outputs: the fixtures repo's `patches/mouth-lock-2026-12-24/`.
+
+### H124
+
+- **Measured 2026-12-25, nothing changed in the advice** (gaps 15 and 28; a cloud VM, the code at 7274d2c reading
+  the saved screens): boards that meet a boss that doesn't suit them, and whether the advice could handle it
+  better. **The answer: leave it as it is.** A strong board seldom draws the boss it can't beat, 5 of the 8 that did got
+  through that ante all the same (3 of 6 by seed), and counting the bosses still to come wouldn't have bought differently. Most runs die weak against any boss. The few strong boards that do
+  die mostly die this way. On the way three faults turned up in how bosses are read, each now a card (The Serpent, Crimson Heart, the
+  bosses the bot has already met).
+  *How.* The three Gold batches (the bot 412d099, Nano cd39904, Sonnet 27ad520: 74 finished runs, 64 lost, 1
+  stopped on an error; 59 have their saves here, 51 of them lost). The board at each ante's first screen (its boss just drawn) and at its
+  last, arranged as the advice does, 100 rounds against every boss the ante could have drawn. The runs share 25 seeds and a seed's
+  bosses are the same in all three, so counts are given by seed and ante too.
+
+  | from Ante 2, the board at the ante's first screen | antes | seed-antes | died in that ante | the boss's read, first screen → last |
+  |---|---|---|---|---|
+  | the boss drawn 30% or less, the others 60% or more on average: the wrong boss | 8 | 6 | 3 | 8% → 70% |
+  | the boss drawn 30% or less, the others 30-60% | 11 | 6 | 3 | 10% → 55% |
+  | the boss drawn 30% or less, the others too: a weak board | 71 | 47 | 34 | 6% → 50% |
+  | 30-70% | 44 | 32 | 4 | 48% → 90% |
+  | 70% or more | 125 | 67 | 1 | 94% → 97% |
+
+  *Where the line is drawn matters.* Called strong at 60% against a plain boss (2× target, no rule) instead of against the others' average, it is
+  17 antes (11 seed-antes) with 6 of the 45 deaths. Either way it is most of how strong boards die: 3 of 5, or 6 of 8.
+  The owner's runs met the wrong boss (the first line) in 1 of 178 antes, 223 older bot runs (many commits, 50 rounds) in 16 of 775
+  (8 seed-antes; 3 died there, against 166 in the 312 antes with a weak board).
+  *The board that lost,* at its last screen, on the 51 lost runs with saves: 22 weak against a plain boss too
+  (under 40%), 6 beaten by a Small or Big Blind, 15 lost from 60% or better (6 at Ante 1, 2 at The Serpent, which reads far too high), 2
+  in between, 3 beaten by the boss's rule alone (The Pillar twice, The Needle) and 3 by its bigger target alone (Violet Vessel).
+  *What separated the 8* isn't settled: by seed and ante 3 got through and 3 died, and four of the five that got through are BAVANG17. All but one bought
+  something that helped: Green Joker, twice with Photograph, for The Order at The Mouth (BAVANG17), Ramen and Burglar at The Wall (to 81-100% at the last screen);
+  Swashbuckler at The Psychic (BAVANG04, 0 → 70%, lost); Acrobat and Hit the Road at Violet Vessel (BAVANG07, 0 → 21%).
+  Money didn't part them ($12-22 on the first screen, against $14, $27 and $119 for those that died), nor eternals (2-3 against 0, 3 and
+  0). BAVANG02's death is Nano's own: it skipped the Big Blind where the advice said play, 96% against 9% to get through the ante.
+  **The leads, one by one.**
+  - *Does the advice find the way out?* No better one was found on its own screens. In the batches' saved advice the first option you could pay for gave up over 5
+    points of this ante's chance against another in 5 of the 86 shops of those 8 antes, about three times as often as elsewhere (38 of
+    1,820), each of the 5 for a better next ante or long run. Lines it doesn't list weren't searched for.
+  - *An eternal the boss switches off* (its board scores 20% more with it than without against a plain boss, under a quarter of that here): one ante of 259, BAVANG04's Half
+    Joker at The Psychic. Five more had such a joker that could be sold, and all five got through.
+  - *Counting every boss still to come:* with each of the long run's rounds played under the rule of a boss still to come, more
+    than the game would, no first choice moves in 48 shops of Antes 2-6 (the owner's and 412d099's, `--budget small`), and an option's
+    By Ante 8 moves by 0.4% in the median, 3.9% at the 90th percentile. None in 48 fits a true rate of up to about 6%.
+  - *Is the mix of bosses the next ante can have read fairly?* On average: 58% on the last screen before an ante, 57% for the same boards against the boss then
+    drawn. Its pool is wrong for the bot, though: its saves (Steamodded) keep `bosses_used` in a nested table that `save.rs` doesn't read, so
+    bosses the run has met stay in it (22 at Ante 5 where the game has 18). The owner's saves are read right. The counts here leave those bosses out; in the bot's
+    own shops leaving them out moves 2 first choices in 23, one of them by more than a tie (BAVANG04 Ante 3, leaving to The Trio).
+  - *A board that fell for another reason:* of the 8 antes that read 60% or better before and 30% or less against the boss drawn, 3 had a perishable
+    joker with one round left that ran out in between (BAVANG24's Blueprint, BAVANG21's Blackboard, BAVANG19's Holographic Egg). The advice still counts
+    it in full for the next ante (82%, 100% and 76%, analysed again on 7274d2c at the bot's settings, the bosses met still in the pool). That is gap 28; BAVANG21's is one of the 8 in the table. Over all 259 antes the
+    board stood 30 points or more weaker than on the screen before, against the same boss, in 6, with a joker that ran out, faded or broke in each; one died there.
+  - *Skipping into a boss it can't beat with the money unspent* (BAVANG24 with $127): already changed since these
+    batches ([H106](#h106)).
+  - *Better play:* over the 395 boss blinds played, Best play's chances at its first move add up to 341, and 339 were won. Three bosses are off by
+    more than 2, and hide in that sum: The Serpent (7 met, 4.8 shown, 2 won), Crimson Heart (3 met, 0.0 shown, 3 won) and The Psychic (15 met, 13.9 shown,
+    11 won). The Psychic's rule is simulated, and three of its four losses are one game, BAVANG15's Ante 1, played alike in all three batches and lost from 82%: nothing
+    there points past luck. The other two have rules the simulation leaves out. BAVANG24's Straights at The Water, the card's case, lost from 62% (The Water: 13.9 shown, 14 won of 16).
+
+  **The Serpent.** After a play or a discard the game draws exactly 3 cards, whatever the hand holds (state_events.lua
+  `G.FUNCS.draw_from_deck_to_hand`). The page says that isn't simulated; how much it matters is new. The simulated round refills the hand, so the advice throws 5 and gets
+  3 back: BAVANG05 (Sonnet, shown 97%) played 5 and 5 and went on with 6 and then 4 cards. One card thrown makes the hand grow by 2: the owner went from 8 to 10 that
+  way (2BTAA2XK Ante 6). On the 7 saved boards that met it, 60 rounds each, the simulated player with each move weighed on 20 futures (the oracle, a few small
+  plays and discards added on every side):
+
+  | wins on the 7 boards | the hand refilled | 3 cards drawn, futures that refill (today) | 3 cards drawn, futures that know it |
+  |---|---|---|---|
+  | summed | 4.5 | 2.2 | 3.3 |
+  | BAVANG05, Sonnet / Nano / the bot | 75 / 85 / 37% | 20 / 27 / 2% | 53 / 60 / 5% |
+  | BAVANG11, Sonnet | 53% | 7% | 17% |
+  | BAVANG03, Nano / the bot / Sonnet | 98 / 100 / 5% | 68 / 100 / 0% | 95 / 100 / 0% |
+
+  Today's reading fits what happened (2 won). So the fix is worth about 1 win in those 7, not the 5 runs lost there: they came to it weak (15% or less on average
+  against the ante's other bosses at its first screen). It isn't Best play itself, so this is an estimate.
+  **Crimson Heart** disables one joker at random and picks another after each hand (blind.lua `Blind:drawn_to_hand`). BAVANG06 met it at Ante 8 in all three batches: 100% on the last
+  screen before it (the bot, Sonnet), 0% at the first move, and won each time. Nothing in the engine or the simulated round knows its rule, so the joker the save shows disabled likely stays so
+  for the whole round: without Photograph or Hanging Chad those two boards read 0-5%. A hypothesis, from one seed: which joker was disabled there isn't saved. The owner's three hands at it (A7LD1T91) show the disabled joker change from hand to hand.
+  *What it can't show:* the 34 seed-antes from Ante 2 on that the batches died in hold 3 with a wrong boss, too few to tell one way out from
+  another. The bosses' rules the simulation leaves out (the final ones' most of all) are read as plain targets, so a bad match
+  with one of those is counted as none. What strength is given up for the bosses' mix wasn't measured.
+  Scripts, rows and the scratch code: the fixtures repo's `reviews/boss-fit-2026-12-25/deeper/`.
 
 ## The parity tier's first run
 

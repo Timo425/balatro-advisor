@@ -435,41 +435,6 @@ A "this advice looks wrong" button beside Best play and the shop ranking, with a
 
 Done = that works, `cargo test` and clippy clean, the owner has tried it in a run, README's page section and docs/design.md (if the replay test's rule changed) updated, committed as `tools:`.
 
-## Boards that meet a boss that doesn't suit them: how could the advice handle it better? (an analysis)
-
-Where: any (saved shops and blinds, the runs' logs; no game needed)
-
-_In play: a board that looks strong meets a boss whose rule takes away what it lives on, and there's little left to change._
-
-The problem. A strong board mostly works against any boss, but bosses differ in what they take away (discards, short hands, a suit, face cards, all but one hand) or only ask for far more points (The Wall, Violet Vessel), and which one comes is known only when its ante starts. A good player keeps room to adjust: a slot that can change, a second way to score, money or a reroll.
-
-The trap (the owner, 2026-12-25): "trying to plan too much around different situations, when sometimes the[] answer is just playing a bit better or doing certain things a bit better". Strength given up for a boss that may never come is paid in every other round. "Leave it as it is" is a fine answer.
-
-Three cases, Sonnet over the advice at 27ad520 (`bot-colab-split-27ad520-b2/shops/`):
-- BAVANG04: Obelisk and Half Joker, both eternal, taken at Ante 2 on the advice, beside an eternal Burglar. Read at 94% over the bosses Ante 5 could have; it was The Psychic (5-card hands only), and the read fell to 0; it lost. The bot (412d099) met it with three eternals too, ones that work there, and Card Sharp, which Sonnet's run had sold on the advice; it won. So what was in the slots mattered, not only how many were stuck.
-- BAVANG24: a board built on The Order and levelled Straights met The Water (no discards) at 66% and played no Straight in four hands.
-- BAVANG17 Ante 8, Violet Vessel: just too many points ("Skip both blinds to keep the Juggle Tags for the boss").
-
-How common, in three batches (412d099, cd39904, 27ad520 with 21 seeds; `reviews/boss-fit-2026-12-25/`):
-
-| the read of the next boss, on the ante before | antes | the run died in that ante |
-|---|---|---|
-| 80% or better | 163 | 7 |
-| between | 92 | 11 |
-| 20% or less | 73 | 38 |
-
-Of the 163, 11 (on 7 seeds) fell to 20% or less once the boss was drawn, 5 of the 7 deaths among them; five of the 11 only met a bigger target. So falling from safe is rare, but it's most of how safe-looking runs die; most runs die already weak. Not checked: 7 lost runs that fell to 20% or less from 21-79%; matches that cost a run less visibly; what strength was passed up for the bosses' mix.
-
-Today the next ante's boss is read as a mix of all it can be, each with its target and, but for a few, its rule (gap 15); once it's known, shops, skips and the boss reroll are read against it. Past the next ante no boss's rule counts (`long_spec`).
-
-Leads, not steps: what the runs that got through a bad match had (money, a slot that could change, a tag, a reroll, or just better hands); whether the advice finds the best way out in the shops left once the wrong boss shows; whether an eternal that some bosses switch off is priced as the slot it costs ("What's left of gap 27's eternal slot"); whether counting every boss still to come would change what it buys; whether Best play could have won these blinds more often.
-
-Related: "What's left of gap 13 (a)", "The bot rerolls the boss where the advice says". By Ante 8 read against the final bosses was measured and not built (H100).
-
-Worth: the count above.
-
-Done = a short written answer, an entry in docs/design-history.md with the gap it belongs to saying the result, also when it is "leave it as it is": what separates these runs, which of it the advice could do better, each with how often it comes up and what it might be worth. What's worth building becomes a card of its own; the rest is closed with the reason. No rule for a single joker or boss.
-
 ## Found along the way
 
 _Parked follow-ups ("Where it goes" above): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
@@ -500,6 +465,57 @@ What's wrong: a hand of your most played type sets your money to $0 (blind.lua `
 2. Fix the side that is wrong: the hand played there, or the money the shop before it keeps. docs/workflow.md step 4.
 
 Done = the money The Ox takes is counted where the shop and the hand are chosen, or closed with the numbers.
+
+## The Serpent draws 3 cards after every play or discard: the advice plays it as if the hand refilled (gap 15)
+
+Where: any
+
+_In play: at The Serpent the page says to throw 5 cards, 3 come back, and a few moves later the hand is 5 or 6 cards wide with nothing to play. A strong player throws or plays one card there and holds more than before._
+
+Worth: about 1 win in 7 of the boards that meet it: on the 7 in the three Gold batches (412d099, cd39904, 27ad520; 3 of the 25 seeds) the advice showed 4.5 wins; with the game's draw today's play wins about 2.2 (they won 2), and moves weighed on futures that know the draw 3.3 (docs/design-history.md H124). It can come from Ante 5 on, about 1 boss in 18 an ante. The shops before it are misled too: a board shown at 82% stood at about 25%, and that run died with $37 unspent.
+
+What's wrong: state_events.lua `G.FUNCS.draw_from_deck_to_hand` draws exactly 3 (or what the deck has) once a hand was played or a discard used, whatever the hand holds, under its size or over it; the first deal is a normal one. The simulated round fills the hand to its size (`sim.rs` `draw`, called in `play_round` after a play and a discard, and through `RoundStart::first_fill` after the first move of `round_after`), so the shown chance, the shops' read of this boss and of the next ante's mix, and Best play's race all count cards that never come.
+
+1. The draw as the game makes it, in both places: this alone gives Best play's race the right futures (the scratch: the fixtures repo's `reviews/boss-fit-2026-12-25/deeper/scratch.patch`, `redraw_to`). Check it against the game's own steps (the parity tier). A hand over its size: what reads `hand_size` as the cards held (`ALL_MOVES_MAX`, the big-hand moves).
+2. Then what the simulated player's own estimates count on a refill: the digs' odds (`aims`, `chase`), later hands (`playing_on`). Only if the player bench on boards at The Serpent shows it leaves points.
+3. `unmodelled_boss` and `pool_unmodelled` stop naming it. Fixtures: the owner's three (2BTAA2XK Ante 6, where one discarded card took the hand from 8 to 10; LK1JWUX3 Ante 7; Q84UC3NR Ante 5) have their hands saved; the bots' folders hold only the blind select.
+
+Test level: docs/workflow.md step 4; the history check on `BAV_HOLDS=bl_serpent` (3 of the owner's runs met it).
+
+Done = the simulated round draws as the game does there, the 7 boards' shown chance near what the bench plays, Best play judged better or level on them.
+
+## The bot's saves: bosses it has already met stay in the pool the next ante's boss is drawn from
+
+Where: any
+
+_In play: nothing on the owner's page. The bot's next-ante chances count bosses that can't come again until the rest have._
+
+Worth: every bot run: 338 of 338 saved bot folders are read this way, none of the owner's 53. Leaving the met bosses out moves the average over the others by more than 3 points on 34 of 775 antes of older bot runs and 12 of 259 of the three Gold batches'. In 23 of the batches' shops at Antes 3-6 (`--budget small`) 2 first choices move: BAVANG04 a3-r5-022, leaving to The Trio, ahead by 17%, and BAVANG13 a4-r9-037 by 2%, a tie. A boss reroll's pool is wrong the same way.
+
+What's wrong: Steamodded keeps `GAME.bosses_used` as `{boss = {...}, small = {...}, big = {...}}`; `save.rs` reads the flat table of the unmodded game, so it gets `boss: 0, small: 0, big: 0` and every boss counts as never drawn. `boss_pool` (`advise.rs`) then keeps them all: 22 at Ante 5 where the game has 18. No boss came twice in any of the three batches' 59 saved runs.
+
+1. Read the nested `boss` table where it's there, the flat one otherwise; a test on a line of each kind. The scratch: `BAV_NEST` in the fixtures repo's `reviews/boss-fit-2026-12-25/deeper/scratch.patch`.
+2. The other `GAME` tables `save.rs` reads: does Steamodded nest or rename any?
+3. The snapshot moves only on fixtures from the bot's saves; every moved pick explained (docs/workflow.md step 4).
+
+Done = a bot save's pool is the game's.
+
+## Crimson Heart: the joker it has disabled stays disabled for the whole simulated round (gap 15)
+
+Where: any
+
+_In play: at Ante 8's Crimson Heart the page shows about 0% with a board that wins, and picks its plays from that._
+
+Worth: 1 of the 5 last bosses, so about 1 in 5 of the runs that reach Ante 8. In the three Gold batches one seed met it, BAVANG06, 3 times: 79-100% before the blind, 0% at the first move, won each time (H124). Two older bot runs (A7LD1T91, BAVANG05) lost to it. Whether a play chosen on the wrong number loses such a blind: not measured.
+
+What's wrong, a hypothesis: the game disables one joker at random and after each hand re-enables it and picks another (blind.lua `Blind:press_play`, `Blind:drawn_to_hand`). Nothing in the engine or `sim.rs` names `bl_final_heart`, so the joker the save shows disabled would stay so all round. Without Photograph or Hanging Chad BAVANG06's two saved boards read 0-5%, without another joker 11-100%; which was disabled there isn't saved, and Nano's board, also at 0%, ended with neither.
+
+1. Show it: the owner's three hands there (A7LD1T91 a8-r22) have Swashbuckler, then Bull, then Business Card disabled; read each with the saved joker disabled, with another and with none. For a board that reads 0%, a native run on BAVANG06.
+2. Then its rule in the simulated round, as docs/design.md gap 15 sets out for the press-play step: one joker disabled, another after each hand, the parity tier's known difference gone.
+
+Test level: docs/workflow.md step 4, on the states that meet it.
+
+Done = the rule simulated, or the cause found to be another and written in gap 15.
 
 ## A planet you hold ties with holding it
 
@@ -1371,7 +1387,7 @@ Parked on the owner's word (2026-12-03: "only if picks move"). Comes back when a
 
 Worth:
 - *Growers and what a round uses up* (Green Joker, Ice Cream): this ante's chance is off by more than 0.05 in about 11% of the owner's shops, 18% at the next ante's boss. The top pick moves outside a tie on about 1.5%, all at Antes 1-4; the judge has six such picks about even (−0.05 ± 0.12).
-- *What a round's end takes* (Popcorn's Mult, a perishable's rounds): the first pick changed in 10 of 36 owner shops at Antes 1-3 with such a joker first, the judge leaning to the new picks, +1.00 ± 0.33 in all, half from one shop, none clearly worse (H103). On five Ante 7 shops of two runs lost at Ante 8 the chance at the next boss goes from 0.36-0.76 to 0.00 with it counted (H116). A perishable of yours runs out by the next ante's boss on 148 of the owner's 551 shop visits and 106 of the bot's 219.
+- *What a round's end takes* (Popcorn's Mult, a perishable's rounds): the first pick changed in 10 of 36 owner shops at Antes 1-3 with such a joker first, the judge leaning to the new picks, +1.00 ± 0.33 in all, half from one shop, none clearly worse (H103). On five Ante 7 shops of two runs lost at Ante 8 the chance at the next boss goes from 0.36-0.76 to 0.00 with it counted (H116). A perishable of yours runs out by the next ante's boss on 148 of the owner's 551 shop visits and 106 of the bot's 219. In the three Gold batches the board stood 30 points or more weaker at an ante's first shop than just before it, against the same boss, in 6 of 259 antes: 3 with a perishable run out, 2 with Gros Michel broken, 1 with Popcorn and Ice Cream a step weaker; one died there, at Ante 8 (H124).
 
 What's wrong: Best play plays each blind ahead from the board the one before leaves (`value::Ahead`, `sim::chained_runs`); the shown blind odds, the shop's survival (`Ctx::before`, `before_of`, `BEFORE_READ_FLOOR`) and the outlook play each from your board as it is now. The shop judge chains; its policy doesn't.
 

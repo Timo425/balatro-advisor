@@ -857,6 +857,12 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    (Juggler's hand size, Drunkard's discards: gap 22); the simulated player's sale goes by points alone, not Mr. Bones' save or money (the blind
    says so); Campfire's reset after a boss (gap 8). No fixture holds an active Leaf (a unit test builds one).
 
+   **Read wrongly today** ([H124](design-history.md#h124)), each a card in the queue: *The Serpent* draws exactly 3
+   cards after every play or discard, whatever the hand holds; the simulated round refills the hand, so its chance
+   reads about twice too high and Best play throws 5 where one card at a time grows the hand. *Crimson Heart* read 0% in the
+   blind on a board that won (one seed), perhaps as the joker disabled in the save stays so all round. *The next ante's pool* still holds the
+   bosses already met on the bot's saves, whose `bosses_used` is nested (`save.rs`).
+
    **The general fix for the rest:** the game's press-play step (blind.lua `Blind:press_play`: The Tooth, Crimson Heart) in the
    engine's `score`, as The Hook is, with The Tooth's money, now only in the round's outcome, in the round's
    value. The parity tier's known differences here are Amber Acorn and Crimson Heart, and one Pillar setup (D17). On `boss_hook_ante1`
