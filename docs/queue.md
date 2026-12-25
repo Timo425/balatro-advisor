@@ -543,7 +543,7 @@ Where: any (saved shops)
 
 _In play: with Reroll Surplus or Reroll Glut bought, the advice prices later shops' rerolls $2 or $4 too dear, so money kept for them is worth less than it should be._
 
-What's wrong: the vouchers lower `round_resets.reroll_cost` (card.lua `Card:apply_to_run`), and a shop's first reroll costs that. The save's `base_reroll_cost`, which `save.rs` reads as "what a shop's first reroll costs (vouchers lower it)", stays 5: the owner's A7LD1T91 a8-r21 save holds 5 there and 3 in `round_resets`. The shop you're in is right (its own price is read); the shops ahead (`value.rs` `money_value_walks`), the joker growth that counts rerolls (`value.rs`, `RunEvent::Reroll`) and the shop judge read the 5. "As if bought" (`plan.rs` `apply_voucher`) does take $2 off, so the discount counts until the voucher is really bought. A D6 Tag's free first reroll (`temp_reroll_cost`) is that shop's alone: keep it out.
+What's wrong: the vouchers lower `round_resets.reroll_cost` (card.lua `Card:apply_to_run`), and a shop's first reroll costs that. The save's `base_reroll_cost`, which `save.rs` reads as "what a shop's first reroll costs (vouchers lower it)", stays 5: the owner's A7LD1T91 a8-r21 save holds 5 there and 3 in `round_resets`. The shop you're in is right (its own price is read) unless a free reroll is left there (its saved price is then $0, and the paid ones after it start from the 5: `value.rs` `money_value_walks`, `shop_playon.rs` `reroll_start`); the shops ahead (`value.rs` `money_value_walks`), the joker growth that counts rerolls (`value.rs`, `RunEvent::Reroll`) and the shop judge read the 5. "As if bought" (`plan.rs` `apply_voucher`) does take $2 off, so the discount counts until the voucher is really bought. A D6 Tag's free first reroll (`temp_reroll_cost`) is that shop's alone: keep it out.
 
 Worth: 260 of the owner's 2,105 saved shop screens own one, on 5 of 53 runs; the bot's 36 on 1 seed. How far a pick moves: not measured.
 
@@ -1079,6 +1079,27 @@ What's wrong (lines at 390a87b; 3 and 5 reproduced with the installed build, the
 Test level 1: `cargo test` with a test for each item, clippy, the snapshot with every move explained (item 1 moves the boards that list those spectrals, `pack_hex_pays_nothing` among them), and the shop check on the 42 states of item 1.
 
 Done = the five fixed or, for one not worth its code, said in docs/design.md gap 24; committed and pushed.
+
+## Fix-forward after 82f7c1c: the shop judge never opens a pack after an option, so a pack against a joker leans to the pack (gaps 17 and 23)
+
+Where: any (`crates/core/tests/shop_playon.rs`; the judge shops and the main PC's judge cache)
+
+_In play: nothing directly. The shop judge, which says whether a change to the shop advice was better, can lean toward a pack whenever a pack is set against a joker or a reroll, and doesn't say so._
+
+Not beside "What's left of gap 17: the shop judge plays an option with the rest of its shop, and past the next ante's boss" (the same file).
+
+Worth: 5 of the 24 moves in the main PC's judge cache set a pack against a joker or a reroll (P4NKP4S7 a3-r8: Arcana Pack $4 against Turtle Bean $6, $20 held); how far the lean moves them: not measured. On I6XKKH65 a2-r3, in the 23 "spend" trials whose pack branch also buys Photograph and Hanging Chad, the pair still reads below it (the owner's −0.056 ± 0.030, the advice's −0.031 ± 0.024): what the pack's picks add, which the pair's branch is never offered, is the likely cause, not shown. Reports: the fixtures' `reviews/82f7c1c-outside-review-evidence/`.
+
+What's wrong (lines at 82f7c1c):
+1. After an option, the rest of the shop (`shop`, `Visit::Rest`, shop_playon.rs:1811-1857) buys jokers on screen and rerolls but never opens a pack. After a pack, the branch can still buy the joker; after the joker, it can't open the pack. `shop_judge` prints the walk-out reading only for a move to or from leaving and for one where a side takes several things (`takes_several`), so a pack against one joker or a reroll shows one reading, with no warning. Nothing says which reading a verdict goes by when the two differ (`h-judge-pair.log`: within −0.034, walking out WORSE −0.080, 2 trials); docs/workflow.md asks for "every WORSE or unclear pick explained" without saying. The card this follows asked whether gap 23's pairs can be judged by the judge; H111 doesn't answer. One way: read a move between A and B as an order question, A then B where the money pays and the policy's aim rises against B then A, so both sides are offered the same things (the judge already plays `…+joker:j_hanging_chad+pack:4:8:2`); walking out stays for moves to or from leaving. Another: walk-out for every move with a pack on one side. Measure on I6XKKH65 a2-r3 and P4NKP4S7 a3-r8 first, pick one, and say in gap 17 which reading a verdict goes by.
+2. I6XKKH65 a2-r3, the owner's pair: +0.001 ± 0.044 rests on trial 21, where the pack deals Popcorn and Turtle Bean and both policies keep them to the boss (0.050 against 0.89-0.96); without it −0.035 ± 0.026, 10 trials up and 14 down. Still within, but the docs (H111, gap 17, the commit) read it as even. Say it leans to the pack but for one trial. The policy keeping Popcorn past its use is "The shop judge's policy reads a held joker as the rounds left it".
+3. docs/design.md gap 23 (line 4240 on main) still gives I6XKKH65's pair over the pack as +0.019 ± 0.045, the reading from before 82f7c1c, beside the new walk-out +0.149 ± 0.055; gap 17 has +0.048 ± 0.041. Rewrite it with gap 17's.
+4. Counts: the main PC's cache holds 24 distinct moves, 9 to or from leaving, 10 on the judge shops with 3 to or from leaving (two moves are cached under two judge versions); H111, gap 17 and the commit say 26, 10 and 11. H111's 9 states and P4NKP4S7 ran on the draft judge (66b3523, never pushed), which only the evidence's README says.
+5. Small, in no saved shop: a Judgement or Wraith on a full row can sell a Chaos the Clown whose reroll is used and draw another in one step; the game then gives a free reroll and `Here::row_now` (told once after the step) gives none, and its comment says that case "takes Showman". `Judge::there` leaves out the jokers of an open Buffoon pack, which the game won't deal again while it's open (card.lua `create_card` marks them used), so `held:c_judgement+@pick:j_x` can deal `j_x` twice. `BAV_PLAYON_LEGS` prints 0 free and 0 paid rerolls for the `money` option (`Visit::Money` doesn't keep `here`).
+
+What it changes: the judge only, no advice. Test level 1: `cargo test`, clippy, a test for item 1's reading; the two shops of item 1 at 12 trials, old against new.
+
+Done = 1 measured and decided, with gap 17 saying which reading counts; 2 to 4 in the docs; 5 fixed or said in the module's doc; committed and pushed.
 
 ## What's left of gap 24: the card a Stone turns back into
 
