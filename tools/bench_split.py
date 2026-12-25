@@ -28,7 +28,8 @@ moments of an old batch, whose answers must equal this PC's (`check`). A machine
 `--pilot` checks the game's side too.
 
 An LLM's batch (`--agent-model`, `--agent-thinking`: botrun's `--strategy agent` through Mistral Vibe on the
-owner's sign-in) is a series of its own (`agent_play.bench_label`). Its runs aren't the same twice, so its pilot
+owner's sign-in) is a series of its own (`agent_play.bench_label`), on the newest advice whatever the others played: a baseline to
+build on, not a strict comparison (the owner). Its runs aren't the same twice, so its pilot
 checks that every machine plays, not that the runs match. A run the game crashed on is void and played again from
 its start. While the model can't be reached (its allowance, the network) no seed is handed out, and after
 GONE_MAX pauses with no run home the batch stops, for the same command to resume later; a resumed batch also plays
