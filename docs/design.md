@@ -254,7 +254,8 @@ What the runs have shown, each as strong as its series allows:
 - *Eternals:* 7 of the 0e95d7f batch's runs died with three or more. Whether charging them for their slot
   pays is open: four seeds for, one against (gap 27, H113).
 - *Odds:* a blind shown at 10-90% is won more often than shown, why isn't settled (gap 6, "Blinds at
-  risk"), and the next ante's chance under 10% reads low (the queue's "What's left of gap 39", (j)).
+  risk"), and the next ante's boss is beaten more often than shown unless it's near sure (at the Small Blind
+  0.61 shown, 0.80 beaten, runs of 56b00e3 to 27ad520; H125, the queue's "The next ante's boss is beaten far more often than shown").
 - *Open on a fixture:* `shop_gluttonous_spent_below_interest`, a joker bought at $14 on its By Ante 8
   alone where the owner would "rather save the economy": the judge can't tell the two apart (gap 40; the
   queue's "Spending at $10-19 or saving past $20").
@@ -1483,7 +1484,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    all where they played, with it on 37, close on the rest. Run again on another seed 17 verdicts change, none from
    play to skip: a seed moves the lead by more than its stated error says (1.0-1.2 of it at the median, 0.67 if it were right). **No judge reads skip verdicts**, so which side
    is right isn't known; one would play both sides on through the next ante's boss, its shops bought by the
-   advice, on the same seeds. The bot following the verdicts did no better or worse than playing every blind, as far as 25 seeds can
+   advice, on the same seeds. A skipped blind's shop is charged about 1% of playing's value and turns out to be worth more, but the
+   chance through the next boss reads low by about as much after a skip whose tag has paid, and the runs beat the number shown by the
+   same amount after either: no verdict is shown wrong. After three skips in a row the advice says skip more often, not less,
+   though skipping both blinds of a late ante seems to cost the board growth ([H125](design-history.md#h125)). The bot following the verdicts did no better or worse than playing every blind, as far as 25 seeds can
    tell. Fixtures: `skip_or_play_unvalued_tag`, `skip_or_play_weak_board_plays`, `skip_or_play_money_tag_skips`,
    `skip_or_play_next_ante_hopeless_plays`, `shop_rare_tags_free_jokers`.
 

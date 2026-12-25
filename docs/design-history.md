@@ -54,6 +54,9 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
   - [H16](#h16) 2026-10-24 (gap 17): over-buying on the owner's runs: not shown,
     and reopened when the bot's rent turned up (H26).
 - *Shop ranking, skip-or-play and packs:*
+  - [H125](#h125) 2026-12-25 (gap 39): the advice hardly charges for a skipped blind's shop, but the chance
+    through the next boss reads low after a skip whose tag has paid by about as much as after a play: no skip verdict
+    is shown wrong. After three skips it says skip more often, not less. Nothing built.
   - [H122](#h122) 2026-12-25 (gap 39): an Investment Tag's $25 counts from the boss
     that pays it, and one you hold counts too: a second one is worth less than the first.
   - [H116](#h116) 2026-12-25 (gaps 13, 17; D8): leaving first on a tie costs about 1
@@ -4667,3 +4670,66 @@ reopen it in design.md.
   should be the chance at the last boss alone, which is gap 13's, and its card has the case (Bull ranks 0.931 there, held down
   by By Ante 8; the 3% tie margin does the rest).
   The patch, logs and scripts: the fixtures repo's `reviews/rich-tie-2026-12-25/`.
+
+### H125
+
+- **Measured 2026-12-25, nothing built** (gap 39; the queue card "Skipping blind after blind"; a cloud VM): does the
+  advice count what the missed shops cost the build? *Hardly. But in the chance through the next boss it undercounts a skip whose
+  tag has paid by about as much, and the runs got further than shown by the same amount after a skip as after a
+  play. So whether its skip verdicts are wrong can't be told.*
+  From the saves and saved advice of the bot at 412d099, Nano at cd39904 and Sonnet at 27ad520 (59 of their 75
+  runs; 15 weren't in the cloud copy, one has no record) and the bot at 56b00e3 with and without skipping (25 and 24): the
+  same 25 seeds, Anaglyph Deck, Gold Stake. Only the probe below ran on 7274d2c; H120, which changed how the shops'
+  jokers read at the next boss, came after all these runs. Ranges are 95%, by seed.
+  **What the advice charges for the shop.** A scratch build read playing against playing with the same money and no shop
+  after the blind, on 55 blind selects (23 at random from Ante 2, the 22 of Sonnet's BAVANG03 and BAVANG16 with a tag the advice values, 10 of the owner's skips):
+  ×1.006 of playing's value at the median, over ×1.06 on a quarter, ×4.15 at most. In BAVANG03 it was ×1.3 to ×1.5 at
+  Antes 5 and 6, where the next boss was in doubt.
+  **What the shop and the tag turn out to be worth.** At the Small Blind the advice gives the side taken a chance through
+  this ante's boss and the next; at the Big Blind it reads the chance again. A side priced right doesn't drift:
+
+  | taken at the Small Blind (Antes 1-7) | blinds | shown there | read at the Big | the runs, over what was shown |
+  |---|---|---|---|---|
+  | played (and won) | 345 | 0.517 | +0.076 (+0.052 to +0.097), ×1.15 | +0.170 (+0.101 to +0.226) |
+  | skipped, tag paid by then (a pack, money now) | 83 | 0.490 | +0.086 (+0.037 to +0.149), ×1.17 | +0.233 (+0.139 to +0.342) |
+  | skipped, not paid yet (a joker in the next shop, Investment, Juggle) | 80 | 0.584 | -0.041 (-0.062 to -0.022), ×0.93 | +0.116 (-0.047 to +0.230) |
+
+  The third row is read too early to say anything of its tags. Playing against a skip whose tag has paid is ×0.98
+  (0.85 to 1.07), ×0.92 (0.77 to 1.04) where the advice says skip. By results, all plays against all skips for a valued tag:
+  -0.005 (-0.10 to +0.10). That is the chance through the next boss, not the whole measure (By Ante 8 is below), and part of the
+  tag's undercount was known: a tag's pack or joker isn't counted at the next ante's boss (the queue's "What's left of gap 39", (a2)). The split by tag was made after the first numbers were seen, and Buffoon Tags carry much of the packs' part.
+  *The shop's rise is its jokers'.* Entering the shop the chance reads as told (-0.009); by the Big's select it reads 0.085
+  (0.063 to 0.105) above walking past the shop. Visits that brought a new joker rose 0.150 (198), the rest nothing (-0.003, 147); a third
+  of the rise is visits that began with a Buffoon Pack, 3% those that began with another pack. Why the money's walk
+  expects so little of them wasn't traced; it sells no Buffoon Packs. The shop judge, whose player isn't the advice's, points the
+  same way: on 9 shops of $10 or more from Ante 3, neither boss under 10%, the first pick adds 0.09 through both
+  bosses (standard error 0.04, median 0.03, over half of it BAVANG22's).
+  **How many verdicts would turn: none that can be shown.** With only playing's side put right, which these numbers don't
+  support, 78 of the three batches' 210 saved skip verdicts would move at ×1.10 (66 to close, 12 to play), 115 at ×1.17 (58 and 57);
+  with each shop at what the saved shops' first pick read over leaving, by ante and money, 13 of the probe's 28 (10 to play). That last
+  one takes the best of several noisy options, so it reads high.
+  **Past the next ante** the play side has nothing for its shop, where the tag's joker or pack counts in full
+  (√ of By Ante 8, skipping over playing: ×1.07 at the median). Counted by the walk, every shop to Ante 8 with one fewer
+  when you skip, the shop adds ×1.001 and turns 1 of 28 skip verdicts; by the first pick's own By Ante 8 in 338 shops it
+  would be ×1.03 at the median, ×1.06 on average. No saved result reaches far enough to say which.
+  **The board seems to fall behind when both blinds of a late ante are skipped.** The typical hand's growth to the next ante
+  against playing both, Antes 4 to 7, with ante, strength, money and jokers at the start held equal: skipping one ×1.11
+  (0.85 to 1.64, 45 antes), both ×0.63 (0.53 to 0.88, 20 antes) in the three batches. With the 56b00e3 bots' antes (40 with both
+  played, 17 with one skipped, 2 with both) it is ×0.81 (0.68 to 1.02). Not a proof: nobody drew lots for who skipped. In Antes 1
+  to 3 skipping shows no cost (all the runs: one ×1.41, both ×1.25). The first skip of an ante on this deck takes its tag twice (the boss's Double Tag), the second
+  once.
+  **Does the number then make the next skip look worse? No, better:** from Ante 3, with the three blinds before all
+  skipped, 74% of the verdicts say skip (31, 10 seeds), against 45-55% after none to two. Partly that is money, the rest
+  isn't told apart. Skip verdicts after none or one of the three skipped, and after two or three:
+  under $6 62% and 71%, $6-15 40% and 67%, from $15 44% and 41%. Of the boards under $6, still there an ante later: 76% with both
+  blinds played, 53% with one skipped, 71% with both. In BAVANG03's chain the shop would have had to be worth ×2.4 and ×3.3 of the
+  rest at Ante 5 to turn the two skips.
+  **The chains that worked.** 5 of the 18 runs that skipped 4 or more in a row reached Ante 8 (4 seeds), 2 won (both BAVANG17). Their tags were
+  jokers as often as in the 13 that died before (41% and 42%), money more often (27% and 12%), the rest
+  (D6, Coupon, Juggle, Voucher, Boss, Double) less (9% and 24%): too few to tell, and longer runs have more blinds to skip.
+  **Both sides are read low, and it's the next ante's boss:** shown 0.61, beaten 0.80 of the time by the runs that got
+  there (439; 0.66 and 0.83 in the three batches), where this ante's reads 0.81 and is got through 0.86. Through both, 0.02 shown came true 0.25 of the
+  time (109), 0.29 0.64 (102), 0.73 0.85 (218), 0.96 0.96 (79). Whether it's the shops ahead isn't tested. Its own card.
+  **What would settle the verdicts:** the same blind played both ways, not more runs (these 508 blinds leave ±0.10 on
+  the difference); what that takes is in the queue's "What's left of gap 39", (l).
+  The scripts, rows, printouts and the scratch patch: the fixtures repo's `reviews/skip-chains-2026-12-25/measure/`.

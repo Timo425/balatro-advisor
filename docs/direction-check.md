@@ -89,3 +89,4 @@ A chat adds its card's title here in the commit that finishes it.
 - The simulated player at The Mouth: 25 points under Best play on one hand
 - The docs and this queue, much shorter, in ordinary words
 - Boards that meet a boss that doesn't suit them: how could the advice handle it better? (measured, left as it is; The Serpent's draw is a card)
+- Skipping blind after blind: does the advice count what the missed shops cost the build? (measured, nothing built)

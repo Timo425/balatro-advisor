@@ -181,53 +181,6 @@ What's wrong: the skip side always plays the Big Blind (`advise.rs` skip-or-play
 
 Test level 1 with step 1's selects; level 2 on the saves above. Done = both saves say skip, no other verdict moves unexplained, a fixture for each; or the measurement says it isn't worth it.
 
-## Skipping blind after blind: does the advice count what the missed shops cost the build? (an analysis)
-
-Where: any (saved blind selects; the runs' logs are in the fixtures repo's `reviews/skip-chains-2026-12-25/batch-logs.tgz`; no game needed)
-
-Fine beside the other skip cards: it changes no advice code, its answer is written.
-
-_In play: each skip looks fine by itself, but after many of them the board has hardly grown and the late bosses are out of reach._
-
-The problem. A skipped blind gives a tag and gives up a shop. One skip for a good tag is often right, but a run that keeps skipping can live through the ante in front of it and still arrive at Ante 7 or 8 with nothing that beats it. Does the advice's own number say so?
-
-Not wanted: a rule or factor for "you have skipped a lot lately" (the owner, 2026-12-25: "some hardcoded magical bs modifier anyway, because the numbers should say something like this by themselves, right?"). If a missed shop is priced right, a board that has fallen behind makes the next skip look worse without one.
-
-What the advice counts today (read at d07ab02): a skip has one shop fewer before this ante's boss and one fewer before the next ante's (`after_skip`), in both chances and in the strength at the next ante's boss. By Ante 8 doesn't have it: there the sides differ by money, the tag, Blue Seals' planets, the Double Tags kept and what grows from a skip (`play_long`, `skip_long`), and money past the cap buys over the same number of shops on both. So what the shop would add past the next ante is left out, but for what that strength stands in for. The walks' shops also sell jokers only ("What's left of gap 39" (j)).
-
-What the numbers say (medians on 556 blind selects with a valued tag in three 25-seed batches of the same seeds: 412d099, cd39904, 27ad520; `reviews/skip-chains-2026-12-25/`):
-- Skipping for a pack or joker tag costs 2-5% of the next ante's chance and lifts By Ante 8 by about 15%. For a money tag the next ante's chance is even or better; on 136 of the 268 skip verdicts it reads no lower than playing's.
-- Skipped, of the blinds with a choice: the bot 93 of 276, Nano 133 of 264, Sonnet 124 of 265, the owner about 15%.
-- The chance at the next ante's boss, shown at an ante's last skip-or-play, on the runs that got through that ante (Antes 2 to 7):
-
-| skipped of the last 4 | cases | expected through by the advice | got through the ante |
-|---|---|---|---|
-| 0 | 31 | 23.1 | 25 |
-| 1 | 95 | 61.6 | 70 |
-| 2 | 79 | 58.9 | 66 |
-| 3 or 4 | 59 | 37.3 | 47 |
-
-One ante ahead, then, the advice is too gloomy after many skips, as elsewhere; if skips in a row cost more than it says, it's further on. From Ante 4 the chance shown is lower after 3 or 4 skips (0.31 against 0.56 after none to two): those boards are weaker, whether from the skips or because weak boards get told to skip.
-- Whether skipping wins or costs runs isn't known: at 56b00e3 the bot following its skips came out slightly ahead of the bot playing every blind, no difference 25 seeds can tell (`--never-skip`).
-
-Two pairs of runs, not a proof (Sonnet over the advice at 27ad520 against the bot at 412d099):
-- BAVANG03 (`bot/shops/BAVANG03-5`) skipped 11 blinds, all six of Antes 5 to 7 among them, and lost to The Serpent at Ante 7 on its Ante 4 board plus Walkie Talkie. The advice said skip on five, close on three, nothing on three (tag not valued). At Ante 5 the next ante's chance said skip (0.11 playing, 0.20 skipping) with the missed shop counted: a Small that pays nothing, two rentals charging rent. The bot, about as poor on a somewhat stronger board, was told to play that Small, found a free Negative Cavendish in the shop after it and reached Ante 8.
-- BAVANG16 (`bot/shops/BAVANG16-9`): 11 skips, ten the advice's own verdicts, in debt from Ante 5, lost to The Head at Ante 7. The bot (`bot-colab-split-412d099-b2/shops/BAVANG16`) skipped 8 of the 11, found Brainstorm to copy The Family after Ante 5's Small, and lost at Ante 8's Small. At that Small (`a5-r7-047-blind`) Sonnet's run, at -$3, couldn't have paid Brainstorm's $10: it was already behind.
-
-Leads, not steps:
-- Where a missed shop is counted it costs little, less than a round's rent on some poor boards. Is that right, or are the walk's shops too poor (jokers only)?
-- What is one more shop worth past the next ante, on boards that still need jokers and on full ones? About nothing may be right on a finished board.
-- Price the runs' long chains with that counted: does the verdict turn by itself as the board falls behind, and at which skip?
-- What did the chains that worked have: tags that built the board (a Negative, a Rare), or money?
-
-The trap: few runs, and a chain is as much a sign of a weak board as its cause. No judge reads skip verdicts yet; the owner's choices at saved blind selects are the nearest thing. "The numbers already say it" and "it can't be told" are fine answers.
-
-Related: "What's left of gap 39" ((j), and (c) on the rent), "Skip-or-play's kept Double Tags". Worth: every blind select skip-or-play shows; how many verdicts it would move isn't measured.
-
-Not part of this card: building a judge of skip verdicts. First answer all that can be told without one. If something still needs it, say in "What's left of gap 39" what it would have to play out and whether the noise would allow it (H121: the shop judge played one boss further told fewer choices apart).
-
-Done = a short written answer, an entry in docs/design-history.md with gap 39 saying the result, also when it is "can't be told": what a missed shop is worth, whether the advice leaves it out where it matters, and how many saved verdicts that would turn. What's worth building becomes a card of its own; the rest is closed with the reason.
-
 ## Skip-or-play values the Coupon, Orbital and Top-up Tags, and the Meteor Tag's planet odds (gap 21)
 
 Where: any (the owner's saved blind selects)
@@ -587,7 +540,8 @@ Worth: every blind select skip-or-play shows (451 of the owner's with a choice, 
 (h) *`before_boss` has two formulas,* under three wins of the boss alone and above; where the two sides fall either side of it on a board the Big grows, the growth counts on one side only. One formula: the Big's own chance always, times the growth factor only where the paired runs show it (`compare::better_by`).
 (i) *A shop's walks play every blind ahead,* so a skip right after the shop isn't in its money. The owner (BAVANG15 a3-r5) skipped for a Handy Tag that paid $39: "why it didnt suggest grabber and all that if i could just go for a skip right after the shop and get all that money". Not counted.
 (ii) *Throwback:* the long run projects no later skip (`event_cap`: none for `SkipBlind`), so its growth isn't seen ("should skip evaluation take into account throwback scaling in case i have it"). Not counted.
-(j) *The next ante's chance under 10% reads low:* of 73 such verdicts at 56b00e3 about 1 to 7 expected through, 14 got through. Why isn't measured; the walk leaves out packs, planets, tarots and selling your own jokers for a find. First step: what those 14 runs did before that boss, against the walk's own buys. At the Small Blind this ante's chance is low too where a skip's packs lift it (`tag_meteor`).
+(j) *The next ante's chance reads low:* its own card, "The next ante's boss is beaten far more often than shown".
+(l) *A judge of skip verdicts*, which (a2), (c), the kept Double Tags and H125's open question wait on: from the same blind select, both sides played on by one policy, the skip with its tag (a joker tag's joker in the next shop, copies by the Double Tags held), the play with its round's money and its shop, through the next ante's boss at least, its shops and packs bought alike, the same shops and rounds for both. The shop judge (`shop_playon.rs`) has the shops and the paired rounds; it lacks the tags, the blind before the first shop and packs in the shops ahead. The noise: runs not played both ways leave ±0.10 on the difference (508 blinds). The shop judge's own, for one pick against leaving, was up to 0.10 a shop at 12 trials (0.02 at the median), so about 0.01 over 30 selects before the selects' own spread; the lean looked for is at most a few points. Further than that boss it tells fewer choices apart (H121), so what a skip costs at Ante 8 stays out of its reach.
 
 Start with (a1)-(a4) by their worth, then (b), (e), (f), (h), (d); (c) only on the owner's word. Test level 1: the snapshot; the owner's samples with their choices (`patches/gap39-owner-samples-2026-12-03.txt`); the shop check where a walk moves. Code: advise.rs `upcoming_spec`, `Ctx::with_ahead`, `hold_plan`, `shop_measure`, `rank_options`; value.rs `Ahead::with_lifts`, `walk_policies`, `money_value_by_shop`.
 
@@ -2024,3 +1978,21 @@ The choices don't say why, so the reasons are wanted only where the advice and t
 
 Done = one top player's run replayed as overrides, each disagreement listed with the player's reason, and the candidate fixtures named for the owner.
 
+## The next ante's boss is beaten far more often than shown: do the shops ahead find more than the advice expects? (gaps 17 and 39)
+
+Where: any (saved runs; no game needed)
+
+_In play: before a shop or a skip the page shows the next boss as a long shot, and most runs beat it. That chance is in the value of every shop option and of both sides of skip-or-play._
+
+Worth: at the Small Blind, on bot and LLM runs of the 25 seeds, the next ante's boss was shown at 0.61 and beaten 0.80 of the time by the runs that got there (439 blinds, 56b00e3 to 27ad520); where the chance through both bosses read 0.1 to 0.5, 0.29 shown and 0.64 got through (102). How many picks it would move isn't measured. It may be few where every option reads low alike: this ante's risky blinds raised by 5 and 10 points moved 4 and 6 of 95 shops' top picks and no skip verdict ("What's left of gap 6"), and both sides of skip-or-play read low by about as much here ([H125](design-history.md#h125)).
+
+What's known: a Small Blind's shop left the chance through both bosses 0.076 above what the blind select had said, all of it in visits that brought a new joker (+0.135; the others 0.00), a third of it in visits that began with a Buffoon Pack, which the money's walk doesn't sell. Other packs, planets and tarots added almost nothing. Whether the shops explain the whole gap isn't tested: after the Big's reading the runs still beat the number by 0.09.
+
+1. Read a sample of those selects and shops again on today's main: the runs are older than H120, which changed how the shops' jokers read at the next boss. If the gap is gone there, close this.
+2. On the same shops, what the walk expects of the shop's jokers against what the ones on offer read once simulated. Told apart: no Buffoon Packs in the walk, the pool's jokers read low, the walk buying less than the bot does (`BUY_BARS`, the rerolls), your own jokers not sold for a find.
+3. What's left after the shops: jokers that grow, a boss played better than simulated (gap 6).
+4. Fix the part that carries most, in the walk (one place, every reader of it), not by a factor on the chance.
+
+In it from the old gap 39 (j): of 73 verdicts under 10% at 56b00e3, 1 to 7 expected through, 14 got through; and at the Small Blind this ante's chance is low too where a skip's packs lift it (`tag_meteor`).
+
+It moves every shop's leaving too: step 4 of docs/workflow.md with the shop check and judge. Done = on re-analysed saves the chance doesn't drift from the Small's select to the Big's (`drift2.py`, `split.py` in the fixtures repo's `reviews/skip-chains-2026-12-25/measure/`) and the next boss's reads near what the runs did (`levels.py`), or gap 17 says what the rest is.
