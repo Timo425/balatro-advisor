@@ -4,8 +4,8 @@ The queue's cards put in order again: docs/queue.md is the queue, this is how it
 
 It orders the cards, because the owner doesn't want to: "im also not too interested in micromanaging the
 tasks order myself", "just order and dont randomly throw cards at the top", "i'd like to be less involved
-in rating cards not more". It runs once five or more titles are under "Finished since the last direction
-check", **on the main PC only** (it has both timing budgets and the benchmark note in the vault). Everyone else goes on
+in rating cards not more". It runs whenever five or more titles are under "Finished since the last
+direction check" (the end of this file), **on the main PC only** (it has both timing budgets and the benchmark note in the vault). Everyone else goes on
 taking cards in the current order.
 
 Reserve it: `python3 tools/claim.py take --name direction-check -`; only the winner runs it. Fetch and
@@ -50,3 +50,41 @@ takes under an hour: no code, and no new card except for an open gap that has no
    "The last direction check" with the date, the revision you read, how many parked cards you read and which moved. Release the claim
    (`claim.py release direction-check`), also when you stop early. Tell the owner in at most five lines, in
    game terms, what comes next and why, and what moved.
+
+## Finished since the last direction check
+
+A chat adds its card's title here in the commit that finishes it.
+
+- What's left of gap 21: the edition tags' joker as the shop makes it, one projection for a tag's jokers
+- Gap 27's deck half: tarots that build toward a hand, valued by where the deck is heading
+- The bot buys both jokers of a pair
+- By Ante 8 against the final bosses: the long run sees the boss the board must beat to win
+- The bot's money by ante on today's code: a ledger of what comes in and goes out
+- A joker made or picked for free read at the price a shop asks for it: measured, nothing built
+- What's left of gap 16: rent and debt in the long run's money model, and the money cards held
+- The shop judge commits full-row Judgement/Wraith/Soul sales instead of peeking
+- Fix-forward after 240471b: the shop judge's last illegal uses, and two comparisons that aren't choices (gap 32)
+- Gros Michel's break in the long run, and the Cavendish it lets into the shops: measured, nothing built
+- What's left of gap 10: Standard packs against the owner's, and one pack valuation
+- What's left of gap 32: a card you hold told from holding it, in the shop and at a blind select
+- Gap 39 (j): a skip with the ante nearly lost either way (it plays, keeping the shop)
+- Gap 30: the dollar's weight in Best play, measured
+- The Hook: one card order for every pair it could take
+- The long run's money split decided once per growers, whatever the option's edition (determinism)
+- What's left of gap 12: slots, vouchers to come, a tarot's targets in a bigger hand, Wasteful (measured, nothing built)
+- What's left of gap 6: the last hand's reach estimates at one resolution
+- The shop judge's new play checked with the game: the pack that "beat" the pair was buying the pair too
+- The analysis panics on the save between selecting the boss and its first hand (with its parked double)
+- What's left of gap 4: a held tarot kept for the best of several hands, and a use that doesn't turn on the seed: measured, the tip says a close call
+- Does keeping a slot open repay the survival it costs? The eternal slot's charge over whole runs (gap 27)
+- The history judge plays each pick's own consumable target
+- Rich, a tie goes to leaving the shop: played both ways it costs about a point in all, so it stays (measured, nothing built)
+- The bot leaves out the work it never acts on: the outlook, a blind select with nothing to decide, an open pack's background
+- A blind's quick pass works out the odds of planets you don't hold
+- Loyalty Card's turn in the rounds ahead: its ×4 counts where the blinds before leave it
+- A huge hand answered in time: a simpler simulated player past about a dozen cards
+- Gap 7's joker pool: a joker the shops may still show, read against your board on the same rounds
+- What's left of gap 17: the shop judge plays an option with the rest of its shop, and past the next ante's boss
+- Skip for money now, or live through this ante: is the $25 worth what the skip gives up? (gap 39 (k))
+- The simulated player at The Mouth: 25 points under Best play on one hand
+- The docs and this queue, much shorter, in ordinary words
