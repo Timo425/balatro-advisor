@@ -436,6 +436,46 @@ Prompt:
 Done = one click on the page saves the questionable state as a fixture with the owner's note, ready for the workflow.
 ```
 
+## Boards that meet a boss that doesn't suit them: how could the advice handle it better? (an analysis)
+
+Where: any (saved shops and blinds, the runs' logs; no game needed)
+
+_In play: a board that looks strong meets a boss whose rule takes away what it lives on, and there's little left to change._
+
+The problem. The advice builds toward a strong board, and that mostly works against any boss. But bosses differ in what they take away (discards, short hands, a suit, face cards, all but one hand) or only ask for far more points (The Wall, Violet Vessel), and which one comes is known only when its ante starts. A joker can be worth a lot against one boss and nothing against the next: Half Joker does nothing under The Psychic, which scores only 5-card hands, and its short plays leave The Pillar fewer cards to debuff. A good player keeps room to adjust: a slot that can change, a second way to score, money or a reroll for when the wrong boss shows. How well the advice does that, and where doing better would pay, isn't known.
+
+The trap (the owner, 2026-12-25): "trying to plan too much around different situations, when sometimes the[] answer is just playing a bit better or doing certain things a bit better". Every bit of strength given up for a boss that may never come is paid in every other round. "Leave it as it is" is a fine answer.
+
+What it looked like, Sonnet over the advice at 27ad520:
+- BAVANG04 (`bot-colab-split-27ad520-b2/shops/BAVANG04`): Obelisk and Half Joker, both eternal, taken at Ante 2 on the advice, beside an eternal Burglar: three slots that could never change. Read at 94% on average over the bosses Ante 5 could have; it was The Psychic, and the read fell to 0. Skipping the Small for a Foil Tag brought Swashbuckler and about 76%; it lost. The bot (412d099) met the same boss with a full row and three eternals too (Bootstraps, Swashbuckler, Burglar), but ones that work there, and Card Sharp, and won with two Pairs. Sonnet's run had sold its Card Sharp for Ramen that ante, on the advice. So what was in the slots mattered, not only how many were stuck.
+- BAVANG24 (same folder's `BAVANG24`): a board built on The Order and levelled Straights met The Water (no discards) at 66% and played no Straight in four hands.
+- BAVANG17 Ante 8, Violet Vessel: a different kind, just too many points. Nano got there with two Juggle Tags' cards, not by plan ("Skip both blinds to keep the Juggle Tags for the boss").
+
+How common, in the three batches (412d099, cd39904, 27ad520 with 21 seeds home; the fixtures repo's `reviews/boss-fit-2026-12-25/`, script and rows):
+
+| the read of the next boss, on the ante before | antes | the run died in that ante |
+|---|---|---|
+| 80% or better | 163 | 7 |
+| between | 92 | 11 |
+| 20% or less | 73 | 38 |
+
+Of the 163, 11 (on 7 seeds) fell to 20% or less once the boss was drawn, and 5 of the 7 deaths are among them. Five of the 11 only met a bigger target (The Wall, Violet Vessel), and one (the bot's BAVANG24) lost a perishable Blueprint, not a match. So falling from safe is rare, but it's most of how safe-looking runs die; most runs die already weak. Not checked: 7 lost runs that fell to 20% or less from 21-79%; matches that cost a run less visibly; and what strength was passed up for the bosses' mix.
+
+What the advice does today: the next ante's boss is read as a mix of all it can be, each with its target and, but for a few, its rule (what isn't simulated, mostly the final bosses' rules and The Pillar's debuffs: docs/design.md gap 15); once the boss is known, shops, skips and the boss reroll are read against it. Past the next ante no boss's rule counts (By Ante 8 is read on a round without one, `LongRun`'s `long_spec`).
+
+The question: where, if anywhere, would the advice get further by handling this better? Open on purpose; leads, not steps:
+- What did the runs that got through a bad match have that the others didn't: money, a slot that could change, jokers that happened to suit, a tag, a reroll, or just better hands?
+- When the wrong boss shows, does the advice find the best way out in the shops left, or is there a line it doesn't look at?
+- Is an eternal that some bosses switch off priced as the slot it costs? ("What's left of gap 27's eternal slot")
+- Would counting every boss still to come, the good matches with the bad, change what it buys?
+- Is some of it just play: could Best play have won these blinds more often than it did?
+
+Related: "What's left of gap 13 (a)" and "The bot rerolls the boss where the advice says" (Director's Cut), "Skip both blinds to keep the Juggle Tags for the boss". By Ante 8 read against the final bosses was measured and not built (docs/design-history.md H100).
+
+Worth: not measured beyond the count above.
+
+Done = a short written answer: what separates these runs, which of it the advice could do better, each with how often it comes up and what it might be worth. What's worth building becomes a card of its own; the rest is closed with the reason. No rule for a single joker or boss.
+
 ## Found along the way
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
@@ -1195,8 +1235,6 @@ _Counted 2026-12-23: 12 of the 412d099 batch's 25 runs ended with 3 or more eter
 The second slot's weight is the unsure one: 1.3 in use, 1.5 on the owner's last late shops. More pairs (H113's scripts; BAVANG22, 05, 13 and 10 split too and weren't played, 8 hours or more in the cloud; they test the rule over the whole run, `branch.py`'s `first` arm the one purchase) are worth it only beside a change to the charge, not to settle it alone. RB51DNGQ a3-r6 is a spot it likely reads wrong: Arrowhead held, Green Joker then The Tribe, which the owner bought.
 
 What it changes: the second slot's weight at 1.5 against 1.3 (first how many of H113's moments it moves); place an eternal on offer among the eternals you hold by their own By Ante 8 (the long run has one only for jokers it can sell, `sell_base`: the held eternals need one); the pool's finds carry the stake's eternal share (30% of eternal-compatible jokers from stake 4, functions/common_events.lua `create_card`; docs/design-history.md H80); an open pack's joker picks judged (the judge plays shop picks only). Test level: snapshots and the shop check.
-
-Bosses' rules past the next ante, a question and not a shown mistake: By Ante 8 is read on a round with no boss (`LongRun`'s `long_spec`, no blind key), so a joker gets the same long value whether a boss's rule switches it off (Half Joker under The Psychic) or suits it (Half Joker's short plays leave The Pillar fewer cards to debuff), and an eternal can't be sold when the wrong one comes. Measure only, first: on saved shops and packs with an eternal on offer, By Ante 8 with the bosses still to come mixed in, the good fits with the bad; how often does the first pick move? Expected small, since most jokers have bosses both ways: if few move, close it with the count, and add no rule for single jokers or bosses. The example is Sonnet's BAVANG04 (Obelisk and Half Joker taken at Ante 2 beside an eternal Burglar, lost to The Psychic at Ante 5 from about 3 in 4).
 
 The owner's word waits here too: fixture `shop_splash_eternal_rental_half_renting` (BAVANG07 a2-r5), leaving above an eternal rental Splash, is pending on gap 27: its chance at the next ante's boss puts it above on 4 of 5 seeds in spite of ×0.76 By Ante 8 (docs/design-history.md H120).
 
