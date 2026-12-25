@@ -241,9 +241,9 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
     cutting to 48.
 - *Bosses and the round's start:*
   - [H124](#h124) 2026-12-25 (gaps 15, 28): a strong board that draws the one boss it can't beat is
-    rare (8 of 259 antes; 3 of the 45 deaths from Ante 2 on, 6 by a looser cut) and 5 of the 8 got through: left as it is. Three
+    rare (8 of 259 antes; 3 of the 45 deaths from Ante 2 on, 6 by a looser cut) and 5 of the 8 got through: left as it is. Two
     faults in how bosses are read are cards: The Serpent's 3-card draws (shown at about twice what the boards were worth), Crimson
-    Heart read at 0%, the bosses the bot has met still in the next ante's pool.
+    Heart read at 0%. A third, the bosses the bot has met still in the next ante's pool, is fixed.
   - [H108](#h108) 2026-12-24 (gap 15): under The Hook Best play shows one card
     order good for whichever 2 cards it takes; before, the costliest pair's, up to 9% short on
     the owner's hands there.
@@ -4105,8 +4105,8 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   the saved screens): boards that meet a boss that doesn't suit them, and whether the advice could handle it
   better. **The answer: leave it as it is.** A strong board seldom draws the boss it can't beat, 5 of the 8 that did got
   through that ante all the same (3 of 6 by seed), and counting the bosses still to come wouldn't have bought differently. Most runs die weak against any boss. The few strong boards that do
-  die mostly die this way. On the way three faults turned up in how bosses are read, each now a card (The Serpent, Crimson Heart, the
-  bosses the bot has already met).
+  die mostly die this way. On the way three faults turned up in how bosses are read, two of them cards (The Serpent, Crimson Heart), the
+  third (the bosses the bot has already met) fixed later that day.
   *How.* The three Gold batches (the bot 412d099, Nano cd39904, Sonnet 27ad520: 74 finished runs, 64 lost, 1
   stopped on an error; 59 have their saves here, 51 of them lost). The board at each ante's first screen (its boss just drawn) and at its
   last, arranged as the advice does, 100 rounds against every boss the ante could have drawn. The runs share 25 seeds and a seed's
@@ -4142,9 +4142,9 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
     than the game would, no first choice moves in 48 shops of Antes 2-6 (the owner's and 412d099's, `--budget small`), and an option's
     By Ante 8 moves by 0.4% in the median, 3.9% at the 90th percentile. None in 48 fits a true rate of up to about 6%.
   - *Is the mix of bosses the next ante can have read fairly?* On average: 58% on the last screen before an ante, 57% for the same boards against the boss then
-    drawn. Its pool is wrong for the bot, though: its saves (Steamodded) keep `bosses_used` in a nested table that `save.rs` doesn't read, so
-    bosses the run has met stay in it (22 at Ante 5 where the game has 18). The owner's saves are read right. The counts here leave those bosses out; in the bot's
-    own shops leaving them out moves 2 first choices in 23, one of them by more than a tie (BAVANG04 Ante 3, leaving to The Trio).
+    drawn. Its pool was wrong for the bot, though: its saves (Steamodded) keep `bosses_used` in a nested table that `save.rs` didn't read then (it
+    does since later on 2026-12-25), so bosses the run had met stayed in it (22 at Ante 5 where the game has 18). The owner's saves are read right. The counts here leave those bosses out; in the bot's
+    own shops leaving them out moves 2 first choices in 23 (`--budget small`), one of them by more than a tie (BAVANG04 Ante 3, leaving to The Trio).
   - *A board that fell for another reason:* of the 8 antes that read 60% or better before and 30% or less against the boss drawn, 3 had a perishable
     joker with one round left that ran out in between (BAVANG24's Blueprint, BAVANG21's Blackboard, BAVANG19's Holographic Egg). The advice still counts
     it in full for the next ante (82%, 100% and 76%, analysed again on 7274d2c at the bot's settings, the bosses met still in the pool). That is gap 28; BAVANG21's is one of the 8 in the table. Over all 259 antes the

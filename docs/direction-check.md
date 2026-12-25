@@ -92,3 +92,4 @@ A chat adds its card's title here in the commit that finishes it.
 - Skipping blind after blind: does the advice count what the missed shops cost the build? (measured, nothing built)
 - Before the next LLM batch: the next ante's chance on the board as it is reads like a forecast
 - Skip both blinds to keep the Juggle Tags for the boss: the advice only counts them on the next blind (gap 39)
+- The bot's saves: bosses it has already met stay in the pool the next ante's boss is drawn from

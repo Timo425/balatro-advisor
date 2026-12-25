@@ -453,22 +453,6 @@ Test level: docs/workflow.md step 4; the history check on `BAV_HOLDS=bl_serpent`
 
 Done = the simulated round draws as the game does there, the 7 boards' shown chance near what the bench plays, Best play judged better or level on them.
 
-## The bot's saves: bosses it has already met stay in the pool the next ante's boss is drawn from
-
-Where: any
-
-_In play: nothing on the owner's page. The bot's next-ante chances count bosses that can't come again until the rest have._
-
-Worth: every bot run: 338 of 338 saved bot folders are read this way, none of the owner's 53. Leaving the met bosses out moves the average over the others by more than 3 points on 34 of 775 antes of older bot runs and 12 of 259 of the three Gold batches'. In 23 of the batches' shops at Antes 3-6 (`--budget small`) 2 first choices move: BAVANG04 a3-r5-022, leaving to The Trio, ahead by 17%, and BAVANG13 a4-r9-037 by 2%, a tie. A boss reroll's pool is wrong the same way.
-
-What's wrong: Steamodded keeps `GAME.bosses_used` as `{boss = {...}, small = {...}, big = {...}}`; `save.rs` reads the flat table of the unmodded game, so it gets `boss: 0, small: 0, big: 0` and every boss counts as never drawn. `boss_pool` (`advise.rs`) then keeps them all: 22 at Ante 5 where the game has 18. No boss came twice in any of the three batches' 59 saved runs.
-
-1. Read the nested `boss` table where it's there, the flat one otherwise; a test on a line of each kind. The scratch: `BAV_NEST` in the fixtures repo's `reviews/boss-fit-2026-12-25/deeper/scratch.patch`.
-2. The other `GAME` tables `save.rs` reads: does Steamodded nest or rename any?
-3. The snapshot moves only on fixtures from the bot's saves; every moved pick explained (docs/workflow.md step 4).
-
-Done = a bot save's pool is the game's.
-
 ## Crimson Heart: the joker it has disabled stays disabled for the whole simulated round (gap 15)
 
 Where: any
@@ -1164,7 +1148,7 @@ Worth: the charge changed what the bot does on 24 of the 65 moments where it cou
 (d) Open-pack picks moved 4 times (BAVANG11 a2-r3-014, BAVANG22 a2-r3-013, a2-r3-015, a3-r5-027), and the judge can't play them.
 (e) A copy of an eternal (Ankh, a charged Invisible Joker) keeps the sticker (`copy_card`), uncharged and unlabelled. A Buffoon Pack's pick sells for half the pack's price (`buffoon_pick`), not its own.
 
-The owner's word waits here: fixture `shop_splash_eternal_rental_half_renting` (BAVANG07 a2-r5), leaving above an eternal rental Splash, holds by the tie margin only, on 3 of 5 seeds (H123): its chance at the next ante's boss still ranks it near leaving in spite of ×0.76 By Ante 8 (H120).
+The owner's word waits here: fixture `shop_splash_eternal_rental_half_renting` (BAVANG07 a2-r5), leaving above an eternal rental Splash, holds by the tie margin only, on 4 of 5 seeds (`reviews/bot-bosses-met-2026-12-25/splash-seeds.txt`): its chance at the next ante's boss still ranks it near leaving in spite of ×0.76 By Ante 8 (H120).
 
 Test level: snapshots and the shop check.
 
@@ -2000,6 +1984,8 @@ Worth: at the Small Blind, on bot and LLM runs of the 25 seeds, the next ante's 
 
 What's known: a Small Blind's shop left the chance through both bosses 0.076 above what the blind select had said, all of it in visits that brought a new joker (+0.135; the others 0.00), a third of it in visits that began with a Buffoon Pack, which the money's walk doesn't sell. Other packs, planets and tarots added almost nothing. Whether the shops explain the whole gap isn't tested: after the Big's reading the runs still beat the number by 0.09.
 
+Those runs also read the next ante's boss as one of all it could be, the ones already met included (`bosses_used`, read right since 2026-12-25). That explains about a point of the gap: left out, they raise the chance by 0.007 ± 0.005 on 53 screens of the three Gold batches (fixtures repo, `reviews/bot-bosses-met-2026-12-25/`).
+
 1. Read a sample of those selects and shops again on today's main: the runs are older than H120, which changed how the shops' jokers read at the next boss. If the gap is gone there, close this.
 2. On the same shops, what the walk expects of the shop's jokers against what the ones on offer read once simulated. Told apart: no Buffoon Packs in the walk, the pool's jokers read low, the walk buying less than the bot does (`BUY_BARS`, the rerolls), your own jokers not sold for a find.
 3. What's left after the shops: jokers that grow, a boss played better than simulated (gap 6).
@@ -2008,3 +1994,20 @@ What's known: a Small Blind's shop left the chance through both bosses 0.076 abo
 In it from the old gap 39 (j): of 73 verdicts under 10% at 56b00e3, 1 to 7 expected through, 14 got through; and at the Small Blind this ante's chance is low too where a skip's packs lift it (`tag_meteor`).
 
 It moves every shop's leaving too: step 4 of docs/workflow.md with the shop check and judge. Done = on re-analysed saves the chance doesn't drift from the Small's select to the Big's (`drift2.py`, `split.py` in the fixtures repo's `reviews/skip-chains-2026-12-25/measure/`) and the next boss's reads near what the runs did (`levels.py`), or gap 17 says what the rest is.
+
+## The shop check misses a moved choice behind an option the run can't pay for (gap 17)
+
+Where: any (`crates/core/tests/shop_picks.rs`, `shop_playon.rs`; not beside another card on them)
+
+_In play: nothing directly; which moved choices the shop check finds and judges._
+
+Worth: 6 of 31 of the bot's shops at Antes 2-7 lead with an option its money doesn't reach (Grabber at $10 with $4). Of 5 moves a change made there (bosses met, 2026-12-25), the check counted 2 nobody could make, which the judge then refused ("$5 with $0 left"), and didn't show one that could be made, behind Grabber. On the owner's 144 judge shops: not measured.
+
+What's wrong: `rows_of` (`shop_picks.rs`) writes the ranking's top 3 as they come, and a pick has moved when the first of them has. The page greys out what you can't pay for (`unaffordable`) and the bot passes over it.
+
+1. Leave the unaffordable options out of `rows_of`, so the first row is a choice the run has. The picks in `kept/` made before are void.
+2. Count how many of the 144 shops lead with one, and look there for moves that past checks a later card rests on didn't show.
+
+Test level: the test's own unit tests; the 144 shops once.
+
+Done = a moved pick is a move the player can make, and none is hidden.

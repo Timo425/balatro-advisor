@@ -592,6 +592,24 @@ fn true_keys(v: &Value) -> Vec<String> {
     })
 }
 
+/// How often each boss was drawn (`GAME.bosses_used`): `{bl_hook = 1, ...}` in the game (game.lua
+/// `Game:init_game_object`); Steamodded, which the bot plays on, keeps one such table for each kind of
+/// blind, `{boss = {bl_hook = 1, ...}, small = {...}, big = {...}}`, and draws the bosses by `boss`
+/// (its src/game_objects/blind.lua `SMODS.normalize_bosses_used_table`, `SMODS.get_new_blind`)
+fn bosses_used(v: &Value) -> Vec<(String, i64)> {
+    let of_bosses = v.get("boss");
+    let counts = if of_bosses.table().is_some() { of_bosses } else { v };
+    counts.table().map_or_else(Vec::new, |t| {
+        t.entries
+            .iter()
+            .filter_map(|(k, v)| match k {
+                crate::lua::Key::Str(s) => Some((s.clone(), v.int().unwrap_or(0))),
+                crate::lua::Key::Int(_) => None,
+            })
+            .collect()
+    })
+}
+
 fn suit_at(v: &Value) -> Option<Suit> {
     v.get("suit").str().and_then(Suit::from_name)
 }
@@ -807,15 +825,7 @@ pub fn from_value(g: &Value, data: &GameData, path: &Path, age_secs: Option<u64>
         used_jokers: true_keys(game.get("used_jokers")),
         pool_flags: true_keys(game.get("pool_flags")),
         banned_keys: true_keys(game.get("banned_keys")),
-        bosses_used: game.get("bosses_used").table().map_or_else(Vec::new, |t| {
-            t.entries
-                .iter()
-                .filter_map(|(k, v)| match k {
-                    crate::lua::Key::Str(s) => Some((s.clone(), v.int().unwrap_or(0))),
-                    crate::lua::Key::Int(_) => None,
-                })
-                .collect()
-        }),
+        bosses_used: bosses_used(game.get("bosses_used")),
         boss_rerolled: rr.get("boss_rerolled").truthy(),
         shop_rates: ShopRates {
             joker: game.get("joker_rate").num().unwrap_or(20.0),
@@ -960,6 +970,22 @@ mod tests {
               ["deck"]={["cards"]={[1]={["save_fields"]={["center"]="m_glass",["card"]="H_K",},["base"]={["value"]="King",["suit"]="Hearts",},["ability"]={["perma_bonus"]=5,["set"]="Enhanced",["played_this_ante"]=true,},["seal"]="Red",},},},
               ["shop_jokers"]={["cards"]={[1]={["save_fields"]={["center"]="j_jolly",},["ability"]={["name"]="Jolly Joker",["set"]="Joker",},["cost"]=3,},},},
             },}"#;
+
+    #[test]
+    fn the_bosses_met_are_read_from_the_games_table_and_steamoddeds() {
+        let used = |table: &str| {
+            let save = SYNTHETIC.replacen(r#"["GAME"]={"#, &format!(r#"["GAME"]={{["bosses_used"]={table},"#), 1);
+            let mut b = from_value(&crate::lua::parse(&save).unwrap(), GameData::bundled(), Path::new("x"), None).unwrap().bosses_used;
+            b.sort();
+            b
+        };
+        let met = vec![("bl_club".to_string(), 1), ("bl_hook".to_string(), 0), ("bl_wall".to_string(), 2)];
+        // the game's own
+        assert_eq!(used(r#"{["bl_hook"]=0,["bl_club"]=1,["bl_wall"]=2,}"#), met);
+        // Steamodded's, one table for each kind of blind
+        assert_eq!(used(r#"{["boss"]={["bl_hook"]=0,["bl_club"]=1,["bl_wall"]=2,},["small"]={["bl_small"]=3,},["big"]={["bl_big"]=3,},}"#), met);
+        assert!(used("{}").is_empty());
+    }
 
     #[test]
     fn reads_synthetic_save() {

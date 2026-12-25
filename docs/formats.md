@@ -95,7 +95,8 @@ rely on it.
 | `GAME.current_round.{hands_left, discards_left, reroll_cost}` | round counters |
 | `GAME.current_round.{ancient_card, idol_card, castle_card, mail_card}` | per-round joker targets |
 | `GAME.hands[<name>] = {level, chips, mult, played, played_this_round, visible, order}` | hand levels |
-| `GAME.used_vouchers`, `GAME.bosses_used`, `GAME.modifiers.scaling` | vouchers, bosses seen, blind scaling |
+| `GAME.used_vouchers`, `GAME.modifiers.scaling` | vouchers, blind scaling |
+| `GAME.bosses_used` | how often each boss was drawn: `{bl_hook = 1, …}`; in the bot's saves (Steamodded) one such table for each kind of blind, `{boss = {…}, small = {…}, big = {…}}`. Of the `GAME` fields `save.rs` reads, the only one Steamodded shapes differently (2026-12-25, 605 of the owner's saves against 1,004 of the bot's) |
 | `GAME.chips`, `BLIND.{name, chips}` | score so far vs target in the current blind |
 | `BACK.{name, effect.config}` | deck (e.g. `ante_scaling`) |
 | `cardAreas.{jokers, consumeables, hand, deck, discard, play, shop_jokers, shop_booster, shop_vouchers, pack_cards}` | `cards` (numeric keys = order) and `config.card_limit` |
