@@ -803,7 +803,8 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
       3,200 moved a pick better (one); the history judge leans to the depth it runs at. The shop
       options step (a third of a shop) is mostly the tarots' target races, one for every tarot
       and spectral the game can offer that goes on cards, and the planets' odds: no budget there
-      cuts more than 5% of a shop's work.
+      cuts more than 5% of a shop's work. A blind's quick pass works out only the planets it reads
+      since 2026-12-25: hands 12% faster, the same answers where no time limit or budget cuts them.
     - [H71](design-history.md#h71) 2026-12-03 (gap 28): the shop judge plays the blinds before each
       boss one after another.
     - [H60](design-history.md#h60) 2026-11-26 (gap 20): a blind select answers by its deadline with

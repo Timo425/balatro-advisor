@@ -6440,6 +6440,22 @@ fn offered_planets<'a>(data: &'a GameData, board: &Board) -> Vec<(&'a crate::dat
         .collect()
 }
 
+/// The planets `shop_options` works out the odds of: every one the game can offer now
+/// (`offered_planets`: the packs, The High Priestess and The Fool read them), or where a pass
+/// makes less of that, the ones it reads. A first ranking (`first`), which leaves the packs and
+/// tarots for the full one: those on offer or held (`offered`). A blind's quick pass (`quick`), with no
+/// shop and only the tarots you hold valued (`tarot_values`): those and the one The Fool would copy
+/// (`valued_singly`), or every one where it values The High Priestess (worth the best two).
+fn planets_read<'a>(run: &RunState, data: &'a GameData, board: &Board, first: bool, quick: bool) -> Vec<(&'a crate::data::Center, crate::engine::HandType)> {
+    let mut planets = offered_planets(data, board);
+    if first {
+        planets.retain(|(c, _)| offered(run, &c.key));
+    } else if quick && run.screen.in_blind() && !offered(run, "c_high_priestess") {
+        planets.retain(|(c, _)| valued_singly(run, &c.key));
+    }
+    planets
+}
+
 /// The share of the planets the game offers now (`offered_planets`) that levels `top`, your
 /// main hand: what one planet drawn fresh (a pack's card, a shop's) gives it; 0 without a main
 /// hand or while the game can't offer its planet yet (a secret hand not played). Not counted
@@ -6481,13 +6497,8 @@ fn shop_options(
     let Some(spec) = ctx.specs.get(round) else { return (vec![], vec![]) };
     let mut out = Vec::new();
 
-    // Planets the game can offer now
-    let planets: Vec<(&crate::data::Center, HandType)> = offered_planets(data, &ctx.base)
-        .into_iter()
-        // (a first ranking, `first`: the planets on offer, in the open pack or held; the others
-        // are read by the packs and tarots it leaves for the full one)
-        .filter(|(c, _)| !first || run.shop.iter().flat_map(|s| &s.other_cards).any(|o| o.key == c.key) || run.open_pack.iter().any(|o| o.key == c.key) || run.consumables.iter().any(|o| o.key == c.key))
-        .collect();
+    // Planets the game can offer now, those read below
+    let planets = planets_read(run, data, &ctx.base, first, ctx.opts.quick);
     let planet_p: Vec<(f64, f64, Option<f64>, OptionRounds)> = par_map(&planets, |(_, h)| {
         let mut b = ctx.base.clone();
         let l = b.levels[*h as usize];
@@ -6499,7 +6510,8 @@ fn shop_options(
         let before = ctx.before_odds(&b, &[], &[], &[], ctx.opts.sims).into_iter().map(|(p, st)| (p, st.rounds)).collect();
         (p, st.mean / spec.start.target.max(1.0), next.as_ref().map(|n| n.mean), OptionRounds { now: st.rounds, next: next.and_then(|n| n.rounds), next_base: None, before, before_yours: false })
     });
-    let next_base = ctx.specs.iter().find(|x| x.horizon).map(|h| ctx.odds_one(&ctx.base, h, (ctx.opts.sims / 2).max(60)).1);
+    // (your board there, read by the planets alone)
+    let next_base = ctx.specs.iter().find(|x| x.horizon && !planets.is_empty()).map(|h| ctx.odds_one(&ctx.base, h, (ctx.opts.sims / 2).max(60)).1);
     // (a planet's rounds: its board's, and yours at the next ante's boss on the same count)
     let planet_rounds: Vec<OptionRounds> = planet_p.iter().map(|x| OptionRounds { next_base: next_base.as_ref().and_then(|b| b.rounds.clone()), ..x.3.clone() }).collect();
     let next_base = next_base.map(|b| b.mean);
@@ -15895,6 +15907,54 @@ mod tests {
         // nor does the tip say to keep it: what a later hand's cards would add wasn't worked out
         // (and none is better as a Diamond), only that these don't
         assert_eq!(a.best_play.unwrap().tip.as_deref(), Some("No good cards now for The Star"));
+    }
+
+    #[test]
+    fn a_blinds_quick_pass_works_out_the_planets_its_cards_read() {
+        // In a blind the quick pass works out only the planets something it values reads
+        // (`planets_read`): one held, the one The Fool held would copy, every one with The High
+        // Priestess held. So a planet or The Fool reads the same with her beside it (every planet
+        // worked out) as without. Fails if The Fool's planet is left out: it then reads as
+        // copying nothing.
+        let data = GameData::bundled();
+        let mut r = shop_run(&[("j_joker", None, None), ("j_jolly", None, None)], &[]);
+        r.screen = crate::save::Screen::SelectingHand;
+        r.shop = None;
+        r.consumable_slots = 4;
+        r.hand = Card::parse_list("AS KH QD 9C 9S 5H 4D 3S").unwrap();
+        r.draw_pile = crate::bench::standard_deck().into_iter().filter(|c| !r.hand.iter().any(|h| h.rank == c.rank && h.suit == c.suit)).collect();
+        r.blinds[0].state = "Current".into();
+        r.current_blind = Some(crate::save::CurrentBlind {
+            key: "bl_small".into(), name: "Small Blind".into(), target: 1500.0, scored: 0.0, disabled: false, hands_seen: vec![], only_hand: None,
+        });
+        let holding = |keys: &[&str], last: Option<&str>| {
+            let mut r = r.clone();
+            r.last_tarot_planet = last.map(String::from);
+            r.consumables = keys.iter().map(|k| crate::save::ItemCard { set: data.center(k).unwrap().set.clone(), ..test_item(data, k, 0) }).collect();
+            r
+        };
+        let read = |r: &RunState, first: bool, quick: bool| planets_read(r, data, &Board::from_run(r, data), first, quick).into_iter().map(|(c, _)| c.key.clone()).collect::<Vec<_>>();
+        assert!(read(&holding(&[], None), false, true).is_empty());
+        assert!(read(&holding(&["c_fool"], Some("c_hermit")), false, true).is_empty());
+        assert_eq!(read(&holding(&["c_jupiter"], Some("c_mercury")), false, true), ["c_jupiter"]);
+        assert_eq!(read(&holding(&["c_fool"], Some("c_mercury")), false, true), ["c_mercury"]);
+        assert_eq!(read(&holding(&["c_high_priestess"], None), false, true).len(), 9);
+        // (the full pass every one, a first ranking those on screen)
+        assert_eq!(read(&holding(&[], None), false, false).len(), 9);
+        assert_eq!(read(&holding(&["c_jupiter", "c_high_priestess"], None), true, false), ["c_jupiter"]);
+        let of = |keys: &[&str], label: &str| {
+            let a = analyze(&holding(keys, Some("c_mercury")), data, None, &Options { quick: true, ..quick() });
+            let o = a.options.into_iter().find(|o| o.label.starts_with(label)).unwrap();
+            (o.p_win, o.next_strength, o.reach, o.long_mult, o.note)
+        };
+        let fool = of(&["c_fool"], "The Fool");
+        assert!(fool.0 > 0.0 && fool.0 < 1.0 && fool.4.starts_with("copies Mercury"), "{fool:?}");
+        assert_eq!(fool, of(&["c_fool", "c_high_priestess"], "The Fool"));
+        assert_eq!(of(&["c_jupiter"], "Jupiter"), of(&["c_jupiter", "c_high_priestess"], "Jupiter"));
+        // (and she reads the same with a planet or The Fool beside her as alone)
+        let priestess = of(&["c_high_priestess"], "The High Priestess");
+        assert!(priestess.0 > fool.0, "{priestess:?}");
+        assert_eq!(priestess, of(&["c_high_priestess", "c_jupiter"], "The High Priestess"));
     }
 
     #[test]

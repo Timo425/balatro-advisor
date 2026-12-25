@@ -62,6 +62,7 @@ Does keeping a slot open repay the survival it costs? The eternal slot's charge 
 The history judge plays each pick's own consumable target
 Rich, a tie goes to leaving the shop: played both ways it costs about a point in all, so it stays (measured, nothing built)
 The bot leaves out the work it never acts on: the outlook, a blind select with nothing to decide, an open pack's background
+A blind's quick pass works out the odds of planets you don't hold
 
 ## Queue
 
@@ -384,20 +385,6 @@ Prompt:
 
 Done = every reader of `l0` on a full row compares like with like, or the gap records why it doesn't matter, with the measurement; `LongRun::swap_ratios` retired for `l0` over `sell_base` (retaining `sold_base` coverage for lasting jokers on perishable full rows where `sell_base` is empty at `value.rs:928`, and measured against it first on a few saved full rows holding a growing joker). Claim it by the queue header's rule; finishing, delete your claim file.
 ```
-
-## A blind's quick pass works out the odds of planets you don't hold
-
-Where: any (the snapshot, the timing set; no game needed)
-
-_Moved up 2026-12-24 by the direction check: measured, small to build, and on every hand of the page and of every batch. Not beside the card below (the quick pass's steps)._
-
-_In play: a hand's first advice comes about a seventh sooner; nothing it says should change._
-
-_Found 2026-12-23 by "What a shop's "shop options" step spends a third of the shop on" (docs/design-history.md H89, "The shop options step", on 12f6671)._
-
-Worth: the timing set's hands 24.6 → 21.6 s, −12% (`tools/timing.py` on the cloud VM; its shops +2%, where it changes nothing); the planets' odds are 3.3 of the 3.6 s its five hands spend in the step logged as "shop options" (14% of a hand). With the probe (the fixtures repo's `patches/shop-options-substeps-2026-12-23.patch`, `BAV_DEPTH=heldplanets=1`), 11 of 11 analyses came out the same, times aside: the five timing hands and 6 of the 11 saved hands in a blind holding a planet or a High Priestess (2 a seed of 3 seeds; `tools/find_saves.py owned:c_jupiter,...,owned:c_high_priestess --screen selecting_hand --all` finds 11, and one fixture). The probe is incomplete: it leaves out the last planet used, which a held Fool's value reads (found by the task's review: on N2ELPHBR a1-r3, a Fool held after Uranus, the Fool's value drops from 0.763 to 0.61 and the options and tarots change; 5 of the 6 saved in-blind states with a Fool are after Uranus, one blind of one seed).
-
-What's wrong: `shop_options` works out every planet the game can offer (`offered_planets`: each its round on `Options::sims`, the next ante's boss on half, this ante's earlier blinds) on every pass, where on a blind's quick pass, by the code, only a planet you hold, the last planet used with a Fool held (it copies that one), or all of them with a High Priestess held (her value is the best two), are read; other readers there not ruled out. What it changes: that list on a blind's quick pass (and its full pass, if what reads it there is the same), nothing else; test level 1: the snapshot unchanged on every fixture (meant as a pure speedup), the 11 held-planet hands, the fixture and the Fool states compared field for field, timing old against new.
 
 ## What's left of gap 17: the shop judge plays an option with the rest of its shop, and past the next ante's boss
 
@@ -2208,6 +2195,14 @@ Prompt:
 
 Done = the advice's spending at $10-19 shown right, or fixed; or what it would take to tell, written in gap 40.
 ```
+
+## A blind's quick pass gives The Fool nothing when he copies a tarot you don't hold
+
+Where: any (one saved state)
+
+Worth: small. The full pass has it right moments later on the page, and by the code Best play has no move for The Fool. 1 of the 6 saved hands holding him in a blind (545MMUWQ a7-r20, The Chariot held too, The Hanged Man used last; the other 5, one blind on one seed, copy a planet, which is read).
+
+What's wrong: the quick pass values only the tarots you hold (`tarot_values`' first filter), and The Fool reads the last tarot used from that list, so he shows "copies the last tarot or planet used" with your board's chance and ×1.00. `order_tips` reads the missing tarot as ×1.00 too, so the tip "Use The Chariot before The Fool" can show where the last one is worth more (by the code, not seen). What to do: that filter by `valued_singly`, which counts the tarot The Fool copies. With The High Priestess that tarot, `planets_read` then has to list every planet as it does with her held, or she reads the best of too few. Test level 1: the quick pass's Fool and tips against the full pass's on that state.
 
 ## Later: overrides, the choices the saves don't show yet
 

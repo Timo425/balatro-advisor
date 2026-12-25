@@ -1783,9 +1783,25 @@ at the end of this section with the next number.
   measure the time again on a quiet machine. Where the time is: the tarots and spectrals the game
   can offer, every one that goes on cards raced each shop: a cheaper way to value the pool's, or the second valuation
   reading the first's (one card, "Found along the way"); and a blind's quick pass skipping the
-  planets nothing there reads (a card: about a seventh of a hand). Not measured: what the pool's
+  planets nothing there reads (done, below). Not measured: what the pool's
   tarot values move in the picks (packs, money, The Emperor), the step on shops with an open
   pack, the bot's shops at its work budget.
+
+**Done 2026-12-25: a blind's quick pass works out only the planets it reads** (`planets_read`):
+those you hold, the one The Fool you hold would copy (the probe left it out), all of them with The
+High Priestess held (nothing saved there). Your board's round at the next ante's boss, read by the
+planets alone, is skipped where none is read, in a shop's first ranking too. The timing hands, none
+with her, 29.7 → 26.1 s (−12%; `tools/timing.py`, the cloud VM, each state twice); its shops do the
+same work and read 118.5 → 116.3 s, noise. Where no limit cuts the pass, its answers are the same,
+field for field, but for the count of simulated decisions: the 17 saved hands that hold a planet,
+The High Priestess or The Fool (the one bot hand with a planet has 17 cards and wasn't run whole;
+cut to 8 it's the same), the 5 timing hands, the 28 fixtures in a blind and 32 other saved hands (on
+91889e2). The snapshot analyses hands on the full pass, so it can't see this change. Cut by a limit,
+the work saved goes to Best play: at the bot's `small` budget (57,000 decisions; on 3f1cd98) 14 of
+23 of these hands were cut, 2 of them now finish, 2 picks changed, each at 99.8% or more both ways,
+and one play that stayed first reads 83% where it read 94% (one that now finishes). The full pass
+stays as it was: it values every tarot you don't hold, The High Priestess among them. Raw outputs:
+the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
 
 ### H90
 
