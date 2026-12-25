@@ -167,10 +167,10 @@ decides or values things follows these steps, in order:
    Keep both rounds local to the host. The task-end fan-out is the cross-provider review.
 6. **Record.** The commit message starts with the stage (`valuation: …`, `simulated player: …`,
    `moves tried: …`, `noise: …`; `refactor`/`docs` otherwise). Update `docs/design.md` when a stage,
-   rule, register entry or known gap changed, and its "Where things stand" lines when the work moves
+   rule, register entry or known gap changed, and its "Where things stand" when the work moves
    on. It says what is true now: rewrite the sentence your change made untrue instead of adding one
    beside it. How it was found, the counts and what was tried go to `docs/design-history.md` under
-   the next H number, with a one-line conclusion and the link left in its gap or "Where things stand"; what no later change will
+   the next H number, with a one-line conclusion and the link left in its gap and in that file's index; what no later change will
    need stays in the commit message. Then commit and push.
 
 **When the rules don't fit the fix.** First ask whether the fix brings the advice closer to the

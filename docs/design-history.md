@@ -8,10 +8,323 @@ since. "Above", "below" and "queued" inside an entry are as they were written, i
 
 Search it before trying an idea again ("not kept", "rejected", "dropped", "measured").
 
+## Index of finished work
+
+One line each: what was decided, newest first in each group (moved here from design.md on 2026-12-25).
+Something new gets the next H number: its line here, its entry under "Finished work". Before trying an
+idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md) for it.
+
+- *The money: what it buys, what it costs:*
+  - [H120](#h120) 2026-12-24 (gap 7): a joker the shops may still show is read
+    against your board on the same rounds, and on 60 at the next ante's boss, not 20: ranks
+    nearer a deep reference's for about 7% of a shop's time.
+  - [H107](#h107) 2026-12-24 (gap 30): Best play seldom gives up win chance for money,
+    and its trades aren't shown wrong; what $10 does in this ante's blinds ahead looks high on the
+    raised blind, why is open. Nothing built.
+  - [H103](#h103) 2026-12-24 (gaps 16, 28): rentals that last are ranked first about
+    as often as the owner buys them; ones that fade far more often, and gap 28 accounts for few of
+    those, the rest open. Nothing built.
+  - [H81](#h81) 2026-12-12 (gaps 17, 39): your jokers to swap are read as a copy
+    bought in their own place, and no row gets a slot it doesn't have; what the outside review
+    found wrong since is the queue's money card.
+  - [H78](#h78) 2026-12-10 (gap 17): one estimate of what money buys: every walk
+    starts from the board the choice leaves, with your jokers to swap.
+  - [H75](#h75) 2026-12-05 (gap 17): on a full row each find takes the joker it
+    replaces off once, not twice; trying the buying bars again under the chosen reroll caps was
+    not kept.
+  - [H72](#h72) 2026-12-03 (gap 17): To the Moon pays a rate on the money held,
+    and each joker on offer keeps its own stickers and edition.
+  - [H61](#h61) 2026-11-27 (gap 16): rerolls in the shop you're in are capped
+    apart from later shops', so staying no longer reads low against leaving.
+  - [H54](#h54) 2026-11-21 (gap 36): money past the cap counts in the long run
+    for what's on sale and what you hold, not for the pool.
+  - [H52](#h52) 2026-11-18 (gap 16): rent and one-off money cost the long run
+    finds, not only planets; another rental still costs a board in debt nothing.
+  - [H49](#h49) 2026-11-16 (gap 16): the long run's empty slots get only the
+    finds your money pays for.
+  - [H48](#h48) 2026-11-15 (gaps 36, 17): a round pays what it's measured to pay
+    on your board, in the walk, skip-or-play and the economy vouchers.
+  - [H26](#h26) 2026-10-30 (gap 17): the money's walk pays rent; the
+    bot's shops below $0 at Antes 2-4 went from 47 to 14 (paired runs; that it also got further is
+    only suggestive).
+  - [H21](#h21) 2026-10-27 (gap 17): money is spent shop by shop as a player
+    would, without hindsight; five other versions measured and not kept.
+  - [H18](#h18) 2026-10-25 (gap 36): a joker's money is what the game pays it
+    over a round, measured; the hand-set income table is gone.
+  - [H16](#h16) 2026-10-24 (gap 17): over-buying on the owner's runs: not shown,
+    and reopened when the bot's rent turned up (H26).
+- *Shop ranking, skip-or-play and packs:*
+  - [H122](#h122) 2026-12-25 (gap 39): an Investment Tag's $25 counts from the boss
+    that pays it, and one you hold counts too: a second one is worth less than the first.
+  - [H116](#h116) 2026-12-25 (gaps 13, 17; D8): leaving first on a tie costs about 1
+    point in all against a reroll, never paying for one 9; it stays first.
+  - [H121](#h121) 2026-12-25 (gap 17): the shop judge played one and two antes further
+    tells fewer choices apart, so it stays at the next ante's boss. Its player gets further when it pays for no
+    rerolls below the interest cap (looked for afterwards). Nothing built.
+  - [H113](#h113) 2026-12-25 (gap 27): the bot with and without the charge for an
+    eternal's slot, from the same saves: further with it on 4 seeds, a win lost on 1, level on 1; stays.
+  - [H111](#h111) 2026-12-25 (gaps 17, 23): the shop judge's pair, rest-of-shop and
+    Chaos the Clown play checked with the game; "the pack beats the pair" was the pack buying the
+    pair too.
+  - [H106](#h106) 2026-12-24 (gap 39): an ante neither side gets through is played,
+    for the shop; a skip is better only on a chance of its own through the ante.
+  - [H117](#h117) 2026-12-25 (gap 28): Loyalty Card's ×4 counts in the blinds after the
+    next one, where the blinds before them leave its count: the next ante's boss read 0.03 off the rounds
+    played through where it was 0.19 (no grower on the board; beside one, still far off: gap 28).
+  - [H119](#h119) 2026-12-25 (gap 10): a shop's Standard Pack counts what its card
+    does at this ante's hardest round and the next ante's boss, as other packs do; before, its
+    price counted there and its card didn't.
+  - [H102](#h102) 2026-12-24 (gaps 10, 21): a joker you get free (a Buffoon pack's,
+    Judgement's, a tag's) is read at its shop price, which ranks a Buffoon pack about 2% low; read
+    right, a first pick you could buy changed on 2 bot shops, both ties: nothing built.
+  - [H101](#h101) 2026-12-24 (gap 40): the bot is about $12 poorer than the owner by
+    Ante 4; measured by kind, the cause open (candidates: Hermits passed, boards with a rental, fewer
+    blinds played, spending at $10-19). Nothing built.
+  - [H100](#h100) 2026-12-24 (gap 13): By Ante 8 read as the chance against the
+    final bosses would move the pick in 6 of 72 shops at Antes 5-6, 2 by over 3% on the new
+    measure: By Ante 8 seldom decides there. Nothing built.
+  - [H99](#h99) 2026-12-24 (gap 21): a skip tag's joker is read with the stickers
+    the stake gives it, and the joker tags you hold count for the side whose shop makes them first;
+    a tag's joker free of its price: not for these tags alone, not kept.
+  - [H93](#h93) 2026-12-23 (follows ba61986): the typical hand's rounds take the
+    engine's own step, so Loyalty Card pays one hand in six whatever its count, and what a round
+    grows or wears down counts; keeping the held cards from hand to hand: mixed, not kept.
+  - [H90](#h90) 2026-12-23 (gaps 12, 17): the hand planets go to by Ante 8 is read
+    on a boss's round without its rule, not off this ante's boss; what a price costs by Ante 8 swings with the
+    money held, traced and left to its card.
+  - [H98](#h98) 2026-12-24 (gap 27): a tarot that shapes the deck is worth about
+    the same by Ante 8 with later steps toward the shape as read alone: nothing built.
+  - [H87](#h87) 2026-12-21 (gaps 27, 7, 2): the owner's deck-shaping tarot and
+    spectral picks counted against the advice's: it agrees less often there, part of it luck in
+    the odds; through the next boss its leaders mostly do better; nothing built (Ante 8: H98).
+  - [H109](#h109) 2026-12-25 (gap 12): Crystal Ball's slot is hardly used; a grower's
+    extra hands from a voucher count for up to ×1.24 By Ante 8 and change no first pick on the shops
+    read; nothing built. Antimatter and vouchers to come: open.
+  - [H84](#h84) 2026-12-21 (gap 12): Paint Brush's extra card is counted, and
+    its price takes most of it back; the picks there judged mixed (2 better, 2 worse, 6 within).
+  - [H80](#h80) 2026-12-11 (gap 27): from the second one on, an eternal on offer
+    is charged for the slot it holds for good; whether that pays: H113.
+  - [H79](#h79) 2026-12-10 (gap 12): the next ante is played with a voucher's
+    extra hand, discard or card (Paint Brush: H84).
+  - [H77](#h77) 2026-12-05 (gap 23): two jokers on screen can be bought together
+    as one option.
+  - [H76](#h76) 2026-12-05 (gap 27): a future partner: random stand-ins from the
+    pool are not the fix; the best partner bought once seen would move about 5 of 173 offers for a
+    sixth more shop time, not built.
+  - [H74](#h74) 2026-12-04 (gap 39): skip-or-play uses the shop ranking's measure
+    and its test for a tie.
+  - [H68](#h68) 2026-12-03 (gap 28): playing this ante's blinds one after another
+    would move the shop's top pick in about 1.5% of the owner's shops; parked on the owner's word.
+  - [H66](#h66) 2026-12-02 (gap 39): skip-or-play counts the Big Blind in
+    between, on both sides.
+  - [H58](#h58) 2026-11-23 (gaps 9, 10): early planets rank about with leaving on
+    a board of mixed hands; packs draw from the 9 planets the game offers until a secret hand is
+    played.
+  - [H57](#h57) 2026-11-23 (gap 13): boss rerolls (Director's Cut, Retcon) are
+    valued, and advised at the boss's own blind select.
+  - [H56](#h56) 2026-11-22 (gap 10): a shop's Standard Pack is an option, never
+    clear of leaving on the fixtures (it did read low: H119).
+  - [H53](#h53) 2026-11-19 (gap 7): no special rule when the round is nearly
+    lost: options are still weighed by what they leave, money included.
+  - [H51](#h51) 2026-11-17 (gap 7): the shop ranking reads every blind left this
+    ante, not only the boss.
+  - [H50](#h50) 2026-11-17 (gap 39): the walk skips a weak find to afford a
+    better one later; a tag that isn't valued gives no verdict. Not settled: whether
+    skipping the Small Blind on a broke board with rentals is wrong.
+  - [H105](#h105) 2026-12-24 (gap 32): a card you hold is told from holding it in the
+    shop and at a blind select, not from leaving; one that waits for a blind is listed last.
+  - [H45](#h45) 2026-11-14 (gap 32, D8): an open pack's skip no longer wins a tie
+    against a pick worth more.
+  - [H44](#h44) 2026-11-13 (gap 7): two shop options count as different only past
+    2 standard errors with a 3% margin; the bot buys on that.
+  - [H23](#h23) 2026-10-27 (gap 36): Mr. Bones' save counts once for each copy in
+    the shop ranking.
+- *Your jokers: order, sales, the let-go:*
+  - [H95](#h95) 2026-12-23 (gap 33): a charged Invisible Joker's sale is worth
+    the copy it makes, and one not charged yet is held for it.
+  - [H83](#h83) 2026-12-16 (gap 37): a copy joker's order for a hand is chosen on
+    what you see before pressing Play, in Best play and the simulated rounds alike; no order named
+    under Amber Acorn.
+  - [H82](#h82) 2026-12-13 (gap 37): each hand is scored with Blueprint or
+    Brainstorm moved beside what's worth copying for it, and Best play names that order; it costs
+    time only on boards with a copy joker.
+  - [H73](#h73) 2026-12-04 (gap 26): the same jokers listed in any order are one
+    board, valued in the order found.
+  - [H63](#h63) 2026-11-27 (gap 33): the let-go is decided for your jokers
+    together, and only when clearly better.
+  - [H31](#h31) 2026-11-03 (gap 33): a charged Invisible Joker is never the sale
+    that makes room: its copy takes the slot.
+  - [H29](#h29) 2026-11-02 (gap 26): every option is valued with the jokers as
+    you'd arrange them (the Blueprint case above).
+  - [H19](#h19) 2026-10-25 (gap 33): selling a joker for its money alone is an
+    option, and the projection can sell too.
+  - [H17](#h17) 2026-10-24 (gaps 36, 33): the joker a buy replaces is chosen by
+    the ranking's measure, none kept by name.
+- *Best play, the simulated player and growth:*
+  - [H104](#h104) 2026-12-24 (gap 18): Gros Michel read by Ante 8 with his break and the Cavendish it lets in;
+    measured, nothing built.
+  - [H118](#h118) 2026-12-24 (gaps 20, 25): a huge hand answers in time: past
+    16 cards (14 with Splash and the like) the simulated player picks from its strongest few
+    plays; no look-ahead there and fewer draws of face-down cards lose rounds, fewer candidate
+    moves save little: not kept.
+  - [H110](#h110) 2026-12-24 (gap 6): on the round's last hand a plan, playing now
+    and the hand a dig leaves are each the share of their samples that reach the score needed, the
+    hand left at every dig (held_1h3d +2.9 points, the other boards still); a chance read 5-10 points
+    higher on the blinds at risk clearly moves 4-6 of 95 shops' picks.
+  - [H112](#h112) 2026-12-24 (gaps 4, 5): using a held tarot or keeping it turns on
+    the seed, for 0.5% of the deck's worth on average where it does; the largest gaps seen came from the money a
+    deck change earns, read on 96 rounds. The rule is left as it is; the tip says a close call.
+  - [H123](#h123) 2026-12-24 (gap 6): under The Mouth the simulated player locks
+    the hand it can make again, not the one worth most now: +3 points of simulated rounds there;
+    where nothing is locked yet the blind's own row moved nearer Best play's.
+  - [H92](#h92) 2026-12-23 (gap 18): the hands' times played carried to Ante 8 for
+    Supernova; a play counted for it in Best play tried, not kept.
+  - [H88](#h88) 2026-12-22 (gaps 4, 2): Best play counts the deck a held
+    tarot's use leaves against keeping it for a later hand, in every blind; The Hanged Man is a
+    move.
+  - [H86](#h86) 2026-12-22 (gap 18): a Glass card breaking in the simulated round
+    measured: inside the round it reaches 2 saved hands; read through Best play's own projection, a
+    break a sure hand risks costs a median 0.4% of the run's worth By Ante 8 (at most 2.1%; 0.8% and
+    3.2% if a Glass otherwise lasted all run), and counted in Best play's own values it puts a move
+    scoring none first in 2 of 15 rounds where both moves end the round (a third not settled), all
+    tied before; Glass Joker's flat ×1 moves its 3 offers at ×1.75, not at ×1.4; one owned, a break
+    lifts the blinds after it, which Best play reads as nothing; not built.
+  - [H85](#h85) 2026-12-22 (gap 8): Ceremonial Dagger's, Madness's and Fortune
+    Teller's growth measured: Fortune Teller's and Madness's move few picks; the Dagger's, at the
+    Mult two antes at the owner's pace would give it, puts it first on 8 of its 14 offers (that Mult
+    counted from today, in this ante's blinds too, for nothing eaten), and owned, at the Mult it
+    reached by the next ante's end (counted from the visit, hindsight), moves 3 of 17 first picks; not settled; nothing changed;
+    Madness built, not kept.
+  - [H70](#h70) 2026-12-03 (gap 34): banking a junk hand before the winning one:
+    measured on its fixture, closed; other boards not measured.
+  - [H69](#h69) 2026-12-03 (gap 18): the simulated player weighs a growing play
+    also when the round is behind.
+  - [H67](#h67) 2026-12-03 (gap 18): a joker's counter (Yorick's discards) counts
+    as progress toward its next step; the hands' times played: gap 8 done for Supernova
+    (H92), a play's worth tried, not kept (gap 18).
+  - [H65](#h65) 2026-12-01 (gap 18): the look-ahead starts from what one more
+    hand adds, so a simulated round can land Loyalty Card's ×4 on the boss.
+  - [H64](#h64) 2026-12-01 (gap 7): a debuffed joker or a disabled Psychic steers
+    no play.
+  - [H47](#h47) 2026-11-15 (gap 31): "use X first" names the tarot's cards.
+  - [H46](#h46) 2026-11-14 (gaps 1, 20): stopping Best play's undecided moves early saved 6% of the rounds and moved 6 of 134 picks, 4 leaning worse: not done.
+  - [H25](#h25) 2026-10-29 (gap 8): a dig is charged for the discard it uses
+    (Banner, Mystic Summit, Green Joker), on both sides of the choice.
+  - [H24](#h24) 2026-10-28 (gap 8): digs count what the discard does to the
+    round's later hands; weighing them by the round's goals doesn't pay.
+  - [H15](#h15) 2026-10-22 (gap 18): the growing play is judged by the round
+    played on after it.
+  - [H14](#h14) 2026-10-22 (gap 18): counters (Loyalty Card, Yorick, Seltzer)
+    count in this ante's blinds ahead.
+  - [H13](#h13) 2026-10-18 (gap 18): money's worth in the blinds ahead is
+    measured there, not read off a slope.
+  - [H12](#h12) 2026-10-18 (gap 18): changes in the blinds ahead are measured on
+    a board that already has what the shops will find.
+  - [H11](#h11) 2026-10-18 (gap 18): what a round leaves is combined in the odds,
+    so it never passes a sure win or goes below nothing.
+  - [H10](#h10) 2026-10-17 (gaps 18, 28): Best play counts what it leaves for
+    this ante's blinds still ahead.
+  - [H9](#h9) 2026-10-17 (gap 18): the simulated player's plays that don't win
+    weigh growth when they cost no pace.
+  - [H8](#h8) 2026-10-17 (gap 18): how a joker grows by Ante 8 is measured from
+    simulated rounds, not a table.
+  - [H4](#h4) 2026-10-14 (gaps 18, 34): the simulated player finishes with the
+    winning play worth most.
+  - [H3](#h3) 2026-10-14 (gap 18): Best play plays for a joker's growth.
+  - [H1](#h1) 2026-10-11 (gap 1): the search budget halves the moves instead of
+    cutting to 48.
+- *Bosses and the round's start:*
+  - [H108](#h108) 2026-12-24 (gap 15): under The Hook Best play shows one card
+    order good for whichever 2 cards it takes; before, the costliest pair's, up to 9% short on
+    the owner's hands there.
+  - [H62](#h62) 2026-11-27 (gap 15): a round at The Pillar replayed from its
+    start has this round's cards unplayed; the judge that plays on through The Pillar came after.
+  - [H55](#h55) 2026-11-22 (gaps 13, 15): the next ante's boss is any the game
+    can draw, each with its own target and rule; at the last ante nothing past its boss counts.
+  - [H22](#h22) 2026-10-27 (gaps 15, 8): jokers that act when a blind is chosen
+    act in the simulated round; Ceremonial Dagger and Madness tried and left out.
+  - [H20](#h20) 2026-10-27 (gap 15): The Pillar and Verdant Leaf are simulated.
+  - [H7](#h7) 2026-10-16 (gap 15): a dig is scored in the hand it's completed in;
+    a keep weighed against the dig, and the drawn-card measure on every board, measured and
+    rejected.
+  - [H6](#h6) 2026-10-16 (gap 15): junk hands lose held cards to The Hook, now
+    counted; the same measure without The Hook lost 2.8-8.0 points: not kept.
+  - [H5](#h5) 2026-10-15 (gap 15): The Hook's discard is in the estimates.
+- *Face-down cards:*
+  - [H40](#h40) 2026-11-08 (gap 25): a hand left short by a destroyed card makes
+    its next move as it is; counting only face-up cards in the dig odds lost up to 20 points:
+    rejected.
+  - [H39](#h39) 2026-11-07 (gap 25): no order, copy or tie is chosen by what a
+    face-down card really is, but for a copy of one kept in hand.
+  - [H38](#h38) 2026-11-07 (gap 25): face-down choices are valued over 4 draws by
+    the policy's own estimates; capping those at the score needed lost and is rejected; the
+    round's goals there are worth too little to queue.
+  - [H37](#h37) 2026-11-06 (gap 25): the cards The House, The Mark, The Wheel and
+    The Fish turn down are dealt face down in the simulated rounds too.
+  - [H36](#h36) 2026-11-06 (gaps 25, 20): a big face-down hand lists every play
+    holding a face-down card, ranked over up to 128 draws.
+  - [H35](#h35) 2026-11-06 (gap 25): a consumable meant for a face-down card goes
+    on the card each draw puts there; its effect on wins isn't measured.
+  - [H34](#h34) 2026-11-06 (gap 25): the test boards for face-down play; the vote
+    cost about 5 points of round wins there (since replaced: H38).
+  - [H33](#h33) 2026-11-05 (gap 25): hands over 12 cards take their moves from
+    the hand's structure without reading face-down cards.
+  - [H32](#h32) 2026-11-04 (gap 25): a face-down card's name and Best play's
+    fallback never give away what it is.
+  - [H30](#h30) 2026-11-03 (gap 25): the simulated player decides over draws of
+    the face-down cards, not on their real faces.
+  - [H28](#h28) 2026-11-01 (gap 25): face-down cards are known only by what both
+    sorts show, and can be played.
+  - [H27](#h27) 2026-10-31 (gap 35): face-down cards are named by place.
+- *Time and judges:*
+  - [H96](#h96) 2026-12-24 (D12): `tools/kept.py` keeps a finished before-side run and gives it to the next
+    chat whose base holds the same code.
+  - [H115](#h115) 2026-12-25: the bot's analyses leave out what it never reads
+    (`analyze --bot`): the same answers on every fixture and 56 of its own moments, an estimated
+    10-15% less analysis time.
+  - [H94](#h94) 2026-12-23 (gaps 15, 37): copy boards, The Hook and Verdant Leaf
+    cheaper, every output the same: a Hook hand or a shop before The Hook with Blueprint
+    53-67% less CPU time, a shop with the Leaf ahead 36% less.
+  - [H91](#h91) 2026-12-23: the history judge leaned to the side made at its
+    seed, by the values it plays on (the round's goals, a used consumable's deck value), not its
+    rounds; it now names both picks and judges at two seeds of its own, a verdict where both agree.
+  - [H114](#h114) 2026-12-24 (D12): the history judge plays a pick's consumable
+    on the cards that pick chose, not on its own analysis' cards.
+    All of 41 such pairs are judged at both seeds and 13 get a verdict (H91's judge: 6 and 0 of 14),
+    but its ± leaves out the luck in what a deck is worth by Ante 8: of 5 BETTER or WORSE, 1 held at
+    six seeds. Judge such a pair at more seeds before it decides anything.
+  - [H97](#h97) 2026-12-24 (gaps 7, 20): the four budgets H89 found cheap to halve
+    kept: By Ante 8 on 24 rounds moves no pick judged worse but is noisier and fails two tests;
+    halved, the pool's screen and refine add a third to a rank's error at its 90th percentile, and
+    the look-ahead plays Blue Seals worse.
+  - [H89](#h89) 2026-12-23 (D21, gaps 1, 20, 25): what each part of the depth
+    buys, each budget turned alone on 68fcaa5: By Ante 8's rounds and the pool's screen and
+    refine at half save 16% of a shop with no pick judged worse; half the face-down draws
+    halves those hands' time with one pick 12% worse (the draws', not the seed's: the bot
+    stays at 4 too); of more depth, only the round cap at
+    3,200 moved a pick better (one); the history judge leans to the depth it runs at. The shop
+    options step (a third of a shop) is mostly the tarots' target races, one for every tarot
+    and spectral the game can offer that goes on cards, and the planets' odds: no budget there
+    cuts more than 5% of a shop's work. A blind's quick pass works out only the planets it reads
+    since 2026-12-25: hands 12% faster, the same answers where no time limit or budget cuts them.
+  - [H71](#h71) 2026-12-03 (gap 28): the shop judge plays the blinds before each
+    boss one after another.
+  - [H60](#h60) 2026-11-26 (gap 20): a blind select answers by its deadline with
+    what it has; a shop's pool screen and a blind's held tarots can still run past.
+  - [H59](#h59) 2026-11-23 (gap 20, D22): an analysis given a time limit answers
+    by it with the best so far, labelled; without a limit nothing changes.
+  - [H43](#h43) 2026-11-12 (gap 20): the page shows a shop's first ranking while
+    the rest is worked out, and holds leaving back until the full one.
+  - [H42](#h42) 2026-11-10 (D21): the advice's time has a check
+    (`tools/timing.py`); what each part of the depth pays for isn't measured.
+  - [H41](#h41) 2026-11-09 (gaps 20, 25): a built big face-down hand's analysis takes about half the time, same decisions; on the owner's own hands little changed, the slowest still 15-22 minutes.
+  - [H2](#h2) 2026-10-12 (gap 20): a simulated round 40% cheaper; measured and
+    dropped: fewer simulations (saves 13%), a shop quick pass first, a cache across analyses.
+
 ## Finished work
 
-One entry for each line of design.md's "Where things stand", by H number, oldest first. A new entry goes
-at the end of this section with the next number.
+One entry for each line of the index, by H number, oldest first. A new entry goes at the end of this
+section with the next number.
 
 ### H1
 
