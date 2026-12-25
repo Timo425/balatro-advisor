@@ -25,6 +25,11 @@ machine sets BAV_BOT_DIR to its own bot-<machine>/, a send-only Syncthing folder
 The advisor's simulations are seeded (`analyze --seed`, 42), so the same code on the same game
 seed plays the same run. `--advisor-seed 43` is a placebo: a change that does nothing but flips
 the picks noise decides, so its paired difference is the noise a real change is judged against.
+Its analyses pass `--bot` (since 2026-12-25; logged as `bot_mode`): the advisor leaves out what
+nothing here reads, the outlook or the shop behind an open pack (docs/design.md, "For the bot"),
+so a field read here for the first time must be let back in there (`advise::Options::bot`, and
+`kept` in crates/core/tests/bot_mode.rs, which checks the rest is the same). An agent's run doesn't:
+it shows the agent the outlook.
 
 Strategy "advisor": play the advisor's best play; in the shop take the advisor's top
 option it can act on while it's worth it (clear of keeping the money by more than the
@@ -103,7 +108,8 @@ verdict on the advice. As of 2026-10-24 the bot:
   ranking, a held tarot's value in a blind) run on, the process limit then S + 120 s, at least `ANALYSIS_TIMEOUT_S`. With
   `--budget small|large|N` in its place, the same stops at a count of simulated decisions (`analyze
   --budget`, the advisor's `progress::BUDGETS`): a run at a budget plays the same on its seed on any
-  machine and load, so runs at one budget pair before and after a change; logged as `budget`, its
+  machine and load, so runs at one budget pair before and after a change (not across 2026-12-25: with `--bot` the same
+  count gets further); logged as `budget`, its
   count `budget_decisions` and `time_limited`, and not compared with runs at another count or
   none. Its process limit is 30 minutes (`BUDGET_TIMEOUT_S`): the one thing the load still decides. Skip-or-play
   doesn't read the tags held (gap 21). Vouchers move the money a run holds: compare runs on
@@ -388,6 +394,18 @@ def budget_count():
     return BUDGET_COUNTS.get(BUDGET) or (int(BUDGET) if BUDGET else None)
 
 
+def bot_mode():
+    """`analyze --bot`, leaving out what the bot never reads; not for an agent, which is shown more."""
+    return [] if AGENT else ["--bot"]
+
+
+def check_advisor():
+    """Stops before a game is started when the installed advisor is from before `--bot`: every
+    analysis would fail."""
+    if bot_mode() and "--bot" not in subprocess.run(["balatro-advisor", "analyze", "--help"], capture_output=True, text=True).stdout:
+        sys.exit("the installed balatro-advisor has no `analyze --bot`: cargo install --path crates/cli")
+
+
 def analyze(sims, quick=False, keep=None):
     global ANALYSIS_S
     saved = rpc("save", path=WIN_STATE)
@@ -404,6 +422,7 @@ def analyze(sims, quick=False, keep=None):
     # (a session of its own, so its priority can be lowered alone: `lowest_priority`)
     proc = subprocess.Popen(
         ["balatro-advisor", "analyze", "--file", str(STATE), "--sims", str(sims), "--seed", str(ADVISOR_SEED)] + (["--quick"] if quick else [])
+        + bot_mode()
         + (["--deadline", str(DEADLINE_S)] if DEADLINE_S else [])
         + (["--budget", str(BUDGET)] if BUDGET else []),
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=not WINDOWS,
@@ -1405,7 +1424,8 @@ def open_pack(sims, log):
         if row_moved(a, was, gs):
             log.append("pack: the jokers moved during the analysis, analysed again")
             continue
-        # (the shop's own options follow the pack's picks, flagged as the shop's line flags them)
+        # (the shop's own options follow the pack's picks where the analysis has them, an agent's run,
+        # flagged as the shop's line flags them)
         log.append(f"pack screen ${gs['money']} · " + " | ".join(f"{o['kind']} {o['label']} r{o.get('rank') or 0:.3g}"
                                                                  f"{' (unaffordable)' if o.get('unaffordable') else ''}" for o in a.get("options", [])))
         if VERBOSE:
@@ -2276,7 +2296,7 @@ def one_run(args, n, seed=None):
         # a benchmark seed the game crashed on is played again from its start: this run is no result
         **({"void": f"the game crashed: {crashed}"} if crashed and args.bench else {}),
         "ended": "game crashed" if crashed else "won" if won(gs) else "game over" if gs["state"] == "GAME_OVER" else "errors" if not restarted else "restart",
-        "errors": sum(1 for l in log if l.startswith("error")), "shop_money": shop_money, "ante2_reach": ante2_reach, "skips": skips, "never_skip": args.never_skip, "label": args.label, "advisor_seed": ADVISOR_SEED, "sims": args.sims, "commit": commit(), "game": GAME,
+        "errors": sum(1 for l in log if l.startswith("error")), "shop_money": shop_money, "ante2_reach": ante2_reach, "skips": skips, "never_skip": args.never_skip, "label": args.label, "advisor_seed": ADVISOR_SEED, "sims": args.sims, "commit": commit(), "game": GAME, "bot_mode": bool(bot_mode()),
         "not_followed": NOT_FOLLOWED[:],
         "progress": PROGRESS[:],
         "blind_cards": blind_cards(log, gs),
@@ -2376,6 +2396,7 @@ def main():
         import agent_play  # only here: tools/botcheck.py loads this file alone at a past commit
         AGENT = agent_play.Agent(args.agent_model, args.agent_thinking, args.deck, args.stake, OUT / "agent", STATE,
                                  numbers=args.agent_view == "advisor", cli=args.agent_cli)
+    check_advisor()
     started_from = None  # Windows, native: the profile settings.jkr had before botrun started the game
     if checks := other_bots("livecheck.py"):  # (whichever game is asked for: its game answers on the port)
         sys.exit(f"a live check is playing (pid {checks[0][0]}): wait for it, a few minutes")

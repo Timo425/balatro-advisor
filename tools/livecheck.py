@@ -249,6 +249,8 @@ def main():
     bot = load_botrun(args.botrun.expanduser().resolve(), out)
     refuse_if_busy(bot)
     bot.check_native_luajit()
+    if hasattr(bot, "check_advisor"):  # (not in a `--botrun` from before 2026-12-25)
+        bot.check_advisor()
     profile = Profile(bot, out)
     out.mkdir(parents=True)
     for sig in (signal.SIGTERM, signal.SIGHUP):  # (so the profile is put back; SIGHUP: the terminal closed)

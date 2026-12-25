@@ -3136,6 +3136,47 @@ at the end of this section with the next number.
   (0.846, tied). The owner bought both.
   Raw runs, screens and scripts: the fixtures repo's `patches/gap27-slot-charge-runs-2026-12-24/`.
 
+### H115
+
+- **Done 2026-12-25** (a cloud VM, 4 vCPUs; the queue card "The bot leaves out the work it never acts
+  on"): `analyze --bot` (`Options::bot`), the full analysis less what tools/botrun.py never reads.
+  What it leaves out is in design.md, "For the bot".
+  *Where a batch's time went.* The 412d099 batch (25 runs, 688 minutes of analysis), by the
+  `steps_ms` its kept moments logged: shops 357 minutes, packs 104, blind selects you can skip 82,
+  those you can't 42, and about 104 in blinds (the quick pass, not kept). The outlook took 51.5 of them.
+  *What the bot reads is unchanged.* With and without the mode, at the bot's 100 simulations: 96
+  fixtures on 91889e2's code, the 97th (a boss picked, its cards not dealt) on b2f80a5's, and 56 of the
+  batch's kept moments on 3f1cd98's, 28 of them and the fixtures' 28 hands in a blind again on b2f80a5's. The moments: 11
+  shops, 23 packs, 14 blind selects you can skip, 8 you can't; 32 spread over the times each kind took,
+  24 picked for what the left-out parts could reach (packs from a tag, money past the planet-level cap,
+  Judgement or The Wraith in the pack, a card held). The whole answer is compared less the parts named
+  as left out (`tests/bot_mode.rs`), and not one differs. At a limit only one moment of each kind was
+  run, at `--budget small` and at `--deadline 5`: the same first two options and joker order, and at the
+  blind you can't skip the whole answer where the full analysis was stopped.
+  *A whole run* (BAVANG04, Gold Stake, native, played with the mode and without): the same choice at
+  every step to its end at Ante 4, the logs differing only in the shop's rows an open pack no longer
+  lists; 17.0 → 13.9 minutes of analysis (−18%).
+  *Time: an estimated 10-15% of a batch's analysis,* no batch played with it yet. The outlook and the
+  blind selects you can't skip alone took 91 of the 688 minutes by that batch's own log (13%). Timed here,
+  each kind's saving weighted by its minutes:
+
+  | | shops | packs | selects you can skip | can't skip | the batch |
+  |---|---|---|---|---|---|
+  | the 56 moments, one run each way | 374 → 329 s (−12%) | 798 → 682 s (−15%) | 519 → 490 s (−6%) | 208 → 0.3 s | −15% |
+  | 28 of them again, one run each way | 160 → 152 s (−5%) | 420 → 368 s (−12%) | 296 → 290 s (−2%) | 108 → 0.2 s | −11% |
+  | 10 of them, the faster of 2 runs (`tools/timing.py`) | 70 → 62 s (−11%) | 66 → 64 s (−3%) | 79 → 69 s (−12%) | 24 → 0.0 s | −14% |
+  | the fixtures, one run each way (none can't be skipped) | 1509 → 1447 s (−4%) | 264 → 267 s (+1%) | 519 → 465 s (−10%) | | |
+
+  The fixtures are mostly the owner's boards, chosen for what went wrong on them, so they don't stand for a
+  batch's mix. A hand in a blind gains next to nothing (5 of the owner's, 27.5 → 27.1 s).
+  *Still worked out and perhaps not read* (queue, "What the bot's analyses still work out that no
+  choice of its reads"): the tarots' values were 20-24% of the shops', the packs' and the skippable
+  blind selects' time, 3 kept moments each. The card also named the quick pass's steps before Best play:
+  on 5 of the owner's hands Best play itself took 60% of the time, growth 18%, the long run 7%, both read by
+  Best play, and your jokers' shares 3%, about 3 of the 688 minutes: left in, not traced further.
+  *Not the same at a limit:* with a work budget or a deadline the mode gets further before it stops,
+  so a run at a budget doesn't pair with one from before it at the same count.
+
 ## The parity tier's first run
 
 First run, 2026-10-23, on the whole history (6,270 states, 9,298 jobs, 11-12 minutes on 6

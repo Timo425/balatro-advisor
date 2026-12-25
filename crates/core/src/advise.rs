@@ -39,6 +39,9 @@ pub struct Options {
     /// In a blind, only what a play decision needs: skips the joker pool (dig list),
     /// the style outlook and tarots you don't hold. For bots.
     pub quick: bool,
+    /// For the bot (`analyze --bot`, tools/botrun.py): leaves out what it never acts on, what it
+    /// does act on worked out the same (`BOT_NOTE` names the parts; docs/design.md, "For the bot").
+    pub bot: bool,
     /// Best play also plays every move it considered, those after a consumable (or none) its
     /// screen dropped before the race too, for `compare::MAX` rounds of its own, one that can't be
     /// the best fewer (`compare::means_stopping`): what the search's pick is measured against
@@ -99,7 +102,7 @@ impl std::fmt::Debug for FirstSink {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { sims: 300, screen_sims: 60, hand_samples: 300, seed: 42, rescue_top: 12, quick: false, reference: false, judge: vec![], judge_rounds: 400, judge_chain: 0, judge_first: false, progress: None, first: None }
+        Options { sims: 300, screen_sims: 60, hand_samples: 300, seed: 42, rescue_top: 12, quick: false, bot: false, reference: false, judge: vec![], judge_rounds: 400, judge_chain: 0, judge_first: false, progress: None, first: None }
     }
 }
 
@@ -2250,6 +2253,49 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
     // for it (`assemble`, below). Each part it holds has the numbers the full analysis gives it.
     // Without a deadline none is made
     let blind_select_sink = opts.first.as_ref().filter(|_| run.screen == crate::save::Screen::BlindSelect && crate::progress::has_limit());
+    // What a blind select's answer holds before the steps below: the blinds' chances, the joker
+    // order as given, what isn't made named in `pending`
+    let chances = |order: Option<OrderAdvice>, pending: Vec<String>| -> Analysis {
+        Analysis {
+            schema_version: 1,
+            deck: run.deck.clone(),
+            stake: run.stake,
+            ante: run.ante,
+            screen: format!("{:?}", run.screen),
+            dollars: run.dollars,
+            joker_slots: run.joker_slots,
+            rounds: rounds.clone(),
+            typical_hand: base_typical.clone(),
+            hand_mix: vec![],
+            run_hand: None,
+            jokers: vec![],
+            order,
+            shop: vec![],
+            rescue: vec![],
+            blinds: blind_views.clone(),
+            shop_tie: None,
+            options: vec![],
+            options_round: ctx.specs.iter().rposition(|s| !s.horizon).unwrap_or(0),
+            tarots: vec![],
+            long_assumptions: String::new(),
+            outlook: None,
+            style_groups: archetypes().into_iter().map(|(n, m, _)| (n.to_string(), m.iter().map(|k| k.to_string()).collect())).collect(),
+            pool: vec![],
+            shop_odds: shop_odds_of(run, per_rarity),
+            best_play: None,
+            gold: gold.map(|g| GoldSummary { have: g.have_gold, total: g.total, this_run_counts: run.stake >= 8 }),
+            caveats: run.snapshot.caveats.clone(),
+            heuristics: analysis_notes(&ctx, run, false, false, false, false).into_iter().chain(opts.bot.then_some(BOT_NOTE)).collect(),
+            save_age_secs: run.snapshot.age_secs,
+            live: run.snapshot.live,
+            order_tips: vec![],
+            pending,
+            elapsed_ms: t0.elapsed().as_millis(),
+            work: None,
+            steps_ms: steps.borrow().clone(),
+            time_limit: None,
+        }
+    };
     if let Some(sink) = blind_select_sink {
         // (what the steps below make: the verdicts by the predicates they're valued on, the
         // board's own parts by what it holds; the joker order is given here already when your
@@ -2275,45 +2321,13 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         .flatten()
         .map(str::to_string)
         .collect();
-        (sink.0)(Analysis {
-            schema_version: 1,
-            deck: run.deck.clone(),
-            stake: run.stake,
-            ante: run.ante,
-            screen: format!("{:?}", run.screen),
-            dollars: run.dollars,
-            joker_slots: run.joker_slots,
-            rounds: rounds.clone(),
-            typical_hand: base_typical.clone(),
-            hand_mix: vec![],
-            run_hand: None,
-            jokers: vec![],
-            order: None,
-            shop: vec![],
-            rescue: vec![],
-            blinds: blind_views.clone(),
-            shop_tie: None,
-            options: vec![],
-            options_round: key_round,
-            tarots: vec![],
-            long_assumptions: String::new(),
-            outlook: None,
-            style_groups: archetypes().into_iter().map(|(n, m, _)| (n.to_string(), m.iter().map(|k| k.to_string()).collect())).collect(),
-            pool: vec![],
-            shop_odds: shop_odds_of(run, per_rarity),
-            best_play: None,
-            gold: gold.map(|g| GoldSummary { have: g.have_gold, total: g.total, this_run_counts: run.stake >= 8 }),
-            caveats: run.snapshot.caveats.clone(),
-            heuristics: analysis_notes(&ctx, run, false, false, false, false),
-            save_age_secs: run.snapshot.age_secs,
-            live: run.snapshot.live,
-            order_tips: vec![],
-            pending,
-            elapsed_ms: t0.elapsed().as_millis(),
-            work: None,
-            steps_ms: steps.borrow().clone(),
-            time_limit: None,
-        });
+        (sink.0)(chances(None, pending));
+    }
+    // The bot plays a blind it can't skip whatever the rest says, once its jokers are arranged
+    if opts.bot && run.screen == crate::save::Screen::BlindSelect && skip_blind_at(&blind_views, run).is_none() {
+        let order = if places.is_some() { None } else { advice.or_else(|| best_order(&ctx)) };
+        lap("order");
+        return Analysis { steps_ms: steps.take(), ..chances(order, vec![]) };
     }
     // Contributions
     let n = ctx.base.jokers.len();
@@ -3212,6 +3226,11 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             let note = if skip > 1.0 { lr.event_note(RunEvent::SkipPack) } else { String::new() };
             options.push(keep_money("skip the pack", "skip", note, skip.max(1.0)));
         }
+        // (each row's numbers below are its own, and a pack's picks are ranked among themselves:
+        // `rank_on_screen`)
+        if opts.bot {
+            options.retain(|o| bot_acts_on(run, o));
+        }
         // Survival with the shops before this ante's hardest round, and the next ante's boss with all
         // the shops before it: the money each option leaves spent shop by shop from the board it
         // leaves (`money_value_with` from a `Start`: its own chance the floor a find must beat, its
@@ -3685,8 +3704,8 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         }
     }
     lap("first ranking");
-    // Growing / fading jokers: re-simulated at their size one ante from now
-    let growth_models: Vec<(usize, Joker, String, bool)> = pool_entries
+    // Growing / fading jokers: re-simulated at their size one ante from now (shown, never weighed)
+    let growth_models: Vec<(usize, Joker, String, bool)> = pool_entries[..if opts.bot { 0 } else { pool_entries.len() }]
         .iter()
         .enumerate()
         .filter_map(|(i, c)| {
@@ -4859,7 +4878,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             best_play,
             gold: gold.map(|g| GoldSummary { have: g.have_gold, total: g.total, this_run_counts: run.stake >= 8 }),
             caveats: run.snapshot.caveats.clone(),
-            heuristics: analysis_notes(&ctx, run, skips, holds, grows, counts_ahead).into_iter().chain((!pairs.sims.is_empty()).then_some(PAIR_NOTE)).chain(beside_pack.iter().copied()).chain(sells_first.then_some(ROW_SALE_NOTE)).chain(debt_notes(run)).collect(),
+            heuristics: analysis_notes(&ctx, run, skips, holds, grows, counts_ahead).into_iter().chain((!pairs.sims.is_empty()).then_some(PAIR_NOTE)).chain(beside_pack.iter().copied()).chain(sells_first.then_some(ROW_SALE_NOTE)).chain(opts.bot.then_some(BOT_NOTE)).chain(debt_notes(run)).collect(),
             save_age_secs: run.snapshot.age_secs,
             live: run.snapshot.live,
             order_tips: order_tips(run, data, &tarots),
@@ -4873,7 +4892,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
     if let Some(sink) = blind_select_sink {
         (sink.0)(assemble(None, None, vec!["the outlook".to_string()], steps.borrow().clone()));
     }
-    let outlook = if quick_blind { None } else { archetype_outlook(&ctx, run, data, &pool_entries, &hand_mix) };
+    let outlook = if quick_blind || opts.bot { None } else { archetype_outlook(&ctx, run, data, &pool_entries, &hand_mix) };
 
     lap("outlook");
     // What the board a round leaves is worth in this ante's blinds still ahead (`value::Ahead`),
@@ -5040,6 +5059,9 @@ fn debt_notes(run: &RunState) -> Vec<&'static str> {
     let notes = [(ahead, DEBT_AHEAD_NOTE), (shop.is_some_and(|s| on_debt(s.reroll_cost)), REROLL_DEBT_NOTE), (boss, BOSS_REROLL_DEBT_NOTE)];
     notes.into_iter().filter(|n| n.0).map(|n| n.1).collect()
 }
+
+/// Said with `Options::bot`
+const BOT_NOTE: &str = "Made for the bot (--bot), so parts of the page are left out, not found empty: the outlook, how the shop pool's jokers grow in an ante, the shop behind an open pack, the options that use or hold a card you have at a blind select or in a blind (its value is in `tarots`), and at a blind you can't skip all but the blinds' chances and the joker order.";
 
 /// Said with a shop's first ranking (`FirstSink`)
 const FIRST_RANKING_NOTE: &str = "A first ranking, shown while the rest is worked out: the jokers, planets and vouchers on offer, the planets you hold, your jokers' sales and leaving (with a pack open, its joker and planet picks, skipping it and holding what you hold), each with the numbers the full analysis gives it, ranked among themselves. Not in it yet: the reroll, the packs, tarots and a pack's playing cards (they wait on what is worked out after it: every joker's and tarot's By Ante 8 value, the planets not on offer, a pack's playing cards' own rounds), and an option that leaves you more money than the planet-level cap (what money past it buys reads those values). None is made with more money than that cap, or with a pack open when none of its picks is in it. The full analysis replaces it.";
@@ -7569,6 +7591,18 @@ fn rank_options(out: &mut [ShopOption], base_reach: f64, now_rounds: usize, next
 /// for. The rest (the shop behind it, a card you hold) can be done beside whichever you make
 pub(crate) fn takes_the_pack(o: &ShopOption) -> bool {
     o.kind == "skip" || o.label.starts_with("pick ")
+}
+
+/// Whether the bot acts on this row on this screen (`Options::bot`; tools/botrun.py `shop`,
+/// `open_pack`, `blind_select`, `play_hand`): every one in a shop; with a pack open its picks,
+/// skipping it and the cards you hold, not the shop behind it, which is analysed again once the
+/// pack closes; none at a blind select or in a blind, where it reads skip-or-play and Best play
+fn bot_acts_on(run: &RunState, o: &ShopOption) -> bool {
+    match run.screen {
+        crate::save::Screen::Shop if run.open_pack.is_empty() => true,
+        _ if run.screen.in_pack() || !run.open_pack.is_empty() => takes_the_pack(o) || o.kind == "hold" || uses_a_held_card(o),
+        _ => false,
+    }
 }
 
 /// How the label of an option that uses a card you hold ends
@@ -10928,7 +10962,37 @@ mod tests {
     }
 
     fn quick() -> Options {
-        Options { sims: 60, screen_sims: 20, hand_samples: 80, seed: 7, rescue_top: 2, quick: false, reference: false, judge: vec![], judge_rounds: 0, judge_chain: 0, judge_first: false, progress: None, first: None }
+        Options { sims: 60, screen_sims: 20, hand_samples: 80, seed: 7, rescue_top: 2, quick: false, bot: false, reference: false, judge: vec![], judge_rounds: 0, judge_chain: 0, judge_first: false, progress: None, first: None }
+    }
+
+    #[test]
+    fn bot_mode_leaves_out_only_what_the_bot_never_reads() {
+        // (every fixture and the bot's own moments, the skip-or-play screens too: tests/bot_mode.rs)
+        let both = |r: &RunState| [false, true].map(|bot| analyze(r, GameData::bundled(), None, &Options { bot, sims: 20, hand_samples: 30, ..quick() }));
+        let json = |v: serde_json::Result<serde_json::Value>| v.unwrap();
+
+        // a pack open in a shop: the pack's own rows, not the shop's behind it, and no outlook
+        let mut r = shop_run(&[("j_duo", None, None), ("j_joker", None, None)], &["j_jolly"]);
+        r.joker_slots = 5;
+        r.open_pack = vec![crate::save::ItemCard { set: "Planet".into(), ..test_item(GameData::bundled(), "c_mercury", 0) }];
+        let [full, bot] = both(&r);
+        assert!(full.outlook.is_some() && bot.outlook.is_none());
+        assert!(!full.heuristics.contains(&BOT_NOTE) && bot.heuristics.contains(&BOT_NOTE));
+        let (pack, behind): (Vec<ShopOption>, Vec<ShopOption>) = full.options.iter().cloned().partition(takes_the_pack);
+        assert!(pack.len() == 2 && !behind.is_empty(), "{:?}", full.options.iter().map(|o| &o.label).collect::<Vec<_>>());
+        let read = |a: &Analysis, rows: &[ShopOption]| json(serde_json::to_value((rows, &a.order, &a.jokers, &a.tarots, &a.shop_tie, a.options_round, &a.rounds)));
+        assert_eq!(read(&full, &pack), read(&bot, &bot.options));
+
+        // the boss's blind select, nothing to decide: the blinds' chances and the joker order alone
+        r.open_pack.clear();
+        r.shop = None;
+        r.screen = crate::save::Screen::BlindSelect;
+        r.blinds[0].state = "Defeated".into();
+        r.blinds[1].state = "Defeated".into();
+        r.blinds[2].state = "Select".into();
+        let [full, bot] = both(&r);
+        assert!(full.order.is_some() && !full.hand_mix.is_empty() && bot.hand_mix.is_empty());
+        assert_eq!(json(serde_json::to_value((&full.order, &full.rounds))), json(serde_json::to_value((&bot.order, &bot.rounds))));
     }
 
     fn shop_action(owned: &[(&str, Option<Edition>, Option<i64>)], buy: &str) -> String {

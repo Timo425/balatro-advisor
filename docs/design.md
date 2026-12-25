@@ -141,6 +141,18 @@ reroll and the packs, is what spends the money it keeps: a first ranking put it 
 in 113, the finished one agreed in 17). The finished analysis is the same
 with or without it; its options are valued twice (measured: [H43](design-history.md#h43)).
 
+**For the bot** (`analyze --bot`, `Options::bot`, passed by `tools/botrun.py`): the same analysis
+less what the bot never reads, so what it does read is worked out the same. Left out: the outlook;
+how the pool's jokers grow in an ante; with a pack open, the options of the shop behind it (the bot
+analyses that shop again once the pack closes); at a blind select and in a blind, the options that
+use or hold a card you have (`bot_acts_on`; its value and targets stay in `tarots`, which the bot reads
+in a blind); and at a blind you can't skip, everything after the blinds' chances
+but the joker order. A field botrun starts to read is let back in there first, or the bot acts on a
+part that is empty, not on one worked out as nothing; `heuristics` says what was left out.
+`tests/bot_mode.rs` compares the rest, the whole answer and not only what botrun reads (measured:
+[H115](design-history.md#h115)). An LLM's run (`--strategy agent`) goes without it: it is shown the
+outlook.
+
 The engine is checked against every hand the owner plays (`handlog`): the save before a hand
 and the save after it give the cards played (followed by their ids from the hand to the
 discard pile, in play order; The Hook's reach the pile first), the cards held and the score
@@ -765,6 +777,9 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
       sorts show, and can be played.
     - [H27](design-history.md#h27) 2026-10-31 (gap 35): face-down cards are named by place.
   - *Time and judges:*
+    - [H115](design-history.md#h115) 2026-12-25: the bot's analyses leave out what it never reads
+      (`analyze --bot`): the same answers on every fixture and 56 of its own moments, an estimated
+      10-15% less analysis time.
     - [H94](design-history.md#h94) 2026-12-23 (gaps 15, 37): copy boards, The Hook and Verdant Leaf
       cheaper, every output the same: a Hook hand or a shop before The Hook with Blueprint
       53-67% less CPU time, a shop with the Leaf ahead 36% less.

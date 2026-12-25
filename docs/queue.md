@@ -61,6 +61,7 @@ What's left of gap 4: a held tarot kept for the best of several hands, and a use
 Does keeping a slot open repay the survival it costs? The eternal slot's charge over whole runs (gap 27)
 The history judge plays each pick's own consumable target
 Rich, a tie goes to leaving the shop: played both ways it costs about a point in all, so it stays (measured, nothing built)
+The bot leaves out the work it never acts on: the outlook, a blind select with nothing to decide, an open pack's background
 
 ## Queue
 
@@ -398,27 +399,6 @@ Worth: the timing set's hands 24.6 → 21.6 s, −12% (`tools/timing.py` on the 
 
 What's wrong: `shop_options` works out every planet the game can offer (`offered_planets`: each its round on `Options::sims`, the next ante's boss on half, this ante's earlier blinds) on every pass, where on a blind's quick pass, by the code, only a planet you hold, the last planet used with a Fool held (it copies that one), or all of them with a High Priestess held (her value is the best two), are read; other readers there not ruled out. What it changes: that list on a blind's quick pass (and its full pass, if what reads it there is the same), nothing else; test level 1: the snapshot unchanged on every fixture (meant as a pure speedup), the 11 held-planet hands, the fixture and the Fool states compared field for field, timing old against new.
 
-## The bot leaves out the work it never acts on: the outlook, a blind select with nothing to decide, an open pack's background
-
-Where: any (the bot's kept states; the fields botrun reads)
-
-_Moved up 2026-12-23 by the direction check: it makes every later batch shorter: 1.8 of 15.1 hours measured, the rest unknown._
-
-_Found 2026-12-07 by the outside review of 9578dc9~1..3571c33, on the owner's question for speed "not at the expense of the quality of outcome". From an analysis the bot reads only `options`, `order`, `best_play`, `time_limit` and `shop_tie` (`tools/botrun.py`); never the outlook, and it doesn't reroll the boss ("The bot rerolls the boss where the advice says", parked). In the 8faf446 batch (15.1 hours): the outlook took 1.0 hours over every screen; the 113 boss blind selects 50 minutes (45 without the outlook), where the bot acts on nothing but the joker order; at a blind select the "shop options" and "saves" steps (54 of 167 minutes; 340 of 355 have no options) make the planets' and tarots' values, part of which feeds skip-or-play through `Spending`; an open pack's analysis (192 minutes) values the shop behind it too, which the bot analyses again once the pack closes; a blind's quick pass makes the jokers' shares, the order and the planets on offer before Best play starts (not measured)._
-
-Worth: about 1.8 of the batch's 15.1 hours measured (the outlook and the boss blind selects), the rest not measured; at a budget, the same count buys more of what the bot acts on. No pick moves where a part left out feeds nothing the bot reads; the page keeps every part.
-
-What's wrong: the bot pays for the page's panels. A bot mode (`analyze --bot`, botrun passing it) that leaves out, part by part, what feeds none of the fields botrun reads. Changes the analysis only in that mode (level 1).
-
-Prompt:
-```
-1. Read tools/botrun.py (every field it reads from an analysis), advise.rs's steps (`lap`) and what each feeds.
-2. One part at a time (the outlook first, then a boss blind select's steps past the order, an open pack's shop, the quick pass's steps before Best play): left out under `--bot` only where the fields botrun reads come out the same, checked on every fixture and on the 8faf446 batch's kept states (a script diffing those fields with and without `--bot`); the time saved by `tools/timing.py` on bot states.
-3. botrun passes `--bot`; docs/design.md names the mode.
-
-Done = the bot's analyses leave out what it never reads, with the fields it reads unchanged and the time saved measured.
-```
-
 ## What's left of gap 17: the shop judge plays an option with the rest of its shop, and past the next ante's boss
 
 Where: any (`crates/core/tests/shop_playon.rs`)
@@ -590,6 +570,26 @@ Prompt:
 2. If it's more than this case: on a tie a held planet goes to the better estimate where nothing you hold reads it held. Prove it per docs/workflow.md step 4.
 
 Done = built, or closed with the count.
+```
+
+## What the bot's analyses still work out that no choice of its reads: the tarots' values first
+
+Where: any (the bot's kept states)
+
+_In play: nothing. The bot's runs take less time._
+
+Worth: at most about a fifth of a batch's analysis time. The tarots' values were 20-24% of the time of shops, packs and blind selects you can skip, 3 kept moments of 412d099 each; how much of that the bot reads isn't measured.
+
+What's wrong: `analyze --bot` (docs/design.md, "For the bot"; H115) leaves out whole panels, but `tarot_values` still values every tarot the shops can offer: its chance and reach with its best targets, and its By Ante 8 value. The By Ante 8 values feed what money buys (`Spending`) on every screen; whether the chance and reach of a tarot that no option takes feed anything the bot reads wasn't traced. In a blind the bot reads a held tarot's `targets`. Your jokers' shares in a blind's quick pass (`contrib`, 3% of it) are small and untraced too; the `jokers` list itself is read (`row_moved`).
+
+Not beside a card that changes `tarot_values`.
+
+Prompt:
+```
+1. Trace what reads each part of a tarot's value (`tarot_values`, `Spending`, the options, `tarots[].targets`), and time the parts on the bot's kept shops, packs and skip-or-play selects.
+2. Under `Options::bot` only, leave out the parts nothing the bot reads needs. `tests/bot_mode.rs` on every fixture and on the kept moments: only the parts left out may differ.
+
+Done = left out with the time saved measured, or closed with what reads them.
 ```
 
 ## Reroll Surplus owned: the shops ahead still priced at $5 a reroll
@@ -1721,7 +1721,7 @@ Worth: the bot's runs on recent code end at Ante 8 on 2 of 3 of the owner's seed
 Prompt:
 ```
 1. Read tools/botrun.py `blind_select` and the blind select's reroll option (the card above); the game's `G.FUNCS.reroll_boss`; balatro-agent's mod for how the bot calls a button (copy and adapt with attribution, CLAUDE.md "No coupling").
-2. Reroll where the boss's row says so (the analysis JSON's `blinds[].reroll.verdict` is "reroll"; "later" means wait for the boss's own blind select); log it; `not_followed` where it can't.
+2. Let the reroll back in for the bot first: at a blind you can't skip, `analyze --bot` answers before it's worked out (`Options::bot`, docs/design-history.md H115). Then reroll where the boss's row says so (the analysis JSON's `blinds[].reroll.verdict` is "reroll"; "later" means wait for the boss's own blind select); log it; `not_followed` where it can't.
 3. Level 2: one bot run on Q815VJET (Violet Vessel at Ante 8).
 
 Done = the bot rerolls the boss when the advice says to. Claim it by the queue header's rule; finishing, delete your claim file.

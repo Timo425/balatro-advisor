@@ -107,7 +107,7 @@ CHECKS = 4
 TIMING = {"elapsed_ms", "steps_ms", "save_age_secs", "live"}  # what differs between two equal analyses
 
 CHECK_PY = r'''#!/usr/bin/env python3
-# check.py <advisor> <folder>: each saved moment there analysed as the bot does; its answer's hash, times left out
+# check.py <advisor> <folder>: each saved moment there analysed at the bot's settings, in full (without `--bot`); its answer's hash, times left out
 import hashlib, json, pathlib, subprocess, sys
 TIMING = set("""{timing}""".split())
 def plain(x):

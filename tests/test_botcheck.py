@@ -40,3 +40,13 @@ class SeriesRunsTest(unittest.TestCase):
                 (self.remote / "runs.jsonl").write_text(line, encoding="utf-8")
                 with self.assertRaises(json.JSONDecodeError):
                     botcheck.series_runs("series")
+
+
+class RunModeTest(unittest.TestCase):
+    def test_bot_mode_as_the_run_had_it(self):
+        for run, mode in [({"bot_mode": True}, ["--bot"]), ({"bot_mode": True, "budget": "small"}, ["--bot"]),
+                          ({}, ["--bot"]),  # from before it, no limit: what botrun reads is the same
+                          ({"budget": "small"}, []), ({"deadline_s": 30.0}, []),  # would stop elsewhere
+                          ({"bot_mode": False, "agent": {"model": "m"}}, [])]:
+            with self.subTest(run=run):
+                self.assertEqual(botcheck.run_mode(run), mode)
