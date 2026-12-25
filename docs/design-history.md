@@ -1933,8 +1933,8 @@ at the end of this section with the next number.
   Not changed:
   - The judge still plays on with the code's own valuation and engine, so a change to those half
     judges itself. A verdict that decides such a change can be read on the base's code too.
-  - The target stays the judge's own choice at each seed, not the pick's (a queue card). On these
-    pairs 14 of 58 use a consumable first, and none of them gets a verdict.
+  - The target stayed the judge's own choice at each seed, not the pick's (since H114 the
+    pick's). On these pairs 14 of 58 use a consumable first, and none of them gets a verdict.
   - Reading a self-judged verdict on the base's code too stays optional (the owner, 2026-12-24; why:
     `crates/core/tests/history.rs`'s header).
 
@@ -3498,3 +3498,67 @@ reopen it in design.md.
    card by its place with `"#n"` (the nth from the left, through `indices`) in `best_not_cards`,
    `best_not_played` and `best_played`, and `overrides`' candidate fixtures write a face-down
    card so. What the boss says (The Mark: only face cards) isn't in the name (gap 25).
+
+### H114
+
+- **Done 2026-12-25** (D12; the queue card "The history judge plays each pick's own consumable
+  target"): `history_picks` records where a pick's consumable goes (`picks.tsv`'s fourth column: the
+  places in your hand, "4>1" for Death's order, "+n" for cards Cryptid added that the move plays),
+  and the judge builds the use on those cards (`Options::judge`'s " on 4>1", `play::judged_use`).
+  Before, it put a consumable on the cards its own analysis chose at each seed, one set for both
+  picks (H91). The use, the decks it leaves and its worth beside keeping it come from the code the
+  analysis builds its own from (`HandInDeck::use_of`, `decks_left`, `LongRun::use_or_keep`). A pick
+  now counts as moved when its consumable's cards change, though the cards played don't. The advice
+  is unchanged: the snapshot differs on none of the 96 fixtures.
+
+  **Measured** (the picks on 6901547 with this change, the pairs on a581a45 and 4e40d92 with it; raw outputs: the fixtures repo's
+  `reviews/judge-own-targets-2026-12-24/`): picks at seeds 42 and 43, the moved ones judged at 44 and
+  45, 400 rounds. On the first saved state of each of the owner's 98 blinds holding a consumable that
+  goes on cards, 77 picks differ between the seeds (4 of them in where the consumable goes alone,
+  the same places played); 58 of the 77 have one used on a side. Both seeds use the same one first in 31, on other cards in 25 of those; in
+  25 only one seed uses one. Judged: the 14 of H91's
+  58 pairs with a consumable, and 27 more of those 58.
+
+  | Pairs with a consumable used | H91's judge, its 14 | Now, the same 14 states | Now, all 41 |
+  |---|---|---|---|
+  | Judged at both seeds | 6 | 14 | 41 |
+  | A verdict | 0 | 3 (2 tie, 1 worse) | 13 (8 tie, 4 worse, 1 better) |
+  | Clearly opposite at the two seeds (each past 2 of its ±) | 2 | 1 | 3 |
+  | Apart by more than 2 standard errors | 3 of 6 | 3 | 11 |
+
+  (The picks were made again on today's code, so a state's pair needn't be H91's. Four of the ties
+  read 0.00% at both seeds: nothing told the two apart.)
+
+  A pick's own cards named give the same move bit for bit as unnamed on all 17 picks that
+  use one on cards in 35 states (16 with two cards alike but for one played this ante, a joker sold
+  first at Verdant Leaf or a hand of 28; 19 others). Not run on a saved state: Cryptid's added cards
+  (unit tests only) and named cards through the ante (`BAV_JUDGE_CHAIN`).
+
+  The card's test isn't met: it asked for no pair clearly opposite at the two seeds, and for no more
+  pairs apart by over 2 standard errors than the plain ones, which are 8 of 54 (H91's 44 and 10 judged
+  now) against 11 of 41. And a verdict on a pair with a consumable is weaker than it looks: of the 5
+  BETTER or WORSE, judged at seeds 46 to 49 too, 1 is given at all six seeds (1RVL49LQ a5-r14, −8.5%
+  to −13.8%); 3 keep their side at all six but not always clearly (BLZMQ7NJ a5-r13 from −0.8% to
+  −19.0%); MXW8ATQD a3-r6 reads +2.2% once. The seeds no longer judge different moves; what is left:
+  - *What the deck is worth.* It is read on 300 projected rounds, whose luck the judge's ± leaves out.
+    LVZ4W3KB a2-r5 reads +3.6%, −3.0%, +3.0%, +0.2%, +0.6% and +0.3% at seeds 44 to 49, each ± 0.05% or
+    less. 41EW553P a4-r10 (Death on one card or another, that card played beside the Stone it copies)
+    averages +0.04% over seeds 44 to 51, with a standard deviation of 1.1% and ± 0.00% each. Part may
+    be a step, not luck: a deck counts for nothing until it is clearly apart from keeping the card
+    (`LongRun::use_or_keep`'s `shown`), so a reading can jump between 0 and its full size (41EW553P
+    a2-r3: 0.00% and −1.87%). Which part is which isn't measured.
+  - *What a joker's growth is worth* (gap 18). FHEJG3QR a3-r5 puts The Chariot on the same card both
+    times and plays two hands Obelisk grows by differently. The quick pass reads ×1 more on Obelisk by
+    Ante 8 at 0.34 to 0.73 of a won round at seeds 42, 43, 44 and 48, and at 0 to 0.08 at 45, 46, 47 and
+    49, the jokers in the same order each time. The pair reads +1.1% to +1.9% at the four low seeds,
+    −5.7% at 44 and +0.4% at 48: likely the cause, not shown by fixing that value.
+
+  Not changed:
+  - The jokers' order is the judge's own at each seed. A pick that keeps the consumable can still use
+    it later in the round on the judge's own cards (not at all where its race found none), and so can
+    either pick with another one it holds.
+  - Two cards alike but for having been played this ante: the analysis can name one and change the
+    other (gap 31's (d)). The judge then plays the one the analysis simulated, not the one it names. 13
+    of the owner's 275 states holding such a consumable have two such cards.
+  - It costs the median pair about 85 s on the cloud VM and the slowest 16 minutes (two quick passes and
+    the judged rounds each); H91's 58 pairs took about a minute each.

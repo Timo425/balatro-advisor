@@ -380,8 +380,8 @@ after, and every pick that moved (by the cards' places in the hand, so a new arr
 a move) played against the old one on the same rounds with the oracle making the policy's
 decisions (`advise::Options::judge`, `sim::set_oracle`). Verdicts use the search's tie margin:
 BETTER or WORSE only when clearly apart and by more than 1%, tie when within it both ways,
-unclear otherwise; a pick that can't be judged (?: a consumable's old target can't be rebuilt)
-or that the change lost (LOST) is listed, not dropped; every WORSE, unclear, ? and LOST pick is
+unclear otherwise; a pick that can't be judged (?: its consumable can't go on its cards, or the
+same move with other cards in a picks file that doesn't name them) or that the change lost (LOST) is listed, not dropped; every WORSE, unclear, ? and LOST pick is
 looked at and explained or fixed. The slow
 checks run where they apply: the full `search_against_reference` for a change to the search or
 the noise stage, else on the fixtures whose Best play moved; the player benchmark (win rates
@@ -421,8 +421,9 @@ the judge about 30 s a moved pick).
 *Amended 2026-12-23* (docs/design-history.md H91): the judge leaned to the side whose pick was
 made at its seed, through the values it plays on, so it now names both picks and judges at two
 seeds of its own (44, 45), a verdict only where both give it, about 60 s a moved pick; a
-consumable goes on the cards the judge's analysis chooses at that seed, not the pick's own, and
-seeds that choose differently give no verdict; "?" also covers a move found at one seed only.
+consumable used first goes on the cards the pick put it on (since 2026-12-24, H114; a picks file
+from before has none, and there it goes on the cards the judge's analysis chooses at that seed,
+seeds that choose differently giving no verdict); "?" also covers a move found at one seed only.
 
 **Revisit if** most moved picks are ties flipping rather than changes, the oracle's verdicts
 disagree with the owner's on cases the owner can explain, the sample misses regressions the

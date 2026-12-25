@@ -46,7 +46,8 @@ pub struct Options {
     /// Slow; for tests.
     pub reference: bool,
     /// Best play also judges these moves ("action p,q,r [use first]", by positions in your hand
-    /// as the game orders it) against its pick (with `judge_chain` or `judge_first`, against the
+    /// as the game orders it; a consumable used first goes on the cards named after it, " on 4>1",
+    /// `play::NamedMove`, else on those this analysis chooses) against its pick (with `judge_chain` or `judge_first`, against the
     /// first one named),
     /// on `judge_rounds` rounds where the oracle
     /// (`sim::set_oracle`, `JUDGE_ROLLOUTS`) makes the policy's decisions that aren't a win on
@@ -332,8 +333,8 @@ pub struct PlayAdvice {
     /// (with `Options::judge_chain` or `judge_first`, than the first move named, itself 0 ± 0) (a
     /// share of the pick's value; negative: worth less) with the standard error, the rounds
     /// after it played as `Options::judge` says; `None` when it can't be judged: not a move the
-    /// game allows, not in your hand, a consumable used first and no single move considered
-    /// matching it, or `judge_rounds` 0
+    /// game allows, not in your hand, a consumable used first on named cards it can't go on, or
+    /// on none named and no single move considered matching it, or `judge_rounds` 0
     /// Third: with `Options::judge_chain`, of the paired rounds both moves won, the share whose
     /// boards marked different cards played this ante (what The Pillar debuffs ahead): where
     /// it's none, the verdict can't speak to their cost
@@ -7721,6 +7722,153 @@ fn usable_in(effect: crate::engine::consumable::CardEffect, start: &RoundStart) 
     effect != crate::engine::consumable::CardEffect::Destroy || start.hidden.is_none()
 }
 
+/// The cards of the hand on screen as the deck holds them, for a consumable that goes on them:
+/// `tarot_values`' own, and Best play's judge, which puts one on the cards it's told
+/// (`Options::judge`)
+struct HandInDeck<'a> {
+    run: &'a RunState,
+    deck: &'a [Card],
+    spec: &'a Spec,
+    /// The deck cards that are in your hand; every card where no hand is on screen
+    in_hand: Vec<bool>,
+    /// For each card in hand, its place in `deck` (so a changed deck maps back onto the hand)
+    hand_idx: Vec<Option<usize>>,
+    /// Your hand's places in the round's order (`analyze`'s `hand_order`)
+    round_order: Vec<usize>,
+    /// What the face-down cards in your hand could be, for which of them a tarot goes on (gap 25):
+    /// the hands the first `TARGET_MAX` simulated rounds of this blind meet (`sim::hidden_hands`:
+    /// one for each round of a target race, the pick itself on the first `TARGET_DRAWS`), each
+    /// face-down card (its deck index) taken as the deck card drawn there (one not in your hand
+    /// face up, each once), never the card it really is. Empty without one.
+    down_draws: Vec<Vec<(usize, usize)>>,
+}
+
+impl<'a> HandInDeck<'a> {
+    /// `spec`: the round whose hand the cards are in
+    fn new(ctx: &'a Ctx, run: &'a RunState, spec: &'a Spec) -> HandInDeck<'a> {
+        let deck = &ctx.fresh_deck[..];
+        let mut in_hand = vec![run.hand.is_empty(); deck.len()];
+        let mut hand_idx: Vec<Option<usize>> = Vec::new();
+        for h in &run.hand {
+            let i = (0..deck.len()).find(|&i| !in_hand[i] && deck[i].same_kind(h));
+            if let Some(i) = i {
+                in_hand[i] = true;
+            }
+            hand_idx.push(i);
+        }
+        let round_order = crate::model::fixed_order(&run.hand);
+        let down_draws = match &spec.start.hidden {
+            Some(_) if spec.in_progress() && spec.start.hand.len() == round_order.len() && run.hand.iter().any(|c| c.face_down) => sim::hidden_hands(&ctx.base, &spec.start, ctx.opts.seed, TARGET_MAX)
+                .iter()
+                .filter_map(|h| {
+                    let mut used: Vec<bool> = (0..deck.len()).map(|i| run.hand.iter().zip(&hand_idx).any(|(c, &x)| x == Some(i) && !c.face_down)).collect();
+                    round_order
+                        .iter()
+                        .enumerate()
+                        .filter(|&(_, &r)| run.hand[r].face_down)
+                        .map(|(s, &r)| {
+                            let j = (0..deck.len()).find(|&j| !used[j] && deck[j].same_kind(&h[s]))?;
+                            used[j] = true;
+                            Some((hand_idx[r]?, j))
+                        })
+                        .collect()
+                })
+                .collect(),
+            _ => vec![],
+        };
+        HandInDeck { run, deck, spec, in_hand, hand_idx, round_order, down_draws }
+    }
+
+    /// The places in the round's hand of deck cards `v`, when all are in your hand
+    fn places_of(&self, v: &[usize]) -> Option<Vec<usize>> {
+        if self.spec.start.hand.len() != self.round_order.len() {
+            return None;
+        }
+        v.iter().map(|&i| self.round_order.iter().position(|&x| self.hand_idx[x] == Some(i))).collect()
+    }
+
+    /// Whether one of these places holds a face-down card: a card effect on them is done to what
+    /// each simulated round deals there
+    fn down(&self, places: &[usize]) -> bool {
+        self.spec.start.hidden.is_some() && places.iter().any(|&s| self.run.hand[self.round_order[s]].face_down)
+    }
+
+    /// What a consumable does to your hand in the round `live`: `target`, its effect and the deck
+    /// cards it goes on (one outcome only), and `left`, the deck it leaves (none: several, a random
+    /// effect's or one's on a face-down card). None: not turned into a move
+    fn use_of(&self, live: &Spec, target: Option<&(crate::engine::consumable::CardEffect, Vec<usize>)>, left: Option<&Vec<Card>>) -> Option<sim::Use> {
+        use crate::engine::consumable::CardEffect;
+        let (deck, in_hand) = (self.deck, &self.in_hand);
+        // on a face-down card: the effect on its places in the round's hand, done to
+        // whatever each round deals there (`sim::Use::at`), not to the card it really is
+        // (its deck is one for each of what the card could be)
+        if let Some((e, places)) = target.filter(|(e, _)| *e != CardEffect::Destroy).and_then(|(e, v)| self.places_of(v).filter(|p| self.down(p)).map(|p| (*e, p))) {
+            return Some(sim::Use { at: vec![(e, places)], ..Default::default() });
+        }
+        // one that destroys them (The Hanged Man): your hand without them, until its next
+        // draw (`Use::remove`); not with a face-down card in hand, whose place it would
+        // move (`sim::Hidden`: not modelled in the look-ahead)
+        if let Some((CardEffect::Destroy, v)) = target {
+            return usable_in(CardEffect::Destroy, &live.start).then(|| sim::Use { remove: v.iter().map(|&i| deck[i]).collect(), ..Default::default() });
+        }
+        let d = left?;
+        let n = deck.len();
+        if d.len() < n || (0..n).any(|i| !in_hand[i] && d[i] != deck[i]) {
+            return None;
+        }
+        let add = d[n..].to_vec();
+        if !add.iter().all(|c| (0..n).any(|i| in_hand[i] && deck[i] == *c)) {
+            return None;
+        }
+        let mut swap: Vec<(Card, Card)> = (0..n).filter(|&i| in_hand[i] && d[i] != deck[i]).map(|i| (deck[i], d[i])).collect();
+        // copies of a card need it in hand
+        for c in &add {
+            if !swap.iter().any(|(f, _)| f == c) {
+                swap.push((*c, *c));
+            }
+        }
+        // and Death the card it copies (the last of its two), which it leaves as it is: the
+        // game uses it on two cards selected in hand (card.lua `Card:can_use_consumeable`)
+        if let Some((CardEffect::CopyLeftToRight, v)) = target {
+            swap.extend(v.last().filter(|_| !swap.is_empty()).map(|&i| (deck[i], deck[i])));
+        }
+        (!swap.is_empty()).then(|| sim::Use { swap, add, ..Default::default() })
+    }
+}
+
+/// The decks a set of targets leaves, each with its chance: over a consumable's outcomes, and on
+/// a face-down card over what it could be (`drawn_apply`, the first `TARGET_DRAWS` of `draws`)
+fn decks_left(outcomes: &[(f64, crate::engine::consumable::CardEffect)], deck: &[Card], v: &[usize], draws: &[Vec<(usize, usize)>]) -> Vec<(crate::engine::consumable::CardEffect, f64, Vec<Card>)> {
+    let pick_draws = &draws[..draws.len().min(TARGET_DRAWS)];
+    let n = if touches(v, pick_draws) { pick_draws.len() } else { 1 };
+    outcomes.iter().flat_map(|&(w, e)| (0..n).map(move |k| (e, w / n as f64, drawn_apply(e, deck, v, pick_draws.get(k).map_or(&[][..], |x| &x[..]))))).collect()
+}
+
+/// A consumable you hold used on the cards at `places` in your hand (`Targets::places`) in the
+/// blind being played, whatever cards its own race chose: what it does to the round and the decks
+/// it leaves, by the same code as the race's pick. For the judge (`Options::judge`). None: it
+/// can't go there, or isn't turned into a move
+fn use_on(ctx: &Ctx, live: &Spec, held: &crate::save::ItemCard, places: &[usize]) -> Option<(sim::Use, Vec<Vec<Card>>)> {
+    let (effect, min, max) = ctx.data.center(&held.key).and_then(|c| crate::engine::consumable::card_effect(&held.key, &c.config))?;
+    let at = HandInDeck::new(ctx, ctx.run, live);
+    if (1..places.len()).any(|k| places[..k].contains(&places[k])) {
+        return None;
+    }
+    // (of cards alike the first, as the use finds them, `play::twins`: one deck, whichever is named)
+    let mut v: Vec<usize> = vec![];
+    for &p in places {
+        let i = at.hand_idx.get(p).copied().flatten()?;
+        let first = (0..at.deck.len()).find(|&k| at.in_hand[k] && at.deck[k] == at.deck[i] && !v.contains(&k)).filter(|_| !ctx.run.hand.iter().any(|c| c.face_down));
+        v.push(first.unwrap_or(i));
+    }
+    if !(min..=max).contains(&v.len()) || !v.iter().all(|&i| targetable(effect, at.deck, i, &at.down_draws)) {
+        return None;
+    }
+    let decks: Vec<Vec<Card>> = decks_left(&[(1.0, effect)], at.deck, &v, &at.down_draws).into_iter().map(|(_, _, d)| d).collect();
+    let u = at.use_of(live, Some(&(effect, v)), decks.first().filter(|_| decks.len() == 1))?;
+    Some((sim::Use { name: held.name.clone(), key: held.key.clone(), ..u }, decks))
+}
+
 /// Values every tarot for this run. Card-targeting ones pick targets the way a player
 /// sensibly would (heuristic, and in the game only among the cards in hand).
 #[allow(clippy::too_many_arguments)]
@@ -7756,18 +7904,8 @@ fn tarot_values(
     let deck = &ctx.fresh_deck;
     // Card-targeting tarots only reach the cards in hand. When a hand is on screen (a blind or
     // an opened pack), targets are limited to those cards; otherwise any card is assumed.
-    let mut in_hand = vec![run.hand.is_empty(); deck.len()];
-    // For each card in hand, its place in `deck` (so a changed deck maps back onto the hand)
-    let mut hand_idx: Vec<Option<usize>> = Vec::new();
-    if !run.hand.is_empty() {
-        for h in &run.hand {
-            let i = (0..deck.len()).find(|&i| !in_hand[i] && deck[i].same_kind(h));
-            if let Some(i) = i {
-                in_hand[i] = true;
-            }
-            hand_idx.push(i);
-        }
-    }
+    let at_hand = HandInDeck::new(ctx, run, spec);
+    let HandInDeck { in_hand, hand_idx, round_order, down_draws, .. } = &at_hand;
     let from_hand = !run.hand.is_empty();
     let names = crate::model::hand_labels(&run.hand);
 
@@ -7810,42 +7948,9 @@ fn tarot_values(
     // otherwise a fresh round with the changed deck. The hand in the round's order (`analyze`'s
     // `hand_order`), where a face-down card the change left alone stays the stand-in each
     // simulated round draws anew (`sim::deal_hidden`), not the card it really is.
-    let round_order = crate::model::fixed_order(&run.hand);
-    // the places in the round's hand of deck cards `v`, when all are in your hand
-    let places_of = |v: &[usize]| -> Option<Vec<usize>> {
-        if spec.start.hand.len() != round_order.len() {
-            return None;
-        }
-        v.iter().map(|&i| round_order.iter().position(|&x| hand_idx[x] == Some(i))).collect()
-    };
-    let down = |places: &[usize]| spec.start.hidden.is_some() && places.iter().any(|&s| run.hand[round_order[s]].face_down);
-    // ... when one of them is face down: a card effect on them is done to what each simulated
-    // round deals there
-    let down_places = |v: &[usize]| places_of(v).filter(|p| down(p));
-    // What the face-down cards in your hand could be, for which of them a tarot goes on (gap 25):
-    // the hands the first `TARGET_MAX` simulated rounds of this blind meet (`sim::hidden_hands`:
-    // one for each round of a target race, the pick itself on the first `TARGET_DRAWS`), each
-    // face-down card (its deck index) taken as the deck card drawn there (one not in your hand
-    // face up, each once), never the card it really is. Empty without one.
-    let down_draws: Vec<Vec<(usize, usize)>> = match &spec.start.hidden {
-        Some(_) if spec.in_progress() && spec.start.hand.len() == round_order.len() && run.hand.iter().any(|c| c.face_down) => sim::hidden_hands(&ctx.base, &spec.start, ctx.opts.seed, TARGET_MAX)
-            .iter()
-            .filter_map(|h| {
-                let mut used: Vec<bool> = (0..deck.len()).map(|i| run.hand.iter().zip(&hand_idx).any(|(c, &x)| x == Some(i) && !c.face_down)).collect();
-                round_order
-                    .iter()
-                    .enumerate()
-                    .filter(|&(_, &r)| run.hand[r].face_down)
-                    .map(|(s, &r)| {
-                        let j = (0..deck.len()).find(|&j| !used[j] && deck[j].same_kind(&h[s]))?;
-                        used[j] = true;
-                        Some((hand_idx[r]?, j))
-                    })
-                    .collect()
-            })
-            .collect(),
-        _ => vec![],
-    };
+    // (`HandInDeck::round_order`)
+    let places_of = |v: &[usize]| at_hand.places_of(v);
+    let down = |places: &[usize]| at_hand.down(places);
     // `how`: the card effect and its targets (deck indices) that made `d`, when one effect did;
     // `size`: the hand size it changes for the rest of the run (Ouija's −1)
     let simulate_sized = |d: Vec<Card>, how: Option<(CardEffect, &[usize])>, sims: usize, size: i64| -> (f64, f64) {
@@ -7931,7 +8036,7 @@ fn tarot_values(
         };
         // face-down cards in your hand: outcome `o` on draw `o` of what they could be (`down_draws`),
         // never the cards they really are
-        let draws: &[Vec<(usize, usize)>] = if from_hand { &down_draws } else { &[] };
+        let draws: &[Vec<(usize, usize)>] = if from_hand { down_draws } else { &[] };
         let draw_at = |o: usize| draws.get(o % draws.len().max(1)).map_or(&[][..], |x| &x[..]);
         let destroy_random = |d: &mut Vec<Card>, k: usize, o: usize, rng: &mut crate::engine::Rng| {
             let mut from: Vec<usize> = drawn_targets(&hand_cards, draw_at(o));
@@ -8237,7 +8342,7 @@ fn tarot_values(
         }
         // what the face-down cards in the hand on screen could be (`down_draws`); a sampled hand
         // has none
-        let draws: &[Vec<(usize, usize)>] = if real { &down_draws } else { &[] };
+        let draws: &[Vec<(usize, usize)>] = if real { down_draws } else { &[] };
         // the cards in hand it can go on (Aura: only one without an edition; a face-down card
         // where one of what it could be can take it)
         let hand_cards: Vec<usize> = (0..deck.len()).filter(|&i| ih[i] && outcomes.iter().all(|&(_, e)| targetable(e, deck, i, draws))).collect();
@@ -8260,14 +8365,8 @@ fn tarot_values(
         let price = UsePrice { keeps: real && !pack_only, ..UsePrice::default() };
         let TargetRanking { sets: mut ranked, as_good: k, .. } = target_race_budget(lr, &outcomes, min, max, deck, &hand_cards, None, price, (budget.first, budget.cap), draws)?;
         ranked.truncate(k);
-        // the decks a set leaves, each with its chance: over the outcomes, and on a face-down
-        // card over what it could be (`drawn_apply`)
-        // (the pick on the first `TARGET_DRAWS` of them)
-        let pick_draws = &draws[..draws.len().min(TARGET_DRAWS)];
-        let decks_of = |v: &[usize]| -> Vec<(CardEffect, f64, Vec<Card>)> {
-            let n = if touches(v, pick_draws) { pick_draws.len() } else { 1 };
-            outcomes.iter().flat_map(|&(w, e)| (0..n).map(move |k| (e, w / n as f64, drawn_apply(e, deck, v, pick_draws.get(k).map_or(&[][..], |x| &x[..]))))).collect()
-        };
+        // the decks a set leaves, each with its chance (`decks_left`)
+        let decks_of = |v: &[usize]| decks_left(&outcomes, deck, v, draws);
         // this round's odds with the cards changed (copies come into your hand), over those
         // decks; a hand you'd hold only by the deck it leaves (its targets aren't your hand's)
         let odds = |v: &[usize]| -> (f64, f64) {
@@ -8347,14 +8446,15 @@ fn tarot_values(
             return if t.set == "Spectral" { spectral_value(t, budget.sims) } else { tarot_value(t, budget.sims) };
         }
         if from_hand && usable_now(&t.key) {
-            let mut v = search(t, &in_hand, true, budget).expect("a card effect");
+            let mut v = search(t, in_hand, true, budget).expect("a card effect");
             // held in a blind, it can also wait for a later hand (`TarotValue::kept`): one the
             // look-ahead can use on a target here, or that goes on one card, which can still come
-            // from the draw pile (`RoundGoals::seen`)
+            // from the draw pile (`RoundGoals::seen`); or one the judge puts on cards it names
+            // (`Options::judge`), which this race may have found no target for
             if let Some((live, (effect, min, max))) = live.filter(|_| !run_ends_here(run)).zip(crate::engine::consumable::card_effect(&t.key, &t.config))
                 && run.consumables.iter().any(|c| c.key == t.key)
                 && usable_in(effect, &live.start)
-                && (v.targets.is_some() || max == 1)
+                && (v.targets.is_some() || max == 1 || ctx.opts.judge.iter().any(|j| play::NamedMove::read(j).is_some_and(|n| n.on.is_some() && n.used == Some(t.name.as_str()))))
             {
                 v.kept = kept_decks(t, effect, (min, max));
             }
@@ -8407,40 +8507,7 @@ fn tarot_values(
     if let Some(live) = live.filter(|_| from_hand) {
         for t in out.iter_mut().filter(|t| usable_now(&t.key)) {
             t.use_effect = t.use_effect.take().or_else(|| {
-                // on a face-down card: the effect on its places in the round's hand, done to
-                // whatever each round deals there (`sim::Use::at`), not to the card it really is
-                // (its deck is one for each of what the card could be)
-                if let Some((e, places)) = t.target.as_ref().filter(|(e, _)| *e != CardEffect::Destroy).and_then(|(e, v)| down_places(v).map(|p| (*e, p))) {
-                    return Some(sim::Use { at: vec![(e, places)], ..Default::default() });
-                }
-                // one that destroys them (The Hanged Man): your hand without them, until its next
-                // draw (`Use::remove`); not with a face-down card in hand, whose place it would
-                // move (`sim::Hidden`: not modelled in the look-ahead)
-                if let Some((CardEffect::Destroy, v)) = &t.target {
-                    return usable_in(CardEffect::Destroy, &live.start).then(|| sim::Use { remove: v.iter().map(|&i| deck[i]).collect(), ..Default::default() });
-                }
-                let d = t.deck.as_ref()?;
-                let n = deck.len();
-                if !t.decks.is_empty() || d.len() < n || (0..n).any(|i| !in_hand[i] && d[i] != deck[i]) {
-                    return None;
-                }
-                let add = d[n..].to_vec();
-                if !add.iter().all(|c| (0..n).any(|i| in_hand[i] && deck[i] == *c)) {
-                    return None;
-                }
-                let mut swap: Vec<(Card, Card)> = (0..n).filter(|&i| in_hand[i] && d[i] != deck[i]).map(|i| (deck[i], d[i])).collect();
-                // copies of a card need it in hand
-                for c in &add {
-                    if !swap.iter().any(|(f, _)| f == c) {
-                        swap.push((*c, *c));
-                    }
-                }
-                // and Death the card it copies (the last of its two), which it leaves as it is: the
-                // game uses it on two cards selected in hand (card.lua `Card:can_use_consumeable`)
-                if let Some((CardEffect::CopyLeftToRight, v)) = &t.target {
-                    swap.extend(v.last().filter(|_| !swap.is_empty()).map(|&i| (deck[i], deck[i])));
-                }
-                (!swap.is_empty()).then(|| sim::Use { swap, add, ..Default::default() })
+                at_hand.use_of(live, t.target.as_ref(), t.deck.as_ref().filter(|_| t.decks.is_empty()))
             });
             if let Some(u) = &mut t.use_effect {
                 u.name = t.name.clone();
@@ -16033,6 +16100,128 @@ mod tests {
         let names = crate::model::hand_labels(&r.hand);
         assert!(!bp.indices.is_empty() && bp.indices.iter().all(|i| ![1, 3].contains(i)), "{bp:?}");
         assert_eq!(bp.cards, bp.indices.iter().map(|&i| names[i].clone()).collect::<Vec<_>>());
+    }
+
+    /// Each move judged against the first (`Options::judge`, `judge_first`), as (gain, error), on
+    /// few rounds: the tests compare moves that are the same bit for bit, or far apart
+    fn judged_moves(r: &RunState, moves: &[&str]) -> Vec<Option<(f64, f64)>> {
+        let judge = moves.iter().map(|m| m.to_string()).collect();
+        let bp = analyze(r, GameData::bundled(), None, &Options { judge, judge_rounds: 8, judge_first: true, ..quick() }).best_play.unwrap();
+        bp.judged.iter().map(|j| j.1).collect()
+    }
+
+    #[test]
+    fn the_judge_puts_a_consumable_on_the_cards_a_pick_names() {
+        // (docs/design-history.md H91: the judge put it on its own analysis' cards for every pick.)
+        // The Hanged Man on the two cards the analysis chose, named: the same move to the round
+        // as when it isn't named, bit for bit (0 ± 0), so a named use is built as the analysis
+        // builds its own; on two Steel Kings held for Baron, clearly worse. Not a move: a card it
+        // destroyed played, one card twice, three cards, a place past the hand.
+        let hand = Card::parse_list("KS:steel 2C KH:steel 3D KS:steel KH:steel KC:steel KC:steel").unwrap();
+        let mut r = held_in_a_small_blind(&["j_baron"], hand, Card::parse_list("KS:steel KH:steel KC:steel KD:steel").unwrap().repeat(4), ("c_hanged_man", "The Hanged Man"));
+        r.current_blind.as_mut().unwrap().target = 300.0;
+        let bp = analyze(&r, GameData::bundled(), None, &quick()).best_play.unwrap();
+        assert_eq!(bp.use_targets.as_ref().map(|t| { let mut p = t.places.clone(); p.sort(); p }), Some(vec![1, 3]), "{bp:?}");
+        let pos = { let mut v = bp.indices.clone(); v.sort(); v.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",") };
+        let m = |on: &str| format!("{} {pos} [The Hanged Man]{on}", bp.action);
+        let free: Vec<usize> = (0..8).filter(|i| ![1, 3].contains(i) && !bp.indices.contains(i)).collect();
+        let kings = m(&format!(" on {},{}", free[0], free[1]));
+        let j = judged_moves(&r, &[&m(""), &m(" on 1,3"), &kings, "play 1 [The Hanged Man] on 1,3", &m(" on 1,1"), &m(" on 1,3,9"), &m(" on 1,9")]);
+        assert_eq!((j[0], j[1]), (Some((0.0, 0.0)), Some((0.0, 0.0))), "{j:?}");
+        assert!(j[2].is_some_and(|(d, _)| d < 0.0), "two other cards: {j:?}");
+        assert!(j[3..].iter().all(|x| x.is_none()), "{j:?}");
+    }
+
+    #[test]
+    fn the_judge_reads_a_named_copys_order_added_cards_and_face_down_cards() {
+        // Death named in the order the analysis chose is its own move (0 ± 0); the other way
+        // round is another. Cryptid's copies have no place in your hand, so the move names how
+        // many it plays: up to the two it adds. And a face-down card
+        // can be named.
+        let pile = |hand: &[Card]| crate::bench::standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.rank == c.rank && h.suit == c.suit)).collect::<Vec<_>>();
+        let own = |r: &RunState, name: &str| {
+            let a = analyze(r, GameData::bundled(), None, &quick());
+            let t = a.tarots.iter().find(|t| t.name == name).and_then(|t| t.targets.clone()).unwrap_or_else(|| panic!("no cards named for {name}"));
+            t.places
+        };
+        let hand = Card::parse_list("KS:steel QH QC 9C 7S 5H 4D 2C").unwrap();
+        let r = held_in_a_small_blind(&["j_baron"], hand.clone(), pile(&hand), ("c_death", "Death"));
+        let v = own(&r, "Death");
+        let j = judged_moves(&r, &["play 3 [Death]", &format!("play 3 [Death] on {}>{}", v[0], v[1]), &format!("play 3 [Death] on {}>{}", v[1], v[0])]);
+        assert_eq!((j[0], j[1]), (Some((0.0, 0.0)), Some((0.0, 0.0))), "{j:?}");
+        assert!(j[2].is_some_and(|(d, _)| d < 0.0), "the King made a copy of the other: {j:?}");
+
+        let hand = Card::parse_list("3S:blue KH QD 9C 7S 5H 4D 2C").unwrap();
+        let mut r = held_in_a_small_blind(&["j_joker"], hand.clone(), pile(&hand), ("c_cryptid", "Cryptid"));
+        r.consumables[0].set = "Spectral".into();
+        let j = judged_moves(&r, &["play 7 [Cryptid] on 0", "play 0 [Cryptid] on 0 +1", "play 0 [Cryptid] on 0 +2", "play 0 [Cryptid] on 0 +3"]);
+        assert!(j[1].is_some() && j[2].is_some() && j[1] != j[2] && j[3].is_none(), "{j:?}");
+
+        let mut hand = Card::parse_list("KS QH QC 9C 7S 5H 4D 2C").unwrap();
+        hand[0].face_down = true;
+        let r = held_in_a_small_blind(&["j_baron"], hand.clone(), pile(&hand), ("c_chariot", "The Chariot"));
+        let j = judged_moves(&r, &["play 3 [The Chariot] on 0"]);
+        assert!(j[0].is_some(), "{j:?}");
+    }
+
+    #[test]
+    fn the_judge_plays_a_use_its_own_analysis_found_no_cards_for() {
+        // The Star with Spade jokers and only Spades in hand: the analysis puts it on nothing
+        // (`a_consumable_with_no_target_...`), so a pick that used it had no move to be judged
+        // as. On the cards it names it has one.
+        let mut r = held_in_a_small_blind(&["j_wrathful_joker", "j_arrowhead"], Card::parse_list("AS KS QS JS 9S 7S 5S 3S").unwrap(), vec![], ("c_star", "The Star"));
+        r.draw_pile = crate::bench::standard_deck().into_iter().filter(|c| !r.hand.iter().any(|h| h.rank == c.rank && h.suit == c.suit)).collect();
+        r.current_blind.as_mut().unwrap().target = 3000.0;
+        let j = judged_moves(&r, &["play 0,1,2,3,4 []", "play 0,1,2,3,4 [The Star]", "play 0,1,2,3,4 [The Star] on 5,6,7"]);
+        assert!(j[1].is_none() && j[2].is_some_and(|(d, _)| d < 0.0), "{j:?}");
+    }
+
+    #[test]
+    fn the_judge_tells_two_alike_cards_apart_by_their_places() {
+        // Two K♠ in hand, one made Steel (Baron): playing the other keeps it, playing it gives it
+        // away. The use finds a K♠ by what it is, the first; the move after it still plays the
+        // card at its place. So naming either gives the same two moves, and they differ.
+        let hand = Card::parse_list("KS KS QC 9C 7S 5H 4D 2C").unwrap();
+        let pile = crate::bench::standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.rank == c.rank && h.suit == c.suit)).collect();
+        let mut r = held_in_a_small_blind(&["j_baron"], hand, pile, ("c_chariot", "The Chariot"));
+        r.current_blind.as_mut().unwrap().target = 300.0;
+        let j = judged_moves(&r, &["play 1 [The Chariot] on 0", "play 0 [The Chariot] on 1", "play 0 [The Chariot] on 0", "play 1 [The Chariot] on 1"]);
+        assert_eq!((j[1], j[2]), (Some((0.0, 0.0)), j[3]), "{j:?}");
+        assert!(j[2].is_some_and(|(d, _)| d < 0.0), "the Steel King played: {j:?}");
+        // The first played this ante (The Pillar's mark): the use tells the two apart and changes
+        // the one the pick doesn't name (`play::twins`), so the analysis' own cards named are still
+        // the move it simulated
+        r.hand[0].played_this_ante = true;
+        let t = analyze(&r, GameData::bundled(), None, &quick()).tarots.into_iter().find(|t| t.key == "c_chariot").unwrap();
+        let on = format!(" on {}", t.targets.unwrap_or_else(|| panic!("no cards named: {}", t.note)).places[0]);
+        let m = |p: usize, on: &str| format!("play {p} [The Chariot]{on}");
+        let j = judged_moves(&r, &[&m(0, ""), &m(0, &on), &m(1, ""), &m(1, &on)]);
+        assert!(j[0].is_some() && j[2].is_some() && j[0] == j[1] && j[2] == j[3], "{on}: {j:?}");
+    }
+
+    #[test]
+    fn the_judge_sells_first_then_puts_the_consumable_on_its_cards() {
+        // Verdant Leaf, one hand left, a Pair of Aces: Joker sold (Jolly's +8 left) and The Empress
+        // (+4 Mult a card) on both Aces scores 32 × 18 = 576, on two others 32 × 10 = 320, and
+        // with Jolly sold instead 32 × 14 = 448. At 500 only the first wins. Fails if the sale, or
+        // the cards, aren't the ones named.
+        let mut r = blind_run(&[("j_joker", None, None), ("j_jolly", None, None)], "AS AH 2C 5D 7H 9S JC 4D", "", ("c_empress", "The Empress", "Tarot"), 500.0);
+        (r.hands_left, r.discards_left) = (1, 0);
+        r.current_blind = Some(crate::save::CurrentBlind { key: "bl_final_leaf".into(), name: "Verdant Leaf".into(), target: 500.0, scored: 0.0, disabled: false, hands_seen: vec![], only_hand: None });
+        r.hand.iter_mut().chain(r.draw_pile.iter_mut()).for_each(|c| c.debuff = true);
+        let m = |sold: &str, on: &str| format!("play 0,1 [sell {sold}, The Empress] on {on}");
+        let j = judged_moves(&r, &[&m("Joker", "0,1"), &m("Joker", "1,0"), &m("Joker", "2,3"), &m("Jolly Joker", "0,1"), &m("Egg", "0,1")]);
+        assert_eq!(j, [Some((0.0, 0.0)), Some((0.0, 0.0)), Some((-1.0, 0.0)), Some((-1.0, 0.0)), None]);
+    }
+
+    #[test]
+    fn a_named_move_reads_as_the_picks_write_it() {
+        let read = |s| play::NamedMove::read(s).map(|n| (n.action, n.pos, n.sold, n.used, n.on));
+        assert_eq!(read("play 3,0 []"), Some(("play", vec![0, 3], None, None, None)));
+        assert_eq!(read("play 0 [Death] on 4>1"), Some(("play", vec![0], None, Some("Death"), Some((vec![4, 1], 0)))));
+        assert_eq!(read("discard  [sell Egg, Cryptid] on 2 +2"), Some(("discard", vec![], Some("Egg"), Some("Cryptid"), Some((vec![2], 2)))));
+        assert_eq!(read("play 0 [sell Egg]"), Some(("play", vec![0], Some("Egg"), None, None)));
+        assert!(["none", "load error", "play 0 [Death] at 1", "play 0 [Death] on x", "play a []"].iter().all(|s| read(s).is_none()));
     }
 
     #[test]

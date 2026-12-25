@@ -365,22 +365,8 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
                 if uses[..k].iter().any(|x| x.name == u.name) {
                     continue;
                 }
-                let Some((b2, mut h2)) = u.apply(bb, &start.hand) else { continue };
+                let Some((b2, s2)) = used_first(u, bb, start) else { continue };
                 let rest: Vec<sim::Use> = uses.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, x)| x.clone()).collect();
-                // one that goes on a face-down card: done in each round, on what that round deals there
-                // (`RoundStart::changes`), so the move is valued over what the card could be; its
-                // moves are those of the hand it leaves (Cryptid's copies at its end), as they're named
-                // (`move_hand`)
-                let mut changes = vec![];
-                if start.hidden.is_some() && !u.at.is_empty() && u.swap.is_empty() && u.add.is_empty() {
-                    h2 = start.hand.clone();
-                    changes = u.at.clone();
-                }
-                let mut s2 = RoundStart { hand: h2, changes, ..start.clone() };
-                if !u.remove.is_empty() {
-                    // short of the cards destroyed until the draw after the move
-                    s2 = s2.dealt();
-                }
                 steps.push((Some(u.name.clone()), b2, s2, rest));
             }
             // Those of the consumables weighed against keeping them, and none used, are narrowed
@@ -640,29 +626,58 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             });
             parts.into_iter().flatten().unzip()
         };
-        // a judged move by your hand's positions: one of the moves considered (with a joker sold
-        // or a consumable used first, by its name: what it changes or adds is today's choice),
-        // else, when it takes no first step and is a move the game allows, played as it is (the
-        // moves tried may have changed)
+        // a judged move by your hand's positions (`NamedMove`): a consumable used first on the
+        // cards it names, built on them (`judged_use`), whatever cards this analysis chose for it;
+        // else one of the moves considered (with a joker sold or a consumable used first, by its
+        // name: what it changes or adds is today's choice), else, when it takes no first step and
+        // is a move the game allows, played as it is (the moves tried may have changed)
         type Judged = (sim::Move, Board, RoundStart, Vec<sim::Use>);
         let judge_move = |j: &str| -> Option<Judged> {
-            let (action, rest) = j.split_once(' ')?;
-            let (pos, first) = rest.split_once(" [")?;
-            let first = first.strip_suffix(']')?;
-            let mut pos: Vec<usize> = pos.split(',').filter(|x| !x.is_empty()).map(|x| x.parse().ok()).collect::<Option<_>>()?;
-            pos.sort();
+            let named = NamedMove::read(j)?;
+            let NamedMove { action, pos, first, .. } = &named;
+            if let (Some(name), Some((places, added))) = (named.used, &named.on) {
+                // (the joker sold first, among all that can be: the screen above may have dropped it)
+                let sold = leaf_sales(&bb, &start, data, row);
+                let (bb, start) = match named.sold {
+                    Some(n) => match sold.iter().filter(|x| x.name == n).collect::<Vec<_>>()[..] {
+                        [x] => (&x.board, &x.start),
+                        _ => return None,
+                    },
+                    None => (&bb, &start),
+                };
+                let u = judged_use(ctx, lr, tarots, name, places)?;
+                let (b2, s2) = used_first(&u, bb, start)?;
+                // (the others held: this one's own use, on the cards this analysis chose, goes)
+                let at = uses.iter().position(|x| x.name == name);
+                let rest: Vec<sim::Use> = uses.iter().enumerate().filter(|(k, _)| Some(*k) != at).map(|(_, x)| x.clone()).collect();
+                // your cards by their places in the hand it leaves, then the cards it added, at its end
+                let gone = u.removed_from(&start.hand);
+                let twin = twins(&start.hand, &s2.hand, &gone, &places.iter().filter_map(|p| hand_order.iter().position(|h| h == p)).collect::<Vec<_>>());
+                let left = start.hand.len() - gone.len();
+                let in_left = |p: &usize| -> Option<usize> {
+                    let i = twin(hand_order.iter().position(|h| h == p)?);
+                    (!gone.contains(&i)).then(|| i - gone.iter().filter(|&&g| g < i).count())
+                };
+                let mut idx: Vec<usize> = pos.iter().map(in_left).collect::<Option<_>>()?;
+                idx.sort();
+                idx.extend(left..left + added);
+                let holds = move_hand(&s2, &b2).len();
+                let allowed = (1..=5).contains(&idx.len()) && idx.windows(2).all(|w| w[0] != w[1]) && left + added <= holds && (action == &"play" || action == &"discard" && s2.discards > 0);
+                let m = if action == &"play" { sim::Move::Play(idx) } else { sim::Move::Discard(idx) };
+                return allowed.then_some((m, b2, s2, rest));
+            }
             let same = |c: usize| {
                 let mut ix = opts[c].indices.clone();
                 ix.sort();
-                opts[c].action == action && ix == pos && opts[c].first_steps() == first
+                opts[c].action == *action && ix == *pos && opts[c].first_steps() == *first
             };
             let found: Vec<usize> = (0..cands.len()).filter(|&c| same(c)).collect();
-            let allowed = matches!(action, "play" | "discard") && (1..=5).contains(&pos.len()) && pos.windows(2).all(|w| w[0] != w[1]) && (action == "play" || start.discards > 0);
+            let allowed = matches!(*action, "play" | "discard") && (1..=5).contains(&pos.len()) && pos.windows(2).all(|w| w[0] != w[1]) && (*action == "play" || start.discards > 0);
             match (found.as_slice(), first.is_empty() && allowed) {
                 ([c], _) => Some((cands[*c].0.clone(), cands[*c].1.clone(), cands[*c].2.clone(), cands[*c].3.clone())),
                 ([], true) => {
                     let idx: Vec<usize> = pos.iter().map(|p| hand_order.iter().position(|h| h == p)).collect::<Option<_>>()?;
-                    let m = if action == "play" { sim::Move::Play(idx) } else { sim::Move::Discard(idx) };
+                    let m = if *action == "play" { sim::Move::Play(idx) } else { sim::Move::Discard(idx) };
                     Some((m, bb.clone(), start.clone(), uses.clone()))
                 }
                 _ => None,
@@ -892,6 +907,97 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             })
         }
     }
+}
+
+/// A move the judge is given (`Options::judge`): "action p,q,r [first steps]", by your hand's
+/// positions, and after it, for a consumable used first that goes on cards you pick, " on 1,4":
+/// the places in your hand it goes on (`Targets::places`), "4>1" where their order matters (Death:
+/// the first becomes a copy of the second), and "+n" where n of the cards the move plays or
+/// discards are ones it added (Cryptid's copies, which have no place in your hand yet)
+pub(super) struct NamedMove<'a> {
+    pub action: &'a str,
+    /// Sorted
+    pub pos: Vec<usize>,
+    /// As `first_steps` names them
+    pub first: &'a str,
+    pub sold: Option<&'a str>,
+    pub used: Option<&'a str>,
+    pub on: Option<(Vec<usize>, usize)>,
+}
+
+impl<'a> NamedMove<'a> {
+    pub fn read(j: &'a str) -> Option<NamedMove<'a>> {
+        let (action, rest) = j.split_once(' ')?;
+        let (pos, rest) = rest.split_once(" [")?;
+        let (first, on) = rest.rsplit_once(']')?;
+        let places = |s: &str, by: &[char]| -> Option<Vec<usize>> { s.split(by).filter(|x| !x.is_empty()).map(|x| x.parse().ok()).collect() };
+        let mut pos = places(pos, &[','])?;
+        pos.sort();
+        let on = match on.strip_prefix(" on ") {
+            None if on.is_empty() => None,
+            None => return None,
+            Some(on) => {
+                let (at, added) = on.split_once(" +").map_or((on, Some(0)), |(at, n)| (at, n.parse().ok()));
+                Some((places(at, &[',', '>'])?, added?))
+            }
+        };
+        let (sold, used) = match first.strip_prefix("sell ") {
+            Some(s) => s.split_once(", ").map_or((Some(s), None), |(s, u)| (Some(s), Some(u))),
+            None => (None, Some(first).filter(|f| !f.is_empty())),
+        };
+        Some(NamedMove { action, pos, first, sold, used, on })
+    }
+}
+
+/// The board and round a consumable used first leaves
+fn used_first(u: &sim::Use, b: &Board, start: &RoundStart) -> Option<(Board, RoundStart)> {
+    let (b2, mut h2) = u.apply(b, &start.hand)?;
+    // one that goes on a face-down card: done in each round, on what that round deals there
+    // (`RoundStart::changes`), so the move is valued over what the card could be; its
+    // moves are those of the hand it leaves (Cryptid's copies at its end), as they're named
+    // (`move_hand`)
+    let mut changes = vec![];
+    if start.hidden.is_some() && !u.at.is_empty() && u.swap.is_empty() && u.add.is_empty() {
+        h2 = start.hand.clone();
+        changes = u.at.clone();
+    }
+    let mut s2 = RoundStart { hand: h2, changes, ..start.clone() };
+    if !u.remove.is_empty() {
+        // short of the cards destroyed until the draw after the move
+        s2 = s2.dealt();
+    }
+    Some((b2, s2))
+}
+
+/// A consumable's use finds its cards by what they are (`sim::Use::apply`), so of two alike in hand
+/// it can change or destroy the other one than the one named. Which card stands for which then, so
+/// a move after it plays the cards it names. Alike in all but debuff and face: two that differ in
+/// more (one played this ante) the use tells apart, so the card it changed is the one the pick's
+/// own rounds changed, though the pick may name the other (`HandInDeck::hand_idx` matches by kind
+/// alone). `hand` before it, `after` it (as long as `hand`
+/// unless it destroyed the cards at `gone`), `named` the places it was to go on
+fn twins(hand: &[Card], after: &[Card], gone: &[usize], named: &[usize]) -> impl Fn(usize) -> usize + use<> {
+    let acted: Vec<usize> = if gone.is_empty() { (0..hand.len().min(after.len())).filter(|&i| after[i] != hand[i]).collect() } else { gone.to_vec() };
+    let alike = |x: &Card, y: &Card| Card { debuff: false, face_down: false, ..*x } == Card { debuff: false, face_down: false, ..*y };
+    let mut pairs: Vec<(usize, usize)> = vec![];
+    for &a in acted.iter().filter(|a| !named.contains(a)) {
+        if let Some(&n) = named.iter().find(|&&n| !acted.contains(&n) && !pairs.iter().any(|p| p.1 == n) && alike(&hand[n], &hand[a])) {
+            pairs.push((a, n));
+        }
+    }
+    move |i| pairs.iter().find_map(|&(a, n)| if i == a { Some(n) } else if i == n { Some(a) } else { None }).unwrap_or(i)
+}
+
+/// A held consumable used on the cards the judge names (`NamedMove::on`), its deck worth by
+/// Ante 8 beside keeping it (`sim::Use::long`) worked out on them as the analysis works out its
+/// own target's: on this analysis' rounds, which didn't choose those cards
+fn judged_use(ctx: &Ctx, lr: &LongRun, tarots: &[TarotValue], name: &str, places: &[usize]) -> Option<sim::Use> {
+    let live = ctx.specs.iter().find(|x| x.in_progress())?;
+    let t = tarots.iter().find(|t| t.name == name)?;
+    let held = ctx.run.consumables.iter().find(|c| c.key == t.key)?;
+    let (u, decks) = super::use_on(ctx, live, held, places)?;
+    let long = if t.kept.is_empty() { 0.0 } else { lr.use_or_keep(&decks, &t.kept).shown };
+    Some(sim::Use { long, ..u })
 }
 
 /// A play of a hand holding face-down cards, over draws of what they could be (one hand per

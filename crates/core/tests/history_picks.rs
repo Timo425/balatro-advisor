@@ -96,8 +96,27 @@ fn first_steps(bp: &advise::PlayAdvice) -> String {
     }
 }
 
+/// The cards the consumable a pick uses first goes on, by their places in your hand ("1,4";
+/// "4>1" where their order matters: the first becomes a copy of the second), and " +n" where the
+/// move plays or discards n cards it added, which have no place yet (Cryptid's copies): what the
+/// judge plays that use on (`advise::Options::judge`). None for a pick that uses none on cards.
+/// Read through the pick's JSON, as `first_steps`
+pub fn use_places(bp: &advise::PlayAdvice) -> Option<String> {
+    let json = serde_json::to_value(bp).unwrap_or_default();
+    let t = &json["use_targets"];
+    let mut places: Vec<u64> = t["places"].as_array()?.iter().filter_map(|x| x.as_u64()).collect();
+    let ordered = t["ordered"].as_bool() == Some(true);
+    if !ordered {
+        places.sort();
+    }
+    let on = places.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(if ordered { ">" } else { "," });
+    let added = bp.cards.len().saturating_sub(bp.indices.len());
+    Some(if added > 0 { format!("{on} +{added}") } else { on })
+}
+
 /// Writes Best play's pick on every saved state in a blind to `$BAV_PICKS/picks.tsv`: the
-/// state, the pick by positions, the pick as shown (a state that won't load or has no pick
+/// state, the pick by positions, the pick as shown, and for one that uses a consumable on cards
+/// first, the cards it goes on (`use_places`; files older than 2026-12-24 have none) (a state that won't load or has no pick
 /// gets a row saying so, so a change that loses picks shows). An earlier run's file is moved
 /// aside first (`picks.previous.tsv`).
 #[test]
@@ -132,7 +151,7 @@ fn history_picks() {
                 eprintln!("{item} {:.1?}", t.elapsed());
                 n += 1;
                 let line = match a.best_play {
-                    Some(bp) => format!("{item}\t{}\t{} {} [{}]\n", by_positions(&bp), bp.action, bp.cards.join(" "), first_steps(&bp)),
+                    Some(bp) => format!("{item}\t{}\t{} {} [{}]{}\n", by_positions(&bp), bp.action, bp.cards.join(" "), first_steps(&bp), use_places(&bp).map_or(String::new(), |on| format!("\t{on}"))),
                     None => format!("{item}\tnone\tno Best play\n"),
                 };
                 (line, format!("{item}\t{}\t{}\n", t.elapsed().as_millis(), a.time_limit.as_ref().map_or(String::new(), |l| l.note.clone())))

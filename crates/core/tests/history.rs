@@ -11,13 +11,19 @@
 //! verdict stands where every seed gives it, else it's unclear: one seed's ± counts its rounds,
 //! not that noise, so this is a heuristic that cuts false verdicts, not a bound on them (a pair
 //! whose values' noise is large can read clearly the same way at both seeds by chance). A
-//! consumable a pick uses first goes on the cards the judge's analysis chooses at that seed, one
-//! target for every move using it, not the pick's own: each row says where it went at each
-//! seed, and seeds that chose differently (or whose choice isn't among the moves shown) judged
-//! different moves (unclear). Where both seeds agree on the cards, that is still one target for
-//! both picks: it misjudges a pick made on another, and a pick using the consumable against one
-//! that doesn't keeps the lean of a target chosen and then played on by the same values, at both
-//! seeds alike (the queue's "The history judge plays each pick's own consumable target"). It runs on the
+//! consumable a pick uses first goes on the cards the pick put it on (`picks.tsv`'s fourth
+//! column, by their places in your hand), its deck's worth worked out on them at the judge's
+//! seed, so both seeds judge one move and neither side's target was chosen on the values it's
+//! judged by. The ± leaves out the luck in what the deck a consumable leaves is worth by Ante 8
+//! (300 projected rounds, and nothing until it's clearly apart from keeping the card): one pair
+//! reads +3.6% and −3.0% at the two seeds, each ± 0.02% (docs/design-history.md H114). So before a
+//! BETTER or WORSE on a pick that uses one decides anything, judge it at more seeds
+//! (`BAV_JUDGE_SEEDS=44,45,46,47,48,49`). Left: the jokers' order is the judge's own at each seed; a pick that keeps the
+//! consumable can still use it later in the round, on the cards the judge's own analysis chose
+//! (not at all where it found none), as either pick can another one held. A picks file older than 2026-12-24 doesn't say the
+//! cards: its consumables go on the ones the judge's analysis chooses at each seed, each row says
+//! where, and seeds that chose differently (or whose choice isn't among the moves shown) judged
+//! different moves (unclear). It runs on the
 //! code given; for a change to the valuation or the simulated player, whose verdicts half judge
 //! themselves, a verdict that decides the change can be read on the base's code too (a
 //! `git worktree`, the same two picks files). Optional on purpose: where the change values something
@@ -29,12 +35,12 @@
 //! as the picks, on the same UTC day: the sample leaves out that day's states, but `BAV_SAMPLE=0`
 //! takes them too, so states saved between the two runs show as "only after"; `BAV_JUDGE_ROUNDS`,
 //! default 400, a seed). A pick moves when the cards' places in your hand
-//! change (a new arrangement of the same cards isn't a move), or, with a consumable used first,
-//! the cards it changes or adds. Worst first: BETTER / WORSE: at every seed clearly apart and by
+//! change (a new arrangement of the same cards isn't a move), or the places a consumable used
+//! first goes on do (without them in both files, the cards the move shows it changed or added). Worst first: BETTER / WORSE: at every seed clearly apart and by
 //! more than the search's tie margin (`advise::TIE_MARGIN`); tie: within it both ways at every
-//! seed; unclear: the rest; ?: can't be judged at some seed (a consumable's old target can't be
-//! rebuilt, or the move isn't one there: a move using a consumable is found among the moves at
-//! one seed and not another), the other seeds' readings shown; LOST: the change lost the pick. Every WORSE, unclear, ? and LOST is
+//! seed; unclear: the rest; ?: can't be judged at some seed (its consumable's cards aren't in the
+//! file, or can't take it there; a move after a planet or only a joker sold is found
+//! among the moves at one seed and not another), the other seeds' readings shown; LOST: the change lost the pick. Every WORSE, unclear, ? and LOST is
 //! worth a look.
 //!
 //! Through the ante (`BAV_JUDGE_CHAIN=n`, e.g. 8): for a Small or Big Blind pick whose cost lies
@@ -65,19 +71,67 @@ use std::path::{Path, PathBuf};
 use balatro_advisor::{advise, data::GameData, save};
 use history_picks::{name, states};
 
-/// A pick: by positions in your hand ("action p,q,r [use first]", or "none", "load error"), and
-/// as shown
-type Pick = (String, String);
+/// A pick
+#[derive(Clone, PartialEq)]
+struct Pick {
+    /// By positions in your hand ("action p,q,r [use first]", or "none", "load error")
+    by: String,
+    /// As shown
+    shown: String,
+    /// The cards its consumable goes on (`history_picks::use_places`); none where it uses none on
+    /// cards, or in a file from before they were recorded (2026-12-24)
+    on: Option<String>,
+}
 
-/// Each state's pick
-fn picks(dir: &str) -> BTreeMap<String, Pick> {
-    let text = std::fs::read_to_string(Path::new(dir).join("picks.tsv")).unwrap_or_else(|e| panic!("{dir}/picks.tsv: {e}"));
+impl Pick {
+    /// The move as the judge is given it: its consumable on the cards the pick put it on
+    fn judged(&self) -> String {
+        self.on.as_ref().map_or(self.by.clone(), |on| format!("{} on {on}", self.by))
+    }
+
+    /// The steps before its move ("Death", "sell Egg", "sell Egg, Death")
+    fn first(&self) -> Option<&str> {
+        self.by.split_once(" [")?.1.strip_suffix(']')
+    }
+
+    /// The consumable it uses first, by name ("[Death]", "[sell Egg, Death]"; none for "[sell
+    /// Egg]" alone)
+    fn used(&self) -> Option<&str> {
+        let first = self.first()?;
+        let u = if first.starts_with("sell ") { first.split_once(", ")?.1 } else { first };
+        (!u.is_empty()).then_some(u)
+    }
+
+    /// The consumable it puts on cards it doesn't say (a file from before they were recorded):
+    /// the judge puts it on the ones its own analysis chooses
+    fn unplaced(&self) -> Option<&str> {
+        self.used().filter(|u| self.on.is_none() && goes_on_cards(u))
+    }
+
+    /// Whether `new` is another move: other cards by their places in your hand or, with a
+    /// consumable used first, other cards for it to go on (by their places too; where a file
+    /// doesn't say, told by the cards the move shows, which it changed or added)
+    fn moved(&self, new: &Pick) -> bool {
+        self.by != new.by
+            || match (&self.on, &new.on) {
+                (Some(a), Some(b)) => a != b,
+                _ => self.used().is_some() && cards_of(&self.shown) != cards_of(&new.shown),
+            }
+    }
+}
+
+/// `picks.tsv`'s rows: each state's pick
+fn read_picks(text: &str) -> BTreeMap<String, Pick> {
     text.lines()
         .filter_map(|l| {
-            let mut f = l.splitn(3, '\t');
-            Some((f.next()?.to_string(), (f.next()?.to_string(), f.next()?.to_string())))
+            let mut f = l.splitn(4, '\t');
+            Some((f.next()?.to_string(), Pick { by: f.next()?.to_string(), shown: f.next()?.to_string(), on: f.next().filter(|x| !x.is_empty()).map(str::to_string) }))
         })
         .collect()
+}
+
+fn picks(dir: &str) -> BTreeMap<String, Pick> {
+    read_picks(&std::fs::read_to_string(Path::new(dir).join("picks.tsv")).unwrap_or_else(|e| panic!("{dir}/picks.tsv: {e}")))
 }
 
 /// The cards a pick shows, in any order
@@ -87,16 +141,8 @@ fn cards_of(shown: &str) -> String {
     v.join(" ")
 }
 
-/// The consumable a pick uses first, by name ("[Death]", "[sell Egg, Death]"; none for "[sell
-/// Egg]" alone)
-fn used(p: &Pick) -> Option<&str> {
-    let first = p.0.split_once(" [")?.1.strip_suffix(']')?;
-    let u = if first.starts_with("sell ") { first.split_once(", ")?.1 } else { first };
-    (!u.is_empty()).then_some(u)
-}
-
-/// The cards the analysis put a consumable on (`PlayOption::use_targets`: one target a consumable
-/// for every move that uses it first), "A → B" where the first becomes a copy of the second
+/// The cards the judge's own analysis put a consumable on, for a pick that doesn't say where its
+/// own went (`PlayOption::use_targets`: one target a consumable for every move that uses it first), "A → B" where the first becomes a copy of the second
 fn target_of(bp: &advise::PlayAdvice, name: &str) -> Option<String> {
     let t = std::iter::once((bp.use_first.as_deref(), bp.use_targets.as_ref())).chain(bp.alternatives.iter().map(|o| (o.use_first.as_deref(), o.use_targets.as_ref()))).find(|(u, t)| *u == Some(name) && t.is_some())?.1?;
     Some(t.cards.join(if t.ordered { " → " } else { ", " }))
@@ -130,26 +176,23 @@ fn history_judge() {
     assert!(!seeds.is_empty() && !seeds.iter().any(|s| picks_seed.contains(s)), "BAV_JUDGE_SEEDS: one or more seeds, none the picks' own ({picks_seed:?})");
     let (before, after) = (picks(&before), picks(&after));
     let by_name: BTreeMap<String, PathBuf> = states().into_iter().map(|p| (name(&p), p)).collect();
-    // a consumable used first: a first step that isn't only a joker sold ("[sell X]", Verdant
-    // Leaf: its sale is rebuilt by name; "[sell X, Y]" sells then uses Y)
-    let consumable = |p: &Pick| p.0.split_once(" [").and_then(|(_, f)| f.strip_suffix(']')).is_some_and(|f| !f.is_empty() && (!f.starts_with("sell ") || f.contains(", ")));
-    let moved: Vec<(&String, &Pick, &Pick)> = after
-        .iter()
-        .filter_map(|(k, new)| before.get(k).filter(|old| old.0 != new.0 || (consumable(old) && cards_of(&old.1) != cards_of(&new.1))).map(|old| (k, old, new)))
-        .collect();
+    let moved: Vec<(&String, &Pick, &Pick)> = after.iter().filter_map(|(k, new)| before.get(k).filter(|old| old.moved(new)).map(|old| (k, old, new))).collect();
     let only = |a: &BTreeMap<String, Pick>, b: &BTreeMap<String, Pick>| a.keys().filter(|k| !b.contains_key(*k)).cloned().collect::<Vec<_>>();
     let (only_before, only_after) = (only(&before, &after), only(&after, &before));
     println!("{} states in both, {} picks moved; only before: {} {:?}; only after: {} {:?}", after.keys().filter(|k| before.contains_key(*k)).count(), moved.len(), only_before.len(), only_before.iter().take(5).collect::<Vec<_>>(), only_after.len(), only_after.iter().take(5).collect::<Vec<_>>());
     let mut rows: Vec<(f64, String)> = vec![];
     let mut count: BTreeMap<&str, usize> = BTreeMap::new();
     for (k, old, new) in &moved {
-        let line = format!("{k}: {} -> {}", old.1, new.1);
-        let lost = matches!(new.0.as_str(), "none" | "load error");
-        if lost || matches!(old.0.as_str(), "none" | "load error") || old.0 == new.0 {
+        // each as shown, with the places in your hand its consumable goes on
+        let show = |p: &Pick| p.on.as_ref().map_or(p.shown.clone(), |on| format!("{} on {on}", p.shown));
+        let line = format!("{k}: {} -> {}", show(old), show(new));
+        let lost = matches!(new.by.as_str(), "none" | "load error");
+        let untold = old.by == new.by && (old.on.is_none() || new.on.is_none());
+        if lost || matches!(old.by.as_str(), "none" | "load error") || untold {
             let (verdict, why) = if lost {
                 ("LOST", "the change lost the pick")
-            } else if old.0 == new.0 {
-                ("?", "the same move with a consumable whose target or added cards changed: the old one can't be rebuilt")
+            } else if untold {
+                ("?", "the same move with a consumable whose target or added cards changed, and a file that doesn't say which cards it went on")
             } else {
                 ("new", "a pick where there was none")
             };
@@ -157,7 +200,9 @@ fn history_judge() {
             rows.push((f64::NEG_INFINITY, format!("{verdict:7} {line}: {why}")));
             continue;
         }
-        let today = if consumable(old) || consumable(new) { " (its consumable's target as the code now chooses it)" } else { "" };
+        let mut unplaced: Vec<&str> = [old.unplaced(), new.unplaced()].into_iter().flatten().collect();
+        unplaced.dedup();
+        let today = if unplaced.is_empty() { "" } else { " (its consumable's target as the code now chooses it: the file doesn't say its own)" };
         let Some(p) = by_name.get(*k) else {
             *count.entry("state gone").or_default() += 1;
             rows.push((f64::NEG_INFINITY, format!("GONE    {line}: the state isn't in the history now")));
@@ -167,30 +212,26 @@ fn history_judge() {
         // at each of the judge's seeds, the new pick's worth over the old one's (the quick pass;
         // through the ante the full analysis), or which pick can't be judged
         let mut at: Vec<(u64, f64, f64, Option<f64>)> = vec![];
-        // per seed: the targets its consumables went on (the judge's own choice at that seed,
-        // one for every move using that consumable: not the pick's own, H91), and which pick it
-        // couldn't judge
+        // per seed: the targets the consumables of picks that don't say their own went on (the
+        // judge's own choice at that seed, one for every move using that consumable, H91), and
+        // which pick it couldn't judge
         let mut targets: Vec<String> = vec![];
         let mut unjudged: Vec<(u64, &str)> = vec![];
         let mut hidden: Vec<u64> = vec![];
         for &seed in &seeds {
-            let judge = vec![old.0.clone(), new.0.clone()];
+            let judge = vec![old.judged(), new.judged()];
             let opts = if chain > 0 {
                 advise::Options { judge, judge_rounds: rounds, judge_chain: chain, seed, ..Default::default() }
             } else {
                 advise::Options { quick: true, judge, judge_rounds: rounds, judge_first: true, seed, ..Default::default() }
             };
             let bp = advise::analyze(&run, GameData::bundled(), None, &opts).best_play.unwrap();
-            let mut names: Vec<&str> = [used(old), used(new)].into_iter().flatten().collect();
-            names.dedup();
-            // (one that goes on cards whose target isn't among the moves shown: "not shown", and
-            // no verdict, since the seeds may have put it on different cards)
-            for u in &names {
-                if goes_on_cards(u) && target_of(&bp, u).is_none() {
-                    hidden.push(seed);
-                }
+            // (one whose target isn't among the moves shown: "not shown", and no verdict, since the
+            // seeds may have put it on different cards)
+            if unplaced.iter().any(|u| target_of(&bp, u).is_none()) {
+                hidden.push(seed);
             }
-            targets.push(names.into_iter().map(|u| format!("{u} on {}", target_of(&bp, u).unwrap_or_else(|| if goes_on_cards(u) { "cards not shown".into() } else { "nothing".into() }))).collect::<Vec<_>>().join(", "));
+            targets.push(unplaced.iter().map(|u| format!("{u} on {}", target_of(&bp, u).unwrap_or_else(|| "cards not shown".into()))).collect::<Vec<_>>().join(", "));
             match (bp.judged.first().map(|j| j.1), bp.judged.get(1)) {
                 (Some(Some(_)), Some((_, Some((d, se)), apart))) => at.push((seed, *d, *se, *apart)),
                 (old_ok, _) => unjudged.push((seed, if matches!(old_ok, Some(Some(_))) { "new" } else { "old" })),
@@ -242,4 +283,21 @@ fn history_judge() {
         println!("{r}");
     }
     println!("moved {}: {}", moved.len(), count.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", "));
+}
+
+/// A pick's consumable cards are read from the fourth column, tell a moved pick apart and go to
+/// the judge with the move; a file without them reads as it did
+#[test]
+fn a_picks_consumable_cards_are_read_and_told_apart() {
+    let rows = "a\tplay 0,1 [Death]\tplay K♠ K♠ [Death]\t4>1\nb\tplay 0,1 [Death]\tplay K♠ K♠ [Death]\nc\tplay 0 []\tplay K♠ []\nd\tdiscard 2 [sell Egg, Cryptid]\tdiscard 2♣ copy of 2♣ [sell Egg, Cryptid]\t2 +1\n";
+    let p = read_picks(rows);
+    let (a, b, c, d) = (&p["a"], &p["b"], &p["c"], &p["d"]);
+    assert_eq!((a.judged().as_str(), b.judged().as_str(), c.judged().as_str()), ("play 0,1 [Death] on 4>1", "play 0,1 [Death]", "play 0 []"));
+    assert_eq!((d.judged().as_str(), d.used(), d.unplaced()), ("discard 2 [sell Egg, Cryptid] on 2 +1", Some("Cryptid"), None));
+    assert_eq!((a.unplaced(), b.unplaced(), c.unplaced()), (None, Some("Death"), None));
+    // the same cards played, Death the other way round: another move, though it shows the same
+    let other = Pick { on: Some("1>4".into()), ..a.clone() };
+    assert!(a.moved(&other) && !a.moved(a) && a.moved(c));
+    // one file without the cards: told by what the move shows
+    assert!(!a.moved(b) && b.moved(&Pick { shown: "play K♠ 3♥ [Death]".into(), ..b.clone() }));
 }

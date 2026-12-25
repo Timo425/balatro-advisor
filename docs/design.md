@@ -768,8 +768,12 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
       53-67% less CPU time, a shop with the Leaf ahead 36% less.
     - [H91](design-history.md#h91) 2026-12-23: the history judge leaned to the side made at its
       seed, by the values it plays on (the round's goals, a used consumable's deck value), not its
-      rounds; it now names both picks and judges at two seeds of its own, a verdict where both agree
-      and put a consumable on the same cards.
+      rounds; it now names both picks and judges at two seeds of its own, a verdict where both agree.
+    - [H114](design-history.md#h114) 2026-12-24 (D12): the history judge plays a pick's consumable
+      on the cards that pick chose, not on its own analysis' cards.
+      All of 41 such pairs are judged at both seeds and 13 get a verdict (H91's judge: 6 and 0 of 14),
+      but its ± leaves out the luck in what a deck is worth by Ante 8: of 5 BETTER or WORSE, 1 held at
+      six seeds. Judge such a pair at more seeds before it decides anything.
     - [H97](design-history.md#h97) 2026-12-24 (gaps 7, 20): the four budgets H89 found cheap to halve
       kept: By Ante 8 on 24 rounds moves no pick judged worse but is noisier and fails two tests;
       halved, the pool's screen and refine add a third to a rank's error at its 90th percentile, and
@@ -3408,7 +3412,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      one more Chip on Square Joker at 0.164 of a won round against 0.012 on the full pass
      (A2LFYPWG a5-r13; the same at the base), so its pick gives up 3.5 points of this blind's
      chance for growth; ×1 more on Obelisk at 0.53 against 0.29 (FHEJG3QR a3-r5), where it puts
-     off a winning Flush the full pass plays. Two states; how common isn't measured.
+     off a winning Flush the full pass plays; there it reads 0.34 to 0.73 at 4 of 8 seeds, 0 to 0.08 at the rest
+     (H114). Two states; how common isn't measured.
    - Since 2026-10-14 (the same day) the simulated player plays toward the round's value too,
      where a win is on the table: its finish is the winning play worth most (`finish_play`: of
      the plays `best_play` tries that surely win, the most by `finish_value`, which counts what it
@@ -5117,9 +5122,11 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    refused in 10 of its 161 Gold Stake runs (older code: Justice 4, The Hierophant 2, The Moon, The Sun, The
    Magician, Strength).
    Not fixed, as small: a card in hand is matched to the deck by `Card::same_kind`, which ignores a
-   perma bonus (Hiker), so with two cards alike but for that bonus in hand the named place can be
-   the other twin's (their values differ by the bonus only; none of the 130 blind states above
-   holds a perma bonus in hand).
+   perma bonus (Hiker) and whether it was played this ante (The Pillar's mark), so with two cards
+   alike but for that in hand the named place can be the other twin's (none of the 130 blind states
+   above holds a perma bonus in hand; 13 of 275 with a tarot that goes on cards held hold two alike
+   but for one played this ante). The history judge plays the one the analysis simulated
+   (`play::twins`).
 32. **An open pack's "skip" wins ties, even when skipping keeps nothing.** A pick from a pack
    already paid for and "skip the pack" are ranked on the same measure (`rank_options`), and a
    planet for a side hand moves By Ante 8 by less than the noise can show (~1%), so every pick
