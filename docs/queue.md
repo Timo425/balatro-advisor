@@ -64,6 +64,7 @@ Rich, a tie goes to leaving the shop: played both ways it costs about a point in
 The bot leaves out the work it never acts on: the outlook, a blind select with nothing to decide, an open pack's background
 A blind's quick pass works out the odds of planets you don't hold
 Loyalty Card's turn in the rounds ahead: its ×4 counts where the blinds before leave it
+A huge hand answered in time: a simpler simulated player past about a dozen cards
 
 ## Queue
 
@@ -86,29 +87,6 @@ Worth: how much it speeds a card isn't measured. The owner asked for it on 2026-
 One section per commit, named in the claim, so other chats can go on beside it. A fresh reviewer lists each rule, open question and number in the old text and finds it in the new text, the archive or a named cut. Rules that cost each card more than they catch go to the owner as a short list, each with what could go wrong without it.
 
 Done = both files at most half as long with every rule that holds still there, a reader who hasn't seen the project explains one card and one design section back correctly, and the new sizes are in the last commit's message.
-
-## A huge hand answered in time: a simpler simulated player past about a dozen cards
-
-Where: any (the saved hands below; no game needed)
-
-_Placed near the top 2026-12-23 on the owner's word ("these seem important"; both this and the card below, this one first), on their idea: a person with a huge hand, some of it face down, doesn't search it all; the bigger picture says what to do, even at some cost in quality._
-
-_In play: Best play answers a huge hand (Juggle Tags) within the page's 30 s, where it now often gives none before you move._
-
-Worth: rare, but there is no answer at all. On the live page 7 of 7 analyses of a 28-card hand (BLZMQ7NJ, The Eye) were stopped by the owner's next move after 27-257 s, none finished; of the 10 of 13-14 cards 6 finished, in 5-63 s (17 of about 4,200 hand analyses in all, `timings.jsonl`, code of 2026-10). In the 412d099 batch 1 of 25 runs was cut: BAVANG22 at The Wheel, 17 cards with 2 face down, past 300 s on an 8-core Colab machine, its boss' blind select just before it too; on timo-PC with no limit that hand's quick pass took 1,415 s and the blind select 332 s.
-
-What there is (docs/design.md gap 20, D10, gap 25): past 12 cards Best play already tries at most 256 plays and the structure's discards, and a face-down hand is decided on 4 draws. What costs is each of those moves' simulated rounds: on a built 14-card face-down hand the simulated player's search for a hand's best play was 85% of the time, the vote over the draws 98% with it.
-
-What it changes: the simulated player's choices in a round dealt far more cards than usual, and Best play's depth there. To try, one at a time: (a) its best play from the structure's strongest few plays instead of every subset of 16 cards; (b) 1 or 2 draws of the face-down cards instead of 4; (c) the look-ahead left out of those decisions (`play_on_instead`, 77% of the rounds on 7JR7ZTZ6's face-down hand); (d) the race stopped once every move left wins almost surely and nothing else tells them apart (a general stop saved 6% and its picks leaned worse, gap 1: only there); (e) fewer candidate moves. A hand of the usual size stays as it is, bit for bit.
-
-Prompt:
-```
-1. Read gap 20, gap 25 (c), D10 and docs/workflow.md. Baseline: time and pick, quick pass, on the hands in tests/fixtures/private/huge-hands (its README): 13 to 32 cards, 4 real and 13 dealt by the real game with Juggle Tags added, 11 of the 17 with cards face down (The House, The Mark, The Wheel, The Fish), and 2 blind selects before such a hand. Some may run for an hour: start with the 13 to 17-card ones and stop a run at a limit you state.
-2. Profile first, then the cuts above one by one: the time each saves, and its pick judged against the full search's by the history judge.
-3. Keep a cut where its picks aren't judged worse than a small, stated loss; label it (register, `heuristics`). Stop when the hands answer within 30 s on the main PC, or say what is left.
-
-Done = the saved huge hands answer within 30 s with their loss measured, and every hand of 12 cards or fewer is unchanged (snapshot).
-```
 
 ## Simulated rounds faster with the same answers: the December profile's plan
 
@@ -509,6 +487,18 @@ Done = one click on the page saves the questionable state as a fixture with the 
 ## Found along the way
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## The huge hands timed at the page's 30 s on a main PC
+
+Where: local (timing on a quiet PC)
+
+_In play: whether a hand of 17 or more cards really gets its answer within 30 s on your PC._
+
+Worth: the time H118 claims rests on 90 s on the cloud VM standing for 30 s there, which nobody has checked on such a hand. About 10 minutes.
+
+Prompt: on the installed advisor, `balatro-advisor analyze --quick --json --sims 300 --seed 42 --deadline 30 --file <it>` on each save of tests/fixtures/private/huge-hands (17 hands, 2 blind selects), one at a time: `elapsed_ms`, `time_limit`. At 90 s on the VM 15 hands answered within 91 s, fish-26 and house-32 at 90 to 119 s. See too what real-32 gets there: at the VM's limit it was cut on five 8s, which the history judge reads about 4% of the round's value under the old pick, The Hierophant and a High Card (H118).
+
+Done = docs/design.md gap 20 gives the main PC's times. Where more hands run past the limit there, that goes into the card "What's left of gap 20: a shop's pool screen and a held tarot's value in a blind, past the deadline".
 
 ## The Ox takes the money the shops ahead count on
 
@@ -1189,9 +1179,9 @@ Where: any (the parity tier)
 
 _Carded 2026-12-05: docs/design.md gap 19 had no card since the queue began._
 
-Worth: not measured: how many saved hands hold Photograph, Hanging Chad or Raised Fist with a choice of order, and what a better order scores there.
+Worth: with Photograph, Hanging Chad and Joker the Flush K A A Q J scores 3,852 with the King first, 1,308 as the engine orders it (H118). Not measured: how many saved hands hold Photograph, Hanging Chad or Raised Fist with a choice of order.
 
-What's wrong: gap 19. The engine proposes one order from its cards' maps (`engine/score.rs` `proposed`) and keeps it if it scores more; for each effect that reads a place, try each candidate for it, the rest arranged by their maps. Changes the engine: step 4 and the parity tier.
+What's wrong: gap 19. The engine proposes one order from its cards' maps (`engine/score.rs` `proposed`) and keeps it if it scores more; for each effect that reads a place, try each candidate for it, the rest arranged by their maps. Changes the engine: step 4 and the parity tier. Then see whether the simulated player's flushes that start at each card (`sim::strong_plays`), which stand in for it in a big hand, are still needed (`a_big_hands_search_finds_plays_its_strongest_cards_dont_make` pins one).
 
 ## Gap 29: winning plays of equal worth shown as a tie
 
@@ -1604,7 +1594,7 @@ Done = a pack opened at blind select walks no shop you're in, or the gap records
 
 _Parked 2026-11-24 by "The steps a deadline can't stop yet" (a blind select now answers with its answer so far, Best play's first batch stops at the rounds every move has). Two steps still run past a deadline and say so: the joker pool's screen and refine before a shop's first ranking (a fixed 60 rounds for each of ~150 pool jokers, then 300 for the top 12; B43IFPN9's 20-card Ante 5 state: 277 s and 59 s), and a held tarot's or spectral's value inside a blind's quick pass (`tarot_values`' fixed-count rounds; Best play's "use X first" reads its targets, so it can't be dropped; 2BTAA2XK's Ante 7 hand at a 30 s limit: 38 s in all, 3 s of it this step, 5 s Best play's first piece of its first batch, on a loaded PC, 2026-11-24). A stop needs either a pool screened in batches every joker gets (as a race samples) or a first ranking that doesn't read the screen, and a tarot value on the rounds it has. Changes the advice's time at a limit, not its picks without one._
 
-Worth: on the live page's timings (2026-10-09..11-13, older code), 10 of 211 shops reached the end of the screen past 30 s (at most 78 s), and the shop-options step of a blind's quick pass ran over 10 s in 6 of 1,691; with botrun's `--deadline 30` those answer within its process limit (S + 120 s), so no run ends there. How often the bot's own boards reach them: not counted.
+Worth: on the live page's timings (2026-10-09..11-13, older code), 10 of 211 shops reached the end of the screen past 30 s (at most 78 s), and the shop-options step of a blind's quick pass ran over 10 s in 6 of 1,691; with botrun's `--deadline 30` those answer within its process limit (S + 120 s), so no run ends there. How often the bot's own boards reach them: not counted. A huge hand (13 to 32 cards) on the cloud VM at a 90 s limit (H118): fish-26 answers at 90 to 116 s and house-32 at 100 to 119 s, as what each joker adds takes 23 to 38 s and which cards a held consumable goes on 42 to 77 s, then Best play plays its first two rounds of 270 to 300 moves, 12 to 26 s; 4 more of the 17 saved ones answer in time with moves still undecided.
 
 Background:
 ```
@@ -1614,8 +1604,8 @@ balatro-advisor (Rust, this folder). An analysis given a deadline (`progress::Pr
 Prompt:
 ```
 1. Read gap 20 and D22, `progress`, the screen and refine in `advise::analyze_as_given`, `evaluate_candidate`, and `tarot_values`' quick path.
-2. Make the screen stop as a race does (every pool joker on the same first rounds, more while there's time, what's kept labelled), or hold a shop answer that doesn't read it; give a held tarot's value in a blind the rounds it has at the deadline.
-3. Prove: the snapshot unchanged with no deadline; the slowest shops and 2BTAA2XK's hand at `BAV_DEADLINE=30`, judged.
+2. Make the screen stop as a race does (every pool joker on the same first rounds, more while there's time, what's kept labelled), or hold a shop answer that doesn't read it; give a held tarot's value in a blind the rounds it has at the deadline; in a huge hand keep time for Best play's first batch (what each joker adds, the "contributions" step, and the consumable targets' race both run before it).
+3. Prove: the snapshot unchanged with no deadline; the slowest shops, 2BTAA2XK's hand and the fixtures' `huge-hands` fish-26 and house-32 at `BAV_DEADLINE=30` (90 on the cloud VM), judged.
 
 Done = a shop and a blind's quick pass answer by the deadline plus a few seconds. Claim it by the queue header's rule; finishing, delete your claim file.
 ```
@@ -1959,7 +1949,7 @@ Done = a stale installed binary can't be used without a line saying so, and a bo
 
 Worth: not measured: `whatif`'s "now" against the page's "This blind" on one save, and hands of 17 or more cards.
 
-_Found 2026-11-07 by the review of "Face-down cards: the order a play scores in, Cryptid's copies seen, ties without the stand-ins (gap 25)": `whatif`'s round in progress (`crates/core/src/whatif.rs`, the current-blind path and the "now" odds) takes the hand as it sits (`order = 0..hand.len()`) and the draw pile unsorted (`run.draw_pile`). The analysis takes the hand in `model::fixed_order` and the pile sorted by `Card::order_key` (`advise.rs`, the comments on why: the same save gives the same advice however it's listed). So for one save, whatif's "now" can differ from the analysis' "This blind" by noise alone, and in a hand of 17 or more the simulated player's first-16-cards cut (`sim::SUBSETS_MAX`) sees other cards. Best play's fallback passes the unsorted pile too (`play.rs`, its `face_down_drawn` call): with a face-down card held `sim::deal` sorts its pool, but with none the round deals from the pile as the save lists it (check whether the fallback simulates on it). The same state builder should serve all three. The stale docs go with it: `sim.rs`'s `SUBSETS_MAX` doc says `order_key` order, and the analysis' big-hand note says "its 16 highest cards" (both true only while every card is face up: `model::fixed_order` places a face-down card by the sorts). Changes `whatif` and the analysis' state setup (no advice change for the analysis itself). Level 1: `whatif` on a face-down fixture and a fixture with 17+ cards, before and after; the snapshot unchanged._
+_Found 2026-11-07 by the review of "Face-down cards: the order a play scores in, Cryptid's copies seen, ties without the stand-ins (gap 25)": `whatif`'s round in progress (`crates/core/src/whatif.rs`, the current-blind path and the "now" odds) takes the hand as it sits (`order = 0..hand.len()`) and the draw pile unsorted (`run.draw_pile`). The analysis takes the hand in `model::fixed_order` and the pile sorted by `Card::order_key` (`advise.rs`, the comments on why: the same save gives the same advice however it's listed). So for one save, whatif's "now" can differ from the analysis' "This blind" by noise alone, and in a hand of 33 or more the simulated player's first-32-cards cut (`sim::MASK_MAX`) sees other cards. Best play's fallback passes the unsorted pile too (`play.rs`, its `face_down_drawn` call): with a face-down card held `sim::deal` sorts its pool, but with none the round deals from the pile as the save lists it (check whether the fallback simulates on it). The same state builder should serve all three. Changes `whatif` and the analysis' state setup (no advice change for the analysis itself). Level 1: `whatif` on a face-down fixture and a hand of 33+ cards, before and after; the snapshot unchanged._
 
 _Amended 2026-11-08 by "Face-down cards a boss turns down: the policy's estimates and a short hand's top-up (gap 25)": a round in progress from a save is now marked as dealt (`sim::RoundStart::dealt`: a hand short since its last draw waits for the next play or discard), in all three builders (`advise.rs`'s "This blind", `whatif.rs`'s current blind, `tests/player.rs`'s live rounds); `RoundStart::default()` means a draw is owed, so a builder that forgets `.dealt()` fills the hand again with no test to catch it. The one constructor must do `.dealt()` and be the only builder of a round in progress from a save._
 
