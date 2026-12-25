@@ -10,7 +10,8 @@
 //! both branches, the same
 //! shop cards for both and every branch's rounds dealt from its deck in one fixed order, the
 //! advice's sorted deck (paired; since 2026-11-19, before it the save's draw pile), each branch's chances at this ante's boss and the next ante's
-//! plain boss simulated by `whatif` (the engine's rounds): since 2026-12-03 on the rounds before
+//! boss simulated by `whatif` (the engine's rounds; which boss the save doesn't say, so each round
+//! meets one the game could draw, `advise::next_boss_pool`: Ante 8's are its finishers): since 2026-12-03 on the rounds before
 //! each boss played one after another on the boards the branch held at each (`whatif::chained`:
 //! a Green Joker bought now meets the boss grown by the blinds before it, Ice Cream melted by
 //! them, Popcorn and a perishable's rounds counted down at each round's end; docs/design.md gap
@@ -105,6 +106,9 @@
 //! "spend8", rerolling up to 8 times a shop as the advice's money walk may;
 //! each option but leaving is played twice, the second time walking out after it (`+leave`: what
 //! it's worth without the rest of the shop, beside leaving, which shops nothing here);
+//! `BAV_PLAYON_PACE`: four policies more, for how fast money past the cap is best spent: "0then8",
+//! "1then8" and "3then8" pay for up to 0, 1 or 3 rerolls a shop before this ante's boss and up to 8
+//! after it, "never" for none (each buys what "spend" would);
 //! `BAV_PLAYON_TRIALS` (24), `BAV_PLAYON_SIMS` (150); `BAV_PLAYON_LEGS`: each trial's chances at
 //! both bosses, the rerolls it made in this shop, and each branch's jokers and money at each round ahead; `BAV_PLAYON_SHOW`: each deck change a
 //! tarot makes, and your board's chances on that deck (to check against `whatif --card`).
@@ -944,23 +948,28 @@ struct Policy {
     /// money kept back: buys below it only for `big` or more, rerolls never below it
     reserve: f64,
     big: f64,
+    /// paid rerolls a shop at most, and in the shops before this ante's boss (`BAV_PLAYON_PACE`)
     rerolls: usize,
+    before: usize,
 }
 
 impl Policy {
     /// Whether it rerolls again, `paid` paid ones made, with nothing on screen to buy: one that costs
     /// nothing (Chaos the Clown's, a D6 Tag's first) whatever money is held, as the game lets you
     /// (button_callbacks.lua `G.FUNCS.can_reroll`)
-    fn rerolls_again(&self, cost: f64, paid: usize, money: f64) -> bool {
-        cost <= 0.0 || paid < self.rerolls && money - cost >= self.reserve
+    fn rerolls_again(&self, cost: f64, paid: usize, money: f64, boss_done: bool) -> bool {
+        cost <= 0.0 || paid < if boss_done { self.rerolls } else { self.before } && money - cost >= self.reserve
     }
 }
 
 #[test]
 fn a_free_reroll_is_taken_at_any_money() {
-    let cap = Policy { name: "cap", reserve: 25.0, big: 0.05, rerolls: 3 };
-    assert!(cap.rerolls_again(0.0, 0, 4.0) && cap.rerolls_again(0.0, 3, -7.0));
-    assert!(!cap.rerolls_again(5.0, 0, 29.0) && cap.rerolls_again(5.0, 0, 30.0) && !cap.rerolls_again(5.0, 3, 99.0));
+    let cap = Policy { name: "cap", reserve: 25.0, big: 0.05, rerolls: 3, before: 3 };
+    assert!(cap.rerolls_again(0.0, 0, 4.0, false) && cap.rerolls_again(0.0, 3, -7.0, true));
+    assert!(!cap.rerolls_again(5.0, 0, 29.0, false) && cap.rerolls_again(5.0, 0, 30.0, false) && !cap.rerolls_again(5.0, 3, 99.0, true));
+    // (`BAV_PLAYON_PACE`: its own count before this ante's boss, then the rest)
+    let pace = Policy { name: "1then8", reserve: 0.0, big: 0.0, rerolls: 8, before: 1 };
+    assert!(pace.rerolls_again(5.0, 0, 99.0, false) && !pace.rerolls_again(6.0, 1, 99.0, false) && pace.rerolls_again(6.0, 1, 99.0, true) && !pace.rerolls_again(13.0, 8, 99.0, true));
 }
 
 #[derive(Clone)]
@@ -1842,7 +1851,7 @@ impl Judge {
                 continue;
             }
             let (free, cost) = h.next_reroll(reroll_start(here));
-            if pol.rerolls_again(cost, h.paid - paid0, b.money) {
+            if pol.rerolls_again(cost, h.paid - paid0, b.money, boss_done) {
                 b.money -= cost;
                 h.rerolled(free);
                 h.cards = reroll_cards(seed, h.free + h.paid, &b.js);
@@ -2173,12 +2182,18 @@ impl Judge {
     let &(b0, n0) = j.b0_n0.get_or_init(|| j.bosses(&vec![held0.clone(); ahead.len() + 4], &Rest::default(), ahead.len()));
     let mut out = format!("{path} {option}: ante {} ${} · now {} {b0:.3}, next ante {n0:.3}\n", run.ante, run.dollars, j.boss);
     let policies = [
-        Policy { name: "spend", reserve: 0.0, big: 0.0, rerolls: 3 },
-        Policy { name: "cap", reserve: run.interest_cap as f64, big: 0.05, rerolls: 3 },
+        Policy { name: "spend", reserve: 0.0, big: 0.0, rerolls: 3, before: 3 },
+        Policy { name: "cap", reserve: run.interest_cap as f64, big: 0.05, rerolls: 3, before: 3 },
     ];
     // the money's own play-on also rerolls up to 8 times a shop, as the advice's walk may
-    let more = [Policy { name: "spend8", reserve: 0.0, big: 0.0, rerolls: 8 }];
-    let policies: Vec<Policy> = policies.into_iter().chain(if option == "money" || option == "leave" { more.to_vec() } else { vec![] }).collect();
+    let more = [Policy { name: "spend8", reserve: 0.0, big: 0.0, rerolls: 8, before: 8 }];
+    let mut policies: Vec<Policy> = policies.into_iter().chain(if option == "money" || option == "leave" { more.to_vec() } else { vec![] }).collect();
+    // (how fast money past the cap is spent, gap 13: 0, 1 or 3 paid rerolls a shop before this
+    // ante's boss, then up to 8, beside "spend8"'s 8 all along; and never one)
+    if std::env::var_os("BAV_PLAYON_PACE").is_some() {
+        let pace = |name, before, rerolls| Policy { name, reserve: 0.0, big: 0.0, rerolls, before };
+        policies.extend([pace("0then8", 0, 8), pace("1then8", 1, 8), pace("3then8", 3, 8), pace("never", 0, 0)]);
+    }
     let mut kept: Vec<Trials> = vec![];
     for pol in policies {
         if option == "leave" || option == "money" {
@@ -2439,11 +2454,11 @@ fn verdict(d: f64, se: f64) -> (&'static str, usize) {
     }
 }
 
-/// The judged policies (the two every option is played by, "spend8" left out: only leaving has
-/// it), and per trial the mean over them of `f`'s gain against leaving
+/// The judged policies (the two every option is played by: "spend8" is only leaving's, and
+/// `BAV_PLAYON_PACE`'s are a reading of their own), and per trial the mean over them of `f`'s gain against leaving
 fn per_trial(a: &[Trials], b: Option<&[Trials]>) -> Vec<f64> {
     let gain = |t: &Trials, i: usize| t.take[i] - t.leave[i];
-    let pols: Vec<&Trials> = a.iter().filter(|t| t.policy != "spend8").collect();
+    let pols: Vec<&Trials> = a.iter().filter(|t| ["spend", "cap"].contains(&&*t.policy)).collect();
     let n = pols.iter().map(|t| t.take.len()).min().unwrap_or(0);
     (0..n)
         .map(|i| {

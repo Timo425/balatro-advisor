@@ -60,39 +60,9 @@ The analysis panics on the save between selecting the boss and its first hand (w
 What's left of gap 4: a held tarot kept for the best of several hands, and a use that doesn't turn on the seed: measured, the tip says a close call
 Does keeping a slot open repay the survival it costs? The eternal slot's charge over whole runs (gap 27)
 The history judge plays each pick's own consumable target
+Rich, a tie goes to leaving the shop: played both ways it costs about a point in all, so it stays (measured, nothing built)
 
 ## Queue
-
-## Rich, a tie always goes to leaving the shop, whatever the money is worth
-
-Where: any (the bot's saved shops are on the main PC and in balatro-advisor-data)
-
-_Moved to the top 2026-12-25 on the owner's word._
-
-_In play: at $76 the advice says "next round" though a reroll reads as good or better, shop after shop, until a boss comes that the board can't beat._
-
-Worth: in the bot's 25 runs at 412d099, 17 of its 98 shop analyses at Antes 7-8 with $50 or more, one a shop visit, of 24 visits (6 seeds, 3 of them lost); the bot left at all 17. The owner has raised it twice (below).
-
-_The owner, 2026-12-05, BAVANG15 a3-r6: "okay why does it tell to do next round at 76$? this seems like a huge plunder" (leaving 0.979, a reroll 1.002, Castle 0.996, a tie). It was filed as an amendment to "What's left of gap 36 (a)", whose steps are about the long run's money and never reach the tie rule, so nobody took it up. (On the same run's a6-r11 at $72, after rerolls that found nothing: "right, these rerolls were a waste".) Raised again on 2026-12-25, below._
-
-What's wrong:
-Where leaving can't be told from the options, it's listed first (`rank_options`, D8: "leaving first", as not buying keeps the money for later), so the bot leaves. At Antes 7-8 there is little later left to spend it in. In the 17 shops above a reroll read higher than leaving, by 0.020 on average (0.002 to 0.042); in 11 of them by more than two standard errors of what the rounds show, so the fixed 3% margin (`SHOP_TIE`) is what makes those a tie. In the LLM batch at cd39904 none of 60 such analyses had leaving first: that model walked out earlier, while an option still beat leaving. In the Sonnet batch's BAVANG07 at 27ad520 it was 11 of 34: the model left at 4, used a held Uranus at 2 and bought or rerolled at 5, for small sums (about $10 at a7-r16), and won, which shows nothing by itself. By Ante 8 may pull the other way, reading spending high there ("What's left of gap 13 (b)", (a)).
-
-The owner, 2026-12-25: "there are limited chances for finding good jokers or other upgrades, so later in that sense can just mean never, if you run into a too hard blind before getting a good enough upgrade first (and in the last minute its too expensive to panic reload shops)". The money's walk has the parts (the shops left up to the next ante's boss, a reroll's price rising, jokers bought as they turn up). What may be missed is the sum over shops: the walk credits leaving with money spent in the shops ahead, at any reroll that gains on average, but there the ranking's tie can say leave again. Hypothesis, not shown. What the 412d099 runs did: BAVANG03 carried $80, BAVANG07 $112 and BAVANG24 $100 out of Ante 7's last shop, where leaving read 0.84, 0.79 and 0.88 for Ante 8's boss; at Ante 8's first blind select each board read 0.00 against the boss that came. BAVANG07 then spent it in Ante 8's shops and lost there (0.24 at the boss); BAVANG03's went to $0 by a Wraith from its first pack (inferred from the saves), and BAVANG24's to $1 at The Ox. But BAVANG17 did the same ($88 out of Ante 7, 0.00 at Ante 8's first blind) and found enough in Ante 8's shops to win, and BAVANG23 ($124, most of it also gone at The Ox) needed nothing more. The two numbers aren't the same measure: the first is an average over the bosses that can come and counts the shops before them.
-
-The owner, the same day: "playing yourself into a tight spot by saving excess money seems like an obvious misplay. it makes me ask if the advisor truly thinks there is just an infinite "later" as if its a supermarket with infinite shelves". So leaving on a tie has to be earned by what the money is for, not given by default. Nor is spending always right (the owner again: "what if you rely on economy jokers? and maybe some other situations i cant think of atm"). Money past the interest cap still works:
-- as score: Bull (+2 Chips a dollar), Bootstraps (+2 Mult per $5). BAVANG06 held a Bull in its 3 of the 17 shops, had 0.99 at the boss and won. The advice doesn't take a reroll's price off such a joker's score ("Money jokers played with the money you'd hold at each blind"), so its lead for the reroll reads high there;
-- as a reserve: rent, a boss reroll's $10 (BAVANG24 held a Director's Cut), a dear card the next shops may show;
-- and spending may buy nothing: a board that already beats the bosses ahead, a full row no find improves (the owner's "waste" above).
-The other way, money can go before it's used: The Ox, Wraith. The list is a start, not complete.
-
-Prompt:
-```
-1. A measurement: play such shops both ways, leaving against the reroll (and the best option tied with it), with `BAV_PLAYON` (crates/core/tests/shop_playon.rs; it stops at the next ante's boss, so Ante 7's shops are the ones it follows to Ante 8's boss, but a plain one, not the finisher; its policy goes on shopping after a reroll where `leave` walks out, and buys no packs, planets or tarots in later shops, which probably reads the money kept low: say how far that decides it). First the bot's, on the main PC under ~/.local/share/balatro-advisor (`-shop.jkr`): `bot-colab-split-412d099-b2/shops/` BAVANG03 a7-r15-064, a7-r16-067, a7-r17-072; BAVANG24 a7-r13-085, a7-r14-091; `bot-colab-split-412d099-a3/shops/BAVANG07/` a7-r17-110, a7-r18-113, a7-r19-125; `bot/shops/BAVANG17-6/a7-r14-064`; `bot/shops/BAVANG23-8/` a7-r14-068, a7-r15-070, a7-r16-075. Then the owner's own shops past the cap, Ante 3 on, for what they did (BAVANG15 a3-r6 and a6-r11 among them). One seed's shops count as one situation. Judge a run's shops together too: leaving on every tie from Ante 6 or 7 on against rerolling on every tie, not only one shop at a time. Read the results by what the money was for (the list above), not only on average. A rule to try, not a decision: where leaving keeps nothing the ranking can name, the tie goes to the higher estimate, as an open pack's does (gap 32), and leaving stays first where a joker you hold reads money. Look for cases against it before building.
-2. Prove what is kept per docs/workflow.md step 4.
-
-Done = a rule that says when leaving comes first and why, built; or closed with the numbers of runs played both ways.
-```
 
 ## The docs and this queue, much shorter, in ordinary words
 
@@ -585,6 +555,42 @@ Done = one click on the page saves the questionable state as a fixture with the 
 ## Found along the way
 
 _Parked follow-ups (the header's "Placing a card"): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## The Ox takes the money the shops ahead count on
+
+Where: any (saved shops and blinds)
+
+_In play: with $100 before The Ox the advice says "next round", you play your most played hand, and the $100 is gone._
+
+Worth: in the saved runs that met The Ox holding over $10, the bot came out with $1-7 in 5 of 6 (6 runs, 3 seeds; $18, $78, $100, $124 and $176 before), the owner with about what they had in 2 of 2. What the money would have bought isn't measured; in BAVANG24's two shops before it, 3 rerolls a shop read +0.10 and +0.06 ± 0.04 over none, in BAVANG23's three -0.01 to +0.02.
+
+What's wrong: a hand of your most played type sets your money to $0 (blind.lua `Blind:debuff_hand`; `engine/score.rs` plays it). The shop ranking's walk seems to carry the money past it as if nothing happened, and whether Best play weighs the money against another hand isn't known; neither was read in code. The shop judge's rounds play the rule, but its money for the shops ahead doesn't lose by it (docs/design-history.md H116).
+
+Prompt:
+```
+1. Read what the walk (`money_value_with`) and Best play (`value::Ahead`, the round's money) count of The Ox, and how the 5 runs came to lose the money (the saves show it before and after, not the hand): could the blind be won without the most played hand? BAVANG24 a7-r14, BAVANG23-8 a7-r16, BAVANG23-9 a7-r17, BAVANG19 a6-r11, BAVANG19-6 a6-r15 (the fixtures repo's reviews/rich-tie-2026-12-25/ox.txt).
+2. Fix the side that is wrong: the hand played there, or the money the shop before it keeps. Prove it per docs/workflow.md step 4.
+
+Done = the money The Ox takes is counted where the shop and the hand are chosen, or closed with the numbers.
+```
+
+## A planet you hold ties with holding it
+
+Where: any (saved shops)
+
+_In play: you hold Mercury, using it is free and clearly better, and the page doesn't put using it first._
+
+Worth: one case, BAVANG17-6 a7-r14: using the held Mercury ranks 0.645 against 0.524 for holding (`beats_keep` false, on 82f7c1c), the shop judge reads it +0.15 to +0.16 over leaving (whose branch never uses it), and the bot still held it at Ante 8's first shop. Of the 15 held planets on the screens analysed for H116, 11 were found better used, 3 read no better, and this one tied. How often it happens elsewhere isn't counted.
+
+What's wrong: a planet is told from holding by the rounds' noise (`error_down` 0.188 on a gap of 0.121 there; why so wide isn't known) and a tie goes to holding, as a card you could use better later. A planet gains nothing by waiting (but with Observatory, or for what reads the consumables you hold), so by D8 its tie should go to the better estimate. A hypothesis for the rule, not shown.
+
+Prompt:
+```
+1. Count the held planets that rank above holding and aren't found better, on the owner's and the bot's saved shops; find why the error is that wide on this one.
+2. If it's more than this case: on a tie a held planet goes to the better estimate where nothing you hold reads it held. Prove it per docs/workflow.md step 4.
+
+Done = built, or closed with the count.
+```
 
 ## Reroll Surplus owned: the shops ahead still priced at $5 a reroll
 
@@ -1360,7 +1366,7 @@ _Parked 2026-12-04 on the owner's word ("park it"), from its place under gap 17'
 
 Worth: growers and what a round itself uses up (Green Joker, Ice Cream): the shop's top pick moves outside a tie on about 1.5% of the owner's shops, all at Antes 1-4, and the judge has six such picks about even (docs/design.md gap 28). What a round's end takes (Popcorn's Mult, a perishable's rounds), left out of that count: the first pick changed in 10 of the 36 of the owner's shop states at Antes 1-3 with such a joker first, and the judge leans to the new picks, +1.00 ± 0.33 in all, half of it from one shop, none clearly worse (docs/design-history.md H103).
 
-Comes back up when a judge shows the moved picks better, or when bot runs lose to a fader or a grower misread at Antes 1-4. Whether H103 meets that for the round's end alone is the next direction check's or the owner's call. That slice can be built first, by itself: each joker a round's end shrinks or debuffs (`whatif::round_end` lists them) read at the bosses ahead as it will be by then. A start is `patches/gap16-rentals-2026-12-24/fade-scratch.patch` in the fixtures repo, with its limits in the README there.
+Comes back up when a judge shows the moved picks better, or when bot runs lose to a fader or a grower misread at Antes 1-4. Whether H103 meets that for the round's end alone is the next direction check's or the owner's call. Since 2026-12-25 there is more for that slice, at Ante 7 (H116): on five shops of BAVANG07 and BAVANG24, both lost at Ante 8, the board's own chance at the next boss goes from 0.36-0.76 to 0.00 with the perishables' rounds counted (Blueprint, Ice Cream, Supernova), and 3 of 5 first picks move, twice from leaving to a buy, once from a reroll to leaving; not judged. A perishable of yours runs out by the next ante's boss on 148 of the owner's 551 shop visits (27 of 52 seeds; 36 visits at Ante 5 or later) and 106 of the bot's 219 at 412d099 (33); how often it was one that mattered isn't counted. That slice can be built first, by itself: each joker a round's end shrinks or debuffs (`whatif::round_end` lists them) read at the bosses ahead as it will be by then. A start is `patches/gap16-rentals-2026-12-24/fade-scratch.patch` in the fixtures repo, with its limits in the README there.
 
 _Amended 2026-12-03 (cloud session; measured, docs/design.md gap 28, the fixtures repo's `patches/gap28-chained-diag-2026-12-03.patch` and `gap28-pick-diag-2026-12-03.patch`): your board's chance through this ante, each blind alone and multiplied against the same blinds chained (`sim::chained_through`), is off by more than 0.05 in roughly 11% of the owner's shops (18% at the next ante's boss), every one a board with a joker a round fades or grows (up to +0.57: a Green Joker board's boss shown at 38% that the chained blinds get through 95% of the time). With each option's survival shifted by its own board's chained difference, the shop's top pick moves outside a tie on about 1.5% of the owner's shops (about 3% counting ties), all at Antes 1-4 and one way, toward a grower bought early (Green Joker, Supernova) and away from Ice Cream; the owner, asked whether wrong odds matter where the pick doesn't move: "only if picks move". Not judged yet: the shop judge has this gap itself (the card above). For the fix: the shop's survival and the next ante's boss on each option's board's chained runs (the pick diagnostic did it as a shift; `save_lift` already runs `sim::chained_through` per option board), then the shown odds; The Pillar's blinds with the cards played left out until gap 15's parked card steers the simulated player there (M9T2ND47's Ante 2 boss 0.94 alone, 0.52 chained, 0.91 with the owner's own Small played); the chain skips the round-end steps (Popcorn, Gros Michel, a perishable's rounds); `Ahead` is now built at the blind select (gap 39, aad3a4a), not in the shop._
 
@@ -1728,7 +1734,7 @@ Where: any (the owner's and the bot's saved shops and blind selects)
 Worth: not measured. (a) is every shop and skip near the end, most at Antes 7-8; (b) has one example, BAVANG15's Double Tag on an Orbital Full House.
 
 What's wrong (docs/design.md gap 13; docs/design-history.md H100):
-(a) By Ante 8 counts money, rerolls and packs as if the run went on past Ante 8's boss: skips read low and spending high for a board that already beats the bosses ahead. The fixture `skip_or_play_double_tags_kept_economy_plays` waits on it. Best play's half is "Gap 13's horizon at the win ante's boss".
+(a) By Ante 8 counts money, rerolls and packs as if the run went on past Ante 8's boss: skips read low and spending high for a board that already beats the bosses ahead. In the run's last shop, where only the chance at the last boss should count, it also helps hold a better chance down to a tie with leaving: BAVANG02 a8-r17-100 (bot-colab-nano, $71), leaving first at 0.890, a Bull on offer 0.975. The one such screen found; on 54 other saved last shops ordering those ties by the chance moved nothing by over 0.3 points (docs/design-history.md H116, with the dropped patch). The fixture `skip_or_play_double_tags_kept_economy_plays` waits on it. Best play's half is "Gap 13's horizon at the win ante's boss".
 (b) The owner, 2026-12-05: "every game has like 'win conditions' [...] maybe the advisor should be more aware of win conditions? [...] or if not win conditions, strong jumps in ante 8 boss chances". Turning By Ante 8 into the chance against Ante 8's boss moves few picks at Antes 5-6 (H100); whether the projection sees such a jump at all (a combination that multiplies, not one joker's gain) wasn't looked at.
 
 Prompt:
@@ -2069,7 +2075,7 @@ Done = (a) answered on whole runs, (b) built or left with its reason.
 
 Where: any (the owner's saved shops)
 
-_Amended 2026-12-05 by the owner's BAVANG15 run: two shops past the cap where leaving led a tie and the owner spent. a3-r6 at $76: leaving 0.979, a reroll 1.002 and Castle 0.996 in its tie, leaving first by D8; the owner rerolled into Half Joker and Earth ("okay why does it tell to do next round at 76$? this seems like a huge plunder"). a6-r11 at $72: leaving 0.246, a reroll 0.246, Hone 0.236; the owner bought Hone and rerolled, and found nothing ("right, these rerolls were a waste"). The owner's reads on one run, not judged. The tie itself: "Rich, a tie always goes to leaving the shop"._
+_Amended 2026-12-05 by the owner's BAVANG15 run: two shops past the cap where leaving led a tie and the owner spent. a3-r6 at $76: leaving 0.979, a reroll 1.002 and Castle 0.996 in its tie, leaving first by D8; the owner rerolled into Half Joker and Earth ("okay why does it tell to do next round at 76$? this seems like a huge plunder"). a6-r11 at $72: leaving 0.246, a reroll 0.246, Hone 0.236; the owner bought Hone and rerolled, and found nothing ("right, these rerolls were a waste"). The owner's reads on one run, not judged. The tie itself, played both ways: docs/design-history.md H116._
 
 _Amended 2026-12-05 by "Green Deck and the cash-out interest as the game pays them" (67ef701, cloud session), Green Deck's readers left as they were (no saved state is a Green Deck run: worth none on the saved games): (m) its no interest is read (`RunState::interest`) but the interest line is still the cap (`LongRun::line`), so the walk, the planets' and events' spare money and `Spending` hold back money that earns nothing there (gap 36: a known gap; the line would be $0 where nothing pays interest); (n) the page on such a run: the blind's "+ interest", Seed Money's and Money Tree's "interest cap" note, the interest tooltip, Best play's money (`ui.html` `money`, `PlayOption::round_money`) without the discards left; (o) the simulated player's discards the win doesn't need (the burn, a paying discard) don't net the $1 a discard left pays there: the same gap as Delayed Gratification's, measured 2026-11-29 and not built (gap 36's paragraph on round money, "a paying discard is cashed without netting what it costs it")._
 

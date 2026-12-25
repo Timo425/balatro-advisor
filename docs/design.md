@@ -561,6 +561,8 @@ rest is for whoever works on it. `tools/status.py` lists every gap with its fixt
     - [H16](design-history.md#h16) 2026-10-24 (gap 17): over-buying on the owner's runs: not shown,
       and reopened when the bot's rent turned up (H26).
   - *Shop ranking, skip-or-play and packs:*
+    - [H116](design-history.md#h116) 2026-12-25 (gaps 13, 17; D8): leaving first on a tie costs about 1
+      point in all against a reroll, never paying for one 9; it stays first.
     - [H113](design-history.md#h113) 2026-12-25 (gap 27): the bot with and without the charge for an
       eternal's slot, from the same saves: further with it on 4 seeds, a win lost on 1, level on 1; stays.
     - [H111](design-history.md#h111) 2026-12-25 (gaps 17, 23): the shop judge's pair, rest-of-shop and
