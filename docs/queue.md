@@ -713,6 +713,22 @@ Worth: on the player bench, counting only what surely reaches wins +7.6 ± 0.3 p
 
 Test level 1, and the player bench with the oracle's gap on the Hook boards. Done = 1 in with a test that fails today and no Hook board worse, or closed with the numbers; 3 corrected.
 
+## Fix-forward after 326524b: under The Hook the card order shown can give up a sure win for a few chips on average (gap 15)
+
+Where: any (`crates/core/src/engine/score.rs` `held_for_every_set`; `advise/play.rs` `arranged`; `crates/cli/src/main.rs`; docs/design.md gap 15, docs/design-history.md H108)
+
+_In play: at The Hook with Raised Fist and Shoot the Moon, the page can say 100% and show an order that loses on some of the cards The Hook takes._
+
+Worth: small. No saved hand at The Hook holds these pairs of jokers; the bot has owned Raised Fist with Shoot the Moon in 2 runs and Hanging Chad with it in 3, of 249. On random hands with the pair, item 1 came up on 8 of 60,000; item 2's false sure win on none of 20,000, only on a hand built for it. Evidence: the fixtures repo's `reviews/326524b-outside-review-evidence/` (`synthesis.md`, `probes.txt`, `probe.patch`).
+
+1. The order is chosen by its average, then by its sure score. In the test that came with it (AS AH played, 1,500 needed) your row surely scores 1,680 with Q♠ Q♣ 3♦ J♠ held, and the order told surely 1,392, for 8 more on average; the test expects the lost win. Prefer an order that surely reaches the chips needed. Ask it of your row too: on the analysis's row no order there surely scores over 1,424, so asking that row alone changes nothing. Correct the test and its comment.
+2. The cards played keep the costliest pair's order, and `arranged` compares only averages with the cards as they sit. With Hanging Chad and Shoot the Moon it told a sure 1,680 and no order to set, where the cards as they sat surely score 1,505. Try the played order as given too, and name the order where only the sure score is better.
+3. The search never ends where the 1e-9 tolerance lets three orders beat each other in a circle (seen with 18 jokers). End it.
+4. H108's "always as good as the best one" is wrong: on 2 of those 1,000 hands another order averages 4 and 6% more, as the test compares with every order only where the engine's score isn't reached. Correct the sentence and the test's comment. The engine missing the better order (Raised Fist, two cards tied for lowest) is "Gap 19"'s.
+5. `balatro-advisor score` prints the ceiling, the mean, chips × Mult and the trace with each pair arranged on its own: read them on the order told.
+
+Test level 1. Done = a test for each of 1 to 3 that fails today, 4 and 5 fixed, and the time of Best play on a hand at The Hook where the search climbs (the order took 0.7 to 2.3 ms a play over random hands with 10 cards held, 28 at most).
+
 ## Fix-forward after 9c4c22a: at The Mouth the hand to lock is picked with the last round's Ancient Joker suit, or a Loyalty Card's wrong count (gap 6)
 
 Where: any (`crates/core/src/sim.rs` `with_lock_deals`, `Dealt::plays`, `lock_instead`, `with_fillers`; `whatif.rs` `chained`; docs/design-history.md H123, docs/design.md's register row on the lock)
@@ -1280,7 +1296,7 @@ Move them out as Best play went to `advise/play.rs` (c7d5f19; gap 11): a pure re
 
 Where: any (the parity tier)
 
-Worth: with Photograph, Hanging Chad and Joker the Flush K A A Q J scores 3,852 with the King first, 1,308 as the engine orders it (H118). How many saved hands hold Photograph, Hanging Chad or Raised Fist with a choice of order: not measured.
+Worth: with Photograph, Hanging Chad and Joker the Flush K A A Q J scores 3,852 with the King first, 1,308 as the engine orders it (H118). Raised Fist, with two cards tied for lowest: none of the 20 best plays of each of the owner's 95 saved hands holding it (3 runs) had a better order; under The Hook 38 of 2,640 random hands did, by up to 10% (`reviews/326524b-outside-review-evidence/`). How many saved hands hold Photograph or Hanging Chad with a choice of order: not measured.
 
 The engine proposes one order from its cards' maps (`engine/score.rs` `proposed`) and keeps it if it scores more. For each effect that reads a place, try each candidate for it, the rest by their maps. Then see whether the simulated player's flushes that start at each card (`sim::strong_plays`), which stand in for it in a big hand, are still needed (`a_big_hands_search_finds_plays_its_strongest_cards_dont_make` pins one). Step 4 and the parity tier.
 
