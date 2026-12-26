@@ -643,7 +643,10 @@ _In play: The Mouth reads harder than it is on some boards, in the blind and in 
 
 Worth: a slow, careful player (the oracle) wins 13.0 ± 2.8 points more on the Pair board with 1 discard, 12.5 ± 3.5 on Card Sharp's with 3, 4.5 or less on the other 4-hand ones. On the owner's saved hands the blind's row still reads 20 points under Best play on V7Q6FBFM a2-r6, 12 on 35K1TYBU a3-r7.
 
-What's left after H123: the player doesn't discard to look for a better hand to lock, hands over 12 cards keep the old choice, and it locks High Card too often (-20.5 on BAVANG17-6 a2, -13.0 on BAVANG09 a4), since a later hand is read as a whole new deal, not as what a play leaves. Reading it so took those losses away and a third of the gain with them, why isn't known (`patches/mouth-lock-2026-12-24/after-one-play.patch` in the fixtures repo). Look first at which choices the oracle makes differently on those two boards. Test level 1, then the player benchmark.
+1. Start here: read each later hand as what a play of the type leaves, not as a whole new deal. Now the player locks High Card too often (-20.5 on BAVANG17-6 a2, -13.0 on BAVANG09 a4). H123 tried it and lost a third of the gain to a slip: where the type wasn't made again, the discard or junk hand after it read the hand from before the play, so it always found it. With that corrected the gain over the old player is +3.60 ± 0.09 points on the owner's boards and +2.89 ± 0.04 on the bot's (now +3.75 and +2.81) at about the same time a round, and those two boards win 31 and 16 points more than now. Not every board: 19 of the owner's are clearly worse than now and 6 better (worst -8.2, MXW8ATQD a4), 55 and 32 of the bot's (worst -6.5). Built as `BAV_LOCK=afterfix` in the fixtures repo's `reviews/9c4c22a-outside-review-evidence/probe.patch`; not run: the player benchmark, the oracle, picks. Correct H123 with it.
+2. Then what is left: the player doesn't discard to look for a better hand to lock, and hands over 12 cards keep the old choice. An outside reviewer's idea, not tried: play each type's rest of the round out from the live hand, searching only for that type.
+
+Test level 1, then the player benchmark.
 
 ## The tip "Use Immolate before The Hermit" where Immolate can't be used
 
@@ -720,6 +723,21 @@ Worth: on the player bench, counting only what surely reaches wins +7.6 ± 0.3 p
 3. Correct H110 and gap 6: the raised odds clearly move 6 and 9 of 95 top picks, not 4 and 6 (`an.py` took a tie with the row above for one with the first), and the losses alone without the lost run are 0.9%; and one of the two moved Best play picks, not both, has a live Banner or Mystic Summit (F67C37FV's Banner has perished; 5 such hands, not 9).
 
 Test level 1, and the player bench with the oracle's gap on the Hook boards. Done = 1 in with a test that fails today and no Hook board worse, or closed with the numbers; 3 corrected.
+
+## Fix-forward after 9c4c22a: at The Mouth the hand to lock is picked with the last round's Ancient Joker suit, or a Loyalty Card's wrong count (gap 6)
+
+Where: any (`crates/core/src/sim.rs` `with_lock_deals`, `Dealt::plays`, `lock_instead`, `with_fillers`; `whatif.rs` `chained`; docs/design-history.md H123, docs/design.md's register row on the lock)
+
+_In play: with Ancient Joker, a shop's chance through The Mouth can read low. The shop judge also misreads a Loyalty Card bought on the way there._
+
+Worth: small in count, large where it hits. Ancient Joker: 22 and 12 points on one of the bot's 47 boards (BAVANG09-8 a4), 5 or less on the rest, none on the owner's 5. Loyalty Card added at The Mouth in the judge's chain (`whatif::chained`; the advice and the `whatif` command don't use it): 16.6 points on 1RVL49LQ a2-r3 (59.0% where 75.6% is right; 68.7% before the change), 4.0 and 3.5 on two more of 9. Evidence: the fixtures repo's `reviews/9c4c22a-outside-review-evidence/` (`synthesis.md`, `runs.txt`, `probe.patch`).
+
+1. Rounds played one after another draw a new suit for Ancient Joker and a new card for The Idol, but the 64 hands were scored on the old ones (`lock_instead` only takes them out of `by`). Score them on the round's own: once for each suit or card drawn, as `Dealt::at` does for Loyalty Card's places.
+2. `whatif::chained` makes each round's deals before any round is played, so a Loyalty Card added later counts from another hand than in the runs. Read the ×4 by the card's own count (`hands_played_at_create`). The same deals keep a Turtle Bean's hand size and a perishable's effect from before the rounds between: no difference on the one state tried.
+3. `with_fillers` can top a High Card up into a Pair of the same score, and The Mouth can lock on the Pair: keep the hand type while the next hand locks.
+4. H123: the time on hands really at The Mouth is +10% over the 16 saved ones, up to +22% on one (three of its "6 hands at The Mouth" are Small or Big Blinds); and say that after a discard the deals still hold the cards thrown (dealing anew at every lock: +0.21 ± 0.07 points on the owner's boards, −0.02 ± 0.05 on the bot's, at 11 to 17 times the time, so not worth it).
+
+The next history check of any advice change runs in full: five filtered ones have run since 91889e2, where docs/workflow.md allows three. Test level 1, and the player benchmark unchanged. Done = 1 to 3 with a test each that fails today, 4 said.
 
 ## What's left of gap 31: a held Aura, a refused use with no move without it, buying with the slots full, a use beside a tag's pack
 
