@@ -89,6 +89,8 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
   - [H100](#h100) 2026-12-24 (gap 13): By Ante 8 read as the chance against the
     final bosses would move the pick in 6 of 72 shops at Antes 5-6, 2 by over 3% on the new
     measure: By Ante 8 seldom decides there. Nothing built.
+  - [H128](#h128) 2026-12-26 (gap 21): on a full row a skip tag's joker counts only by
+    what it's worth over the joker you'd keep; few verdicts on saved games move, at the page's rounds all toward playing.
   - [H99](#h99) 2026-12-24 (gap 21): a skip tag's joker is read with the stickers
     the stake gives it, and the joker tags you hold count for the side whose shop makes them first;
     a tag's joker free of its price: not for these tags alone, not kept.
@@ -4869,3 +4871,63 @@ reopen it in design.md.
   Scripts, the parts as switches (`variants.patch`, `knobs.patch`) and outputs: the fixtures repo's `reviews/serpent-2026-12-25/`, which has a key to the
   columns; the outside review's: `reviews/1ed125a-outside-review-evidence/`. Every ± here is the rounds' alone; between boards it is 3 to 7 times as large (the pace's 5.1 on the made boards ± 2.8). The history and shop picks ran on slightly earlier code than the rest: since then only the oracle's
   tie between two cards, the order of a big hand's moves and the big-hand note changed.
+
+### H128
+
+- **Done 2026-12-26** (gap 21; a cloud VM; measured on 8c2c580): on a full row a skip tag's joker was read over a
+  typical find in your weakest sellable joker's place, never over keeping that joker, so what it's worth past a find
+  landed on the tag. A joker that takes a place is now read over your row as it is (`LongRun::over_kept`, what
+  Judgement, Wraith and The Soul read), each by the place its swap was simulated in; a Negative, which takes none, as a
+  Negative find over your row as it is (`TagFinds::one_more`). At this ante's boss an edition goes on top of the
+  joker's own scores in its place (`Scores::before_edition`), not on top of your board's chance where the joker isn't
+  told from none; a Negative's scores are over a typical find's in the same place.
+  In a unit test (an eternal Joker and a sellable Cavendish in two slots, a boss won about a third of the time) a
+  Polychrome Tag's By Ante 8 goes from ×1.98 to ×1.01 and skipping's chance through the ante from 92% to 39%, against
+  33% with a tag that isn't valued.
+  **On saved blind selects** (one build reading both ways; 100 rounds, the bench's setting; skip over play, new over old):
+
+  | full row, a joker to sell | selects | median | range | verdicts moved |
+  |---|---|---|---|---|
+  | the owner's, an edition Tag on offer (18 seeds) | 34 | ×0.998 | ×0.66 to ×1.15 | 4 |
+  | the owner's, a Rare or Uncommon Tag (of 10) | 6 | ×1.000 | ×0.89 to ×1.00 | 1 |
+  | the owner's, a Buffoon Tag (of 9), or only one held (of 5) | 4, 3 | ×1.000 | ×1.00 | 0 |
+  | the 27ad520 batch's, an edition, Rare or Uncommon Tag, those in the copied data | 20 | ×0.999 | ×0.83 to ×1.02 | 4 |
+  | controls: a free slot (the owner's), nothing to sell (the bot's) | 5, 1 | ×1.000 | ×1.00 | 0 |
+
+  24 of the 54 in the first and fourth rows move by under half a percent, mostly because the projection lets the weakest joker
+  go by Ante 8 anyway (a find in its place is then what you'd keep) or a place comes free. By Ante 8 it falls most where the weakest is worth
+  1.3 to 2.5 finds (Seeing Double, Runner, Ramen, Hit the Road). It rises on rows where a joker is gone by then: the old
+  reading measured the edition with your weakest sold, though a place comes free.
+  *At the page's 300 rounds,* the 9 whose verdict moved and four more with a fall at the boss: 6 verdicts move, all toward playing. BAVANG15
+  Ante 5 Big and P4NKP4S7 Ante 6 Big close to play, F67C37FV Ante 5 Small and 2BTAA2XK Ante 7 Small skip to close (the last ×0.56, the
+  largest: its boss from 70% to 41%, playing 44%): the owner played all four. The batch's BAVANG02 Ante 8 close to play
+  and BAVANG17 Ante 6 skip to close, both skipped there. At 100 rounds three of the 9 had moved toward skipping: P4NKP4S7 (the other way at 300),
+  MXW8ATQD Ante 5 (the ×1.15: an ante nearly lost, its chance 3 or 3.5%; ×0.94 at 300) and BAVANG11 Ante 5 (skip on both at 300). F67C37FV Ante 3
+  and BAVANG23 Ante 3 keep their verdict at 300.
+  *Four more of the bot's,* a Negative Tag on a full row with Doubles held: ×0.72, ×0.75, ×0.82 and ×1.00, By Ante 8 ×3.96 to ×1.84 at
+  most (BAVANG04 Ante 6, Card Sharp the weakest); all still skip.
+  *Time* (`tools/timing.py`, the VM): hands 22.3 to 22.0 s, shops 106.8 to 108.4 s, three full-row blind selects 130.5 to 129.7 s.
+  Not run: the other 250 or so of the bot's saved full rows with a tag that makes a joker. Not shown: that the new verdicts win more (no judge
+  reads skip verdicts, gap 39).
+  On the fixtures 41 of 111 move, in skip-or-play's numbers only; two verdicts besides the new fixtures', both play to close: shop_judgement_full_row_strong
+  (the Double Tag playing keeps is worth less on its full row) and shop_pair_photograph_hanging_chad_full_row (two free
+  Negatives, now measured with your weakest joker kept, as Seltzer's place comes free by Ante 8; the old measure sold it for a find, a better row there).
+  Fixtures, each failing before: `skip_or_play_polychrome_tag_full_row_plays` (BAVANG15 Ante 5) and
+  `skip_or_play_rare_tag_full_row_not_skip` (F67C37FV Ante 5).
+  First tried: an edition on the joker's mean score wherever its chance wasn't told from none, above your board's too. Then a
+  held Rare Tag's joker read plain on one side and with a lift of its own on the other, which landed on the edition: found by the first
+  review; such a joker now adds nothing of its own, as without an edition.
+  **Left** (the queue):
+  - A Negative that seldom gets through the boss in a strong weakest joker's place counts as a typical find at most, though beside
+    that joker it may do more: low ("What's left of a skip tag's jokers", (i)). Any joker under 3 wins adds only its edition there, and so does a Negative with
+    no joker you can sell, each as the same typical find. The Negative's reading
+    there rests on the unit tests: on the saved selects it moved one, by half a point (BAVANG03 Ante 4, 98.4 to 97.9%), the rest being sure or lost at the boss.
+  - One joker of yours is committed as the sale (the weakest by the shop's measure now), though you'd see the tag's joker first: low, as for Judgement.
+  - Where one of yours is gone by Ante 8, the tag's joker is read in the place it leaves and your weakest kept, though taking it in the next shop
+    sells your weakest: not charged, as for a shop's joker there ((ab) of gap 17's card). A place comes free on 36 of the 67 full rows above, but only 7 leave
+    something uncharged (on 15 the weakest is itself the one gone, on 8 the joker is a Negative, on 6 the projection lets the weakest go); none of the 7 says skip.
+  - A shop's own swaps, Buffoon Packs and rerolls still read a find over a typical one in the sold joker's place ("Your board's baseline on a
+    full row holds a typical find past the slots").
+  - A shop joker that already has an edition is passed over by an edition tag (tag.lua `Tag:apply_to_run`; 4 in 100, `poll_edition`):
+    said, not modelled.
+  Scripts and printouts: the fixtures repo's `reviews/full-row-tags-2026-12-26/`.

@@ -161,28 +161,6 @@ Worth: a lead and no more, two runs on one seed. BAVANG02, 5 Flash at high: with
 4. **A way to play anyone can set up:** the Vibe runner in `tools/` with its sandbox (read-only, the agent's own copy of the state, no MCP servers, earlier data hidden), no vault path left in the code, the model and thinking settings, and in docs/development.md the setup: Mistral Vibe signed in on the person's own account (its own CLI, never its key handed to other software), the game native or with a window, one command. Other agents only if the owner asks.
 5. **The README:** the results are done (`tools/bench_image.py` adds a batch). Left, with step 4: the one command that plays this way and what it needs.
 
-## Fix-forward after 412d099: on a full row, a skip tag's joker counts the joker you'd keep (gap 21)
-
-Where: any (`crates/core/src/advise.rs` skip-or-play: `one_more_long`, `made`, `edition_now`, `jokers_boss`; `measured_p`'s fallback)
-
-Not beside the other skip cards, nor "What's left of a skip tag's jokers" (the same skip-or-play code).
-
-_In play: with a full row whose weakest joker is still a good one, skipping for a Foil, Holographic, Polychrome or Negative Tag looks better than it is._
-
-Worth: 34 of the owner's 78 saved blind selects with an edition tag have a full row with a joker to sell, 10 of the 23 Polychrome Tags they played among them. Each reads high by up to your weakest sellable joker's worth by Ante 8 over a typical find's ×1.25: on a probe with a Negative Tag ×4.20 with a sellable Cavendish fifth, ×1.25 with it eternal (`reviews/69fb3b5-outside-review-evidence/`).
-
-In the Sonnet batch at 27ad520 (24 runs, saved advice) a full row with a joker to sell met an edition tag (Foil, Holographic, Polychrome, Negative) or a Rare or Uncommon Tag 34 times; 19 said skip, in 13 runs, and 18 were skipped. A rough reading, not the fix: with the tag's By Ante 8 cut to ×1.25, 3 of the 19 turn to close; cut to ×1.10, 9 to close and 3 to play. What the fault does to the chances (2) isn't in it (`full-row-tags.py` there).
-
-`s` is your weakest joker you can sell:
-1. **By Ante 8:** a pool joker's own value (`pool_own`) is your row with it in `s`'s place over your row with a typical find there, not over the row you have. `one_more_long(&[], Negative)` divides a row that keeps `s` by one that lost it, so `s`'s whole worth lands on the tag; the other tags' jokers are never held against keeping `s`, so a dead Polychrome one reads ×1.2. `LongRun::replace_base` is the measure against your row as it is.
-2. **This ante's boss:** a pool joker in `s`'s place that wins under 3 rounds of the screen's (`measured_p`) gets your board's chance, which means keeping `s`, and `jokers_boss` then multiplies by the edition: the jokers that fit worst gain it in full.
-3. `one_more_long` takes `s` off by `weakest_swappable` even where the long run has a slot coming free (`full` false); `pool_own` keeps it.
-4. The same reaches the tags you hold, on both sides (`jokers_long`, where their order then matters; `rent_long`).
-5. No test or fixture has a full row with a joker to sell, nor a Polychrome Tag.
-6. Small: a shop joker that already has an edition (about 4%) is passed over by the tag (tag.lua `Tag:apply_to_run`): not said.
-
-First a scratch build on those 34 selects and the bot's: which verdicts move with the tag's joker held against your row as it is. Then 1 to 4 at one place: what a tag's joker adds to the row you have, `s` kept unless the joker is worth more. A unit test on a full row with a strong weakest joker and a Polychrome fixture. Test level 1. Done = 1 to 5 fixed, 6 said in the note.
-
 ## Skip-or-play values the Coupon, Orbital and Top-up Tags, and the Meteor Tag's planet odds (gap 21)
 
 Where: any (the owner's saved blind selects)
@@ -321,7 +299,8 @@ The money's walk past the cap avoids it by a second baseline (`LongRun::swap_rat
 
 1. List each reader of `l0`: on a full row, does the board it's compared with hold the stand-in too?
 2. For those where it doesn't: measure on the owner's full-row shops (`BAV_SHOP_STATES`) how far a pick or a By Ante 8 moves with the stand-in only where a slot is free, before building anything.
-3. If it's worth it, fix it in `fill_split_with`, or give each reader the board it should be compared with; prove by docs/workflow.md (shop check on full rows).
+3. The other way round: a joker bought in place of one of yours is read over a typical find in that place (`sell_base`), leaving as ×1, so where the joker sold is worth more than a find by Ante 8 the swap reads high by the difference: a shop's swaps, and the finds of its Buffoon Packs and rerolls (`long_draw`, at least ×1). Judgement, Wraith, The Soul and a skip tag's joker are read over keeping yours (`LongRun::over_kept`, H128), so one Buffoon pack reads differently from a tag and from the shop. Measure on the same shops how far it moves a pick.
+4. If it's worth it, fix it in `fill_split_with`, or give each reader the board it should be compared with; prove by docs/workflow.md (shop check on full rows).
 
 Done = every reader compares like with like, or gap 17 records why it doesn't matter, with the measurement; `swap_ratios` retired (keeping `sold_base` for lasting jokers on perishable full rows).
 
@@ -556,7 +535,7 @@ Worth: how far each moves a pick isn't measured, but where said. The shop judge 
 - A find that only the replaced joker's sale would pay for isn't bought on the walk (the price is checked before the sale; the game lets you sell first).
 
 *Past the cap* (`Spending`, `LongRun::swap_ratios`)
-- (ab) A row full now that the long run doesn't see full: an option is read with no sale (`long_mult`), while buying it sells your weakest joker, maybe one that lasts. Use `evaluate_candidate`'s `sell_index` there, over `sold_base`.
+- (ab) A row full now that the long run doesn't see full: an option is read with no sale (`long_mult`), while buying it sells your weakest joker, maybe one that lasts. Use `evaluate_candidate`'s `sell_index` there, over `sold_base`. A skip tag's joker is read the same way since H128 (`TagFinds::gone`): of 67 full rows at a blind select, a place comes free on 36 and 7 leave something uncharged.
 - (ad) A joker on offer is worth at least what selling it later gives (`floor_for`); yours to swap have no such floor. (ag) A Negative rental that runs out or is let go has its rent paid on to Ante 8. (ah) A pair's two aren't places a find may take. (ai) Your own DNA's copied card counts in `long_of_grown`, not in the boards it's compared with (`l0`, `sold_base`).
 - (aj) A joker only the second long run lets go keeps its rent to Ante 8. (ak) One let go or run out, replaced by an Eternal or a pair, stops its rent and money at once, so such a swap reads low. (al) A rental that runs out saves its later rent when sold now, up to $3 a round, counted nowhere; one Hex or Ankh destroys is paid its sale.
 - (am) Two of your jokers that read alike go by their order in the row (with (y)). (an) The shop check past the cap ran on samples only of the full rows (77 of 265) and the win ante (24 of 100).
@@ -941,9 +920,10 @@ Worth: (h) is the largest. At most, skip over play rises ×1.01 in the median of
 - (b) A Negative Tag's joker isn't on this ante's walks (`skip_on_board`, `play_on_board`), where a Foil's is; of several tags' jokers only the first is.
 - (c) On the shops' walks a tag's joker can always be sold, an eternal too (`made_pick`), so a skip reads high; by Ante 8 several eternal ones are each charged as your first (`slot_held`'s `more`).
 - (d) What a tag's joker sells for leaves out a discount held (Clearance Sale). A Buffoon Tag's second pick is a flat $2.50. An Invisible Joker among them frees its slot at once when sold there (`made_pick`'s `locks`).
-- (e) Past the money's cap a pool joker's own value is the first long run's (`pool_own`), the plans and editions it's weighed with the second's.
+- (e) Past the money's cap a pool joker's own value is the first long run's (`pool_own`), the plans, the editions and what your joker in its place is worth (`TagFinds::over_kept`) the second's.
 - (f) In a shop the jokers of the tags you hold aren't in this ante's chances, and the page says so. Goes with (b) of "Anaglyph Deck: the rest of what its tags do".
 - (g) This ante's boss counts the best of the tags' jokers that come, where you could keep several, and after the Small Blind only the first shop's.
+- (i) At this ante's boss a Negative's joker that got through under 3 wins in your weakest joker's place counts as a typical find at most (`Scores::before_edition`), so beside a strong weakest joker a good one reads low: tell its chance beside your whole row (H128).
 - (a) No wrong value known: `LongRun::finds_score` repeats `long_of_pair`'s path for several stand-ins: one projection for n jokers. Not beside a claim on `project_with`.
 
 Test level 1: snapshots, the owner's joker-tag selects old against new (docs/design-history.md H99).
@@ -952,14 +932,14 @@ Test level 1: snapshots, the owner's joker-tag selects old against new (docs/des
 
 Where: any (`crates/core/src/advise.rs`: skip-or-play's `rent_long`, `offer_longs`, the tag tests; the bot's saved shops named below)
 
-Not beside "Fix-forward after 412d099" or "What's left of a skip tag's jokers".
+Not beside "What's left of a skip tag's jokers".
 
 _In play: at Gold Stake late in a run, the chance that a Rare, Uncommon or edition Tag's free joker comes as a rental makes skipping for it look a little better, not worse._
 
 Worth: item 1 on a probe: skip's By Ante 8 ×1.2431 at Orange Stake, ×1.2550 at Gold. Item 2: 478 s of tests. The rest small. Reports: `reviews/69fb3b5-outside-review-evidence/`. Lines at 70f59f1.
 
 1. `rent_long` (:4174) divides a rental bought at $1 by a plain joker at its full price, though the tag makes both free (card.lua `Card:set_cost`): measure both at the price `pool_own` reads. `made`'s `held_money` has the same split, and its cost leaves out the edition's extra.
-2. The commit's four whole-analysis tests take 234, 139, 41 and 64 s: move what a helper can show to helper-level tests, keep one or two.
+2. The commit's four whole-analysis tests take 234, 139, 41 and 64 s (and H128's `a_skip_tag_on_a_full_row_counts_what_beats_the_joker_you_can_sell` about 40 s on a cloud VM): move what a helper can show to helper-level tests, keep one or two.
 3. `offer_longs` (:2649): a perishable on offer with no place gets no By Ante 8, yet a perishable Gros Michel there still gets its Cavendish note: skip it where `long_mult` is `None`. About 24 of the bot's shops reach the path (BAVANG22-4 `a5-r9-041-shop.jkr`, BAVANG22-9 `a6-r12-072-shop.jkr`): run them 69fb3b5~1 against new.
 4. `with_the_small_blind_on_offer_both_sides_get_your_tags_joker` never asserts a held Rare Tag with Charm's pack above the held Rare alone: add it.
 5. Text: advise.rs:4191 says a Double Tag not copying a Double is "not read in the Lua here" (it has been); `takes` names one edition for several Rare or Uncommon copies; `SKIP_NOTE` doesn't say the shop's own Buffoon Packs read plain jokers.
@@ -1044,18 +1024,18 @@ Test level 1, the advice unchanged (snapshot). Done = 1 pinned by a test that fa
 
 ## Fix-forward after 41f5f49: the count that says a pool joker helps has no test (gap 7)
 
-Where: any (`crates/core/src/advise.rs` `measured_p`, `Candidate::sims`, `jokers_boss`, the test `a_pool_joker_that_does_nothing_reads_your_own_chance`; `advise/value.rs` `Kept::of`; docs/design-history.md H120)
+Where: any (`crates/core/src/advise.rs` `measured_p`, `Candidate::sims`, the test `a_pool_joker_that_does_nothing_reads_your_own_chance`; `advise/value.rs` `Kept::of`; docs/design-history.md H120)
 
 _In play: nothing today. It keeps a later change from quietly making the advice deaf to jokers that win the next boss 5-15% of the time._
 
 Worth: small. With the old count put back, values move on 21 of 29 fixtures and one first pick, a tie, and no test fails. Evidence: the fixtures repo's `reviews/41f5f49-outside-review-evidence/` (`old-count-back.patch` puts it back).
 
-1. A pool joker counts as help from 3 wins in the rounds it was played on (`Ctx::rounds_on`: 60 at the next ante's boss, so 5%). Put `spec_rounds` back in `measured_p` and `Kept::of` and it's 15%, unnoticed. A test that fails on that: a screened joker between 5% and 15% at the next boss, asked of what the advice reads (`measured_p`, `Kept::of` or an option's value).
+1. A pool joker counts as help from 3 wins in the rounds it was played on (`Ctx::rounds_on`: 60 at the next ante's boss, so 5%). Put `spec_rounds` back in `told` and `Scores::joker_ratio` (where the count sits since H128; the patch names their old places) and it's 15%, unnoticed. A test that fails on that: a screened joker between 5% and 15% at the next boss, asked of what the advice reads (`measured_p`, `Kept::of` or an option's value).
 2. `a_pool_joker_that_does_nothing_reads_your_own_chance` analyses the whole pool twice to read Credit Card: ban the other jokers (`banned_keys`), if it still fails without the pairing.
 3. H120: say that on the shops' ranks the 60 rounds' gain is mostly one shop's (BLZMQ7NJ a3-r7). The 13 others: 9.25 to 7.72% at the 90th percentile, but 5.79 to 6.33% root mean square. And that on the commit's own base the Standard Pack moves across "better than leaving" are one, a Mega one, not three.
-4. `Candidate::sims`' comment names `spec_rounds`: `Ctx::rounds_on`. `jokers_boss` passes 300 rounds for an edition tag's joker screened on 60 (`ratio_for`): pass its own count; it moves only one that won all 60, 99.8 to 99.2% (one that doesn't help reads ×1 on either count). Not beside a card on skip-or-play.
+4. `Candidate::sims`' comment names `spec_rounds`: `Ctx::rounds_on`. (Its other half, `jokers_boss`' round count, went with H128.)
 
-Test level 1 (snapshot: only edition tags' values may move). Done = 1 fails with the old count, 2 to 4 done or dropped.
+Test level 1 (snapshot: nothing moves). Done = 1 fails with the old count, 2 to 4 done or dropped.
 
 ## Fix-forward after a37dcff: the blinds played for a Loyalty Card's count aren't set as the game sets them (gap 28)
 

@@ -17,7 +17,7 @@ use crate::model::Card;
 use crate::save::RunState;
 use crate::sim::{JokerGrowth, RoundStart, Stats};
 use serde::Serialize;
-use super::{measured_p, shops_ahead, three_wins, BOSS_REROLL_COST, SHOP_ERRORS};
+use super::{measured_p, shops_ahead, three_wins, told, BOSS_REROLL_COST, SHOP_ERRORS};
 
 /// Deck changes are small, so they get more rounds than the rest (and the same seeds).
 pub(super) const TAROT_ROUNDS: usize = 300;
@@ -1820,8 +1820,8 @@ impl<'a> LongRun<'a> {
     /// for jokers not seen yet that your tags make (skip-or-play's `jokers_long`): their editions,
     /// and what each past the first adds, measured on typical finds, not on each joker they can be
     /// (heuristic). None at all: your board with no find (a joker that does nothing in the
-    /// option's slot: not `l0`, whose benchmark find is pushed past a full row), for a row with no
-    /// place for one. Not `long_of`: a stand-in has no growth or round effect, and these are
+    /// option's slot: not `l0`, whose benchmark find is pushed past a full row), what a Negative on a
+    /// full row is read over. Not `long_of`: a stand-in has no growth or round effect, and these are
     /// several jokers
     pub fn finds_score(&self, editions: &[Option<crate::model::Edition>], sold: Option<usize>) -> f64 {
         let find = |e: Option<crate::model::Edition>| Joker { edition: e, ..self.stand_in(1.25, 0.0, 0.0) };
@@ -2611,6 +2611,13 @@ impl<'a> LongRun<'a> {
             return self.in_its_place(s).max(1e-9);
         }
         self.sell_base.get(s).copied().flatten().unwrap_or(self.l0).max(1e-9)
+    }
+
+    /// What a joker read over a typical find in your joker `s`'s place (`ratio`) is multiplied by
+    /// to be read over your row with `s` kept (`replace_base`): below 1 where `s` is worth more by
+    /// Ante 8 than a typical find, 1 where the projection lets `s` go or a slot comes free
+    pub fn over_kept(&self, s: usize) -> f64 {
+        self.sell_base.get(s).copied().flatten().unwrap_or(self.l0) / self.replace_base(s)
     }
 
     /// A joker's projected score: bought for `cost` (selling `sell`, if any), rent paid if
@@ -4492,6 +4499,26 @@ impl Scores {
             self.ratio_of(p)
         }
     }
+
+    /// A pool joker's scores in the round against your board's, on the board it was simulated on
+    /// (in a free slot, or in place of one of yours): `ratio_for` its chance and mean there; 1 for
+    /// one not simulated (no place for it)
+    pub(super) fn joker_ratio(&self, ctx: &Ctx, c: &Candidate) -> f64 {
+        let n = ctx.specs.get(self.round).map_or(c.sims, |sp| ctx.rounds_on(sp, c.sims));
+        let mean = c.reach.get(self.round).zip(ctx.specs.get(self.round)).map(|(r, sp)| r * sp.start.target / self.mean);
+        c.p_win.get(self.round).map_or(1.0, |&p| self.ratio_for(p, n, mean))
+    }
+
+    /// `joker_ratio` over `over`, before the edition a tag puts on it: one whose chance isn't told
+    /// from none adds nothing of its own (at most `over`), as without an edition (`measured_p`), and
+    /// counts for less where it scores less, so the edition isn't put on top of the joker you'd
+    /// keep. `over`: your board (1), or for a Negative a typical find in the same place, so an
+    /// untold one is a typical find at most (low where the joker replaced is a strong one: fewer
+    /// are told without it; heuristic)
+    pub(super) fn before_edition(&self, ctx: &Ctx, c: &Candidate, over: f64) -> f64 {
+        let x = self.joker_ratio(ctx, c) / over.max(1e-9);
+        if told(ctx, c, self.round) { x } else { x.min(1.0) }
+    }
 }
 
 /// The chance a standard normal value is above `z`: half of erfc(z/√2), by Numerical Recipes'
@@ -4517,6 +4544,53 @@ fn normal_quantile_above(q: f64) -> f64 {
         }
     }
     0.5 * (lo + hi)
+}
+
+/// The jokers your tags make, not seen yet, by Ante 8 (skip-or-play's `jokers_long`): what each
+/// adds, on typical finds that stand for them (`LongRun::finds_score`), each set of finds and each
+/// of your jokers measured once
+pub(super) struct TagFinds<'a, 'b> {
+    lr: &'a LongRun<'b>,
+    /// Your joker one of them takes the place of by Ante 8 (`weakest_swappable`), where your row is
+    /// still full then; `None` where a place is free, or comes free (one of yours run out by then),
+    /// as a pool joker's own value has it
+    pub(super) gone: Option<usize>,
+    /// Whether one that isn't Negative has a place at all (a full row with none you can sell: none)
+    placed: bool,
+    scores: std::cell::RefCell<std::collections::HashMap<Vec<Option<crate::model::Edition>>, f64>>,
+    kept: std::cell::RefCell<std::collections::HashMap<usize, f64>>,
+}
+
+impl<'a, 'b> TagFinds<'a, 'b> {
+    /// `sold`: your joker the first one takes the place of now, on a row that's full now
+    pub(super) fn new(lr: &'a LongRun<'b>, sold: Option<usize>, placed: bool) -> Self {
+        TagFinds { lr, gone: sold.filter(|_| lr.full), placed, scores: Default::default(), kept: Default::default() }
+    }
+
+    fn score(&self, set: &[Option<crate::model::Edition>]) -> f64 {
+        // (your joker goes only for one that takes its place: a Negative brings its own)
+        let gone = self.gone.filter(|_| set.iter().any(|e| *e != Some(crate::model::Edition::Negative)));
+        *self.scores.borrow_mut().entry(set.to_vec()).or_insert_with(|| self.lr.finds_score(set, gone))
+    }
+
+    /// What the edition `e` (`None`: plain) makes of a pool joker's own value (`ratio`: over a
+    /// typical find where it goes) beside the finds `beside`. In a free slot: the first over a plain
+    /// find, one past it over those beside it. In your joker `gone`'s place: over a plain find
+    /// there (then `over_kept`: over keeping yours). A Negative on a row with no place free takes
+    /// none of yours: over your row as it is with those beside it, so one that does nothing adds
+    /// nothing, whatever your weakest joker is worth
+    pub(super) fn one_more(&self, beside: &[Option<crate::model::Edition>], e: Option<crate::model::Edition>) -> f64 {
+        let negative = e == Some(crate::model::Edition::Negative);
+        let over_plain = if self.gone.is_some() { !negative } else { beside.is_empty() && (self.placed || !negative) };
+        let before = if over_plain { self.score(&[beside, &[None]].concat()) } else { self.score(beside) };
+        self.score(&[beside, &[e]].concat()) / before.max(1e-9)
+    }
+
+    /// `LongRun::over_kept` your joker at `sell`, the one it takes the place of; 1 for one that
+    /// takes no joker's place
+    pub(super) fn over_kept(&self, sell: Option<usize>) -> f64 {
+        sell.map_or(1.0, |i| *self.kept.borrow_mut().entry(i).or_insert_with(|| self.lr.over_kept(i)))
+    }
 }
 
 /// What the jokers a walk keeps are worth together (`money_value_with`)
@@ -4545,11 +4619,7 @@ impl Kept<'_> {
     /// A pool joker's value on its own, and its scores against your board's (`Chances`)
     pub(super) fn of(&self, ctx: &Ctx, c: &Candidate, now: f64) -> (f64, f64) {
         match self {
-            Kept::Chances(s) => {
-                let n = ctx.specs.get(s.round).map_or(c.sims, |sp| ctx.rounds_on(sp, c.sims));
-                let mean = c.reach.get(s.round).zip(ctx.specs.get(s.round)).map(|(r, sp)| r * sp.start.target / s.mean);
-                (measured_p(ctx, c, s.round, now), c.p_win.get(s.round).map_or(1.0, |&p| s.ratio_for(p, n, mean)))
-            }
+            Kept::Chances(s) => (measured_p(ctx, c, s.round, now), s.joker_ratio(ctx, c)),
             Kept::Weighted(v) => (v(c), 1.0),
         }
     }
