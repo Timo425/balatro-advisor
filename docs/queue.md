@@ -887,7 +887,13 @@ Worth: Supernova is owned on 277 of the owner's 6,533 saved states (6 of 53 runs
 
 What's wrong: every judge scores what a round leaves by the code's own By Ante 8, so it can't tell whether a play is worth what the credit says. First the judge: a pick played on past this ante and scored on rounds won alone, both picks on the same draws. Then Best play, only if that judge shows the credit right. Settle first how the antes ahead are played without shops (`sim::grown_over` plays them on your board as it is). The same judge would test the other jokers' credit by Ante 8 (`joker_worth`: Green Joker, Runner).
 
-The part and its tests: `patches/gap18-supernova-best-play-2026-12-23.patch`; the 21 pairs: `reviews/the-hands-times-played-2026-12-23/`.
+The part and its tests: `patches/gap18-supernova-best-play-2026-12-23.patch` (applies on 33e552b; it holds fbb9ed4's change too); the 21 pairs: `reviews/the-hands-times-played-2026-12-23/`.
+
+Also, from fbb9ed4's outside review (`reviews/fbb9ed4-outside-review-evidence/synthesis.md`). The first two were tried and moved no first pick (12 and 8 shops), so do these with the above, or alone if that is dropped:
+- A Supernova on offer is read on the hands you'd play without it, where every other growing joker is measured on the board with it. Measured with it, its By Ante 8 falls by 1.7 to 6.5% in the 3 shops that show it cleanly (you own no growing joker); a perishable one doesn't read the counts. The mend is in `growths_for` and in `played_for`, which puts its own counts in.
+- `LongRun::played_for` still keeps a weak Supernova on the board, which only the dropped part needed: take it out unless that part comes back.
+- Nothing tests that the counts by Ante 8 are read, not those an ante ahead, nor that they come through `played_for`; the test gives both checkpoints the same numbers.
+- A perishable Supernova gone by Ante 8 still has the hands counted for it, and the long run's text says they are.
 
 Done = the 21 pairs' reading in the docs with its noise, and the part kept or dropped by it. Drop the card if the noise hides anything under 2% of a won round.
 

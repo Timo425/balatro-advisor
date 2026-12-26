@@ -2301,15 +2301,19 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   shops offering one, from all 12 runs, 5 of 104 owning one, 4 of 35 packs, 8 of the bot's), 2 top
   picks moved (35 lists, a pack's own and the shop's beside it), both within the shop judge's noise
   (BAVANG01-7 a3-r5 Celestial Pack → Supernova +0.05 ± 0.04, M9T2ND47 a6-r14 The Lovers → The Devil
-  −0.004 ± 0.005). Judged on ae172c8 before Best play's part (below) was cut, which no shop value
-  reads; the 3 states whose list moved, again on the final code: the same.
+  −0.004 ± 0.005). Judged on ae172c8 with Best play's part (below) still in, which did reach shops:
+  where you own another joker a round grows, its growth runs were played for it too (`played_for`).
+  Rerun without it, on a4956fb with the change switched off and on: 25 of the owner's shops and packs
+  with a Supernova (8 of them shops that hold it beside Ride the Bus or Runner), no first pick
+  moved, 4 lists reordered lower down; BAVANG01-7 a3-r5's first pick moves as above
+  (`reviews/fbb9ed4-outside-review-evidence/`, runs.txt).
   Time (cloud VM, with Best play's part still in): hands with a Supernova 56.4 → 56.1 s (11 states,
   quick pass), three shops with one +4% (another job ran beside two of them), the default set +1% on
-  hands and −2% on shops.
+  hands and −2% on shops. On the main PC, the 25 above: 539 → 542 s.
   Tried and not kept:
   - Best play counting what a play leaves Supernova by Ante 8 (a step of 2 plays; the fixtures
     repo's `patches/gap18-supernova-best-play-2026-12-23.patch`). It moved 21 of the 102 picks, all
-    in 3 of the 6 runs (in the other 3 a play read nothing on the hand looked at), and they aren't
+    in 3 of the 6 runs (in the other 3 Supernova is perishable and gone by Ante 8), and they aren't
     shown better. By H91's judge (seeds 44 and 45; the 14 before the ante's boss played on through
     the blinds ahead, `BAV_JUDGE_CHAIN=8`): 2 better, 2 worse, 7 tie, 9 unclear, 1 not judged (its
     old pick used The Moon). The 20 average +0.3%, and that judge counts the very worth under test:
