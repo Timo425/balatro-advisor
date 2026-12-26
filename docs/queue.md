@@ -426,11 +426,11 @@ Where: any (saved shops)
 
 _In play: you hold Mercury, using it is free and clearly better, and the page doesn't put using it first._
 
-Worth: one case, BAVANG17-6 a7-r14: using it ranks 0.645 against 0.524 for holding (`beats_keep` false), the shop judge reads it +0.15 to +0.16 over leaving. Of 15 held planets on H116's screens 11 were found better used, 3 no better, this one tied. How often elsewhere: not counted.
+Worth: one case, BAVANG17-6 a7-r14: using it ranks 0.645 against 0.524 for holding (`beats_keep` false), the shop judge reads it +0.15 to +0.16 over leaving. Of 15 held planets on H116's screens 11 were found better used, 3 no better, this one tied. In the bot's stored advice since 981ebab (each run's own build), 30 of 82 held planets (42 situations, 11 runs) aren't told better used: 25 of them rank above holding (15 situations, 6 runs), 10 by over 5% (8 situations, 4 runs; the fixtures repo's `reviews/981ebab-outside-review-evidence/held-planets.txt`). The owner's: not counted.
 
 What's wrong: a planet is told from holding by the rounds' noise (`error_down` 0.188 on a gap of 0.121 there; why so wide isn't known) and a tie goes to holding. A planet gains nothing by waiting (but with Observatory, or for what reads the consumables you hold), so by D8 its tie should go to the better estimate: a hypothesis, not shown.
 
-1. Count the held planets that rank above holding and aren't found better, on the owner's and the bot's saved shops; find why the error is that wide here.
+1. Count the same on the owner's saved shops; find why the error is that wide here.
 2. If it's more than this case: on a tie a held planet goes to the better estimate where nothing you hold reads it held. docs/workflow.md step 4.
 
 Done = built, or closed with the count.
@@ -634,6 +634,24 @@ Worth: no pick moves. The owner held him in 147 of 2,105 saved shops (12 of 53 r
 
 A few words in the long run's assumptions (`long_text` in `crates/core/src/advise.rs`), shown when you hold him or he is on offer without the perishable sticker. Do it with the next change to that text, not in a chat of its own.
 
+## Fix-forward after 981ebab: with Observatory a held planet's use keeps its ×1.5, and four small things on the cards you hold (gap 32)
+
+Where: any (`crates/core/src/advise.rs` `shop_options`, `rank_on_screen`; `crates/cli/src/ui.html`; `tools/agent_play.py`)
+
+Not beside "A planet you hold ties with holding it".
+
+_In play: with Observatory, the page tells you to use a planet whose ×1.5 is worth more held._
+
+Worth: small. No saved game owns Observatory. On a made-up shop (Mercury held, Pair at level 8) using it reads 15% above holding and leads, while the typical hand falls from 4275 to 3430. 2 of the owner's 2,105 saved shops hold a planet and a tarot (item 2's case). Evidence: the fixtures repo's `reviews/981ebab-outside-review-evidence/` (`synthesis.md`, `probe.patch`).
+
+1. A held planet is used on a board that still holds it (`planets_held`): take that one out, in the chances, the next ante's strength and By Ante 8.
+2. The page's first ranking with a tarot and a planet not found better used held: "Cards you hold" has no row for holding, and the tarot waits under "Your options". List both there, as beside a pack.
+3. `rank_on_screen` reads the ties again without `rank_options`' groups, so a card clearly worse than holding can get the "≈" of the card above it.
+4. A held planet with no clear gain says "use it before the blind" in the JSON and to an LLM player; only the page changes it: say it in core. The page's row for holding also drops Mr. Bones's note.
+5. `blind_select_held_judgement` passes without a row for holding (`above` is true when the second option is missing): expect the row. `botrun.py`'s and `agent_play.py`'s "hold" lines have no test.
+
+Test level 1. Done = a test for 1 that fails today, 2 to 5 fixed.
+
 ## What's left of gap 32
 
 Where: any (the owner's and the bot's saved packs and blind selects)
@@ -642,9 +660,9 @@ _In play: whether a card you hold is used, held or left to fill a slot._
 
 Worth: small, by what has been counted (gap 32 "Left", docs/design-history.md H105).
 
-- (a) Holding is charged nothing for the consumable slot it fills, and a full slot stops the bot buying a planet or tarot. 75 of its 406 shop screens with a card hold two or more. On the bot's shops with full slots and a held card not worth using, count where a planet or tarot on offer ranks above leaving; charge holding, or give a planet worth nothing its use, only where a first option moves.
+- (a) Holding is charged nothing for the consumable slot it fills, and a full slot stops the bot buying a planet or tarot. 75 of its 406 shop screens with a card hold two or more. On the bot's shops with full slots and a held card not worth using, count where a planet or tarot on offer ranks above leaving; charge holding, or give a planet worth nothing its use (or its sale, $1 and the slot, which is no option today), only where a first option moves.
 - (b) A held card that goes on cards, beside an open pack that deals a hand, is told from never using it, where a blind weighs it against its best on a later hand (`LongRun::use_or_keep`, `kept_decks`). Of 14 of 80 saved packs with a target worth it, keeping was better on 2 (3% and 14% by Ante 8), which the advice holds only by its 3% margin. Value it as the blind does; keep that only where a first row moves. The bot uses no held card beside a pack.
-- Only where those meet them: (c) the shop judge plays no "hold X" with no pack open (`judge_option`); (d) a Buffoon Pack's joker picked only to sell isn't an option (it would lead on 5 of the bots' 299 packs, for $1-4); (e) the judge plays a joker bought into a full row with a sale of its own choosing where the option names none, and a perishable on offer as one that doesn't perish; (f) a held Planet X, Ceres or Eris before its hand was played has no row and isn't said not modelled.
+- Only where those meet them: (c) the shop judge plays no "hold X" with no pack open (`judge_option`); (d) a Buffoon Pack's joker picked only to sell isn't an option (it would lead on 5 of the bots' 299 packs, for $1-4); (e) the judge plays a joker bought into a full row with a sale of its own choosing where the option names none, and a perishable on offer as one that doesn't perish; (f) a held Planet X, Ceres or Eris before its hand was played has no row and isn't said not modelled; (g) an open pack's pick valued with the shop behind it (gap 32 "Left" (a): H105's counts compare the two one by one, so they can't show a pick that pays for a shop item).
 
 Done = (a) and (b) fixed, or their counts in gap 32 with why not.
 
