@@ -47,6 +47,12 @@ class AgentBoard(unittest.TestCase):
         s = {**SMALL["skip"], "play_next": 1.0, "skip_next": 1.0}
         self.assertNotIn("next ante", ap.blind({"rounds": [BIG, BOSS]}, {**SMALL, "skip": s}))
 
+    def test_a_lost_ante_is_said_only_of_a_tag_the_advice_counts(self):  # a Boss Tag would replace the boss that loses it
+        s = {**SMALL["skip"], "play_survive": 0.0, "skip_survive": 0.0, "lost": True}
+        told = lambda **k: ap.blind({"rounds": [BIG, BOSS, NEXT]}, {**SMALL, "skip": {**s, **k}})
+        self.assertNotIn("nearly lost", told(verdict="not modelled", valued=False, tag="Boss Tag: its effect isn't valued, only what skipping costs"))
+        self.assertIn("play (the ante is nearly lost either way).", told(verdict="play", valued=True))
+
 
 if __name__ == "__main__":
     unittest.main()
