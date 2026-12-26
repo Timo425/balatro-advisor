@@ -645,7 +645,7 @@ _In play: a pack is worth the same whether you see it in the shop, get it from a
 
 Worth: not measured as picks moved; (a) and (b) are the likeliest to move one. The owner: "we dont want to value them in 2 places?"
 
-- (a) A card picked from an open Standard Pack counts at this ante's blinds and By Ante 8, not at the next ante's boss, where the same card in the shop's pack does (docs/design-history.md H119): a pack can be bought for a card its open list doesn't put first. At this ante's blinds it's also played without counting it for Steel Joker, Stone Joker, Erosion, Driver's License or Hologram (`with_card`; `added_card_rounds` does both). By Ante 8 neither counts what a card adds to Hologram (`grow_antes`). One function for both, with the shop's.
+- (a) A card picked from an open Standard Pack counts at this ante's blinds and By Ante 8, not at the next ante's boss, where the same card in the shop's pack does (docs/design-history.md H119): a pack can be bought for a card its open list doesn't put first. At this ante's blinds it's also played without counting it for Steel Joker, Stone Joker, Erosion, Driver's License or Hologram (`with_card`; `added_card_rounds` does both, Hologram by its name in the valuation, which design rule 5 keeps to the engine). The shop's pack leaves Hologram's growth out at this ante's blinds before its hardest (they stood at 96 and 97% on the two shops read). By Ante 8 neither counts what a card adds to Hologram (`grow_antes`). One function for both, with the shop's.
 - (b) An Arcana, Spectral or Celestial Pack's chance at the next ante's boss is read off its scores there, which for one playing card came out 0.3 to 4.5 times its size (H119; not measured for these packs), and its best card is picked and valued on the same rounds. Measure it on their cards first.
 - (c) A shop pack, a tag's pack and an open one valued by one function (a tag's still has its size in code; the Standard Tag's isn't valued: "Skip-or-play values the Standard, D6, Boss, Voucher and Double Tags").
 - (d) `Spending` counts a Standard Pack as 0: counted, no first pick moved on 12 shops holding $58-169.
@@ -1136,6 +1136,21 @@ Worth: small. With the old count put back, values move on 21 of 29 fixtures and 
 
 Test level 1 (snapshot: nothing moves). Done = 1 fails with the old count, 2 to 4 done or dropped.
 
+## Fix-forward after 36b74e1: the bot plays out a shop's Standard Pack behind an open pack for nothing, and two small things on what its card adds (gap 10)
+
+Where: any (`crates/core/src/advise.rs`: `standard_at`, `bot_acts_on`, `AddedRounds`, `on_picked`'s callers, the shop ranking's walks; docs/design-history.md H119)
+
+_In play: nothing you'd notice; the bot decides on an open pack about 2 seconds sooner when a Standard Pack is in the shop behind it._
+
+Worth: small. 1: 214 of the advisor bot's saved open packs have one behind them (all its and the LLM runs' open packs: 1,259). 3: 3 of H119's 41 shops have this ante at under 3 wins in 100, 1 of them reads so, no pick decided by it. Evidence: the fixtures repo's `reviews/36b74e1-outside-review-evidence/` (`synthesis.md`, `probes.txt`, `probe.patch`).
+
+1. `analyze --bot` with a pack open still plays the Standard Pack of the shop behind it, then drops the row: 1.7 to 2.0 s of 10 to 14 on three states, the same options without. Leave it out there, its By Ante 8 rounds too.
+2. No test fails when the card's luck at the next boss is left out of the ranking's error (`ADDED_ROUNDS` in the next ante's part): `a_standard_pack_is_an_option_and_its_card_is_played_at_the_rounds_ahead` is satisfied by this ante's. Ask for each.
+3. For the finds in this ante's shops the pack's strength is read off its chance (`Scores::ratio_for`): your board's on its own rounds plus what the card adds on others. On BAVANG24-14 a2-r3 at 100 simulations your board won none of its rounds, and the pack read ×1.16; at 1,000 it reads ×1.11. That is worth 0.3 points of rank and no pick. Read both chances on the same rounds.
+   A lead, not a fault shown: the card's average score there is only ×1.04, and with that leaving is first at 100 simulations (not at 300 or 1,000). Every option told by its chance is read so (H119's pack like a joker), so which of the two a find should be multiplied by is a question for all of them.
+
+Test level 1. Done = 1 with `tests/bot_mode.rs` still the same, 2 and 3 with a test that fails today.
+
 ## Fix-forward after a37dcff: the blinds played for a Loyalty Card's count aren't set as the game sets them (gap 28)
 
 Where: any (`crates/core/src/sim.rs` `board_in_round`; `advise.rs` `blinds_before`, `Ctx::next_bosses`, `reroll_into`; `advise/value.rs` `Ahead::boss_runs`; docs/design-history.md H117)
@@ -1149,6 +1164,7 @@ Worth: small. Putting the debuffs back moved no shown chance and no Best play pi
    (b) `Ctx::next_bosses` clears `played_this_ante` first, so The Pillar this ante debuffs nothing either;
    (c) the Juggle Tags meant for the round also enlarge the hand in the blinds before it, and the ones you hold aren't on the next blind. Since 1863504 the play side that skips the Big Blind next reads it so too;
    (d) from the second blind on, Ancient Joker's suit and The Idol's card stay today's (`draw_round_targets`).
+   (e) for a Standard Pack's card (`added_card_rounds`) the deck comes in a set order, and each blind before is dealt that same order instead of a fresh shuffle: on 4 of the owner's shops it moved the pack by 0.3 points at most and no pick (`reviews/36b74e1-outside-review-evidence/`).
 2. `Ahead::boss_runs` sizes the shops' find on the boss at the count now, though the chance it is sized to has the blinds between counted. H117 names the Big Blind only; it is so in the Small Blind and in skip-or-play too.
 3. Speed: `next_bosses` and `reroll_into` play the same blinds before on the same seeds again for each boss. Work the counts out once for a board and its blinds. On states with the card, the commit against its parent on the main PC: three shops 123.8 to 146.2 s (+18%, one 19 to 30 s), four hands +4%. How much of it this repeat is wasn't profiled.
 
