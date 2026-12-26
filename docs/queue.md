@@ -15,7 +15,7 @@ text for the examples and code places left out: `git show 2c16560:docs/queue.md`
 2. **Take the first card that is free:** above "Found along the way", nobody has claimed it, the card
    its `After:` line names is gone from here, its `Where:` fits your machine, and no claim touches the
    same functions, `docs/design.md` sections or fixtures. A parked card (below "Found along the way")
-   only when nothing above is free, and not one that says it waits for the owner's word.
+   only when nothing above is free, and not one that says it waits for the owner's word, nor a `Standing:` one.
    - `Where: any` runs anywhere, a cloud session too (it has the game's source, the parity tier and
      native bot runs). `Where: local` needs one of the owner's PCs, the reason in brackets: the live
      page, the owner's own game, profile, vault, global rules or sign-ins, timing on a quiet PC.
@@ -47,6 +47,9 @@ text for the examples and code places left out: `git show 2c16560:docs/queue.md`
   of heavy checks, both sides, on every machine, thrown-away runs included (`tools/checks.py --total
   --since "<when you claimed>"` on each; `0 h` for none). `tools/status.py` shows it beside the card's
   wall time, which also counts sleep and waiting: so a workflow that makes cards slower shows.
+  The same message says what became of each point the card raised (examples, questions, leads), a few words each: done,
+  answered, left and where it's written, or out of scope or not worth measuring, which are fine answers. Give the
+  reviewer that list with the card, to find what's missing from it.
 - **Stopping without committing:** amend the card with what you learned, then release.
 - **The card needs something that isn't there yet:** tell the owner in one line, put the missing piece
   as a card above this one, give this one an `After:` line and what you learned, commit only what is
@@ -552,7 +555,7 @@ Worth: every blind select skip-or-play shows (451 of the owner's with a choice, 
 (i) *A shop's walks play every blind ahead,* so a skip right after the shop isn't in its money. The owner (BAVANG15 a3-r5) skipped for a Handy Tag that paid $39: "why it didnt suggest grabber and all that if i could just go for a skip right after the shop and get all that money". Not counted.
 (ii) *Throwback:* the long run projects no later skip (`event_cap`: none for `SkipBlind`), so its growth isn't seen ("should skip evaluation take into account throwback scaling in case i have it"). Not counted.
 (j) *The next ante's chance reads low:* its own card, "The next ante's boss is beaten far more often than shown".
-(l) *A judge of skip verdicts*, which (a2), (c), the kept Double Tags and H125's open question wait on: from the same blind select, both sides played on by one policy, the skip with its tag (a joker tag's joker in the next shop, copies by the Double Tags held), the play with its round's money and its shop, through the next ante's boss at least, its shops and packs bought alike, the same shops and rounds for both. The shop judge (`shop_playon.rs`) has the shops and the paired rounds; it lacks the tags, the blind before the first shop and packs in the shops ahead. The noise: runs not played both ways leave ±0.10 on the difference (508 blinds). The shop judge's own, for one pick against leaving, was up to 0.10 a shop at 12 trials (0.02 at the median), so about 0.01 over 30 selects before the selects' own spread; the lean looked for is at most a few points. Further than that boss it tells fewer choices apart (H121), so what a skip costs at Ante 8 stays out of its reach.
+(l) *A judge of skip verdicts*, which (a2), (c), the kept Double Tags and H125's open question wait on: from the same blind select, both sides played on by one policy, the skip with its tag (a joker tag's joker in the next shop, copies by the Double Tags held), the play with its round's money and its shop, through the next ante's boss at least, its shops and packs bought alike, the same shops and rounds for both. The shop judge (`shop_playon.rs`) has the shops and the paired rounds; it lacks the tags, the blind before the first shop and packs in the shops ahead. The noise: runs not played both ways leave ±0.10 on the difference (508 blinds). The shop judge's own, for one pick against leaving, was up to 0.10 a shop at 12 trials (0.02 at the median), so about 0.01 over 30 selects before the selects' own spread; the lean looked for is at most a few points. Further than that boss it tells fewer choices apart (H121), so what a skip costs at Ante 8 stays out of its reach. Where to look first: in the three Gold batches' shops from Ante 3 the advice's first pick read ×1.31 over leaving with a free joker slot (49 shops, 13 seeds) and ×1.14 on a full row (126, 21 seeds), medians that read high as the best of several (`measure/out-shopworth2.txt`): a skipped shop likely costs more on a board that still needs jokers, and the charge of about 1% (H125) wasn't split that way.
 (m) *At the Big Blind with Juggle Tags held,* the skip side's boss still counts the Big Blind's hands before it (`RoundStart::later`, read by Loyalty Card), and its chance is floored at your board's own, which held cards can break (Blackboard). Not counted. There the Big's own cards aren't charged at the boss either ((e)), so after a Small's "skip both" the Big can say play before The Pillar and the bot stops halfway: 1 of 8 built from saves (BAVANG01 Ante 3, $12: the Big read at 0.74 there, 0.47 from the Small; H126).
 
 Start with (a1)-(a4) by their worth, then (b), (e), (f), (h), (d); (c) only on the owner's word. Test level 1: the snapshot; the owner's samples with their choices (`patches/gap39-owner-samples-2026-12-03.txt`); the shop check where a walk moves. Code: advise.rs `upcoming_spec`, `Ctx::with_ahead`, `hold_plan`, `shop_measure`, `rank_options`; value.rs `Ahead::with_lifts`, `walk_policies`, `money_value_by_shop`.
@@ -1766,20 +1769,34 @@ With a deadline a shop answers with its first ranking (`FirstSink`, `TimeUp`), w
 
 Done = the bot's shops at a deadline are measured against waiting.
 
-## Tough bosses: is the wrong boss now what ends the runs? (waits for a bot batch whose lost boards were mostly strong)
+## Standing: tough bosses, and what the advice can do about them
 
-Where: any (the batches' saves)
+Where: nowhere. Not to be taken, and never cut without the owner's word: its next step is always a card of its own. A direction check reads it and brings the count up to date.
 
 _In play: a strong board isn't lost to the one boss it can't beat, such as The Wall or Violet Vessel._
 
-The owner, 2026-12-26: preparing for tough bosses "could potentially be something to look at when the advisor stops getting significantly better".
+The owner, 2026-12-26: preparing for tough bosses "could potentially be something to look at when the advisor stops getting significantly better"; it needs to be "built up and iterated".
 
-Worth: little today, more as the boards get better. Of 45 deaths from Ante 2 on, 34 were boards weak against the ante's other bosses too, on average, and 6 met a boss much worse than the others. But of the 5 that died strong, 3 met the wrong boss (H124).
+**The count,** lost runs from Ante 2 on, by the next boss's chance shown before the ante they died in: weak is 30% or less, the wrong boss 60% or more that fell to 30% or less once the boss was drawn (the last table of the fixtures repo's `reviews/batch-count/count.py <label>`). It is rough: a joker that ran out in between counts as the wrong boss (one of the bot's 2, BAVANG24), and so does a run lost at the Small or Big Blind of such an ante.
 
-1. Repeat H124's table on the new batch (the fixtures repo's `reviews/boss-fit-2026-12-25/deeper/`). Go on only if the wrong boss ends about as many runs as a weak board does.
-2. Then an analysis, not a set fix: which ways out were there and not taken. H124 looked at better buys, jokers the boss switches off, and counting the bosses to come (no first pick moved in 48 shops). It didn't look at boss rerolls (Director's Cut, Retcon, the Boss Tag), Luchador, Chicot, Juggle Tags kept for the boss, or money and a slot kept free until the boss is known.
+| batch | weak | the wrong boss | neither |
+|---|---|---|---|
+| the bot, 412d099 | 13 | 2 | 3 |
+| the bot, Nano cd39904 and Sonnet 27ad520 together | 44 (20 seeds) | 7 (5 seeds) | 5 |
 
-Done = the count, and either cards for the ways out worth it or a line in gap 15 why not.
+**When it's worth more work:** the wrong boss ends about as many of a bot batch's runs as a weak board does. Then an analysis card: which ways out were there and not taken.
+
+**Ways out,** and where each stands:
+- boss rerolls (Director's Cut, Retcon): "The bot and the LLM players reroll the boss where the advice says"; gap 13 (a) and "What's left of gap 13 (a)"
+- the Boss Tag: "Skip-or-play values the Standard, D6, Boss, Voucher and Double Tags"
+- Juggle Tags kept for the boss: H126; gap 39
+- an eternal some bosses switch off: rare (1 ante of 259, H124); whether its price should count that wasn't looked at
+- a better buy once the boss is known, valuing every boss still to come: H124, By Ante 8 against the final bosses: H100
+- Luchador, Chicot: gap 15; (g) of "What's left of gap 13 (a)"
+- money kept until the boss is known: it didn't part the runs that got through from those that died, on 8 antes (H124)
+- a slot kept free until then: no card, not looked at
+
+**Next step:** the boss reroll card.
 
 ## What's left of gap 13 (b): money past the run's end in shops and skips, and the owner's "win conditions"
 

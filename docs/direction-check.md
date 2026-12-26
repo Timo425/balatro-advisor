@@ -42,6 +42,8 @@ takes under an hour: no code, and no new card except for an open gap that has no
      beats a card above moves up, to the place its reason gives, never to the top for being new; the
      reason goes in the commit message. `not measured` is weighed by what step 1 shows of its gap, then
      by the gap's rating.
+   - Read every `Standing:` card at every check, however long it has been parked: after a new batch add its count, and
+     see whether what the card waits for has come. Then its next step becomes a card.
    - A placed card whose reason is gone goes down to the parked ones.
    - A gap `tools/status.py` lists with `NO CARD`, or that another card names only in passing, still open
      when read: write its card.
