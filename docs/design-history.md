@@ -3587,8 +3587,9 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   `huge-hands`: 17 hands of 13 to 32 cards (11 with cards face down) and 2 blind selects before one.
   Times are the quick pass the page runs (300 rounds) on the cloud VM (4 vCPU), taken as about a
   third of the main PC's speed (`docs/cloud-sessions.md`), so 90 s there stands for the page's 30 s;
-  not run on the main PC. Before is 6901547, both sides at `BAV_DEADLINE=90`, one hand at a time
-  ("cut": answered with moves still undecided).
+  run on the main PC since, at 30 s (2026-12-26, d03c47d): all 19 answer within 30.4 s, 9 of the 17 hands
+  decided; mark-26 is cut there too, decided in 15.5 s before (a37dcff), and real-32, cut on both, plays the
+  five 8s there too. Before is 6901547, both sides at `BAV_DEADLINE=90`, one hand at a time ("cut": answered with moves still undecided).
 
   The new player against the old one, on the same rounds of each saved hand from the first card on
   (no move chosen by Best play), at two scores needed: what the old one reaches in half its rounds

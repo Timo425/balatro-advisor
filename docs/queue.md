@@ -408,18 +408,6 @@ What to change (the advice): apply this ante's share where there is no next ante
 
 Done = that fixture's options count the save, or closed with why not.
 
-## The huge hands timed at the page's 30 s on a main PC
-
-Where: local (timing on a quiet PC)
-
-_In play: whether a hand of 17 or more cards really gets its answer within 30 s on your PC._
-
-Worth: H118's time rests on 90 s on the cloud VM standing for 30 s there, never checked on such a hand. About 10 minutes.
-
-On the installed advisor, `balatro-advisor analyze --quick --json --sims 300 --seed 42 --deadline 30 --file <it>` on each save of tests/fixtures/private/huge-hands (17 hands, 2 blind selects), one at a time: `elapsed_ms`, `time_limit`. At 90 s on the VM 15 hands answered within 91 s, fish-26 and house-32 at 90 to 119 s. See what real-32 picks: cut at the VM's limit it plays five 8s, about 4% under The Hierophant and a High Card (H118).
-
-Done = docs/design.md gap 20 gives the main PC's times. Where more hands run past the limit, that goes into "What's left of gap 20: a shop's pool screen and a held tarot's value in a blind, past the deadline".
-
 ## The Ox takes the money the shops ahead count on
 
 Where: any (saved shops and blinds)
@@ -738,6 +726,24 @@ Worth: small in count, large where it hits. Ancient Joker: 22 and 12 points on o
 4. H123: the time on hands really at The Mouth is +10% over the 16 saved ones, up to +22% on one (three of its "6 hands at The Mouth" are Small or Big Blinds); and say that after a discard the deals still hold the cards thrown (dealing anew at every lock: +0.21 ± 0.07 points on the owner's boards, −0.02 ± 0.05 on the bot's, at 11 to 17 times the time, so not worth it).
 
 The next history check of any advice change runs in full: five filtered ones have run since 91889e2, where docs/workflow.md allows three. Test level 1, and the player benchmark unchanged. Done = 1 to 3 with a test each that fails today, 4 said.
+
+## Fix-forward after d03c47d: at The Psychic with 15 cards or more, the simulated player fills a play up into a worse hand (gap 20)
+
+Where: any (`crates/core/src/sim.rs` `strong_plays`, `best_play_strong`, `in_more_suits`; `advise.rs` `starts_big`; docs/design-history.md H118, docs/design.md gap 20)
+
+_In play: with Juggle Tags at The Psychic, a chance shown too low and a pick made on it, most of all with Blackboard._
+
+Worth: rare, large where it hits. 16 cards at The Psychic, made-up boards, against trying every play: −13 and −23 points of a round's chance with Blackboard on a mostly black deck and a level 8 High Card or Pair, 0 to −3 on a normal deck or without it. None of the 8 hands of 15 cards or more saved from play (2 seeds) is at The Psychic. Evidence: the fixtures repo's `reviews/d03c47d-outside-review-evidence/` (`synthesis.md`, `runs.txt`; `probe.patch` has each fix as a `BAV_FIX` switch).
+
+1. Where every card counts, `strong_plays` fills a play up to 5 with the cards least worth keeping, whatever hand that makes: a level 8 Three of a Kind becomes a level 1 Full House. Add the fill that leaves the hand as it is, and fill up the plays that hold every card outside some suits too; giving no free places to a play that scores 0 only saves time. Tried: −1.8 ± 1.1 and −2.3 ± 0.9 on the two bad boards, +2.0 and −1.4 (± 0.8) without Blackboard, a round no slower. Left: on the black deck about 1 in 10 random hands with a level 8 Pair still misses its best play.
+2. Flower Pot counts a debuffed card's suit (card.lua `Card:calculate_joker`), `in_more_suits` doesn't: 29 of 400 random 17-card hands missed under The Head, 3 with it let in. Seeing Double doesn't count them. One Wild card can also be taken for two places there.
+3. `a_big_hands_strongest_plays_hold_its_best_play` never levels a hand, so it can't see 1: give it levelled hands, The Psychic with Blackboard, and Flower Pot under a boss that debuffs a suit.
+4. `starts_big` gives the Juggle Tags to every round listed; only the next one played has them.
+5. H118: the worst loss at 15 and 16 cards, and the five texts in `synthesis.md` F5.
+
+A lead on time, not measured: the search sets the board and the hand's masks up anew in each of its up to 11 passes.
+
+Test level 1; hands of 14 cards or fewer unchanged. Done = 1, 2 and 4 with a test each that fails today, 5 said.
 
 ## What's left of gap 31: a held Aura, a refused use with no move without it, buying with the slots full, a use beside a tag's pack
 
@@ -1614,7 +1620,7 @@ Done = a pack opened at blind select walks no shop you're in, or the gap records
 
 _In play: a few shops and huge hands take longer than the page's 30 s to answer at all._
 
-Worth: on the live page (older code) 10 of 211 shops reached the end of the screen past 30 s (at most 78 s), and this step of a blind's quick pass ran over 10 s in 6 of 1,691. Huge hands on the cloud VM at 90 s (H118): fish-26 answers at 90 to 116 s, house-32 at 100 to 119 s.
+Worth: on the live page (older code) 10 of 211 shops reached the end of the screen past 30 s (at most 78 s), and this step of a blind's quick pass ran over 10 s in 6 of 1,691. Huge hands on the cloud VM at 90 s (H118): fish-26 answers at 90 to 116 s, house-32 at 100 to 119 s. On timo-PC at 30 s neither runs past it (30.1 s, 8 rounds of Best play each).
 
 What can't stop: before a shop's first ranking, the pool's screen (`evaluate_candidate` on `opts.screen_sims` rounds for ~150 jokers) and refine (the top `rescue_top` in full); in a blind's quick pass, the held consumables' values (`tarot_values`: Best play's "use X first" reads its targets) and, in a huge hand, what each joker adds ("contributions"), both before Best play's first batch.
 

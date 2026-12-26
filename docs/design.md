@@ -1086,8 +1086,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    with the least-worth cards outside it, 256 in all (`BIG_HAND_PLAYS`), and the discards of the hand's
    structure (`structure_discards`) (D10). In a hand of more than 16 cards (14 where every card can count) the
    simulated player picks from the strongest few plays of each poker hand (`best_play_strong`,
-   [H118](design-history.md#h118)). At a 90 s limit all 17 saved huge hands answer on the cloud VM, 15 within
-   91 s, about 30 s on the main PC (not timed there), half of them with the best so far.
+   [H118](design-history.md#h118)). On timo-PC at the page's 30 s all 17 saved huge hands answer
+   within 30.4 s (d03c47d, 2026-12-26), 9 decided, 8 with the best so far; the 2 blind selects before one in 28 and 30 s.
+   At The Psychic with 15 cards or more it can miss far more than below (the queue's "Fix-forward after d03c47d").
    - *Time limits* (D22): on the page a blind's quick pass answers at 30 s ("let it finish" lets it run on);
      `analyze --deadline`, `--budget` (the same stops at a count of simulated decisions: `progress::Clock`,
      `Fork`) and botrun's for every pass. A shop answers with its first ranking, a blind select with what it
