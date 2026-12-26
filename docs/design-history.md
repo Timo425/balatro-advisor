@@ -4831,8 +4831,9 @@ reopen it in design.md.
     hand. It suits boards that build to one big hand and costs those that win by a fair hand each time: against the
     old pace (the switches 1063 and 35) 19 of the 36 made boards gain (Card Sharp with
     Acrobat 42 to 68%, Green Joker 50 to 76%) and 10 lose over 5 points (Pairs with 1 discard 49 to 15%, Flushes 64 to 42%,
-    Four Fingers with Shortcut 51 to 22%); the made boards as a whole gain 1.0 ± 0.4. On the saved ones, with the next part in,
-    it wins 63.5% against the old pace's 62.6, the most lost 5 points (GA74B7U3's three antes), so it stays.
+    Four Fingers with Shortcut 51 to 22%). *Corrected 2026-12-26 (the outside review, on the commit
+    itself):* the made boards as a whole gain 5.1 ± 0.4, the 121 saved ones 1.5 ± 0.1 (18 gain over 5 points, one loses 6.5, GA74B7U3 Ante 7),
+    the 45 undecided of them 59.7 to 63.5%, so it stays. The 1.0 and the "old pace's 62.6" given here before were the new pace against itself with "or on pace where the same hand each time would win" added.
     Tried in its place, without the next part: the 3 cards drawn counted too (saved -0.6 ± 0.5, made
     -1.9 ± 0.5); once the discards are gone, on pace where the same hand each time would win (saved -0.9 ± 0.2, made
     +2.4 ± 0.3) or halfway (-0.3 ± 0.1, +1.0 ± 0.2; with the next part -0.5 and +1.0).
@@ -4855,11 +4856,12 @@ reopen it in design.md.
   Old against new, one run each on the VM (4 vCPUs, quiet): *with 4 or 3 discards* 2BTAA2XK's first hand there 29 to 94 s,
   BLZMQ7NJ's of 12 cards 31 to 80 s; also what comes before the boss with 4 discards, as it plays those rounds: 2BTAA2XK's Big Blind hand 37 to 66 s,
   its first shop of the ante 92 to 147 s. *With 2 or none:* a 14-card hand of BLZMQ7NJ's (1 discard left) 4.6 to 11.5 s, Q84UC3NR's first
-  hand 2.9 to 5.4 s, its shop before the boss 45 to 53 s, LK1JWUX3's hand and shop level. Whether the long ones end within the page's 30 s limit on the
-  main PC isn't known. The usual set, none of it in an ante with The Serpent: hands 26.6 to 26.1 s, shops 136.1 to 129.4 s.
+  hand 2.9 to 5.4 s, its shop before the boss 45 to 53 s, LK1JWUX3's hand and shop level. *On the main PC* (the outside review,
+  2026-12-26) the three long hands take 20 to 62, 17 to 45 and 24 to 42 s, and at the page's 30 s limit all three stop undecided; the last, 2BTAA2XK's Big Blind, was decided in
+  24 s before. With the old pace in place of `playing_out` 28, 32 and 39 s: it is most of the extra time on the first, half on the second, little on the third; the rest isn't split. `dig_shrinks` costs nothing on the first two. The usual set, none of it in an ante with The Serpent: hands 26.6 to 26.1 s, shops 136.1 to 129.4 s.
   **Elsewhere:** The Serpent is one of 17 or 18 bosses the next ante can draw from Ante 4 on. 47 of the 103 fixtures move in values, most by
   under 10% of an option's rank, no top option and no Best play pick; shop_keep_unfaded_ramen, before The Serpent with 4 discards, reads the boss at 66%
   where it read 33%. The same 47 on 01f6fb4, which draws the next ante's boss from those not met yet. The 144 judge shops weren't run.
-  Scripts, the parts as switches (`variants.patch`, `knobs.patch`) and outputs: the fixtures repo's `reviews/serpent-2026-12-25/`. which has a key to the
-  columns. The history and shop picks ran on slightly earlier code than the rest: since then only the oracle's
+  Scripts, the parts as switches (`variants.patch`, `knobs.patch`) and outputs: the fixtures repo's `reviews/serpent-2026-12-25/`, which has a key to the
+  columns; the outside review's: `reviews/1ed125a-outside-review-evidence/`. Every ± here is the rounds' alone; between boards it is 3 to 7 times as large (the pace's 5.1 on the made boards ± 2.8). The history and shop picks ran on slightly earlier code than the rest: since then only the oracle's
   tie between two cards, the order of a big hand's moves and the big-hand note changed.
