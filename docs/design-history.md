@@ -2438,7 +2438,8 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
     isn't given the rest (`HandTold`); Raised Fist's card is looked for once a pass.
 
   Measured on the cloud VM (`vm`, 4 vCPU), against 8831a43, from the row "The Leaf in force" on
-  against ac6822c; every output the same:
+  against ac6822c; the rows before it time the first version, without the inline hints below; every
+  output the same:
 
   | Save, no limit (hands on the quick pass, shops in full) | CPU s, old → new |
   |---|---|
@@ -2466,8 +2467,13 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   The default timing set (no copy joker, against ac6822c, load over 2 at its start): hands 39.0 → 37.2 s,
   shops 137.5 → 138.0 s, no change its noise there can tell.
 
-  The Hook with Baron, Shoot the Moon or Brainstorm rests on the random tests alone: no saved hand
-  under it has one.
+  The Hook with Baron, Shoot the Moon or Brainstorm rested on the random tests alone: no saved hand
+  under it has one (47 saves of one seed, BAVANG02, own Brainstorm in the ante of a Hook). The outside
+  review ran it, 2026-12-26 (main PC, b4cb593 against 785070b): 105 saved boards, as they are and with
+  Baron, Shoot the Moon, Brainstorm or Blueprint put in, under The Hook, Verdant Leaf, Amber Acorn and no
+  boss: 5,448 whole rounds and as many sets of 40 hands the same to the last bit (the Leaf's debuffs in
+  the rounds alone). Rounds on the same boards timed, the builds in turn on the same 5 threads (wall):
+  The Hook 5.4 → 1.7 s, the Leaf 1.01 → 0.78 s, no boss 2.73 → 2.13 s, Amber Acorn no difference told.
 
   Tried and dropped, each within 1% in instructions: each joker's effect in the main phase worked out
   once for all the moves; a move going on from the row's played cards instead of scoring them again.

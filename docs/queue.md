@@ -127,12 +127,14 @@ The plan: `~/.local/share/balatro-advisor/experiments/rollout-floor/738e4ef/repo
 - (B) A `Board` that is cheap to clone, and no small allocations inside a decision (4.25 billion on the face-down hand).
 - (C) Fewer scorings where a joker reads the held cards (Blackboard, Raised Fist, Shoot the Moon); kicker rules beyond the one there is.
 
-The copy-joker card landed part of A and C (docs/design-history.md H94). Left there, none measured: a copy joker's target skipped where it can't change the hand (the catch: its move also shifts the other jokers' places and its own edition); its best target remembered per hand type and cards held; the order search trying a copy in every slot though each hand moves it anyway.
+The copy-joker card landed part of A and C (docs/design-history.md H94). Left there, none measured: a copy joker's target skipped where it can't change the hand (the catch: its move also shifts the other jokers' places and its own edition); its best target remembered per hand type and cards held; the order search trying a copy in every slot though each hand moves it anyway, and its tie-break scoring one order at a time.
+
+From that card's outside review (2026-12-26, no wrong answer found): `a_leaf_sale_is_the_same_with_its_deals_remembered` still passes with the round's cards, the hand size or the goals left out of `leaf_deals`' key. Vary all three in it before touching that key or `leaf_choice`'s.
 
 Timing Blueprint boards: `reviews/copy-board-speed-2026-12-23/four.py`, four builds at once with a second copy of the base as control (equal runs one after the other differ by 10-20% on the cloud VM), a 10-joker row among the boards.
 
 1. Read the report, the `optimize-performance` skill and docs/workflow.md. Profile again on today's main: which parts have landed or moved.
-2. One stage at a time, the largest measured share first, in the one engine (no second fast path). After each: the snapshot with zero difference (a budget one too), the parity tier where `engine/` changed, `tests/player.rs` where `sim.rs` did, old against new on tools/timing-states.txt and 7JR7ZTZ6 a7-r22.
+2. One stage at a time, the largest measured share first, in the one engine (no second fast path). After each: the snapshot with zero difference (a budget one too), the parity tier where `engine/` changed, `tests/player.rs` where `sim.rs` did, old against new on tools/timing-states.txt and 7JR7ZTZ6 a7-r22 (no copy joker in either: a stage that touches the copy moves also on the Blueprint boards above).
 3. A stage that gains under about 10% is left out, and said so. Stages left when a chat ends stay here.
 
 Done = each stage landed or left out with its number, and README's speed line updated.
