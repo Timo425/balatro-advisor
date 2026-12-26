@@ -6,6 +6,7 @@
     tools/bench_split.py --pilot BAVANG15,BAVANG01  # every machine plays every seed; the runs compared move by move
     tools/bench_split.py --agent-model mistral-5-0-nano   # the batch an LLM plays over the advice (Mistral Vibe)
     tools/bench_split.py --agent-model claude-sonnet-5-5 --colab v5e   # the same with Claude Code, on this chat's own plan
+    tools/bench_split.py --colab-only             # no seed on this PC (it's needed for other work); the build and the checks still run here
     tools/bench_split.py --status                 # each split's seeds and machines, nothing started
     tools/bench_split.py --drain-colab            # the running batch's machines end their seed, then stop; this PC goes on
     tools/bench_split.py --stop-machines          # finished runs home, then every machine of a split stopped
@@ -420,6 +421,11 @@ class Split:
         """Colab's machines are to end their seeds and go (`--drain-colab` left this file; a resume takes it away)."""
         return (self.dir / "drain").exists()
 
+    def nobody(self):
+        """No player left for the waiting seeds: this PC is kept out (`--colab-only`) and no slot may rent."""
+        return bool(self.s.get("colab_only")) and all(
+            self.draining() or self.s["colab"].get(slot) == "none" or self.s["since"].get(f"refused {slot}") for slot in SLOTS[1:])
+
     def gave_up(self):
         return self.s["since"].get("gones", 0) >= GONE_MAX or "week" in self.s["since"]
 
@@ -522,7 +528,7 @@ class Pc:
                 return sp.back(t, "ended with no result" if ended else "stood still" if pid else "was cut off")
             sp.done(t, r, r["states"])
         t = sp.waiting(self.slot)
-        if t and not sp.closed(self.slot):
+        if t and not sp.s.get("colab_only") and not sp.closed(self.slot):
             why = busy()
             if why != sp.s["since"].get("busy"):
                 sp.s["since"]["busy"] = why
@@ -944,6 +950,7 @@ def main():
     p.add_argument("--seeds", default=",".join(SEEDS), help="which of BAVANG01-25 (default all)")
     p.add_argument("--pilot", metavar="SEEDS", help="every machine plays all of these, then the runs are compared")
     p.add_argument("--colab", help="v5e, cpu or auto (v5e, else cpu), or one for each machine: v5e,cpu; none: this PC alone, a resumed batch's machines drained (default: auto, an LLM's batch cpu)")
+    p.add_argument("--colab-only", action="store_true", help="no seed on this PC; one it already plays ends here. For this start only: the batch resumed without it plays here again")
     p.add_argument("--max-units", type=float, default=40, help="hand a Colab machine no seed past this many units (default %(default)s)")
     p.add_argument("--agent-model", metavar="MODEL", help="an LLM plays, choosing over the advice: a Vibe model id, or claude-... for Claude Code")
     p.add_argument("--claude-account", choices=cr.CLAUDE_ACCOUNTS, help="whose plan a Claude batch uses, from start to end (default: the calling chat's own; a chat can't name the other. main: ~/.claude-main; secondary: ~/.claude)")
@@ -1009,6 +1016,8 @@ def main():
     kinds = a.colab.split(",") if "," in a.colab else [a.colab] * 2
     if len(kinds) != 2 or set(kinds) - {"v5e", "cpu", "auto", "none"}:
         p.error("--colab: v5e, cpu, auto or none, one or two of them")
+    if a.colab_only and (a.pilot or set(kinds) == {"none"}):
+        p.error("--colab-only needs a Colab machine, and a pilot needs this PC")
     short = git("rev-parse", "--short", commit)
     pilot = [s for s in (a.pilot or "").split(",") if s]
     label = agent_play.bench_label(short, *agent, cli=cli) if agent else f"bench-gold-{short}"
@@ -1038,6 +1047,8 @@ def main():
             sys.exit(f"this batch plays on the {sp.s['account']} plan and this is {account}: it goes on from a chat on {sp.s['account']}, or waits (one plan a task)")
         sp.again(pilot or longest_first(seeds, all_runs()), dict(zip(SLOTS[1:], kinds)))
         sp.say(f"{label}: resumed, {sp.left()} left to hand out")
+    sp.s["colab_only"] = a.colab_only
+    sp.save()
     if cli == "claude" and len(slots) > 1:
         cr.claude_token(sp.s["account"])  # fails before a machine is taken
     if len(slots) > 1 or any(sp.s["machines"].values()):
@@ -1052,7 +1063,7 @@ def main():
         pc.step()
         if sp.draining() and not told:
             told = True
-            sp.say("Colab: draining; each machine ends the seed it plays and is stopped, this PC goes on")
+            sp.say("Colab: draining; each machine ends the seed it plays and is stopped" + ("" if a.colab_only else ", this PC goes on"))
         alive = sessions()
         if alive:
             stop_strays(sp, alive)
@@ -1063,7 +1074,8 @@ def main():
                 m.drop(str(e))
             except (OSError, ValueError, tarfile.TarError) as e:
                 sp.say(f"Colab {m.slot}: {type(e).__name__}: {e}")
-        if sp.gave_up() and not any(t["state"] == "playing" for t in sp.s["tasks"]):
+        stuck = sp.nobody() and any(t["state"] == "waiting" for t in sp.s["tasks"])
+        if (sp.gave_up() or stuck) and not any(t["state"] == "playing" for t in sp.s["tasks"]):
             for m in machines if alive is not None else []:
                 if m.m and m.m["phase"] != "asked":
                     m.drop("no more runs now")
@@ -1071,7 +1083,8 @@ def main():
                 drop_key(sp)
                 sp.save()
                 week = sp.s["since"].get("week")
-                why = f"Claude's week is nearly used up, open again {time.strftime('%m-%d %H:%M', time.localtime(week))}" if week else f"the model couldn't be reached {GONE_MAX} times in a row"
+                why = f"Claude's week is nearly used up, open again {time.strftime('%m-%d %H:%M', time.localtime(week))}" if week \
+                    else "this PC is kept out (--colab-only) and no Colab machine may take a seed" if stuck else f"the model couldn't be reached {GONE_MAX} times in a row"
                 return sp.say(f"STOPPED: {why}; {sp.left()} seeds left, the same command goes on")
         sp.save()
         time.sleep(POLL_S)

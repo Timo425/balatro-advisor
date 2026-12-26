@@ -306,7 +306,7 @@ class Machines(unittest.TestCase):
             self.answer = "RUN exit=0 pid=1 up= size=9" if len(polls) > 3 else "RUN exit= pid=1 up=yes size=5"
 
         def pc(p):
-            if t := self.sp.waiting("pc"):
+            if (t := self.sp.waiting("pc")) and not self.sp.s.get("colab_only"):
                 t.update(state="done", won=False, tries=1)
         self.answer = "RUN exit= pid=1 up=yes size=5"
         with mock.patch.object(sys, "argv", ["bench_split.py", *argv]), mock.patch.multiple(bs, prepare=lambda sp: None, git=lambda *a, **k: "c" * 40, start_dashboard=lambda *a: None, Split=lambda label: self.sp), \
@@ -323,6 +323,32 @@ class Machines(unittest.TestCase):
         self.assertGreater(self.main("--agent-model", "mistral-x", "--seeds", "BAVANG01,BAVANG02", "--colab", "none"), 3)
         self.assertEqual(({x["state"] for x in self.sp.s["tasks"]}, t["on"], self.alive), ({"done"}, "a", set()))
         self.assertFalse(self.sp.draining())
+
+    def test_colab_only_starts_no_seed_here_and_stops_when_no_machine_may_play(self):
+        with mock.patch.object(bs, "busy", lambda: None), mock.patch.object(bs.Pc, "start") as start:
+            self.sp.s["colab_only"] = True
+            bs.Pc(self.sp).step()
+            self.assertEqual((start.called, self.sp.nobody()), (False, False))
+            self.sp.refuse("a")
+            self.assertFalse(self.sp.nobody())  # the other slot still may
+            self.sp.refuse("b")
+            self.assertTrue(self.sp.nobody())
+            self.sp.s["colab_only"] = False  # resumed without it
+            bs.Pc(self.sp).step()
+            self.assertEqual((start.called, self.sp.nobody()), (True, False))
+
+    def test_a_colab_only_batch_that_is_drained_ends_with_its_seeds_kept(self):
+        t = self.play()
+        self.sp.s.update(agent=["mistral-x", "high"], cli="vibe", account=None)
+        self.sp.save()
+        real = bs.Split.again
+
+        def again(sp, *a):
+            real(sp, *a)
+            bs.drain(sp)
+        with mock.patch.object(bs.Split, "again", again):
+            self.assertLess(self.main("--agent-model", "mistral-x", "--seeds", "BAVANG01,BAVANG02", "--colab", "cpu", "--colab-only"), 20)
+        self.assertEqual((self.alive, sorted(x["state"] for x in self.sp.s["tasks"])), (set(), ["done", "waiting"]))
 
     def test_drain_colab_reaches_only_a_running_batch(self):
         with self.assertRaises(SystemExit), mock.patch.object(sys, "argv", ["bench_split.py", "--drain-colab"]):
