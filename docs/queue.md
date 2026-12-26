@@ -202,6 +202,34 @@ Every tag gets a verdict (the owner's call, 2026-12-26). Where its worth turns o
 
 Test level 1: every moved verdict explained. Done = the 55 choices and the owner's 91 get a verdict, Diet Cola a value, and gaps 21 and 39 and the register's tag row say what is rough.
 
+## A pick from an open pack is valued with what the money and slots left buy in the shop behind it (gap 32)
+
+Where: any (the owner's and the bot's saved packs)
+
+_In play: the advice doesn't take Wraith, and with it all your money, when the shop behind the pack sells what wins the run._
+
+Worth: rare, but it can cost a won run. In the three Gold batches (412d099, cd39904, 27ad520) Wraith was first on 5 of the 12 pack screens offering it, 1 of them with something on offer behind it that the money could pay for. The other way round, The Hermit or Temperance was on offer on 97 of 1,010 pack screens and first on 48, and what their money could buy behind the pack isn't in their value: not counted how often that would move the pick. Nor a pick that fills the slot a shop joker needs, nor the owner's packs.
+
+What's wrong (gap 32 "Left" (a)): a pick and the shop behind the pack are valued each on its own. "Skip the pack" is your board with nothing bought, not the best you could still buy, so a pick has only that to beat.
+
+The case: the bot's BAVANG03 at 412d099, Ante 8, $90, Violet Vessel at 0% (`bot-colab-split-412d099-b2/shops/BAVANG03`). In the shop (a8-r18-074) a Jumbo Spectral Pack was first and Director's Cut second. In the pack (a8-r18-075, $84) Wraith was first, and took the $84. At e5a7232 still so: Wraith 20% through the ante, skipping 15%, Director's Cut in the same list 77%. The bot couldn't have used it (next card); a player told the same could. The 77% reads somewhat high: most final bosses' rules aren't simulated.
+
+Value a pick, and the skip, with the best single buy its money and slots leave; start with the picks that change the money or fill the last slot. The advice, and the bot: `analyze --bot` leaves out the shop behind an open pack (docs/design.md, what the bot never reads), so it needs back what this reads there. Level 1: every moved pick explained; the fixture is a8-r18-075.
+
+Done = that pack's first pick leaves the money for Director's Cut, and gap 32's "Left" (a) says what is still valued apart.
+
+## The bot and the LLM players reroll the boss where the advice says (gap 13)
+
+Where: any (native bot runs)
+
+_In play: nothing on the page; the bot uses the Director's Cut it bought._
+
+Worth: in the three Gold batches 5 of 64 lost runs ended at Violet Vessel (six times the base score, the other final bosses twice). 3 of the 5 boards read 66-100% on average against the other four, too high as most of their rules aren't simulated; one of the 3 was offered Director's Cut (BAVANG03, the card above). 4 of 75 runs bought it, 3 of them LLM runs, and none could use it: Nano bought BAVANG03's to reroll The Tooth, and Retcon after it. Summed over the 45 deaths at a boss (the others' mean chance less the drawn boss's), a free reroll would have saved about 2.4 runs at Ante 8 and 2.0 before it, where the boards that died were mostly weak against the other bosses too (H124); counting only those holding $10 at the boss, 0.8 and 1.5. None of the 3 at Violet Vessel had both the voucher and the $10. Counts: the fixtures repo's `reviews/boss-reroll-2026-12-26/`.
+
+`tools/botrun.py` and `tools/agent_play.py` have no boss reroll. First let the reroll back in for the bot: at a blind you can't skip, `analyze --bot` answers before it's worked out (`Options::bot`, H115). Then reroll where `blinds[].reroll.verdict` is "reroll" ("later" means wait for the boss's own blind select), and give an LLM player the choice with that verdict; log it, `not_followed` where it can't. The game's `G.FUNCS.reroll_boss`; balatro-agent's mod for how the bot calls a button (copy with attribution). Level 2: `tools/livecheck.py` on a saved boss select, then a bot run on Q815VJET (Violet Vessel at Ante 8).
+
+Done = the bot rerolls the boss when the advice says to, and an LLM player can.
+
 ## Skip-or-play's kept Double Tags: the later tag valued at its ante, its chance from the advice's own verdicts (gap 21)
 
 Where: any (the owner's saved blind selects)
@@ -695,7 +723,7 @@ Worth: small, by what has been counted (gap 32 "Left", docs/design-history.md H1
 
 - (a) Holding is charged nothing for the consumable slot it fills, and a full slot stops the bot buying a planet or tarot. 75 of its 406 shop screens with a card hold two or more. On the bot's shops with full slots and a held card not worth using, count where a planet or tarot on offer ranks above leaving; charge holding, or give a planet worth nothing its use (or its sale, $1 and the slot, which is no option today), only where a first option moves.
 - (b) A held card that goes on cards, beside an open pack that deals a hand, is told from never using it, where a blind weighs it against its best on a later hand (`LongRun::use_or_keep`, `kept_decks`). Of 14 of 80 saved packs with a target worth it, keeping was better on 2 (3% and 14% by Ante 8), which the advice holds only by its 3% margin. Value it as the blind does; keep that only where a first row moves. The bot uses no held card beside a pack.
-- Only where those meet them: (c) the shop judge plays no "hold X" with no pack open (`judge_option`); (d) a Buffoon Pack's joker picked only to sell isn't an option (it would lead on 5 of the bots' 299 packs, for $1-4); (e) the judge plays a joker bought into a full row with a sale of its own choosing where the option names none, and a perishable on offer as one that doesn't perish; (f) a held Planet X, Ceres or Eris before its hand was played has no row and isn't said not modelled; (g) an open pack's pick valued with the shop behind it (gap 32 "Left" (a): H105's counts compare the two one by one, so they can't show a pick that pays for a shop item).
+- Only where those meet them: (c) the shop judge plays no "hold X" with no pack open (`judge_option`); (d) a Buffoon Pack's joker picked only to sell isn't an option (it would lead on 5 of the bots' 299 packs, for $1-4); (e) the judge plays a joker bought into a full row with a sale of its own choosing where the option names none, and a perishable on offer as one that doesn't perish; (f) a held Planet X, Ceres or Eris before its hand was played has no row and isn't said not modelled. (g) moved up: "A pick from an open pack is valued with what the money and slots left buy in the shop behind it".
 
 Done = (a) and (b) fixed, or their counts in gap 32 with why not.
 
@@ -1722,17 +1750,20 @@ With a deadline a shop answers with its first ranking (`FirstSink`, `TimeUp`), w
 
 Done = the bot's shops at a deadline are measured against waiting.
 
-## The bot rerolls the boss where the advice says
+## Tough bosses: is the wrong boss now what ends the runs? (waits for a bot batch whose lost boards were mostly strong)
 
-After: Boss rerolls valued and advised (Director's Cut, Retcon): this ante's boss and the next ante's, through the money's walk, and when to use one at the blind select
+Where: any (the batches' saves)
 
-_In play: nothing on the page; the bot uses the Director's Cut it bought._
+_In play: a strong board isn't lost to the one boss it can't beat, such as The Wall or Violet Vessel._
 
-Worth: how often the bot buys or holds a reroll voucher, and how far a reroll moves its runs: not counted.
+The owner, 2026-12-26: preparing for tough bosses "could potentially be something to look at when the advisor stops getting significantly better".
 
-`tools/botrun.py` has no `reroll_boss`, so no bot run can show what a reroll is worth. First let the reroll back in for the bot: at a blind you can't skip, `analyze --bot` answers before it's worked out (`Options::bot`, H115). Then reroll where `blinds[].reroll.verdict` is "reroll" ("later" means wait for the boss's own blind select); log it, `not_followed` where it can't. The game's `G.FUNCS.reroll_boss`; balatro-agent's mod for how the bot calls a button (copy with attribution). Level 2: a bot run on Q815VJET (Violet Vessel at Ante 8).
+Worth: little today, more as the boards get better. Of 45 deaths from Ante 2 on, 34 were boards weak against the ante's other bosses too, on average, and 6 met a boss much worse than the others. But of the 5 that died strong, 3 met the wrong boss (H124).
 
-Done = the bot rerolls the boss when the advice says to.
+1. Repeat H124's table on the new batch (the fixtures repo's `reviews/boss-fit-2026-12-25/deeper/`). Go on only if the wrong boss ends about as many runs as a weak board does.
+2. Then an analysis, not a set fix: which ways out were there and not taken. H124 looked at better buys, jokers the boss switches off, and counting the bosses to come (no first pick moved in 48 shops). It didn't look at boss rerolls (Director's Cut, Retcon, the Boss Tag), Luchador, Chicot, Juggle Tags kept for the boss, or money and a slot kept free until the boss is known.
+
+Done = the count, and either cards for the ways out worth it or a line in gap 15 why not.
 
 ## What's left of gap 13 (b): money past the run's end in shops and skips, and the owner's "win conditions"
 
