@@ -360,14 +360,29 @@ class Machines(unittest.TestCase):
         return sent
 
     def test_before_the_night_a_machine_gets_the_seeds_left(self):
-        self.assertIn("next BAVANG02.a.1 --seeds BAVANG02\nnext BAVANG03.a.1", self.dealt()[0])
+        self.assertIn("next BAVANG02.a.1 --seeds BAVANG02\nnext BAVANG03.a.1", self.dealt()[1])
         self.assertIsNone(self.sp.waiting("b"))
-        self.assertFalse(bs.deal(self.sp, [self.m]))  # asked twice: not two players on one machine
         with mock.patch.object(bs.Colab, "bring_home", lambda m, t: t.update(state="done") or "home"):
             self.step("RUN exit=0 pid=1 up= size=9")
         self.assertEqual(self.sp.playing("a")["id"], "BAVANG02.a.1")  # the name the machine plays it under
         self.sp.back(self.sp.playing("a"), "ended with no result")
         self.assertEqual((self.sp.waiting("a")["seed"], self.sp.waiting("b")["seed"]), ("BAVANG03", "BAVANG02"))
+
+    def test_the_nights_shares_take_equally_long_and_a_begun_seed_stays(self):
+        tasks = [{"seed": s, "slot": None, "state": "waiting", "tries": 0} for s in ("BAVANG03", "BAVANG04", "BAVANG05", "BAVANG06", "BAVANG07")]
+        self.sp.s["tasks"] = tasks + [{"seed": s, "slot": None, "state": "playing", "on": on, "tries": 1, "id": f"{s}.{on}.1", "started": bs.time.time()} for s, on in (("BAVANG01", "a"), ("BAVANG02", "b"))]
+        self.sp.s["machines"] = {x: {"session": x, "kind": "cpu", "phase": "ready", "rented": 1} for x in "ab"}
+        machines = [self.m, bs.Colab(self.sp, "b", 40)]
+        minutes = {"BAVANG01": 100, "BAVANG02": 10, "BAVANG03": 60, "BAVANG04": 50, "BAVANG05": 40, "BAVANG06": 10, "BAVANG07": 10}
+        begun, share = "", lambda slot: [t["seed"] for t in self.sp.s["tasks"] if t["slot"] == slot]
+        with mock.patch.object(bs, "expected", lambda: minutes), mock.patch.object(bs.cr, "sh", lambda s, script, timeout: (begun if s == "b" else "") + "ALONE\nstep-done"):
+            self.assertTrue(bs.deal(self.sp, machines))
+            self.assertEqual((share("a"), share("b")), (["BAVANG05"], ["BAVANG03", "BAVANG04", "BAVANG06", "BAVANG07"]))
+            begun = "BEGUN BAVANG02.b.1\nBEGUN BAVANG07.b.1\n"
+            minutes.update(BAVANG07=200)
+            self.assertTrue(bs.deal(self.sp, machines))
+            self.assertEqual(self.sp.waiting("b")["seed"], "BAVANG07")  # it plays there already
+            self.assertEqual(share("a"), ["BAVANG03", "BAVANG04", "BAVANG05"])
 
     def test_a_machine_gone_in_the_night_gives_its_seeds_back(self):
         self.dealt()
@@ -378,7 +393,7 @@ class Machines(unittest.TestCase):
     def test_a_claude_machine_keeps_its_run_and_starts_no_other(self):
         with mock.patch.object(bs.cr, "send_token", create=True), mock.patch.object(bs.Split, "closed", lambda *a: 0):
             self.sp.s["cli"], self.sp.s["account"] = "claude", "secondary"
-            self.assertNotIn("\nnext BAVANG", self.dealt()[0])
+            self.assertNotIn("\nnext BAVANG", "".join(self.dealt()))
         self.assertEqual(self.sp.waiting("b")["seed"], "BAVANG02")
 
     def test_the_nights_script_plays_one_after_another_and_stops_when_the_model_is_gone(self):
@@ -391,7 +406,7 @@ echo "$*" >> {root}/played; echo $code > {root}/split/$1.exit
 """)
         (root / "play.sh").chmod(0o755)
         (root / "split/BAVANG01.a.1.exit").write_text("0")
-        script = self.dealt(("BAVANG01", "BAVANG02", "BAVANG03", "BAVANG04"))[0].replace("/root", str(root))
+        script = self.dealt(("BAVANG01", "BAVANG02", "BAVANG03", "BAVANG04"))[1].replace("/root", str(root))
         out = bs.subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30).stdout
         self.assertIn("ALONE", out)
         self.assertEqual((root / "played").read_text().split("\n"), ["BAVANG02.a.1 --seeds BAVANG02", "BAVANG03.a.1 --seeds BAVANG03", ""])

@@ -97,6 +97,7 @@ SILENT_S = 45 * 60  # a machine still listed that answers nothing for this long 
 RENT_AGAIN_S = 15 * 60
 V5E_AGAIN_S = 3600  # `auto`: none came, so no slot asks before this
 ASK_S = 20 * 60  # a v5e came 5 to 12 minutes after it was asked for (2026-12-22)
+SPEED = {"this PC": 1.4, "v5e": 2.8}  # over the high-RAM CPU machine's, by jobs a second on all cores (2026-12-18)
 NIGHT_S = 18 * 3600  # `--overnight`: a machine waits so long for this PC to come and get its runs
 LONELY_S = 3600  # e.g. this PC suspended: an idle v5e costs 3.43 units an hour
 TRIES = 3
@@ -806,29 +807,59 @@ ALONE
         return "home"
 
 
+def expected():
+    """Each seed's minutes on a high-RAM CPU machine, by the last finished split of the bot's: the others' times by the
+    machines' measured speeds. {} when there is none."""
+    for f in sorted((DATA / "split").glob("bench-gold-*/state.json"), key=lambda f: -f.stat().st_mtime):
+        tasks = json.loads(f.read_text())["tasks"]
+        if {t["seed"] for t in tasks if t["state"] == "done"} >= set(SEEDS):
+            return {t["seed"]: t["minutes"] * next((v for k, v in SPEED.items() if k in t["where"]), 1) for t in tasks}
+    return {}
+
+
 def deal(sp, machines):
     """`--overnight`: this PC goes to sleep, so every machine gets its share of the seeds left and plays them by itself;
-    its runs come home when this PC is awake again. Claude's machines only end and keep the seed they play. Waits for a machine in its setup. Whether it is done."""
+    its runs come home when this PC is awake again. The shares take about equally long (`expected`). Asked again, the seeds
+    not begun are dealt anew. Claude's machines only end and keep the seed they play. Waits for a machine in its setup. Whether it is done."""
     if any(m.m and m.m["phase"] != "ready" for m in machines):
         return False
-    dealt = {t["slot"] for t in sp.s["tasks"] if t["state"] == "waiting"}  # asked twice: those play on alone already
-    ready = [m for m in machines if m.m and sp.playing(m.slot) and m.slot not in dealt]
+    ready, has, load = [m for m in machines if m.m and sp.playing(m.slot)], {}, {}
     if not ready:
         return False
-    sp.s["since"]["night"] = int(time.time()) + NIGHT_S
+    took, now = expected(), time.time()
+    usual = sum(took.values()) / len(took) if took else 40
+    for m in ready:
+        # an earlier deal's script ends (the run it began goes on), and what it has begun stays with its machine
+        out = m.ask("pkill -f '^bash /root/split/alone.sh'; cd /root/split; for p in $(ls -tr *.pid); do echo BEGUN ${p%.pid}; done")
+        if out is None:
+            return False  # tried again at the next poll, before anything has moved
+        begun = [l.split()[1] for l in out.splitlines() if l.startswith("BEGUN ")]
+        has[m.slot] = [t for i in begun for t in sp.s["tasks"] if t["state"] == "waiting" and t["slot"] == m.slot and i == f"{t['seed']}.{m.slot}.{t['tries'] + 1}"]
+        t = sp.playing(m.slot)
+        load[m.slot] = max(0, took.get(t["seed"], usual) - (now - t["started"]) / 60) + sum(took.get(t["seed"], usual) for t in has[m.slot])
+    sp.s["since"]["night"] = int(now) + NIGHT_S
+    if not sp.s["pilot"]:
+        for t in sp.s["tasks"]:
+            if t["state"] == "waiting" and not any(t in kept for kept in has.values()):
+                t["slot"] = None
     left = [t for t in sp.s["tasks"] if t["state"] == "waiting" and t["slot"] is None]
     if sp.s.get("cli") == "claude":  # each run takes the plan's token from the machine's RAM once, so a second couldn't sign in
         left = []
-    for n, m in enumerate(ready):
-        mine = left[n::len(ready)]
-        for t in mine:
-            t["slot"] = m.slot
+    for t in sorted(left, key=lambda t: -took.get(t["seed"], usual)):  # the longest first, each to whoever would be free first
+        slot = min(load, key=load.get)
+        load[slot] += took.get(t["seed"], usual)
+        t["slot"] = slot
+    for m in ready:
+        kept = has[m.slot]
+        mine = kept + [t for t in left if t["slot"] == m.slot]
+        sp.s["tasks"] = kept + [t for t in sp.s["tasks"] if t not in kept]  # those come next, here as there
         said = m.alone(sp.playing(m.slot)["id"], [f"{t['seed']}.{m.slot}.{t['tries'] + 1}" for t in mine])  # the ids `give` will name them by
         if not said or "ALONE" not in said:
             sp.undeal(m.slot)
             sp.say(f"{m.where}: couldn't be given its seeds for the night; it ends the one it plays")
         else:
-            sp.say(f"{m.where}: plays on alone after {sp.playing(m.slot)['seed']}: {', '.join(t['seed'] for t in mine) or 'nothing left for it'}")
+            sp.say(f"{m.where}: plays on alone after {sp.playing(m.slot)['seed']}: {', '.join(t['seed'] for t in mine) or 'nothing left for it'}"
+                   + (f" (about {load[m.slot] / 60:.1f} h)" if took else ""))
     sp.save()
     return True
 
@@ -1016,7 +1047,7 @@ def main():
     p.add_argument("--agent-thinking", default="high", choices=["low", "medium", "high", "xhigh", "max"])
     p.add_argument("--status", action="store_true")
     p.add_argument("--drain-colab", action="store_true", help="the running batch's Colab machines end the seed they play and are stopped, none is rented again; this PC goes on. Nothing is restarted")
-    p.add_argument("--overnight", action="store_true", help="before this PC sleeps: the running batch's Colab machines get the seeds left and play them by themselves; the runs come home once it is awake. Nothing is restarted")
+    p.add_argument("--overnight", action="store_true", help="before this PC sleeps: the running batch's Colab machines get the seeds left and play them by themselves; the runs come home once it is awake. Asked again, the seeds not begun are dealt anew. Nothing is restarted")
     p.add_argument("--stop-machines", action="store_true")
     p.add_argument("--no-dash", action="store_true", help="do not start the read-only live dashboard for this split")
     p.add_argument("--dash-port", type=int, default=8765, help="preferred loopback dashboard port (busy: ephemeral fallback)")
