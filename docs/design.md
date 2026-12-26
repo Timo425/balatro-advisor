@@ -1147,8 +1147,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      left of a skip tag's jokers"): the first shop still draws every card beside these jokers (high); only the
      best counts though you could keep several (low); in a shop, held tags count on neither side this ante;
      an eternal one can be sold on the walk and is charged as your first by Ante 8; a discount held is left out.
-   - A skip whose tag isn't valued gives no verdict, and the bot plays. The Coupon, Orbital and Top-up Tags are
-     queued; the D6, Voucher, Boss and Standard Tags aren't: the owner never skipped for them.
+   - A skip whose tag isn't valued gives no verdict, and the bot plays. All of them are
+     queued: the Coupon, Orbital and Top-up Tags, then the Standard, D6, Boss, Voucher and Double Tags.
    - *Saves mid-event* (tag.lua `Tag:yep`): a reroll saves before the new row's joker tags act, and such a save
      is read as the game leaves it (`save::apply_pending_store_tags`). Not read: a shop entered with three or
      more tags acting, shown half done; rerolls after Chaos the Clown's free ones are priced from the base cost,

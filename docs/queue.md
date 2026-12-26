@@ -176,12 +176,31 @@ What to value, each on a measure the advice already has, each its own step (tag.
 - **Top-up:** up to 2 Common jokers into empty slots at once.
 - **Meteor's odds** read the pool the game offers, 5 in 9 until a secret hand is played (`advise::main_planet_share`). Left: a planet you hold or that is for sale is out of the pool unless you own Showman (card.lua `Card:set_ability`, common_events.lua `get_current_pool`), and Telescope puts the main hand's planet first (card.lua, `v_telescope`), for the shop's Celestial Pack too (gap 10). So Meteor is undervalued, toward play.
 
-D6, Voucher, Boss and Standard are "Anaglyph Deck: the rest of what its tags do" (d).
+The other five are the next card.
 
-1. Read gaps 21 and 39 and the skip-or-play tag `match` in advise.rs. Coupon first (the owner's call, 2026-12-26), then the Meteor odds, Orbital, Top-up; stop after any whose worth turns out small.
+1. Read gaps 21 and 39 and the skip-or-play tag `match` in advise.rs. Coupon first (the owner's call, 2026-12-26), then the Meteor odds, Orbital, Top-up. Each gets a verdict: where its worth turns out small, a rough value labelled as one is enough.
 2. Prove it by the workflow (level 1; `skip_verdict` fixtures from the owner's skips on Coupon and Orbital); record in gaps 21 and 39 and the register's tag row.
 
 Done = the owner's Coupon, Orbital and Top-up selects get a verdict, and the Meteor Tag's planet odds are the game's.
+
+## Skip-or-play values the Standard, D6, Boss, Voucher and Double Tags (gap 21)
+
+Where: any (tag.lua, the saved blind selects)
+
+Not beside the other skip cards.
+
+_In play: every tag gets an answer, skip, play or close; none reads "not modelled"._
+
+Worth: in the 412d099 batch 55 of 277 choices got no verdict for one of these (Standard 14, D6 14, Double 13, Voucher 8, Boss 6), 39 with a Double held, and the bot plays there. The owner played all 91 of theirs, which says little about the tags: "i dont pay too much attention to tags historically when i play but thats on me, some of these could easily be much more helpful than i value them". So a skip against their play is no fault by itself. Diet Cola was on offer in 8 of their 53 runs. How far any verdict moves: not measured.
+
+Every tag gets a verdict (the owner's call, 2026-12-26). Where its worth turns out small, a rough value labelled as one is enough: "play, this tag gives little" is an answer. Value each from what the advice has, the easiest first, each its own step:
+- **Standard:** a free Mega Standard Pack, as a shop's is valued; copies open that many more.
+- **D6:** what a shop's rerolls starting at $0 are worth, in the money's walk. Copies act one a shop.
+- **Boss:** this ante's boss rolled again, on `Scores::with_reroll`, as a paid reroll is. Copies only roll it again.
+- **Voucher:** one more voucher in the next shop, at its price: the mean over those that can come, with what a voucher the advice doesn't value counts as said.
+- **Double:** one more Double to keep. `kept` prices d Doubles against none; this needs d + 1 against d. Diet Cola makes one when sold, shown as `Utility: ... value not simulated`: price it the same way.
+
+Test level 1: every moved verdict explained. Done = the 55 choices and the owner's 91 get a verdict, Diet Cola a value, and gaps 21 and 39 and the register's tag row say what is rough.
 
 ## Skip-or-play's kept Double Tags: the later tag valued at its ante, its chance from the advice's own verdicts (gap 21)
 
@@ -211,20 +230,17 @@ Where: any (tag.lua, the saved blind selects and shops)
 
 Not beside the other skip cards.
 
-_In play: every skip the deck offers gets an answer, a Double Tag too, and money a skip already won counts in the shops after it._
+_In play: what a tag you already hold gives counts in the choices after it._
 
 The deck's one rule is a Double Tag at each boss beaten (back.lua `Back:trigger_effect`), so its gaps are all in the tags. Counted already: held Rare, Uncommon and edition Tags at a blind select, and a held Investment Tag.
 
-Worth: in the 412d099 batch 55 of 277 choices got no verdict for one of the tags in (c) and (d) (Standard 14, D6 14, Double 13, Voucher 8, Boss 6), 39 with a Double held; the bot plays there, as the owner did at every one of their 91. (b): about 12 shops in 7 of the batch's runs, 7 of the owner's in 5. (g): Diet Cola on offer in 8 of the owner's 53 runs. How far any verdict moves: not measured.
+Worth: (b): about 12 shops in 7 of the 412d099 batch's runs, 7 of the owner's in 5. How far any verdict moves: not measured.
 
 - (b) Tags still waiting that nothing reads: a held Coupon, D6 or Voucher Tag at a blind select; in a shop an edition tag the first row didn't use up, which gives the next joker a reroll shows its edition, free ((f) of "What's left of a skip tag's jokers"). Coupon and D6 copies act one a shop.
-- (c) A Double Tag on offer has no value: it is one more Double to keep. `kept` prices d Doubles against none; this needs d + 1 against d.
-- (d) Standard, D6, Voucher and Boss Tags, left out because the owner never skipped for them. A Standard Tag's copies open that many more Mega Standard Packs; a Boss Tag's only roll the boss again. Value them from what the advice has (a Standard Pack, a reroll's money, a voucher on offer, the boss reroll's value), the cheapest first; stop where the worth is small.
 - (e) The Doubles still to come: `kept` counts those you hold, not the one each later boss gives. It matters only where copies don't simply add up (Economy's doubling, the best of several packs, jokers past the free slots). Measure on 20 saved selects before building.
 - (f) The long run plans no later skip (but `kept`), on a deck where the bot skipped 3.7 times a run (gap 39 (i) and (ii)). First find where it could turn a pick.
-- (g) Diet Cola makes a Double Tag when sold, shown as `Utility: ... value not simulated`: price it with (c).
 
-Test level 1: every moved verdict explained. Done = every tag has a verdict or a reason on record why not, (e) and (f) measured, and gap 21 holds a short list "Anaglyph Deck: what is counted, what isn't".
+Test level 1: every moved verdict explained. Done = (b) counted, (e) and (f) measured, and gap 21 holds a short list "Anaglyph Deck: what is counted, what isn't".
 
 ## Every deck: the advice reads its rules, and the bot plays it
 
@@ -603,7 +619,7 @@ Worth: not measured as picks moved; (a) and (b) are the likeliest to move one. T
 
 - (a) A card picked from an open Standard Pack counts at this ante's blinds and By Ante 8, not at the next ante's boss, where the same card in the shop's pack does (docs/design-history.md H119): a pack can be bought for a card its open list doesn't put first. At this ante's blinds it's also played without counting it for Steel Joker, Stone Joker, Erosion, Driver's License or Hologram (`with_card`; `added_card_rounds` does both). By Ante 8 neither counts what a card adds to Hologram (`grow_antes`). One function for both, with the shop's.
 - (b) An Arcana, Spectral or Celestial Pack's chance at the next ante's boss is read off its scores there, which for one playing card came out 0.3 to 4.5 times its size (H119; not measured for these packs), and its best card is picked and valued on the same rounds. Measure it on their cards first.
-- (c) A shop pack, a tag's pack and an open one valued by one function (a tag's still has its size in code; the Standard Tag's isn't valued: "Anaglyph Deck" (d)).
+- (c) A shop pack, a tag's pack and an open one valued by one function (a tag's still has its size in code; the Standard Tag's isn't valued: "Skip-or-play values the Standard, D6, Boss, Voucher and Double Tags").
 - (d) `Spending` counts a Standard Pack as 0: counted, no first pick moved on 12 shops holding $58-169.
 - (e) Hone's and Glow Up's value leaves out a Standard Pack's cards' editions: payable in 25 of the bot's shops, never clear of leaving, within 5% in 7.
 - (f) The shop judge can't play a Standard Pack, so H119's moved picks have no verdict.
@@ -1735,13 +1751,13 @@ Worth: not measured. (a) is every shop and skip near the end; (b) has one exampl
 
 Done = (a) and (b) measured, and built or closed with the numbers.
 
-## What's left of gap 13 (a): boss rerolls past the first, in a blind, and the Boss Tag
+## What's left of gap 13 (a): boss rerolls past the first, and in a blind
 
 _In play: when to pay $10 to change the boss._
 
-Worth: the owner held Director's Cut in 3 of 52 runs (Antes 6-8), Retcon in none, so (a) is worth nothing on their history; the rest not measured, nor how often a Boss Tag is on offer (e).
+Worth: the owner held Director's Cut in 3 of 52 runs (Antes 6-8), Retcon in none, so (a) is worth nothing on their history; the rest not measured.
 
-(a) Retcon's rerolls past the first. (b) This ante's reroll and the next ante's paid from one walk's money (each pays its own $10). (c) In a blind, the boss's chance ahead (`value::Ahead`) read without a reroll you hold. (d) The bosses' fits a reroll is read on are out of the ranking's error (gap 7), and at the win ante the $10's long-run worth still counts. (e) The Boss Tag's skip is "not valued" though it's a free reroll of this ante's boss (tag.lua `tag_boss`): skip-or-play could read it on `Scores::with_reroll`. (f) A reroll draws one more boss (`bosses_used`), narrowing the next ante's pool, and a pool of one least-drawn boss rerolls into the next tier. (g) A find that beats the boss itself (Chicot, Luchador) read as score with the reroll counted on top. (h) Credit Card's debt: the game allows the $10 against `dollars - bankrupt_at`, the advice only at $10 held.
+(a) Retcon's rerolls past the first. (b) This ante's reroll and the next ante's paid from one walk's money (each pays its own $10). (c) In a blind, the boss's chance ahead (`value::Ahead`) read without a reroll you hold. (d) The bosses' fits a reroll is read on are out of the ranking's error (gap 7), and at the win ante the $10's long-run worth still counts. (e) moved up: "Skip-or-play values the Standard, D6, Boss, Voucher and Double Tags". (f) A reroll draws one more boss (`bosses_used`), narrowing the next ante's pool, and a pool of one least-drawn boss rerolls into the next tier. (g) A find that beats the boss itself (Chicot, Luchador) read as score with the reroll counted on top. (h) Credit Card's debt: the game allows the $10 against `dollars - bankrupt_at`, the advice only at $10 held.
 
 Changes valuation (skip-or-play, `Ahead`).
 
