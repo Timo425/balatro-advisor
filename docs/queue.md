@@ -939,7 +939,7 @@ Where: any (the history's held-tarot hands; `search_against_reference`; no game 
 
 _In play: Best play's "use Death first" would put Death on the right card more often where two targets read close._
 
-Worth: on 28 of the owner's hands where the seeds differ, the set used is 0.33% under the best the three seeds named, 6 of 62 uses over 1% (Death's up to 3.2%), and 4 more picks find no target where another seed's is 1.2-3.8% better: most of what the seed costs a held tarot (docs/design-history.md H112, H91).
+Worth: on 26 of the owner's hands where the seeds differ (the run's last boss left out), the set used is 0.32% under the best the three seeds named, 5 of 56 uses over 1% (Death's up to 3.2%), and 4 more picks find no target where another seed's is 1.2-3.8% better: most of what the seed costs a held tarot (docs/design-history.md H112, H91).
 
 What's wrong (a hypothesis): the target search (`tarot_values`, its race at 128 rounds, the deck changes' at 300) settles one target a consumable at the analysis' seed, and Best play's race carries it as fixed. LK1JWUX3 a6-r14: Death makes the 8♣ a K♠ at seeds 42 and 45, the 3♥ at 43 and 44; read closely the 3♥ is 0.9% ± 0.5% better.
 
@@ -1410,7 +1410,7 @@ After: What's left of gap 5: rolled payouts, round targets
 
 _In play: "use The Magician" or "keep it" would change less often when the page works it out again._
 
-Worth: small. Where the seeds differ, using or keeping turned on the seed for 15 of 29 tarots. A use only where it reads 1% or 2% above keeping: 7 or 5, and 0.07-0.18% less lost a call (H112, chosen after seeing those states).
+Worth: small. Where the seeds differ, using or keeping turned on the seed for 15 of 29 tarots. A use only where it reads 1% or 2% above keeping: 7 or 5, and 0.07-0.18% less lost a call (H112, chosen after seeing those states; by run it loses less on 4 or 6 of the 15 and more on 3 or 6).
 
 What's wrong: `pays_now` (advise/play.rs) uses at any estimate at or above keeping, on 4 later hands. First read closely the money a deck change earns (the card before it), and what the freed slot and a better deck sooner in this ante are worth, which lean to using. Then the margin, on states H112 didn't use. It amends D8. Two of one tarot held count the first's deck twice (gap 4; never seen).
 

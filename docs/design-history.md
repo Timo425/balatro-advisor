@@ -3373,7 +3373,7 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   **What it costs:** on 28 differing states (those and a few more of the 98; four of 7JR7ZTZ6's, with
   big hands and cards for three, left out for time) each set the seeds named was read again on 2,000
   rounds no analysis used, seed 9001, and 24 later hands, their targets raced on other rounds, on the
-  first 400 of them, against the sets' own 400 (keeping's error 0.1-0.7%). On the 23 with one such tarot, the deck Best play's
+  first 400 of them, against the sets' own 400 (keeping's error under 0.9%, but 2.2% on LVZ4W3KB a4-r11 and 3.2% on LK1JWUX3 a6-r14). On the 23 with one such tarot, the deck Best play's
   pick leaves against the best of keeping it and those sets:
 
   | keeping is worth | picks | mean loss | over 1% | over 2% | worst |
@@ -3387,6 +3387,10 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   *Where the 14 come from:* 5 used it on a worse set, 4 found no target worth it (kept, where a set
   another seed named was 1.2-3.8% better), 5 used it where keeping was better. So mostly the target race, not the
   use-or-keep rule. Over all 62 uses, the set alone: 0.33%, 6 over 1%.
+  *Corrected 2026-12-26 (the outside review):* two of the 28 states are the run's last boss (BLZMQ7NJ a8-r20,
+  one of the 23, and 545MMUWQ a8-r23), where there is no later hand to keep for and Best play counts no deck.
+  Without them: 66 picks, 0.51 / 0.62 / 0.68% by row, 12 / 14 / 17 over 1%, the worst the same; 3 of the 12 used it where
+  keeping was better, one of them losing mostly by its set; the set alone 0.32% over 56 uses, 5 over 1%. The rules below had neither state.
   *What that leaves out:* a set none of the seeds named (reads low); the best is picked on the rounds it
   is read on (reads high); the later hands' own spread, 0.5-0.7% on Death, The Magician and Strength, so 1.0-1.6%
   there isn't clearly over 1%; the pick's chance to win the blind; the slot a use frees.
@@ -3414,13 +3418,16 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   | as good as the best of 2 of the 4 hands | 0.27 / 0.32% | 2 / 3 | 17 |
   | as good as the best of 3 | 0.33 / 0.36% | 2 / 3 | 20 |
 
+  The last two rows can't tell what seeing more hands is worth: each of the 4 hands had 75 rounds, split in halves to set
+  the bar and pay it, and the best of 2 came out below the average hand on 28 of the 69 (corrected 2026-12-26). By run, the
+  1% margin loses less on 4 of the 15 and more on 3, the 2% one on 6 and 6.
   The two decks' money measured against each other in place of each against yours: no fewer flips. The margin is a
   lead, not built: it saves 0.07-0.18% on these states, was picked on them, and what isn't counted (the
   slot, a better deck sooner in this ante) leans the other way.
   **Built:** the tip calls it a close call where the rounds find using and keeping as good: on 4 of 18
   analyses of six of these states (seeds 42-44). Read closely, three are within 0.7%; the fourth, The
   Magician on 545MMUWQ a3-r9, is 1.9% better kept. The money's error can hide a difference as it can invent
-  one, and other Gold and Lucky calls that flip aren't named close. One still undecided at the screen's cap isn't either (how often: not counted).
+  one, and other Gold and Lucky calls that flip aren't named close. One still undecided at the screen's cap isn't either (at least 10 of the sweep's 168 analyses off the last boss, by the moves each lists: corrected 2026-12-26).
   And `use_or_keep`'s later hands get equal rounds where the target is face down. Old against new (on
   3dfe4b8, quick pass) on 8 of the owner's 12 saved states with a card face down and such a tarot held, moments of three
   hands (six at seeds 42-44, two of 7JR7ZTZ6's at 42): one hand moves its pick, at one seed (Q84UC3NR a4-r12, The World, seed 43), keep to
