@@ -697,15 +697,29 @@ Where: any (saved blinds, `tests/blind_odds.rs`)
 
 _In play: a risky blind is won more often than the page says; why isn't known._
 
-Worth: small if every board reads low alike: raised by about 5 and 10 points, the at-risk blinds clearly move 4 and 6 of 95 shops' top picks and no skip verdict (docs/design-history.md H110). What a chance read low only on some boards moves: not measured.
+Worth: small if every board reads low alike: raised by about 5 and 10 points, the at-risk blinds clearly move 6 and 9 of 95 shops' top picks (H110 says 4 and 6: miscounted) and no skip verdict (docs/design-history.md H110). What a chance read low only on some boards moves: not measured.
 
 What's wrong (gap 6, "Blinds at risk"): blinds shown at 10-90% are won 11.3 ± 4.2 points more often than shown. Two leads, found after the fact: the bosses that turn cards down (the oracle +8.2 ± 2.0 over the simulated player on 15 blinds, The Fish and The Wheel most) and Blackboard (Best play +19 of 100 rounds on 5 blinds of two seeds, the oracle nothing there).
 
 Put the simulated player's moves beside Best play's on the same deals, in the rounds one wins and the other loses (BAVANG10-9 a6-r15 and BAVANG10-10 a6-r17 for Blackboard), and the decisions the oracle takes over under The Fish and The Wheel (gap 25 (a) has what was tried). A fix is a rule for what the score reads, not for one joker, judged on boards the leads weren't picked from.
 
-Before the next change to `play_reach`, add a bench board with a held-card reader and Banner or Mystic Summit: the only boards where the last hand's new estimates moved a saved pick (2 of 9 such hands).
+Before the next change to `play_reach`, add bench boards with a held-card reader and Banner or Mystic Summit: none has both. Five are in the fixtures repo's `reviews/91889e2-outside-review-evidence/probe.patch`.
 
 Done = each lead explained by the moves that lose the rounds, with a fix or its worth, or recorded as noise on fresh blinds.
+
+## Fix-forward after 91889e2: on the last hand under The Hook, a play that wins only on average counts as a sure win (gaps 6 and 15)
+
+Where: any (`crates/core/src/sim.rs` `play_reach`, `policy_core`'s `ChaseRound::now`; `engine/score.rs` `ScoreEval`, `pressed`; docs/design.md gaps 6 and 15, docs/design-history.md H110)
+
+_In play: at The Hook with Baron, Blackboard or another joker that reads the cards you hold, the win chance reads low: the simulated rounds play a last hand that The Hook can break, with discards left to look for a safe one._
+
+Worth: on the player bench, counting only what surely reaches wins +7.6 ± 0.3 points on held_hook_1h3d (74.1 to 81.7%), and with four hands and 3 discards +1.1 ± 0.2 there and +0.5 ± 0.2 with Blackboard; boards without a held-card reader don't move. The owner's saves have a hand at The Hook in 16 of 53 runs, 3 of them with such a joker; no pick or chance moved on the three hands tried (all near sure). Evidence: the fixtures repo's `reviews/91889e2-outside-review-evidence/` (`synthesis.md`, `runs.txt`, `probe.patch`).
+
+1. Playing now, and the hand a dig leaves, count the share of the cards The Hook could take with which the score reaches, in place of all or nothing by the average. `pressed` scores every such set already. Counted as half, an average that reaches won 6.0 ± 0.5 and lost on none of 15 boards; as nothing, the most, but Blackboard's one hand read −0.2 ± 0.2. Not the plans' completions by what's sure: tried, no better.
+2. Add the bench boards xblackhook and xsteelhook (`probe.patch`), and cut the sentence in gap 15's "Left" this closes.
+3. Correct H110 and gap 6: the raised odds clearly move 6 and 9 of 95 top picks, not 4 and 6 (`an.py` took a tie with the row above for one with the first), and the losses alone without the lost run are 0.9%; and one of the two moved Best play picks, not both, has a live Banner or Mystic Summit (F67C37FV's Banner has perished; 5 such hands, not 9).
+
+Test level 1, and the player bench with the oracle's gap on the Hook boards. Done = 1 in with a test that fails today and no Hook board worse, or closed with the numbers; 3 corrected.
 
 ## What's left of gap 31: a held Aura, a refused use with no move without it, buying with the slots full, a use beside a tag's pack
 
@@ -2015,7 +2029,7 @@ Where: any (saved runs; no game needed)
 
 _In play: before a shop or a skip the page shows the next boss as a long shot, and most runs beat it. That chance is in the value of every shop option and of both sides of skip-or-play._
 
-Worth: at the Small Blind, on bot and LLM runs of the 25 seeds, the next ante's boss was shown at 0.61 and beaten 0.80 of the time by the runs that got there (439 blinds, 56b00e3 to 27ad520); where the chance through both bosses read 0.1 to 0.5, 0.29 shown and 0.64 got through (102). How many picks it would move isn't measured. It may be few where every option reads low alike: this ante's risky blinds raised by 5 and 10 points moved 4 and 6 of 95 shops' top picks and no skip verdict ("What's left of gap 6"), and both sides of skip-or-play read low by about as much here ([H125](design-history.md#h125)).
+Worth: at the Small Blind, on bot and LLM runs of the 25 seeds, the next ante's boss was shown at 0.61 and beaten 0.80 of the time by the runs that got there (439 blinds, 56b00e3 to 27ad520); where the chance through both bosses read 0.1 to 0.5, 0.29 shown and 0.64 got through (102). How many picks it would move isn't measured. It may be few where every option reads low alike: this ante's risky blinds raised by 5 and 10 points moved 6 and 9 of 95 shops' top picks and no skip verdict ("What's left of gap 6"), and both sides of skip-or-play read low by about as much here ([H125](design-history.md#h125)).
 
 What's known: a Small Blind's shop left the chance through both bosses 0.076 above what the blind select had said, all of it in visits that brought a new joker (+0.135; the others 0.00), a third of it in visits that began with a Buffoon Pack, which the money's walk doesn't sell. Other packs, planets and tarots added almost nothing. Whether the shops explain the whole gap isn't tested: after the Big's reading the runs still beat the number by 0.09.
 
