@@ -4027,8 +4027,8 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
     1.007. A Boss Tag (BUIGUYZ3 Ante 1, one held) went ×0.587 → 0.744, not modelled either way. At Ante 8
     (545MMUWQ) the $50 after the last boss no longer lifts the skip (×0.927 → 0.809, play both). The other
     skips for an Investment Tag lost up to 8% of their ratio, none gained. An Economy Tag's skip
-    at $24 with one held rose (41EW553P Ante 2, ×1.033 → 1.075): its $48 and the $25 to come pass $55
-    together, where money starts to count as rerolls and packs (likely the jump at that cap; not taken apart).
+    at $24 with two held rose (41EW553P Ante 2, ×1.033 → 1.075): the $24 and the $50 to come are past $55
+    already, where money starts to count as rerolls and packs, so the tag's $24 more all does (likely; not taken apart).
     Six more selects with a Double Tag held were left out for time.
   - In the shops after a skip for one (9 saved shops and 9 open packs with one held, `shop_picks`): 6 of
     27 top picks moved: three from leaving to a pack, two from one buy to another, one from a reroll to
@@ -4043,8 +4043,8 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
     owner's selects with a Blue Seal and $45 or more (one a seed's ante) no verdict moved; the largest,
     P4NKP4S7's Ante 5 Big Blind at $53, ×1.151 → 1.099, skip. Of the 102
     fixtures on 70f59f1, one did by this: `shop_next_ante_hopeless`, close → play (×0.957 → 0.899). With
-    this and the held tags' money in the kept Doubles together, A7LD1T91's Ante 7 with six
-    Economy copies went skip → close (×1.054 → 1.027; the owner played and won: the fixture that waited on
+    this A7LD1T91's Ante 7 with six Economy copies (no Investment Tag held) went skip → close
+    (×1.054 → 1.027; the owner played and won: the fixture that waited on
     gap 13 expects it now).
   - The fixtures on 70f59f1, old against new, moved two first picks, both with Investment Tags held.
     BLZMQ7NJ's Ante 3 shop, Arcana → Celestial Pack: +0.033 ± 0.034 by the judge paying the tags, Celestial
@@ -4057,6 +4057,12 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   - No judge reads skip verdicts, so which side is better isn't measured on any of them. One would
     play both sides on from the blind select through the next ante's boss, its shops bought by the
     advice, on the same seeds.
+  - The outside review (2026-12-26, 100 rounds) found the long run low for a tag paid later in the ante: $25 adds
+    9% by Ante 8 to a skip of the Small Blind on three $4 boards, 22% to one of the Big on another (25% to each before), as the walk
+    leaves it only the room below the interest line after the cash-outs so far. With the room money in hand
+    gets it adds 18% and 23%, no verdict of 8 turning but BAVANG15's Big Blind, close → play. And past the planet-level cap
+    packs are still bought with a held tag's money before the boss pays it (up to 5% on a value, no pick). Queued: "Fix-forward after
+    2c16560"; the fixtures repo's `reviews/2c16560-outside-review-evidence/`.
   The raw output, the lists of states and the scripts: the fixtures repo's `patches/gap39k-2026-12-25/`.
 
 ### H123

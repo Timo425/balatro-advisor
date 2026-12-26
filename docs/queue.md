@@ -1189,6 +1189,22 @@ Worth: small in count. Of the 34 saved selects with Juggle Tags only BLZMQ7NJ An
 
 Test level 1. Done = a test for 1 and one for 2 that fail today, 3 fixed or said.
 
+## Fix-forward after 2c16560: an Investment Tag's $25 adds half as much by Ante 8 when you skip the Small Blind for it as when you skip the Big (gap 39)
+
+Where: any (`crates/core/src/advise/value.rs`: `LongRun::walk`, `LongRun::fill_later`, `Spending::factor_rows`, `next_boss_ends`; docs/design-history.md H122, docs/design.md's register row on the finds bought by Ante 8)
+
+Not beside the other skip cards.
+
+_In play: skipping the Small Blind for an Investment Tag reads less good than it is, and the page can say "×1.08 by Ante 8" for a skip whose tag gives nothing there._
+
+Worth: an Investment Tag was on offer at the Small Blind on 9 of the owner's 471 saved choices (8 seeds) and 22 of the bot's 1,572 (4 seeds), and held at the Big Blind on 6 and 15. 1 moves a Small skip's lead by about 4%; of 8 selects run it turned one verdict, already at the edge of close, and none of the first picks of 6 shops with a tag held. 2 moved values by up to 5% and no pick. Evidence: the fixtures repo's `reviews/2c16560-outside-review-evidence/` (`synthesis.md`, `probes.txt`; `probe.patch` has 1 to 3 behind switches).
+
+1. The walk gives the tag's money only the room left below the interest line after the ante's cash-outs so far, before the finds are bought from them: at the third blind often none. Give it the room money in hand gets (the line less what the walk starts from), one line (`M1`). H122's two dropped ways stay dropped: `a_held_investment_tags_money_is_on_every_walk_and_a_second_one_adds_less`, which holds that money at the boss is never worth more than now, passes with it. New test: $25 at the boss from the Small Blind is worth nearly what it is from the Big.
+2. Past the planet-level cap the tag's money also buys packs in the shops before the boss, on money not paid yet: pay them out of it, in the shops after (`M3`). Read, not run: with a blind behind (`Gain::blinds_behind`) `ratio_later` still pays it a shop late, on both sides.
+3. Small, in no saved shop or choice: a To the Moon bought or sold with a tag held loses or doubles a few dollars of its interest at the boss (`one_off.over`, `M4`); at the cash-out after Ante 8's boss a held tag still counts, and after Ante 7's its part below the line is halved.
+
+Test level 1: the fixtures' snapshot, H122's selects and its shops and packs with a tag held, old against new. Done = 1 with its test, 2 fixed or said in H122, 3 fixed or dropped.
+
 ## What's left of gap 24: the card a Stone turns back into
 
 Where: any (the owner's saved states)
