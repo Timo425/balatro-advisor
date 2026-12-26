@@ -369,6 +369,13 @@ pub fn big_hand_moves(b: &Board, draws: &[Vec<Card>], deck: &[Card], discards: i
             }
         }
     }
+    // every card alone, played or thrown, where that draws as many as five (`score::fixed_draw`)
+    if dig_most(b) == 1 {
+        let one = (0..hand.len()).map(|i| vec![i]);
+        let thrown = one.clone().map(Move::Discard).filter(|_| discards > 0 && !deck.is_empty());
+        let more: Vec<Move> = one.map(Move::Play).chain(thrown).filter(|m| !out.contains(m)).collect();
+        out.extend(more);
+    }
     out
 }
 
@@ -1170,10 +1177,10 @@ impl<'a> HandParts<'a> {
 /// matter (no Half Joker, Square, Psychic, held-card jokers…), never cards worth holding
 /// (Steel, Gold, seals, editions, the suit you hold most of, ranks that pair with another
 /// held card, a card a blind ahead charges for playing: The Pillar), lowest first, and only
-/// fillers that leave the score unchanged.
+/// fillers that leave the score unchanged. None where no card is drawn for them (`score::fixed_draw`).
 pub fn with_fillers(b: &Board, hand: &[Card], play: &[usize]) -> Vec<usize> {
     let mut out = play.to_vec();
-    if out.len() >= 5 || kickers_matter(b) {
+    if out.len() >= 5 || kickers_matter(b) || score::fixed_draw(b).is_some() {
         return out;
     }
     let held: Vec<usize> = (0..hand.len()).filter(|i| !out.contains(i)).collect();
@@ -1457,6 +1464,16 @@ fn round_after(b: &Board, start: &RoundStart, first: Option<&Move>, i: usize, se
             RoundStart { hand: kept, deck, hands, discards: (discards - 1).max(0), fresh: false, hidden: None, changes: vec![], short: 0, keep_jokers: false, keep_uses: false, ..start.clone() }
         }
     };
+    let mut next = next;
+    if first.is_some() && score::fixed_draw(&bb).is_some() {
+        // the draw after the move isn't up to the hand size (The Serpent): made here, on the shuffle
+        // the rest of the round would start with (so the cards are those `play_round` deals after the
+        // same move of its own), and the round goes on from the hand it leaves, as any in progress does
+        shuffle(&mut next.deck, &mut rng);
+        let to = score::refilled(&bb, next.hand.len(), size);
+        draw(&mut bb, &mut next.hand, &mut next.deck, to, &mut flip_stream(&rng));
+        next = RoundStart { ordered: true, ..next.dealt() };
+    }
     // the rest of the round plays on the board the first move left
     let (r, end) = play_round(&bb, &next, &mut rng, uses);
     o.won = r.won as u8 as f64;
@@ -1772,8 +1789,8 @@ pub struct RoundStart {
     pub pool: Option<std::sync::Arc<[(String, f64)]>>,
     /// The draw pile is dealt in the order it's given, not shuffled: a measure that arranges each
     /// round's deal itself, so two decks are dealt the same cards where they hold them
-    /// (`advise::plain_round_cash_dealt`); a fresh round's only (`play_round`), the cards its
-    /// blind's set adds put at drawn places
+    /// (`advise::plain_round_cash_dealt`: a fresh round's, the cards its blind's set adds put at
+    /// drawn places), or a round whose first draw was made already (`round_after` under The Serpent)
     pub ordered: bool,
     /// The round stands for a blind the run reaches after others (every one but the round in play,
     /// or outside one the next): where a Loyalty Card's count stands by then (`board_in_round`).
@@ -2335,6 +2352,13 @@ fn draw(b: &mut Board, hand: &mut Vec<Card>, deck: &mut Vec<Card>, size: usize, 
     b.blind.prepped = false;
 }
 
+/// The most cards a dig throws: 5, each drawn anew; 1 where the draw is the same however many are
+/// thrown (`score::fixed_draw`), as every card more leaves the hand smaller (not weighed: what a score
+/// makes of fewer cards held, Blackboard, or of the cards thrown, Castle)
+fn dig_most(b: &Board) -> usize {
+    if score::fixed_draw(b).is_some() { 1 } else { 5 }
+}
+
 /// The stream The Wheel's rolls on a round's draws come from (`draw`): the round's own, not drawn
 /// from (as `deal_hidden`'s), so its deals, rolls and The Hook's picks stay as they were
 fn flip_stream(rng: &Rng) -> Rng {
@@ -2874,6 +2898,10 @@ enum PolicyOut {
 #[allow(clippy::too_many_arguments)]
 fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i64, need: f64, size: usize, burn: bool, given: Option<&HandParts>, reach: bool, ask: Option<&[Action]>) -> PolicyOut {
     use PolicyOut::Act;
+    // where every draw is as many cards whatever the hand holds, the hand a dig leaves is one card
+    // less (`dig_most`) and those drawn, not its size
+    let fixed = score::fixed_draw(b);
+    let size = fixed.map_or(size, |n| (hand.len() + n).saturating_sub(dig_most(b)));
     // the best plays of this hand and of its parts (`HandParts`)
     let own;
     let parts = match given {
@@ -2966,6 +2994,16 @@ fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
     // hand played on is worth its average, `later`).
     // inside the burn's dig (`burn` off) the discards are spent anyway: never on pace
     let on_pace = burn && on() >= need;
+    // where every dig grows the hand, it can score less for it (`dig_shrinks`): Blackboard's ×3 is
+    // gone with a red card held, Green Joker loses Mult to the discard. Off pace, a discard is made only
+    // where the best play after it averages more than the best play now (one hand ahead, heuristic:
+    // weighed over the rest of the round instead, it won less, docs/design-history.md H127)
+    if let Some(n) = fixed.filter(|_| deciding && burn && !on_pace && discards > 0 && hands > 1)
+        && let Some((toss, false)) = dig_for(parts, &best.cards, held_value(b, hand, &best.cards, deck).as_slice(), discards)
+        && dig_shrinks(b, hand, deck, &toss, &best, n)
+    {
+        return Act(play_best);
+    }
     let later = if hands > 1 { (on() - best.mean) / (hands - 1) as f64 } else { best.mean };
     // the cards worth holding (`held_value`), worked out only when needed
     let held_cell = std::cell::OnceCell::new();
@@ -3010,7 +3048,7 @@ fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
     // for its discard (`dig_board`), as a dig's is charged to the chase
     let spent_cell = std::cell::OnceCell::new();
     let spent = || *spent_cell.get_or_init(|| spent_by(b, hand, toss(), &best.cards));
-    let round = ChaseRound { pile: deck.len(), size, hands, discards, need, best: best.mean, later, on_pace, takes: score::hook_takes(b, size), stays: 0, lift: 1.0, spent: 1.0, last, now: last.map_or(0.0, |n| play_reach(b, &best_played, &best_held, n, burns, ends, 0).played(last)) };
+    let round = ChaseRound { pile: deck.len(), size, fixed, hands, discards, need, best: best.mean, later, on_pace, takes: score::hook_takes(b, size), stays: 0, lift: 1.0, spent: 1.0, last, now: last.map_or(0.0, |n| play_reach(b, &best_played, &best_held, n, burns, ends, 0).played(last)) };
     // the first dig for each plan (`dig_for`), and the hand it leaves (its best play: what a
     // failed chase is left with)
     type Dig = Option<(Vec<usize>, bool)>;
@@ -3056,7 +3094,18 @@ fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
     // needed (`play_reach`), as the plans and playing now are counted there
     let left_after = |thrown: &[usize], on: &Board, moved: bool| -> Left {
         let rest: Vec<usize> = (0..hand.len()).filter(|i| !thrown.contains(i)).collect();
-        parts.best(&rest).map_or(Left { sure: 0.0, rest: 0.0 }, |p| {
+        // (one card thrown from a hand that grows, and with it the search: the best play, where the
+        // dig leaves it, is taken as still the best, at what it scores without that card held; exact
+        // where nothing reads the cards held)
+        let kept = fixed.is_some() && !thrown.iter().any(|i| best.cards.contains(i));
+        let p = if kept {
+            let held: Vec<Card> = rest.iter().filter(|i| !best.cards.contains(i)).map(|&i| hand[i]).collect();
+            let now = if ends.is_none() || thrown.is_empty() { 1.0 } else { held_ratio(b, &best_played, &best_held, &held) };
+            Some(Play { mean: best.mean * now, ..best.clone() })
+        } else {
+            parts.best(&rest)
+        };
+        p.map_or(Left { sure: 0.0, rest: 0.0 }, |p| {
             let played: Vec<Card> = p.cards.iter().map(|&i| hand[i]).collect();
             let held: Vec<Card> = rest.iter().filter(|i| !p.cards.contains(i)).map(|&i| hand[i]).collect();
             if let Some(need) = last {
@@ -3267,7 +3316,8 @@ fn keeps_pace(b: &Board, hand: &[Card], hands: i64, need: f64) -> bool {
 /// Sharp, Obelisk; the hands left, Acrobat; The Mouth's lock, not The Eye's ban), each at its average
 /// (`Play::mean`). The policy's pace and its "playing on" (`chase`); with nothing changing,
 /// the best play times the hands, as before. A card a joker changes (Vampire, Hiker) comes back
-/// as it was.
+/// as it was. Where a play's cards aren't drawn anew (`score::fixed_draw`), the later hands are
+/// those the cards left make (`playing_out`).
 fn playing_on(b: &Board, hand: &[Card], best: &Play, hands: i64) -> f64 {
     playing_on_with(b, hand, best, hands, true, true, None)
 }
@@ -3281,6 +3331,9 @@ fn playing_on(b: &Board, hand: &[Card], best: &Play, hands: i64) -> f64 {
 fn playing_on_with(b: &Board, hand: &[Card], best: &Play, hands: i64, shortcut: bool, shortlist: bool, start: Option<Shortlist>) -> f64 {
     if hands <= 1 {
         return best.mean;
+    }
+    if score::fixed_draw(b).is_some() {
+        return playing_out(b, hand, best, hands);
     }
     let fill_cards = |play: &[usize], played: &mut Vec<Card>, held: &mut Vec<Card>| {
         played.clear();
@@ -3330,6 +3383,63 @@ fn playing_on_with(b: &Board, hand: &[Card], best: &Play, hands: i64, shortcut: 
         (total, last) = (total + next.mean, next.mean);
         fill_cards(&next.cards, &mut played, &mut held);
         o = score::score(&board, &played, &held, &mut Unlucky, false);
+    }
+    total
+}
+
+/// Where a dig draws `n` cards whatever it throws (`score::fixed_draw`), whether the hand it grows
+/// scores no more than `best`, the best play now: the best play once `toss` is discarded and `n` cards are
+/// drawn, on average over `HELD_DRAWS` draws of `deck`, on the board the discard leaves. Asked only
+/// where a bigger hand can score less, as a score reads the cards held (`score::held_read`), or the
+/// discard costs one (`dig_board`)
+fn dig_shrinks(b: &Board, hand: &[Card], deck: &[Card], toss: &[usize], best: &Play, n: usize) -> bool {
+    let after = dig_board(b, hand, toss, &best.cards);
+    if after.is_none() && !score::held_read(b, hand) && !score::held_read(b, deck) {
+        return false;
+    }
+    let on = after.as_ref().unwrap_or(b);
+    let mut pile = deck.to_vec();
+    pile.sort_by(|p, q| p.order_cmp(q));
+    let ends = Ends::new(&pile, hand.len());
+    let rest: Vec<Card> = (0..hand.len()).filter(|i| !toss.contains(i)).map(|i| hand[i]).collect();
+    // the best play now is still in every one of these hands (it's never thrown): each scores at least what
+    // that play does with the cards drawn held beside it. A hand is searched only while that
+    // doesn't settle it: the search is what a grown hand costs
+    let places: Vec<usize> = best.cards.iter().map(|&i| i - toss.iter().filter(|&&t| t < i).count()).collect();
+    let hands: Vec<(Vec<Card>, f64)> = (0..HELD_DRAWS)
+        .map(|s| {
+            let mut h = rest.clone();
+            ends.draw_into(&[], n, s, &mut h);
+            let least = mean_score(on, &h, &places, f64::NEG_INFINITY);
+            (h, least)
+        })
+        .collect();
+    let now = best.mean * HELD_DRAWS as f64;
+    let mut total: f64 = hands.iter().map(|h| h.1).sum();
+    for (h, least) in &hands {
+        if total > now {
+            return false;
+        }
+        total += best_play(on, h).map_or(0.0, |p| p.mean) - least;
+    }
+    total <= now
+}
+
+/// `playing_on` where a play isn't drawn anew (`score::fixed_draw`: The Serpent draws 3 for the 5
+/// played): each later hand the best play of the cards the hands before left, the cards drawn
+/// meanwhile not counted (heuristic: low, where 3 cards a hand turn into one worth playing)
+fn playing_out(b: &Board, hand: &[Card], best: &Play, hands: i64) -> f64 {
+    let (mut board, mut hand, mut play) = (b.clone(), hand.to_vec(), best.clone());
+    board.hands_left = hands;
+    let mut total = best.mean;
+    for _ in 1..hands {
+        let held: Vec<Card> = (0..hand.len()).filter(|i| !play.cards.contains(i)).map(|i| hand[i]).collect();
+        let o = score::score(&board, &picked(&hand, &play.cards), &held, &mut Unlucky, false);
+        let _ = board.after_hand(&o);
+        hand = held;
+        let Some(next) = best_play(&board, &hand) else { break };
+        total += next.mean;
+        play = next;
     }
     total
 }
@@ -3403,8 +3513,8 @@ fn later_best(b: &Board, hand: &[Card], short: &mut Option<Shortlist>) -> Option
 /// holding (`held`), thrown with a discard (in `throw_order`: what their discard leaves the
 /// round's later hands first, then the lowest); once discards are gone, played as a junk hand:
 /// the best hand the cards it may throw make (so it still scores), topped up with the lowest of
-/// them to 5. The cards it removes from the hand, and whether it's a junk hand; none when
-/// there's nothing to throw.
+/// them to 5. Where a dig draws the same whatever it throws, 1 card either way (`dig_most`). The
+/// cards it removes from the hand, and whether it's a junk hand; none when there's nothing to throw.
 fn dig_for(parts: &HandParts, keep: &[usize], held: &[usize], discards: i64) -> Option<(Vec<usize>, bool)> {
     let hand = parts.hand;
     let free: Vec<usize> = (0..hand.len()).filter(|i| !keep.contains(i) && !held.contains(i)).collect();
@@ -3413,8 +3523,11 @@ fn dig_for(parts: &HandParts, keep: &[usize], held: &[usize], discards: i64) -> 
     }
     if discards > 0 {
         let mut toss = throw_order(parts, &free);
-        toss.truncate(5);
+        toss.truncate(dig_most(parts.b));
         return Some((toss, false));
+    }
+    if dig_most(parts.b) == 1 {
+        return free.into_iter().min_by(|&a, &c| lowest(&hand[a], &hand[c])).map(|i| (vec![i], true));
     }
     let mut toss = free.clone();
     toss.sort_by(|&a, &c| hand[a].own_chips().total_cmp(&hand[c].own_chips()));
@@ -3441,7 +3554,11 @@ fn dig_for(parts: &HandParts, keep: &[usize], held: &[usize], discards: i64) -> 
 fn throw_order(parts: &HandParts, free: &[usize]) -> Vec<usize> {
     let hand = parts.hand;
     let mut out = free.to_vec();
-    out.sort_by(|a, c| hand[*a].own_chips().total_cmp(&hand[*c].own_chips()));
+    if dig_most(parts.b) == 1 {
+        out.sort_by(|&a, &c| lowest(&hand[a], &hand[c]));
+    } else {
+        out.sort_by(|a, c| hand[*a].own_chips().total_cmp(&hand[*c].own_chips()));
+    }
     let Some(after) = parts.card_discards() else { return out };
     let stay: Vec<usize> = (0..hand.len()).filter(|i| !free.contains(i)).collect();
     let Some(r) = (!stay.is_empty()).then(|| parts.best(&stay)).flatten() else { return out };
@@ -3488,12 +3605,12 @@ fn dig_board(b: &Board, hand: &[Card], thrown: &[usize], probe: &[usize]) -> Opt
 
 /// The policy's discard when no chase goes (its caller checks it's off pace with a discard
 /// left): the cards outside `best` (the best play) and `keep` (those worth holding), in the order
-/// a discard throws them (`throw_order`), up to 5. Empty: it plays the best play and keeps its
-/// discards.
+/// a discard throws them (`throw_order`), up to 5 (`dig_most`). Empty: it plays the best play and
+/// keeps its discards.
 fn fallback_toss(parts: &HandParts, best: &[usize], keep: &[usize]) -> Vec<usize> {
     let free: Vec<usize> = (0..parts.hand.len()).filter(|i| !best.contains(i) && !keep.contains(i)).collect();
     let mut v = throw_order(parts, &free);
-    v.truncate(5);
+    v.truncate(dig_most(parts.b));
     v
 }
 
@@ -3507,6 +3624,16 @@ fn spent_by(b: &Board, hand: &[Card], toss: &[usize], best: &[usize]) -> f64 {
     }
     let held: Vec<usize> = (0..hand.len()).filter(|i| !best.contains(i)).collect();
     dig_board(b, hand, toss, best).map_or(1.0, |after| ratio(b, &after, &picked(hand, best), &picked(hand, &held)))
+}
+
+/// What a play (`played`) scores with `then` held against with `held`, on `b`, as a factor (1 where it
+/// scores nothing with `held`)
+fn held_ratio(b: &Board, played: &[Card], held: &[Card], then: &[Card]) -> f64 {
+    let meta = score::BoardMeta::of(b);
+    let info = hand::detect(played, meta.flags);
+    let of = |held: &[Card]| score::score_eval_with_meta(b, &meta, played, held, info, &mut Unlucky).score;
+    let now = of(held);
+    if now > 0.0 { of(then) / now } else { 1.0 }
 }
 
 /// What board `on` makes of a play (`played`, with `held`) against board `b`, as a factor (1
@@ -3689,8 +3816,29 @@ fn oracle_moves(b: &Board, hand: &[Card], deck: &[Card], discards: i64) -> Vec<M
     let mut out = vec![];
     let Some(best) = best_play(b, hand) else { return out };
     out.push(Move::Play(with_fillers(b, hand, &best.cards)));
-    out.extend(structure_discards(b, hand, deck, discards, best.cards));
+    let thrown = structure_discards(b, hand, deck, discards, best.cards.clone());
+    if dig_most(b) == 1 {
+        // where one card draws as many as five (`score::fixed_draw`): the lowest card outside the best
+        // hand played alone, and the lowest of each discard alone
+        let low = (0..hand.len()).filter(|i| !best.cards.contains(i)).min_by(|&a, &c| lowest(&hand[a], &hand[c]));
+        out.extend(low.map(|i| Move::Play(vec![i])));
+        for m in &thrown {
+            if let Move::Discard(v) = m
+                && let Some(one) = v.iter().copied().min_by(|&a, &c| lowest(&hand[a], &hand[c])).map(|i| Move::Discard(vec![i]))
+                && !out.contains(&one)
+            {
+                out.push(one);
+            }
+        }
+    }
+    out.extend(thrown);
     out
+}
+
+/// The card to throw first of two: the one worth fewer chips, then the lower rank (and its suit), so that where
+/// a dig throws one card (`dig_most`) which one doesn't turn on how the hand lies
+fn lowest(a: &Card, c: &Card) -> std::cmp::Ordering {
+    a.own_chips().total_cmp(&c.own_chips()).then_with(|| c.order_cmp(a))
 }
 
 /// The discards a hand's structure gives (`oracle_moves`, `big_hand_moves`): up to 5 of the
@@ -4059,8 +4207,13 @@ fn straight_runs(need: usize, shortcut: bool) -> std::rc::Rc<Vec<Vec<i32>>> {
 /// don't fit in those slots (a dig never makes room by throwing the cards held back). A flush: the exact draw (`flush_odds`: the suited cards you draw stay, so later digs
 /// see fewer). Others: the cards the digs would see if each refilled every slot outside the
 /// aim (up to 5), taken as one draw from the pile (`draw_odds`). As if every one of them went
-/// to this plan: `chase` asks it dig by dig.
-fn aim_odds(aim: &Aim, pile: usize, slots: usize, digs: usize) -> f64 {
+/// to this plan: `chase` asks it dig by dig. `fixed`: the cards every dig draws whatever it throws
+/// (`score::fixed_draw`), all of them kept, in a hand with room for them.
+fn aim_odds(aim: &Aim, pile: usize, slots: usize, digs: usize, fixed: Option<usize>) -> f64 {
+    if let Some(n) = fixed {
+        let groups: Vec<(usize, usize)> = aim.groups.iter().map(|g| (g.0.len(), g.1)).collect();
+        return draw_odds(&groups, pile, (digs * n).min(pile));
+    }
     if slots < aim.keep.len() + aim.groups.iter().map(|g| g.1).sum::<usize>() {
         return 0.0;
     }
@@ -4080,6 +4233,8 @@ fn aim_odds(aim: &Aim, pile: usize, slots: usize, digs: usize) -> f64 {
 struct ChaseRound {
     pile: usize,
     size: usize,
+    /// the cards every dig draws, however many it throws (`score::fixed_draw`); none: as many
+    fixed: Option<usize>,
     hands: i64,
     discards: i64,
     need: f64,
@@ -4157,10 +4312,10 @@ const ON_PACE_MARGIN: f64 = 0.5;
 fn chase(aim: &Aim, score: f64, left: Left, lesser: &[(&Aim, f64)], r: &ChaseRound) -> Chase {
     // the hand's slots a dig refills: all but the cards it holds back (`stays`)
     let room = r.size.saturating_sub(r.stays);
-    let t = room.saturating_sub(aim.keep.len()).min(5);
+    let t = r.fixed.unwrap_or(room.saturating_sub(aim.keep.len()).min(5));
     let digs = (r.discards + r.hands - 1).max(0) as usize;
     // made within j digs, for j up to every dig
-    let made: Vec<f64> = (0..=digs).map(|j| aim_odds(aim, r.pile, room, j)).collect();
+    let made: Vec<f64> = (0..=digs).map(|j| aim_odds(aim, r.pile, room, j, r.fixed)).collect();
     let fits: Vec<&Card> = aim.groups.iter().flat_map(|g| g.0.iter()).collect();
     // each lesser plan's groups without the plan's own fits, the best first
     let mut lesser: Vec<(Vec<(usize, usize)>, f64)> = lesser
@@ -5700,7 +5855,8 @@ fn sparing_play(b: &Board, g: &RoundGoals, was: &[Option<JokerNow>], hand: &[Car
 /// its average now, then on the board it leaves (`Board::after_hand`, without The Eye's ban, as
 /// `playing_on` steps it) the best play and playing on from there (`playing_on`, the one pace
 /// every decision uses), so a play that spares a joker's reset, or a junk hand that digs, is
-/// followed by the play the policy would make, not by itself again
+/// followed by the play the policy would make, not by itself again; of the cards it leaves where
+/// a play isn't drawn anew (`playing_out`)
 fn line_pace(b: &Board, hand: &[Card], idx: &[usize], hands: i64) -> f64 {
     let played: Vec<Card> = idx.iter().map(|&i| hand[i]).collect();
     let held: Vec<Card> = (0..hand.len()).filter(|i| !idx.contains(i)).map(|i| hand[i]).collect();
@@ -5714,6 +5870,7 @@ fn line_pace(b: &Board, hand: &[Card], idx: &[usize], hands: i64) -> f64 {
     let eye = board.blind.eye_seen;
     let _ = board.after_hand(&o);
     board.blind.eye_seen = eye;
+    let hand = if score::fixed_draw(b).is_some() { &held[..] } else { hand };
     now + best_play(&board, hand).map_or(0.0, |p| playing_on(&board, hand, &p, hands - 1))
 }
 
@@ -6501,7 +6658,8 @@ pub(crate) fn play_round(board: &Board, start: &RoundStart, rng: &mut Rng, uses:
                     b.won_round();
                     return (RoundResult { total, won: true, saved: false, best_hand, plays, money, hands_left: hands, discards_left: discards, planets, seen, grown }, b);
                 }
-                draw(&mut b, &mut hand, &mut deck, size, &mut flips);
+                let to = score::refilled(&b, hand.len(), size);
+                draw(&mut b, &mut hand, &mut deck, to, &mut flips);
                 note_seen(&b, &hand, &mut seen_by);
             }
             Action::Discard(idx) => {
@@ -6509,7 +6667,8 @@ pub(crate) fn play_round(board: &Board, start: &RoundStart, rng: &mut Rng, uses:
                 money += b.discard(&picked(&hand, &idx));
                 grown += grown_since(&b, &was);
                 hand = (0..hand.len()).filter(|i| !idx.contains(i)).map(|i| hand[i]).collect();
-                draw(&mut b, &mut hand, &mut deck, size, &mut flips);
+                let to = score::refilled(&b, hand.len(), size);
+                draw(&mut b, &mut hand, &mut deck, to, &mut flips);
                 discards -= 1;
                 note_seen(&b, &hand, &mut seen_by);
             }
@@ -8855,12 +9014,12 @@ mod tests {
             groups: groups.iter().map(|&n| (standard_deck()[..n].to_vec(), 1)).collect(),
         };
         let pts = |rest: f64| Left { sure: 0.0, rest };
-        let round = |best: f64, need: f64, discards: i64| ChaseRound { pile: 44, size: 8, hands: 4, discards, need, best, later: best, on_pace: best * 4.0 >= need, takes: 0, stays: 0, lift: 1.0, spent: 1.0, last: None, now: 0.0 };
+        let round = |best: f64, need: f64, discards: i64| ChaseRound { pile: 44, size: 8, fixed: None, hands: 4, discards, need, best, later: best, on_pace: best * 4.0 >= need, takes: 0, stays: 0, lift: 1.0, spent: 1.0, last: None, now: 0.0 };
         // one card away, 5 fits: one dig makes it 39% of the time, too little on its own to
         // beat playing on, but the policy digs again after a miss, so six digs make it nearly
         // always: worth chasing (a chase decided on one dig's odds would never start)
         let one = aim(&[5]);
-        assert!((aim_odds(&one, 44, 8, 1) - 0.394).abs() < 0.01);
+        assert!((aim_odds(&one, 44, 8, 1, None) - 0.394).abs() < 0.01);
         let c = chase(&one, 8652.0, pts(74.0), &[], &round(3312.0, 21360.0, 3));
         assert!(c.go && c.value > 4.0 * 3312.0, "{}", c.value);
         // with no discard every dig is a junk hand, a hand the board doesn't grow on: chased
@@ -8898,11 +9057,11 @@ mod tests {
         // and chased it; dig by dig, each junk hand costs a hand and a failed chase leaves only
         // what it kept (here High Card), so it isn't worth more than playing on
         let two = aim(&[3, 3]);
-        let p = aim_odds(&two, 44, 8, 4);
+        let p = aim_odds(&two, 44, 8, 4, None);
         // 4 cards kept and 2 missing need 6 slots: with 3 cards held back beside them (5 slots) it
         // can't be made, however many digs
-        assert_eq!(aim_odds(&two, 44, 5, 4), 0.0);
-        assert!(aim_odds(&two, 44, 6, 4) > 0.0);
+        assert_eq!(aim_odds(&two, 44, 5, 4, None), 0.0);
+        assert!(aim_odds(&two, 44, 6, 4, None) > 0.0);
         assert!(p * 1000.0 * 2.0 > 180.0 * 4.0, "{p}");
         let c = chase(&two, 1000.0, pts(20.0), &[], &round(180.0, 876.0, 1));
         assert!(!c.go && c.value < 180.0 * 4.0, "{}", c.value);
@@ -10056,6 +10215,118 @@ mod tests {
         for (w, o) in with.iter().zip(&without) {
             assert!(w.total >= 3.0 * o.total - 1.0, "×3 after four Jacks: {} vs {}", w.total, o.total);
         }
+    }
+
+    #[test]
+    fn the_serpent_draws_three_cards_whatever_the_hand_holds() {
+        // state_events.lua `G.FUNCS.draw_from_deck_to_hand`: once a hand was played or a discard
+        // used, The Serpent draws 3 cards (or what the deck has), past the hand size too; not the
+        // first deal; disabled it draws as any blind. Kings only, with Baron (x1.5 for each King held), so
+        // what the round's last hand scores tells how many cards were held. Fails where the
+        // draw fills the hand to its size, in the round's first move or in those after it
+        let king = Card::parse("KS").unwrap();
+        let mut b = sample_board(&["j_baron"]);
+        b.blind.key = "bl_serpent".into();
+        let kings = |n: usize| best_play(&b, &vec![king; n]).unwrap().mean;
+        let round = |hands: i64, discards: i64, deck: usize| RoundStart { hand: vec![king; 8], deck: vec![king; deck], hand_size: 8, hands, discards, scored: 0.0, target: 1e300, fresh: false, ..Default::default() };
+        let total = |b: &Board, s: &RoundStart, m: Move| outcomes_after(b, s, &m, 0..1, 1, &[])[0].total;
+        // one card thrown: 7 held and 3 drawn; five thrown: 3 and 3; two cards left in the deck
+        assert_eq!(total(&b, &round(1, 1, 30), Move::Discard(vec![0])), kings(10));
+        assert_eq!(total(&b, &round(1, 1, 30), Move::Discard(vec![0, 1, 2, 3, 4])), kings(6));
+        assert_eq!(total(&b, &round(1, 1, 2), Move::Discard(vec![0])), kings(9));
+        // five played: a hand of 6 next
+        let first = score::score(&b, &[king; 5], &[king; 3], &mut Unlucky, false).score;
+        let after = total(&b, &round(2, 0, 30), Move::Play(vec![0, 1, 2, 3, 4]));
+        let mut second = b.clone();
+        second.hands_left = 1;
+        assert!((after - first - best_play(&second, &[king; 6]).unwrap().mean).abs() < 1e-6 * after, "{after}");
+        // a fresh round is dealt its hand size, then each of the player's own plays draws 3
+        let fresh = RoundStart { hand: vec![], fresh: true, blind: "bl_serpent".into(), ..round(3, 0, 38) };
+        let (mut held, mut sum) = (8, 0.0);
+        for _ in 0..3 {
+            let p = best_play(&b, &vec![king; held]).unwrap();
+            sum += p.mean;
+            held = held + 3 - p.cards.len();
+        }
+        assert!((round_results(&b, &fresh, 0..1, 1)[0].total - sum).abs() < 1e-6 * sum, "{sum}");
+        // the player's own first move is dealt the same cards as that move given (`outcomes_played`)
+        let mixed = sample_board(&["j_joker", "j_jolly"]);
+        let mixed = Board { blind: b.blind.clone(), ..mixed };
+        let hand = Card::parse_list("AS KH JD 9C 7S 5D 4H 2C").unwrap();
+        let deck: Vec<Card> = standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.same_kind(c))).collect();
+        let start = RoundStart { hand: hand.clone(), deck: deck.clone(), hand_size: 8, hands: 2, discards: 1, scored: 0.0, target: 900.0, fresh: false, ..Default::default() };
+        let Action::Discard(own) = decide(&mixed, &hand, &deck, 2, 1, 900.0, 8) else { panic!("it digs") };
+        let totals = |o: Vec<Outcome>| o.iter().map(|o| o.total).collect::<Vec<_>>();
+        assert_eq!(totals(outcomes_played(&mixed, &start, 0..20, 3, &[])), totals(outcomes_after(&mixed, &start, &Move::Discard(own), 0..20, 3, &[])));
+        // disabled (Chicot, Luchador): back to the hand size
+        let mut off = b.clone();
+        off.blind.disabled = true;
+        assert_eq!(total(&off, &round(1, 1, 30), Move::Discard(vec![0, 1, 2, 3, 4])), kings(8));
+    }
+
+    #[test]
+    fn at_the_serpent_the_player_throws_one_card_at_a_time() {
+        // Three cards come however many are thrown or played, so a dig throws one card, a junk
+        // hand is one card and a play isn't topped up; each dig sees 3 cards, and a later hand is
+        // made of the cards the ones before leave. Fails where any of them counts on a refill
+        let hand = Card::parse_list("AS AH 7D 5C 3H 9S KC 2D").unwrap();
+        let b = sample_board(&["j_joker"]);
+        let mut serpent = b.clone();
+        serpent.blind.key = "bl_serpent".into();
+        assert_eq!(with_fillers(&b, &hand, &[0, 1]).len(), 5);
+        assert_eq!(with_fillers(&serpent, &hand, &[0, 1]), vec![0, 1]);
+        let digs = |b: &Board| [1, 0].map(|discards| dig_for(&HandParts::new(b, &hand), &[0, 1], &[], discards).unwrap().0);
+        assert_eq!(digs(&b).map(|d| d.len()), [5, 5]);
+        assert_eq!(digs(&serpent), [vec![7], vec![7]], "the 2 of Diamonds alone");
+        assert_eq!(fallback_toss(&HandParts::new(&serpent, &hand), &[0, 1], &[]), vec![7]);
+        // one card away, 5 fits in a pile of 44: 3 cards a dig, not 4
+        let deck = standard_deck();
+        let one = Aim { family: None, hand: HandType::Straight, keep: (0..4).collect(), groups: vec![(deck[..5].to_vec(), 1)] };
+        assert_eq!(aim_odds(&one, 44, 8, 2, Some(3)), draw_odds(&[(5, 1)], 44, 6));
+        assert_eq!(aim_odds(&one, 44, 8, 2, None), draw_odds(&[(5, 1)], 44, 8));
+        // playing on: the Pair of Aces once, then what's left makes King high and 9 high
+        let pair = best_play(&serpent, &hand).unwrap();
+        let on = |b: &Board| playing_on(b, &hand, &best_play(b, &hand).unwrap(), 3);
+        assert!((on(&b) - 3.0 * pair.mean).abs() < 1e-9);
+        let high = |cards: &str| best_play(&serpent, &Card::parse_list(cards).unwrap()).unwrap().mean;
+        assert!((on(&serpent) - pair.mean - high("KC") - high("9S")).abs() < 1e-9, "{}", on(&serpent));
+    }
+
+    #[test]
+    fn at_the_serpent_a_discard_that_would_cost_the_best_hand_isnt_made() {
+        // Blackboard triples Mult while every card held is a Spade or a Club: a Pair of Aces (levelled,
+        // so nothing beats a Pair) played with the three red cards holds three black ones. A discard draws
+        // three more, most often a red one too many to play along, and the x3 is gone: the player
+        // plays. With a Joker in its place nothing reads the cards held, and it digs. Fails without
+        // `dig_shrinks`
+        let hand = Card::parse_list("AS AC 9H 7D 5H KC TS 8C").unwrap();
+        let deck: Vec<Card> = standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.same_kind(c))).collect();
+        let act = |key: &str| {
+            let mut b = sample_board(&[key]);
+            b.blind.key = "bl_serpent".into();
+            b.levels[HandType::Pair as usize].mult = 500.0;
+            decide(&b, &hand, &deck, 4, 2, 1e9, 8)
+        };
+        let (black, joker) = (act("j_blackboard"), act("j_joker"));
+        assert!(matches!(&black, Action::Play(v, false) if (0..5).all(|i| v.contains(&i))), "{black:?}");
+        assert!(matches!(&joker, Action::Discard(v) if v.len() == 1), "{joker:?}");
+    }
+
+    #[test]
+    fn a_big_hand_at_the_serpent_lists_the_one_card_digs() {
+        // The moves of a hand of more than 12 cards come from its structure: under The Serpent
+        // every card alone, played or discarded, is among them, as each draws 3 like any other move.
+        // Fails where only the 5-card digs are listed
+        let hand = Card::parse_list("AS AH KS KH 9C 9D 7S 6H 5C 4D 3S 2H QC").unwrap();
+        assert!(hand.len() > ALL_MOVES_MAX);
+        let mut b = sample_board(&["j_joker"]);
+        let singles = |b: &Board| {
+            let m = big_hand_moves(b, std::slice::from_ref(&hand), &standard_deck(), 3);
+            (0..hand.len()).filter(|&i| m.contains(&Move::Discard(vec![i])) && m.contains(&Move::Play(vec![i]))).count()
+        };
+        assert_eq!(singles(&b), 0);
+        b.blind.key = "bl_serpent".into();
+        assert_eq!(singles(&b), hand.len());
     }
 
     #[test]

@@ -5340,20 +5340,28 @@ const CYCLE_NOTE: &str = "Loyalty Card's ×4 is read from its count in the blind
 
 /// Whether one of these rounds is played with a hand too big for `sim::tries_every`: the hand
 /// size it starts with (`Board::at_blind_set`, under each boss it can be), with `juggle` Juggle
-/// Tags (those held, and those a skip gives) where it isn't being played yet
+/// Tags (those held, and those a skip gives) where it isn't being played yet; under The Serpent,
+/// where a card thrown or played alone draws 3 (`score::fixed_draw`), what every move but the
+/// last can grow it to, from the cards held once it's being played (not where it's only one of the
+/// bosses the next ante can draw)
 fn starts_big(base: &Board, specs: &[Spec], juggle: i64) -> bool {
-    let big = |b: &Board, size: i64| !sim::tries_every(b, size.max(0) as usize);
+    // `size` cards at first, the round's hands and discards as in `s`
+    let big = |b: &Board, size: i64, s: &RoundStart, known: bool| {
+        let grown = crate::engine::score::fixed_draw(b).filter(|_| known).map_or(0, |n| (n as i64 - 1) * (s.discards + s.hands - 1).max(0));
+        !sim::tries_every(b, (size + grown).max(0) as usize)
+    };
     specs.iter().any(|x| {
         if x.in_progress() {
-            return big(base, x.start.hand_size);
+            let size = if crate::engine::score::fixed_draw(base).is_some() { x.start.hand.len() as i64 } else { x.start.hand_size };
+            return big(base, size, &x.start, true);
         }
-        let under = |blind: &str| {
+        let under = |blind: &str, known: bool| {
             let (b, s) = base.at_blind_set(&RoundStart { juggle, blind: blind.to_string(), pool: None, ..x.start.clone() });
-            big(&b, s.hand_size)
+            big(&b, s.hand_size, &s, known)
         };
         match x.start.pool.as_deref() {
-            Some(pool) if !pool.is_empty() => pool.iter().any(|(k, _)| under(k)),
-            _ => under(&x.start.blind),
+            Some(pool) if !pool.is_empty() => pool.iter().any(|(k, _)| under(k, false)),
+            _ => under(&x.start.blind, true),
         }
     })
 }
@@ -5569,7 +5577,6 @@ fn unmodelled_boss(key: &str) -> Option<String> {
     let s = match key {
         // in the round's outcome, not in the simulated player's choices: gap 15
         "bl_tooth" => "The Tooth in the simulated player's choices (its money is in the outcome)",
-        "bl_serpent" => "The Serpent's 3-card draws",
         // the save's cards played this ante are debuffed; the blinds before it aren't played first
         "bl_pillar" => "The Pillar's debuffs on the cards this ante's blinds before it will still play",
         // the simulated rounds sell the player's pick, by points (`sim` `leaf_sale`); Best play
@@ -16044,7 +16051,9 @@ mod tests {
         // engine's press-play step), so nothing is said
         assert!(unmodelled_boss("bl_tooth").is_some_and(|s| s.contains("choices") && s.contains("outcome")));
         assert!(unmodelled_boss("bl_hook").is_none());
-        assert!(unmodelled_boss("bl_serpent").is_some());
+        // The Serpent's 3-card draws are in the round and in the player's digs: nothing to say
+        assert!(unmodelled_boss("bl_serpent").is_none());
+        assert_eq!(pool_unmodelled(&[("bl_serpent".into(), 1.0), ("bl_wall".into(), 1.0)]), None);
     }
 
     #[test]
@@ -16240,7 +16249,8 @@ mod tests {
         // The note on hands of more than 16 cards (14 where every card can count: The Psychic, a
         // Half Joker held) shows where a round ahead is played with one, by
         // its hand size and the Juggle Tags held or given by a skip (+3 each; The Manacle takes
-        // one card), at a Big Blind select whose skip gives two
+        // one card; at The Serpent the 3 discards and the 3 hands before the last add 2 each), at a
+        // Big Blind select whose skip gives two
         let mut r = shop_run(&[("j_joker", None, None)], &[]);
         r.screen = crate::save::Screen::BlindSelect;
         r.shop = None;
@@ -16255,6 +16265,19 @@ mod tests {
         assert!(!big(11, "bl_hook", 1) && big(11, "bl_hook", 2) && big(17, "bl_hook", 0) && !big(16, "bl_hook", 0));
         assert!(!big(17, "bl_manacle", 0) && big(18, "bl_manacle", 0) && big(12, "bl_manacle", 2));
         assert!(!big(14, "bl_psychic", 0) && big(15, "bl_psychic", 0) && !big(15, "bl_hook", 0));
+        assert_eq!((r.round_hands, r.round_discards), (4, 3));
+        assert!(!big(4, "bl_serpent", 0) && big(5, "bl_serpent", 0) && !big(5, "bl_hook", 0));
+        // in the blind, from the cards held: 3 hands and 1 discard left add 6 to 11 cards, not to 10
+        // (nor to the hand size)
+        let mut serpent = Board::from_run(&r, GameData::bundled());
+        serpent.blind.key = "bl_serpent".into();
+        let playing = |held: usize| {
+            let mut x = upcoming_spec(&r.blinds[2], &r, &r.draw_pile, 0);
+            x.start = RoundStart { hand: r.draw_pile[..held].to_vec(), hand_size: 8, hands: 3, discards: 1, fresh: false, ..x.start.clone() };
+            assert!(x.in_progress());
+            starts_big(&serpent, &[x], 0)
+        };
+        assert!(!playing(10) && playing(11));
         let half = Board::from_run(&shop_run(&[("j_half", None, None)], &[]), GameData::bundled());
         assert!(!sim::tries_every(&half, 15) && sim::tries_every(&half, 14));
         r.hand_size = 11;

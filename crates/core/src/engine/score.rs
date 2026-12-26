@@ -2275,6 +2275,20 @@ pub fn hook_takes(b: &Board, held: usize) -> usize {
     if b.blind.active("bl_hook") { held.min(2) } else { 0 }
 }
 
+/// How many cards the draw after a play or a discard brings, whatever the hand holds (state_events.lua
+/// `G.FUNCS.draw_from_deck_to_hand`): The Serpent's 3 once a hand was played or a discard used this
+/// round (so not its first deal), unless disabled; none: the draw fills the hand to its size
+/// (`refilled`)
+pub fn fixed_draw(b: &Board) -> Option<usize> {
+    b.blind.active("bl_serpent").then_some(3)
+}
+
+/// How many cards the draw after a play or a discard fills a hand of `held` cards to, as far as the
+/// deck goes: its `size`, or `fixed_draw` more than it holds, past its size too
+pub fn refilled(b: &Board, held: usize, size: usize) -> usize {
+    fixed_draw(b).map_or(size, |n| held + n)
+}
+
 /// Every set of `hook_takes` held cards of `n` (indices, ascending), each as likely as the game's
 /// pick; none without a press-play discard
 pub fn hook_sets(b: &Board, n: usize) -> Vec<Vec<usize>> {

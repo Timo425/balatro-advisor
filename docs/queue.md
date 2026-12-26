@@ -435,24 +435,6 @@ What's wrong: a hand of your most played type sets your money to $0 (blind.lua `
 
 Done = the money The Ox takes is counted where the shop and the hand are chosen, or closed with the numbers.
 
-## The Serpent draws 3 cards after every play or discard: the advice plays it as if the hand refilled (gap 15)
-
-Where: any
-
-_In play: at The Serpent the page says to throw 5 cards, 3 come back, and a few moves later the hand is 5 or 6 cards wide with nothing to play. A strong player throws or plays one card there and holds more than before._
-
-Worth: about 1 win in 7 of the boards that meet it: on the 7 in the three Gold batches (412d099, cd39904, 27ad520; 3 of the 25 seeds) the advice showed 4.5 wins; with the game's draw today's play wins about 2.2 (they won 2), and moves weighed on futures that know the draw 3.3 (docs/design-history.md H124). It can come from Ante 5 on, about 1 boss in 18 an ante. The shops before it are misled too: a board shown at 82% stood at about 25%, and that run died with $37 unspent.
-
-What's wrong: state_events.lua `G.FUNCS.draw_from_deck_to_hand` draws exactly 3 (or what the deck has) once a hand was played or a discard used, whatever the hand holds, under its size or over it; the first deal is a normal one. The simulated round fills the hand to its size (`sim.rs` `draw`, called in `play_round` after a play and a discard, and through `RoundStart::first_fill` after the first move of `round_after`), so the shown chance, the shops' read of this boss and of the next ante's mix, and Best play's race all count cards that never come.
-
-1. The draw as the game makes it, in both places: this alone gives Best play's race the right futures (the scratch: the fixtures repo's `reviews/boss-fit-2026-12-25/deeper/scratch.patch`, `redraw_to`). Check it against the game's own steps (the parity tier). A hand over its size: what reads `hand_size` as the cards held (`ALL_MOVES_MAX`, the big-hand moves).
-2. Then what the simulated player's own estimates count on a refill: the digs' odds (`aims`, `chase`), later hands (`playing_on`). Only if the player bench on boards at The Serpent shows it leaves points.
-3. `unmodelled_boss` and `pool_unmodelled` stop naming it. Fixtures: the owner's three (2BTAA2XK Ante 6, where one discarded card took the hand from 8 to 10; LK1JWUX3 Ante 7; Q84UC3NR Ante 5) have their hands saved; the bots' folders hold only the blind select.
-
-Test level: docs/workflow.md step 4; the history check on `BAV_HOLDS=bl_serpent` (3 of the owner's runs met it).
-
-Done = the simulated round draws as the game does there, the 7 boards' shown chance near what the bench plays, Best play judged better or level on them.
-
 ## Crimson Heart: the joker it has disabled stays disabled for the whole simulated round (gap 15)
 
 Where: any
@@ -1007,7 +989,7 @@ Worth: small. The Meteor Tag's two hands differ on 3 of 29 saved blind selects t
 2. H90 says 2 of the 12 moved hands were judged better, by H89's judge at the picks' own seed. By H91's (seeds 44 and 45, on 20a43c7) EH6FFRAK a3-r6 is a tie (−0.01% and −0.04%, ± 0.04%) and FHEJG3QR a2-r4 (1791730248027) unclear (−0.35% and +1.83%, ± 0.00%); all 12 read 0 better, 0 worse, 3 tied, 9 unclear. So the hands in a blind show no gain and no harm; what stands for the change is its reason (a boss is met once) and one open pack (F67C37FV a7-r18, +0.044 ± 0.015). Say so in H90.
 3. H90's $60 row (5.42 levels, 23,653; 5.30, 23,267 after $10) is off by its probe, which kept the $22 board's walk: 5.52, 23,963 and 5.40, 23,575, still ×0.984.
 4. The style outlook (`archetype_outlook`) compares styles two antes ahead but takes yours from `hand_mix`, this ante's boss with its rule. The page no longer shows it; an LLM player's text does (`tools/agent_play.py`, "(yours)"). Give it `run_mix`, or drop the mark.
-5. `run_mix` plays 200 rounds that repeat `hand_mix`'s where the boss changes nothing (118 of 854 scanned shops, 76 of them at The Tooth, The Serpent, The Ox and final bosses): reuse it there if it stays one line.
+5. `run_mix` plays 200 rounds that repeat `hand_mix`'s where the boss changes nothing (118 of 854 scanned shops, 76 of them at The Tooth, The Serpent, The Ox and final bosses; The Serpent changes the round since H127, so its share no longer counts): reuse it there if it stays one line.
 
 Test level 1, the advice unchanged (snapshot). Done = 1 pinned by a test that fails on one hand, 2 and 3 in H90, 4 and 5 done or dropped.
 
@@ -1488,6 +1470,20 @@ Worth: 17 of the owner's 2,347 in-blind states, 2 with the Leaf still to lift; o
 Racing each sale inside every simulated round (`sim::leaf_choice`) costs about 6 × 32 rounds a decision where the pace costs 9 × 6 paces: not affordable as it stands. Measure how often a round meets the sale with every joker kept, find a shape that fits (once per start, cached), then prove it by step 4 and the player bench.
 
 Done = the sale chosen by the round's measure, or the cost recorded in gap 15.
+
+## What's left of gap 15: the simulated player at The Serpent
+
+Where: any (step 3's 30 s limit: a check on the main PC)
+
+_In play: at The Serpent the page's chance can read low for a board that wins by a fair hand each time (Pairs, Flushes), and with 3 or 4 discards its answer can take past the 30 s limit._
+
+Worth: The Serpent is about 1 boss in 18 an ante from Ante 5; the owner's runs met it 4 times in 53. The oracle wins 11 to 20 points more than the player on the bench's 4-hand boards there, 6 and 8 on two of BLZMQ7NJ's (100 rounds, ±4 to 5). How far a pick moves: not measured. The numbers and what was tried: docs/design-history.md H127; the scratch code: the fixtures repo's `reviews/serpent-2026-12-25/` (`knobs.patch`, `knobs2.patch`).
+
+1. **Play on or build one big hand.** The pace there (`playing_out`) counts later hands from the cards left, so it digs too long on boards that win by a fair hand each time (made Pairs board: 15% against 49% with the old pace). Comparing the lines (play now, or one, two or three single cards first, each over 4 draws: `junk_first`) won +1.2 ± 0.4 on 45 saved boards and +7.5 ± 0.5 on 36 made ones, for 6 times the round's time: find it cheaper (a plan kept for the rest of the round, fewer searches of the grown hand).
+2. **How many cards to throw.** One is best unless the score reads the cards held (Blackboard: five won back 6 to 12 points on three saved boards, lost 11 on BAVANG19's Ante 6) or the cards thrown (Castle, Hit the Road, Ramen). `dig_shrinks` looks one hand ahead only.
+3. **Time.** With 3 or 4 discards 2BTAA2XK's first hand there and BLZMQ7NJ's of 12 cards take about 3 times as long as before, 2BTAA2XK's first shop of that ante 1.6 times (92 to 147 s on a cloud VM): time them on the main PC with the page's limit, and see whether the picks at the limit hold. Which part costs it isn't measured: time the old pace (`playing_on`'s) against `playing_out` on both first, as `playing_out` is worth only about 1 point.
+
+Done = the player's gap to the oracle there near its usual one at no more than today's time, or recorded in gap 15 as not worth it.
 
 ## What's left of gap 15: The Pillar's cost read per card, and the simulated player steered by it
 

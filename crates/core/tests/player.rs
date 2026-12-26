@@ -52,6 +52,11 @@ const BOARDS: &[(&str, &[&str], bool, &str)] = &[
     ("pairs_mouth", &["j_jolly", "j_duo", "j_sly"], false, "bl_mouth"),
     ("flush_mouth", &["j_droll", "j_tribe", "j_crafty"], false, "bl_mouth"),
     ("memory_mouth", &["j_card_sharp", "j_acrobat", "j_obelisk"], false, "bl_mouth"),
+    // the boss that draws 3 cards after every play or discard (state_events.lua
+    // `G.FUNCS.draw_from_deck_to_hand`)
+    ("pairs_serpent", &["j_jolly", "j_duo", "j_sly"], false, "bl_serpent"),
+    ("flush_serpent", &["j_droll", "j_tribe", "j_crafty"], false, "bl_serpent"),
+    ("growers_serpent", &["j_green_joker", "j_ride_the_bus", "j_runner"], false, "bl_serpent"),
 ];
 
 /// A deck as a run has it by Ante 3 or 4: the standard 52 with these cards changed (Bonus 3s,
@@ -186,6 +191,17 @@ const TARGETS: &[(&str, f64)] = &[
     ("memory_mouth_4h3d", 1376.0),
     ("memory_mouth_4h1d", 1164.0),
     ("memory_mouth_1h3d", 972.0),
+    // the boards added 2026-12-25 (The Serpent): the half points of the first player that digs one
+    // card at a time there
+    ("pairs_serpent_4h3d", 9392.0),
+    ("pairs_serpent_4h1d", 6289.0),
+    ("pairs_serpent_1h3d", 3264.0),
+    ("flush_serpent_4h3d", 12580.0),
+    ("flush_serpent_4h1d", 8418.0),
+    ("flush_serpent_1h3d", 4396.0),
+    ("growers_serpent_4h3d", 2236.0),
+    ("growers_serpent_4h1d", 1519.0),
+    ("growers_serpent_1h3d", 510.0),
 ];
 
 /// Each board's rounds; a board without a target yet gets 0 (`player_targets` finds it). The

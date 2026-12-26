@@ -240,10 +240,13 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
   - [H1](#h1) 2026-10-11 (gap 1): the search budget halves the moves instead of
     cutting to 48.
 - *Bosses and the round's start:*
+  - [H127](#h127) 2026-12-26 (gap 15): The Serpent's 3 cards after every play or discard are in the
+    simulated round, and the player digs one card at a time there: with the game's draw the boards
+    that met it win about twice as often as the old play did, about as often as the page showed.
   - [H124](#h124) 2026-12-25 (gaps 15, 28): a strong board that draws the one boss it can't beat is
-    rare (8 of 259 antes; 3 of the 45 deaths from Ante 2 on, 6 by a looser cut) and 5 of the 8 got through: left as it is. Two
-    faults in how bosses are read are cards: The Serpent's 3-card draws (shown at about twice what the boards were worth), Crimson
-    Heart read at 0%. A third, the bosses the bot has met still in the next ante's pool, is fixed.
+    rare (8 of 259 antes; 3 of the 45 deaths from Ante 2 on, 6 by a looser cut) and 5 of the 8 got through: left as it is. A
+    fault in how bosses are read is a card: Crimson Heart read at 0%. Two are fixed: The Serpent's 3-card draws (H127; shown at about
+    twice what the boards were worth as played then) and the bosses the bot has met still in the next ante's pool.
   - [H108](#h108) 2026-12-24 (gap 15): under The Hook Best play shows one card
     order good for whichever 2 cards it takes; before, the costliest pair's, up to 9% short on
     the owner's hands there.
@@ -4787,3 +4790,75 @@ reopen it in design.md.
   **Not shown:** that these skips win more runs. No judge reads skip verdicts, and H125 found a missed shop charged too little,
   which matters most for the closest two (BAVANG03 $28, BAVANG01 $12).
   The scripts and printouts: the fixtures repo's `reviews/skip-both-2026-12-25/`.
+
+### H127
+
+- **Done 2026-12-26** (gap 15; a cloud VM; measured on 27beb63): The Serpent draws exactly 3 cards after every play or
+  discard, whatever the hand holds (state_events.lua `G.FUNCS.draw_from_deck_to_hand`, once a hand
+  was played or a discard used). The simulated round filled the hand to its size, so the page showed
+  what a board wins on cards that never come, and Best play threw or played 5 cards and went on with 5 or 6.
+  In the owner's four runs there (2BTAA2XK, BLZMQ7NJ, LK1JWUX3, Q84UC3NR) the draw pile falls by 3 at
+  every step, and the owner often throws one card: 8 to 10, and 10 to 12, 12 and 14.
+  **The draw alone isn't enough:** the simulated player has to dig one card at a time too. Rounds from the
+  blind's start, 1,000 each, on the boards of H124 (jokers arranged as the advice does):
+
+  | board | shown before (hand refilled) | the game's draw, the old player | the game's draw, the new player |
+  |---|---|---|---|
+  | BAVANG05 Ante 5, Sonnet / Nano / the bot | 73 / 82 / 32% | 15 / 24 / 1% | 78 / 88 / 37% |
+  | BAVANG11 Ante 5, Sonnet | 54% | 6% | 51% |
+  | BAVANG03 Ante 7, Nano / the bot | 97 / 100% | 64 / 100% | 100 / 100% |
+  | older bot runs: BAVANG11, BAVANG05, BAVANG03 | 86, 75, 9% | 57, 17, 0% | 87, 72, 1% |
+  | the owner's: 2BTAA2XK, LK1JWUX3, Q84UC3NR | 99, 100, 21% | 90, 100, 6% | 100, 100, 18% |
+
+  So what the page showed was near what these boards can win, but not the way it told you to play them.
+  *Wider:* the last blind select saved of each seed and ante from Ante 5 to 7 (121 boards of 50 seeds, a few antes
+  from two runs; the owner's and the bot's), each put before The Serpent, 200 rounds: 55.1% with the old player, 66.6% with the
+  new. On the 60 of them not won or lost either way (4 to 96% with one of the two) 47.9% and 71.0%: 50
+  better by over 5 points, 4 worse, all with Blackboard (EH6FFRAK Ante 6, A7LD1T91 Antes 6 and 7, GA74B7U3 Ante 7: -5.5 to -10.5).
+  **Best play there:** on the owner's saved hands with The Serpent in the ante (58, `history_picks`) 15 picks moved, 14 of
+  the 19 at The Serpent, two of them one moment saved twice. Judged at two seeds (100 rounds a seed on 8 of the 14 moments, all
+  with big hands, 400 on the rest): 4 better, all BLZMQ7NJ's (one low card played alone where five were: +24 to +27%,
+  +5 to +6%, +5 to +8%; its Straight before a dig of three cards +16 to +20%), 4 ties, 6 unclear (every reading but one above 0), none
+  worse. The top pick moved in 1 of 37 shops before it (a board lost either
+  way; the judge can't play the new one).
+  **What the player does there,** and what each part is worth (paired, 1 standard error; "saved": 45 of
+  the wider boards, those undecided at first, so the wider table's gain is partly on boards the parts were chosen on; "made": the player bench's 18 joker sets, 4 hands with 3 or 1
+  discards, each at the score a one-card player wins half its rounds at):
+  - *One card a dig, no fillers in a play:* most of it (H124's 13 boards 41% to 67%). A junk hand is one
+    card too (+4.5 on the made boards).
+  - *Later hands made of the cards the ones before leave* (`playing_out`), not the same cards back each
+    hand. It suits boards that build to one big hand and costs those that win by a fair hand each time: against the
+    old pace (the switches 1063 and 35) 19 of the 36 made boards gain (Card Sharp with
+    Acrobat 42 to 68%, Green Joker 50 to 76%) and 10 lose over 5 points (Pairs with 1 discard 49 to 15%, Flushes 64 to 42%,
+    Four Fingers with Shortcut 51 to 22%); the made boards as a whole gain 1.0 ± 0.4. On the saved ones, with the next part in,
+    it wins 63.5% against the old pace's 62.6, the most lost 5 points (GA74B7U3's three antes), so it stays.
+    Tried in its place, without the next part: the 3 cards drawn counted too (saved -0.6 ± 0.5, made
+    -1.9 ± 0.5); once the discards are gone, on pace where the same hand each time would win (saved -0.9 ± 0.2, made
+    +2.4 ± 0.3) or halfway (-0.3 ± 0.1, +1.0 ± 0.2; with the next part -0.5 and +1.0).
+  - *3 cards a dig in a plan's odds:* +0.8 on the made boards, level on the saved, with that pace; worse with the old one.
+  - *No discard after which the best hand scores no more* (`dig_shrinks`): a bigger hand can score less (Blackboard with
+    a red card held, Green Joker's Mult for a discard). Saved +3.4 ± 0.3, nearly all on Blackboard boards (GA74B7U3 31 to 68%);
+    three with Ramen, which loses a little to each card thrown, lose 2 to 6 points. First
+    tried on every board, it kept Mystic Summit from its last discard; it comes after the burn now. It looks one
+    hand ahead: weighed over the rest of the round by that pace it won 2.0 ± 0.3 less (A2LFYPWG 89 to 39%), a tie counted as no loss
+    0.1 ± 0.05 less. *Five cards thrown where that hand scores more than after one:* saved +0.5 ± 0.1 (it wins back the Blackboard
+    boards above: A7LD1T91 32 to 44% and 91 to 97%, EH6FFRAK 83 to 90%; BAVANG19 Ante 6 59 to 48%), made -0.7 ± 0.1: not kept.
+  **Tried, not kept:** no dig past 12 cards in hand (saved -3.4 ± 0.3; past 12 for discards only, 7 to 12
+  points on BLZMQ7NJ); a discard always thrown first (level, 1.9 less on H124's); *the lines compared:* playing on now against one, two or
+  three junk cards first, each played out over 4 draws, wins +1.2 ± 0.4 on the saved boards and +7.5 ± 0.5 on the made
+  ones (without `dig_shrinks`), for 6 times the round's time: its cost is why it isn't in.
+  **How much is left:** the oracle, with the one-card moves among its own, wins 11 to 20 points more on the player
+  bench's new 4-hand boards at The Serpent (100 rounds, 16 futures, ±4 to 5) and 6 and 8 (±4) on two of BLZMQ7NJ's from a fresh round: more than
+  its usual lead (gap 6).
+  **Time.** The hand grows, and every search with it: a round there takes about three times the old player's.
+  Old against new, one run each on the VM (4 vCPUs, quiet): *with 4 or 3 discards* 2BTAA2XK's first hand there 29 to 94 s,
+  BLZMQ7NJ's of 12 cards 31 to 80 s; also what comes before the boss with 4 discards, as it plays those rounds: 2BTAA2XK's Big Blind hand 37 to 66 s,
+  its first shop of the ante 92 to 147 s. *With 2 or none:* a 14-card hand of BLZMQ7NJ's (1 discard left) 4.6 to 11.5 s, Q84UC3NR's first
+  hand 2.9 to 5.4 s, its shop before the boss 45 to 53 s, LK1JWUX3's hand and shop level. Whether the long ones end within the page's 30 s limit on the
+  main PC isn't known. The usual set, none of it in an ante with The Serpent: hands 26.6 to 26.1 s, shops 136.1 to 129.4 s.
+  **Elsewhere:** The Serpent is one of 17 or 18 bosses the next ante can draw from Ante 4 on. 47 of the 103 fixtures move in values, most by
+  under 10% of an option's rank, no top option and no Best play pick; shop_keep_unfaded_ramen, before The Serpent with 4 discards, reads the boss at 66%
+  where it read 33%. The same 47 on 01f6fb4, which draws the next ante's boss from those not met yet. The 144 judge shops weren't run.
+  Scripts, the parts as switches (`variants.patch`, `knobs.patch`) and outputs: the fixtures repo's `reviews/serpent-2026-12-25/`. which has a key to the
+  columns. The history and shop picks ran on slightly earlier code than the rest: since then only the oracle's
+  tie between two cards, the order of a big hand's moves and the big-hand note changed.

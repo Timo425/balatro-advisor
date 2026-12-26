@@ -633,6 +633,13 @@ struct Judged {
     state: Option<(Step, Result<Vec<Diff>, &'static str>)>,
 }
 
+/// The hand the game's draw after a play or a discard leaves, by how many cards it holds, against
+/// `score::refilled` (what the simulated rounds draw to) of the `held` cards on `board`
+fn drawn_to(board: &Board, before: &RunState, held: usize, after: &RunState) -> Option<Diff> {
+    let to = engine::score::refilled(board, held, before.round_hand_size().max(1) as usize).clamp(held, held + before.draw_pile.len());
+    (after.hand.len() != to).then(|| Diff { field: "cards.drawn_to".into(), what: format!("{to} / {}", after.hand.len()), known: None })
+}
+
 fn judge(job: &Job, ran: Ran, data: &GameData) -> Judged {
     let mut out = Judged { kind: job.kind(), name: name(&job.before), ..Default::default() };
     let (chips, h) = match ran {
@@ -738,7 +745,7 @@ fn judge(job: &Job, ran: Ran, data: &GameData) -> Judged {
             };
             let glass = hand.played.iter().any(|c| c.enhancement == Some(Enhancement::Glass));
             let boss = gap15(&board.blind.key, board.blind.disabled);
-            let d = lo
+            let mut d: Vec<Diff> = lo
                 .into_iter()
                 .map(|(field, what)| {
                     let rolled = nums(&what).is_some_and(|(x, y)| {
@@ -755,6 +762,7 @@ fn judge(job: &Job, ran: Ran, data: &GameData) -> Judged {
                     Diff { field, what, known }
                 })
                 .collect();
+            d.extend(drawn_to(&board, &b.0, hand.held.len() - hand.hooked.len(), &h.0));
             out.state = Some((Step::AfterHand, Ok(d)));
         }
         Action::Discard => {
@@ -765,7 +773,8 @@ fn judge(job: &Job, ran: Ran, data: &GameData) -> Judged {
             let mut e = board.clone();
             e.discard(&c);
             let boss = gap15(&board.blind.key, board.blind.disabled);
-            let d = board_diff(&e, &Board::from_run(&h.0, data), true).into_iter().map(|(field, what)| Diff { field, what, known: boss }).collect();
+            let mut d: Vec<Diff> = board_diff(&e, &Board::from_run(&h.0, data), true).into_iter().map(|(field, what)| Diff { field, what, known: boss }).collect();
+            d.extend(drawn_to(&board, &b.0, b.0.hand.len() - c.len(), &h.0));
             out.state = Some((Step::Discard, Ok(d)));
         }
         Action::SelectBlind => {

@@ -137,7 +137,7 @@ impl Carried {
     /// `Err`: a board this can't carry from hand to hand.
     fn set(run: &save::RunState, start: &sim::RoundStart, i: usize, seed: u64) -> Result<Carried, String> {
         let data = GameData::bundled();
-        if !run.consumables.is_empty() || start.hidden.is_some() || ["bl_hook", "bl_serpent", "bl_house", "bl_mark", "bl_wheel", "bl_fish", "bl_final_acorn", "bl_final_leaf", "bl_final_heart", "bl_final_bell"].contains(&start.blind.as_str()) {
+        if !run.consumables.is_empty() || start.hidden.is_some() || ["bl_hook", "bl_house", "bl_mark", "bl_wheel", "bl_fish", "bl_final_acorn", "bl_final_leaf", "bl_final_heart", "bl_final_bell"].contains(&start.blind.as_str()) {
             return Err("consumables or a boss not carried".into());
         }
         // `sim::round_results`' own stream (`sim::rng` draws once first, which deals another round)
@@ -287,7 +287,7 @@ impl Carried {
             let at = self.owned.iter().position(|c| *c == one[0]).unwrap_or_else(|| panic!("{} wasn't owned", gone.label()));
             self.owned.remove(at);
         }
-        self.draw(self.size);
+        self.draw(score::refilled(&self.b, self.hand.len(), self.size));
         self.write();
     }
 
@@ -300,7 +300,7 @@ impl Carried {
         if self.scored < self.target {
             let _ = self.b.after_hand(&o);
             self.r.discard_pile.extend(picked.into_iter().map(|c| Card { played_this_ante: true, ..c }));
-            self.draw(self.size);
+            self.draw(score::refilled(&self.b, self.hand.len(), self.size));
             self.write();
         }
         o.score
