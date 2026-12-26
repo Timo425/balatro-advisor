@@ -830,9 +830,14 @@ Where: any (the owner's face-down hands, `tools/timing.py`, the history check on
 
 _In play: a hand with face-down cards gets its advice about a sixth sooner, the pick the same._
 
-Worth: the cap at 3,200 rounds (8831a43) cost the owner's 32 face-down hands +15% and The Mark's slow state (7JR7ZTZ6 a7-r22) 84 → 97 s, for 1 pick moved (unclear); the timing set's hands paid +3%, and the 6 moments whose pick moved got a pick closer to the best (mean 0.69 points). Not measured: how many face-down races run past 1,024 rounds, and what a stop there would move.
+Worth: the cap at 3,200 rounds cost the owner's 32 face-down hands +15% (on ac6822c) and The Mark's slow state (7JR7ZTZ6 a7-r22, on 8831a43) 84 → 97 s, for 1 pick moved there (unclear on the old judge's 400 rounds; not read by the new one) and none on the slow state; the timing set's hands paid +3%, and the 6 moments whose pick moved got a pick closer to the best (mean 0.69 points). Not measured: how many face-down races run past 1,024 rounds, and what a stop there would move.
 
 What's wrong: the race spends the same rounds on near-ties whatever the hand, so the boards where a round costs most (face-down cards, gap 25) pay most for the depth. What it changes: a stop past 1,024 rounds tied to what a round costs or to how far apart the moves still in can be (a heuristic, labelled), first measured on the face-down hands both sides; the history check on `BAV_HOLDS=face_down` and the full sample, the reference on the moved picks. Kept only where no pick reads worse. Test level 1.
+
+_Added 2026-12-26 by the outside review of 63af0f1 (the fixtures repo's `reviews/63af0f1-outside-review-evidence/`), which would go back to 1,600:_
+- Compare the stop with plainly going back to 1,600. That gives up the 6 moved picks, which together read +0.74% ± 0.17 and +0.97% ± 0.18 better on the judge's own seeds: about 0.03% of a round a hand over the 129.
+- The search reference takes its rounds from `compare::MAX`, so it got slower with the cap (3 fixtures 54 → 88 s). Give it a constant of its own.
+- A weak lead: in 3 of the reference's listings (GA74B7U3 a5-r12, N2ELPHBR a4-r12, the fixture `blind_round_cap_near_tie_discard`) the best move had been cut by the race's budget (`SEARCH_BUDGET`) after 128 to 512 rounds, where no cap helps. On fresh rounds it read 1.1% ± 0.5, −1.0% ± 0.5 and 0.1% ± 0.3 better than the pick.
 
 ## What a play leaves Supernova, counted in Best play and judged by real growth
 
