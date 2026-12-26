@@ -466,6 +466,23 @@ Fix: read `round_resets.reroll_cost`, the old field where it's missing. Keep out
 
 Done = the shops ahead cost what the game asks, and every moved pick is explained.
 
+## Fix-forward after 4e40d92: a skip-or-play lead on exactly three wins reads as sure, and an LLM player is told a Boss Tag can't save the ante (gap 39)
+
+Where: any (`crates/core/src/advise.rs` `skip_slope`, `skip_verdict`, `SkipCompare::lost`; `advise/compare.rs` `over`; `tools/agent_play.py`, `tools/botrun.py`)
+
+Not beside the other skip cards. Item 2 before the next LLM batch: it's in the text the model reads.
+
+_In play: with the ante nearly lost, a lead that rests on three lucky rounds can read as sure._
+
+Worth: small. 1 and 3 weren't seen in the 80 or so saved blind selects read for H106; the rest weren't searched. 2: 9 of 264 blind selects in Nano's batch and 8 of 281 in Sonnet's had a tag not valued and both sides under 3%. 4: two of nine of the bot's spots near the line. Evidence: the fixtures repo's `reviews/4e40d92-outside-review-evidence/` (`synthesis.md`, `probes.txt`, `probe.patch`).
+
+1. With the side behind on exactly three wins, its fall is 0, `compare::over` sees no shared luck and sets the leader's fall against the other's rise on the same rounds, which nearly cancel. In the unit test's setup 3 wins in 100 read sure at any lead tried (×1.1 to ×3), 4 and 5 at none; a real blind select adds the next boss's rounds, so look first whether it happens there. Read how far they share their luck where one fall is cut off too, and start the test's loop at 3. `over` also ranks the shop's options: snapshot those, or fix it in `skip_slope`.
+2. `lost` is true where the tag isn't valued too, so `agent_play.py` says "not modelled (the ante is nearly lost either way)" for a Boss Tag, which would replace that boss. Set it only for a valued tag (the page checks that itself), or say it's without the tag.
+3. Playing's chance going up can turn "play" into "close": skipping at 0% with an Investment Tag, play at 1.9%, close at 4.1%, play at 6.5%. The skip still counts at the floor, times all that comes after the ante. Where only playing has a chance of its own, say play, whether skipping is ahead or playing leads by too little to be sure. Look at the mirror case, only skipping with a chance, at the same time.
+4. The line is three wins in the rounds: 3% for the bot, 1% on the page, so the bot plays two spots the page skips. Try reading a blind select under the line again at 300 rounds; keep it if its time on a run is small.
+
+Test level 1. Done = a test for each of 1 to 3 that fails today, 4 done or dropped with its time.
+
 ## What's left of gap 39: one measure with the shop ranking, the Big Blind's multiplier, the board the Small leaves, an unvalued tag's skip, leaving shops in every walk
 
 Where: any (the owner's saved blind selects and shops)
