@@ -98,11 +98,8 @@ What still holds:
   shop judge cards (`shop_playon.rs`). Others may share a file, not a function: read the claims' `changes:`.
 - Advice changes land on each other often: rebase before the final checks and run the before side on that
   base. A card that measures first doesn't need this until it finds something.
-- **The bot's benchmark:** no rerun. The last batch, 412d099, won 4 of 25 (mean ante 5.76); of its 7
-  shortest seeds 1 played differently on 602081d. A new batch is worth its hours once the advice cards
-  claimed on 2026-12-24 have landed; first install the patched `buy` (parked: "The bot's patched `buy` on
-  the main PC"). Read it as a new baseline: it also has the bot's card-order fix (89a30d6), and 3 of
-  412d099's lost runs died on a hand played in the wrong order.
+- **The bot's benchmark:** a new batch plays at e5a7232 since 2026-12-26, on Colab alone, with the patched `buy`. Read it as a new
+  baseline: it also has the bot's card-order fix (89a30d6), and 3 of 412d099's lost runs died on a hand played in the wrong order.
 - **Old batches can read wrong:** botrun reuses a run's folder, so 67 of 277 rows in `bot/runs.jsonl`
   point at folders gone or reused.
 - **Not the bot's benchmark:** the LLM runs, 01b59e6's BAVANG23 runs with copy jokers added, a8cc104's and
@@ -152,7 +149,9 @@ What there is: `tools/botrun.py --strategy agent` with `tools/agent_play.py`: a 
 
 Where it stands:
 - *5 Nano at high, 25 seeds, cd39904:* 2 won, mean ante 5.36, beside the bot's 4 and 5.76: no difference 25 seeds can tell. It skipped 41 of 122 blinds the advice called "close" or "not modelled", which the bot plays: a lead for step 1. No more of Nano.
-- *Sonnet 5.5 at high, 27ad520, now playing* on the owner's word: the main PC alone (`--colab none`), on the secondary account; it goes on only from a chat on that account. To let Colab join: stop `bench_split.py` by its PID (the run in play goes on), then `python3 tools/bench_split.py --agent-model claude-sonnet-5-5 --colab v5e --max-units 120` (v5e as the analysis is nearly all of a run's time; the default 40 units would end the machines early).
+- *Sonnet 5.5 at high, 25 seeds, 27ad520:* 4 won, mean ante 5.80; in the vault note.
+- *Opus 5.6 at high, next:* one seed, then the 25, on the owner's word once the bot's batch is done, on Colab alone (`--colab-only`), from
+  a chat on the secondary account.
 - *For a local chat to copy into the vault's LLM table:* BAVANG02, Haiku 5.5 at high, the advice's view, cloud session, lost at Ante 3 (The Needle), never ran `whatif`; its numbers: the fixtures' `bot-cloud/agent-haiku-high-cloud-17d6d15/runs.jsonl`.
 
 Worth: a lead and no more, two runs on one seed. BAVANG02, 5 Flash at high: with the advice's numbers Ante 6 (70 minutes, about EUR 0.65), in the game view Ante 3; the bot alone Ante 2-3 in all ten runs. A 25-seed batch at 5 Flash: about 25 hours of the main PC and EUR 16.
@@ -634,20 +633,6 @@ Where: any (the text and `cargo test`)
 Worth: no pick moves. The owner held him in 147 of 2,105 saved shops (12 of 53 runs), and nothing says the advice reads him as never breaking (H104).
 
 A few words in the long run's assumptions (`long_text` in `crates/core/src/advise.rs`), shown when you hold him or he is on offer without the perishable sticker. Do it with the next change to that text, not in a chat of its own.
-
-## The bot's patched `buy` on the main PC: a Negative joker into full slots
-
-Where: local (the main PC's own bot setup: BotMods and the native one)
-
-_In play: nothing on the page. The bot buys a Negative joker with a full row, as the game lets you._
-
-Worth: 4 jokers the advice ranked first, in 3 of the 412d099 batch's 25 runs, were refused; the LLM batch meets it too (BAVANG10).
-
-Cloud sessions have it since 2026-12-24 (`Timo425/balatro-game`'s `native-bot.tar.gz`: only BalatroBot's `buy.lua`, its joker slot check, differs). With no batch running:
-1. The native setup's `BotMods` is a link to the Steam one (check with `readlink -f`): one copy. Back up its `Balatrobot/src/lua/endpoints/buy.lua` as `buy.lua.bak`, `diff` it with the archive's, copy the archive's over it. `tools/colab_run.py` sends it on to the rented machines.
-2. The Windows laptop's `BotMods` the same way, when the bot next plays there.
-
-Done = `tools/livecheck.py ~/.local/share/balatro-advisor/bot/shops/BAVANG23-8/a4-r6-027-shop.jkr` buys the Negative Photograph with 5 of 5 slots full.
 
 ## What's left of gap 32
 

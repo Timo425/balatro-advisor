@@ -87,7 +87,8 @@ Profile 3 is put back afterwards; the game takes one bot at a time, so it stops 
 of seeds, the longest first, each machine taking the next when it is free, each run home as it ends and a lost
 one handed out again. `--pilot BAVANG15` plays a seed on every machine and compares the runs move by move;
 `--status` shows where a batch stands; the same command resumes a cut one; `--drain-colab` beside a running batch lets
-its Colab machines end their seeds and stops them, while this PC plays on (so does resuming it with `--colab none`). `--agent-model
+its Colab machines end their seeds and stops them, while this PC plays on (so does resuming it with `--colab none`). `--colab-only` starts no seed on
+this PC. `--agent-model
 mistral-5-0-nano` has an LLM choose over the advice instead of the bot, a batch of its own (`llm-gold-...`)
 that never counts as the bot's, on the high-RAM CPU machines unless `--colab` says otherwise. When the model can't be
 reached (allowance, network), the seeds wait 15 minutes at a time and the batch stops after 8 such waits with no run

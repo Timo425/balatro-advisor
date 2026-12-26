@@ -96,3 +96,4 @@ A chat adds its card's title here in the commit that finishes it.
 - The Serpent draws 3 cards after every play or discard: the advice plays it as if the hand refilled (gap 15)
 - The huge hands timed at the page's 30 s on a main PC
 - Fix-forward after 412d099: on a full row, a skip tag's joker counts the joker you'd keep (gap 21)
+- The bot's patched `buy` on the main PC: a Negative joker into full slots
