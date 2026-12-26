@@ -4928,7 +4928,8 @@ reopen it in design.md.
     that joker it may do more: low ("What's left of a skip tag's jokers", (i)). Any joker under 3 wins adds only its edition there, and so does a Negative with
     no joker you can sell, each as the same typical find. The Negative's reading
     there rests on the unit tests: on the saved selects it moved one, by half a point (BAVANG03 Ante 4, 98.4 to 97.9%), the rest being sure or lost at the boss.
-  - One joker of yours is committed as the sale (the weakest by the shop's measure now), though you'd see the tag's joker first: low, as for Judgement.
+  - A joker read by the pool's quick screen replaces your weakest by the shop's measure now, though you'd see the tag's joker first: low, as for
+    Judgement. The 12 simulated in full each replace the one best for them, but their edition's and rent's multipliers are measured in the weakest's place.
   - Where one of yours is gone by Ante 8, the tag's joker is read in the place it leaves and your weakest kept, though taking it in the next shop
     sells your weakest: not charged, as for a shop's joker there ((ab) of gap 17's card). A place comes free on 36 of the 67 full rows above, but only 7 leave
     something uncharged (on 15 the weakest is itself the one gone, on 8 the joker is a Negative, on 6 the projection lets the weakest go); none of the 7 says skip.
@@ -4936,4 +4937,7 @@ reopen it in design.md.
     full row holds a typical find past the slots").
   - A shop joker that already has an edition is passed over by an edition tag (tag.lua `Tag:apply_to_run`; 4 in 100, `poll_edition`):
     said, not modelled.
-  Scripts and printouts: the fixtures repo's `reviews/full-row-tags-2026-12-26/`.
+  - The outside review (2026-12-26): a Negative is still misread in two cases, neither moving a verdict on 28 saved selects: at the boss where
+    the joker its place is read in changes the hand size or discards (Juggler, Stuntman), by Ante 8 beside a joker that counts jokers
+    (Abstract Joker: ×1.25 for ×1.42 to ×1.52). On the queue: "Fix-forward after 7f53362".
+  Scripts and printouts: the fixtures repo's `reviews/full-row-tags-2026-12-26/`, `reviews/7f53362-outside-review-evidence/`.

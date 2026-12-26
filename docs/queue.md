@@ -930,6 +930,23 @@ Worth: (h) is the largest. At most, skip over play rises ×1.01 in the median of
 
 Test level 1: snapshots, the owner's joker-tag selects old against new (docs/design-history.md H99).
 
+## Fix-forward after 7f53362: a Negative Tag read wrong beside a Juggler or an Abstract Joker you own (gap 21)
+
+Where: any (`crates/core/src/advise.rs`: skip-or-play's `scores_there`, `edition_now`, the Buffoon Tag; `value.rs`: `finds_score`)
+
+Not beside "What's left of a skip tag's jokers" or "Your board's baseline on a full row holds a typical find past the slots".
+
+_In play: with every joker slot full, skipping for a Negative Tag looks a little worse than it is when you own an Abstract Joker, or when the joker you'd sell is a Juggler._
+
+Worth: small on saved games. 55 saved selects (12 the owner's) have a Negative Tag, on offer or held, on a full row with a joker to sell. On the 25 of them run with both fixes no verdict moves: item 1 moves none, item 2 two, ×1.006 and ×1.011. On small made-up rows it's 6 points of the chance through the ante (item 1) and a first Negative's ×1.25 for ×1.52 By Ante 8 (item 2); a verdict turned by either: none seen. Report, runs and the fixes behind a switch: `reviews/7f53362-outside-review-evidence/`. Lines at 7f53362.
+
+1. `find_there` (advise.rs:4305) takes your joker off the board but not its hand size, hands and discards off the round, as `Ctx::odds` does for the pool's jokers: `apply_mods(&sp.start, &[], &[the joker])`. The same in `edition_now` (:4283) for a Foil, Holographic or Polychrome, where it is smaller (a Foil with Juggler 94.3% for 95.9%). Test: an eternal Joker and a Juggler in two slots, and a Stuntman (the other way).
+2. `finds_score(&[])` (value.rs:1826) puts a ×1 stand-in on the full row, and Abstract Joker, Swashbuckler and the like count it, so the first Negative doesn't get what it adds to them. Leave the option out instead of a blank one (`fill_later`). Test: `TagFinds::one_more` with Abstract Joker on the row, first and second Negative.
+3. A Buffoon Tag on a full row with nothing to sell still pays its picks' sale (:4412): two packs ×1.31 By Ante 8 for nothing, at $4. None of the 18 saved selects with such a row has the tag.
+4. `SKIP_NOTE` says "the one sale chosen before the joker is seen": true of the pool's quick screen only; the 12 jokers simulated in full each replace the one best for them (docs/design-history.md H128, "Left").
+
+Test level 1: the snapshot, and the 28 selects old against new. Done = 1 to 4 done.
+
 ## Fix-forward after 69fb3b5: a tag's rental read cheaper than a plain joker, four slow tests, a note on a joker with no place (gap 21)
 
 Where: any (`crates/core/src/advise.rs`: skip-or-play's `rent_long`, `offer_longs`, the tag tests; the bot's saved shops named below)
