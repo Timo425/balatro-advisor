@@ -1026,6 +1026,22 @@ Worth: small. Putting the debuffs back moved no shown chance and no Best play pi
 
 Not worth starting beside gap 28's chain, which replaces `sim::Later`: if that is built first, drop this. Test level 1. Done = 1 with a test each that fails today, 2 fixed or said in H117, 3 timed with `tools/timing.py` on states with the card.
 
+## Fix-forward after 1863504: Throwback's skips left out at the next boss when you skip the Big Blind too, and a skip's error read on the wrong rounds (gap 39)
+
+Where: any (`crates/core/src/advise.rs` skip-or-play: `skip_spec`, `big_skipped`, `next_with`, `juggles_decide`, `kept`; docs/design-history.md H126, docs/design.md's tags register row)
+
+Not beside the other skip cards.
+
+_In play: with a Throwback, "Skip both blinds" can look much better than playing the Small and skipping the Big, when the two are close._
+
+Worth: small in count. Of the 34 saved selects with Juggle Tags only BLZMQ7NJ Ante 6 (the owner's) holds a Throwback; there playing reads 4 to 5 times too low on two seeds of three, and "skip both" turns to "close" on one. 2 and 3 moved no saved verdict at 100 rounds. Evidence: the fixtures repo's `reviews/1863504-outside-review-evidence/` (`probe.patch` has 1 to 3 behind switches, `runs.tsv` the numbers).
+
+1. At the next ante's boss, chance and strength, count the skips each line makes: two skipping both, one playing the Small and skipping the Big (today one and none). Then correct H126's BLZMQ7NJ row and "its lead is the next boss's, by Throwback".
+2. At the Big Blind with Juggle Tags held (or a Throwback), the boss's simulation with them gives the chance, but the error reads the rounds without them, so it is wrong: mostly too small, by up to 4 times, and 0 where your board never wins. Keep that simulation's rounds; `juggles_decide` then tells the skip from playing and from the same skip without the tags each on its own paired error. Part of (a1) in "What's left of gap 39".
+3. Playing the Small and skipping the Big leaves out the last shop before the next ante's boss, not the Big's; and playing every blind still credits your Double Tags with copying the Big's tag. No value moved by more than about 3%: fix with 1, or say so in H126.
+
+Test level 1. Done = a test for 1 and one for 2 that fail today, 3 fixed or said.
+
 ## What's left of gap 24: the card a Stone turns back into
 
 Where: any (the owner's saved states)
