@@ -1008,6 +1008,24 @@ Worth: small. With the old count put back, values move on 21 of 29 fixtures and 
 
 Test level 1 (snapshot: only edition tags' values may move). Done = 1 fails with the old count, 2 to 4 done or dropped.
 
+## Fix-forward after a37dcff: the blinds played for a Loyalty Card's count aren't set as the game sets them (gap 28)
+
+Where: any (`crates/core/src/sim.rs` `board_in_round`; `advise.rs` `blinds_before`, `Ctx::next_bosses`, `reroll_into`; `advise/value.rs` `Ahead::boss_runs`; docs/design-history.md H117)
+
+_In play: with a Loyalty Card, how strong your board reads at a later boss can be a few hands of its count off._
+
+Worth: small. Putting the debuffs back moved no shown chance and no Best play pick on the 6 saved hands where it applies (2 seeds, all at 99% or more there); no saved state holds a Loyalty Card with a Juggle Tag, Ancient Joker or The Idol. Evidence: the fixtures repo's `reviews/a37dcff-outside-review-evidence/` (`probe.patch` switches 1 (a), 1 (d) and 2).
+
+1. `board_in_round` plays each blind before the round on a copy of that round's own start, so:
+   (a) the boss in play has none of its cards debuffed (A7LD1T91 a6-r17, The Head: 0 of 55 where it is 13);
+   (b) `Ctx::next_bosses` clears `played_this_ante` first, so The Pillar this ante debuffs nothing either;
+   (c) the Juggle Tags meant for the round also enlarge the hand in the blinds before it, and the ones you hold aren't on the next blind. Since 1863504 the play side that skips the Big Blind next reads it so too;
+   (d) from the second blind on, Ancient Joker's suit and The Idol's card stay today's (`draw_round_targets`).
+2. `Ahead::boss_runs` sizes the shops' find on the boss at the count now, though the chance it is sized to has the blinds between counted. H117 names the Big Blind only; it is so in the Small Blind and in skip-or-play too.
+3. Speed: `next_bosses` and `reroll_into` play the same blinds before on the same seeds again for each boss. Work the counts out once for a board and its blinds. On states with the card, the commit against its parent on the main PC: three shops 123.8 to 146.2 s (+18%, one 19 to 30 s), four hands +4%. How much of it this repeat is wasn't profiled.
+
+Not worth starting beside gap 28's chain, which replaces `sim::Later`: if that is built first, drop this. Test level 1. Done = 1 with a test each that fails today, 2 fixed or said in H117, 3 timed with `tools/timing.py` on states with the card.
+
 ## What's left of gap 24: the card a Stone turns back into
 
 Where: any (the owner's saved states)
@@ -1318,7 +1336,7 @@ _In play: nothing directly; the judge's verdicts on rows with growing or fading 
 
 Worth: not measured past one look: in 24 trials on three shops the policy never sold the Green Joker it bought.
 
-What's wrong: the judge's policy (`tests/shop_playon.rs` `Judge::aim`, `with`) reads your jokers as saved and a bought one at its bought size, so on a full row it can sell a Green Joker the rounds have grown or keep a Popcorn that's used up, while the chained scoring counts what the rounds did. Also not played by it: a tarot held for a better moment, a second deck change on one that destroyed or added cards; a perishable bought is kept for good.
+What's wrong: the judge's policy (`tests/shop_playon.rs` `Judge::aim`, `with`) reads your jokers as saved and a bought one at its bought size, so on a full row it can sell a Green Joker the rounds have grown or keep a Popcorn that's used up, while the chained scoring counts what the rounds did. A Loyalty Card it finds in a later shop it reads as if bought in the first one, with the blinds between already played on it, where the scoring counts it from that shop (read in the code, how often it buys one not counted). Also not played by it: a tarot held for a better moment, a second deck change on one that destroyed or added cards; a perishable bought is kept for good.
 
 1. With `BAV_PLAYON_LEGS`, on the 144 judge shops' moved picks and gap 28's six: how often a branch sells, or keeps past its use, a joker a round changes (`engine::CHANGE_IN_ROUND`, Popcorn, Turtle Bean). If nearly never, record it in gap 28 and close.
 2. Else read a held joker at its mean state after the rounds the branch played, and judge both on those shops.
