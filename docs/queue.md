@@ -171,14 +171,14 @@ Not beside the other skip cards.
 Worth: on offer at 52 of the owner's 451 saved blind selects with a choice (Coupon 19, Top-up 17, Orbital 16), skipped at 8; in the 412d099 batch 29 of 277, 22 of them with a Double Tag held. All read "not modelled", and the bot plays. The Meteor odds reach every Meteor verdict; Telescope was owned in 5 of the owner's 92 shops where they bought a Celestial Pack (all Ante 5+). How far a verdict moves: not measured.
 
 What to value, each on a measure the advice already has, each its own step (tag.lua `Tag:apply_to_run`):
+- **Coupon:** the next shop's first cards (planets and tarots too) and packs free ('shop_final_pass'), through the money's walk (`money_value_with`). Copies act one a shop, so Doubles spread them over the shops that follow. Example: BAVANG22 in Sonnet's batch (27ad520), Ante 5 Small, $7: "not modelled", the advice plays; Sonnet skipped with two Doubles held, and the first cards and packs of the next three shops were free (`bot/shops/BAVANG22-7`, from `a5-r8-048-blind`). One of the packs gave Temperance (+$11). What that did for the run isn't measured: it ended at The Wall.
 - **Orbital:** +3 levels at once ('immediate'), beside the Meteor Tag's planets (`value::add_levels`), on the hand the tag names: the game sets it per ante and blind and the save has it (`Tag:set_ability`, `G.GAME.orbital_choices[ante][blind]`). The owner won BAVANG15 on one tripled by two Double Tags.
 - **Top-up:** up to 2 Common jokers into empty slots at once.
-- **Coupon:** the next shop's first jokers and packs free ('shop_final_pass'), through the money's walk (`money_value_with`). Copies act one a shop, so Doubles spread them over the shops that follow.
 - **Meteor's odds** read the pool the game offers, 5 in 9 until a secret hand is played (`advise::main_planet_share`). Left: a planet you hold or that is for sale is out of the pool unless you own Showman (card.lua `Card:set_ability`, common_events.lua `get_current_pool`), and Telescope puts the main hand's planet first (card.lua, `v_telescope`), for the shop's Celestial Pack too (gap 10). So Meteor is undervalued, toward play.
 
 D6, Voucher, Boss and Standard are "Anaglyph Deck: the rest of what its tags do" (d).
 
-1. Read gaps 21 and 39 and the skip-or-play tag `match` in advise.rs. Finish the Meteor odds, then Orbital, Top-up, Coupon; stop after any whose worth turns out small.
+1. Read gaps 21 and 39 and the skip-or-play tag `match` in advise.rs. Coupon first (the owner's call, 2026-12-26), then the Meteor odds, Orbital, Top-up; stop after any whose worth turns out small.
 2. Prove it by the workflow (level 1; `skip_verdict` fixtures from the owner's skips on Coupon and Orbital); record in gaps 21 and 39 and the register's tag row.
 
 Done = the owner's Coupon, Orbital and Top-up selects get a verdict, and the Meteor Tag's planet odds are the game's.
