@@ -88,7 +88,8 @@ of seeds, the longest first, each machine taking the next when it is free, each 
 one handed out again. `--pilot BAVANG15` plays a seed on every machine and compares the runs move by move;
 `--status` shows where a batch stands; the same command resumes a cut one; `--drain-colab` beside a running batch lets
 its Colab machines end their seeds and stops them, while this PC plays on (so does resuming it with `--colab none`). `--colab-only` starts no seed on
-this PC. `--agent-model
+this PC. `--overnight` beside a running batch, before this PC sleeps, gives its machines the seeds left to play by themselves
+(Claude's only end the seed they play); the runs come home once it is awake. `--agent-model
 mistral-5-0-nano` has an LLM choose over the advice instead of the bot, a batch of its own (`llm-gold-...`)
 that never counts as the bot's, on the high-RAM CPU machines unless `--colab` says otherwise. When the model can't be
 reached (allowance, network), the seeds wait 15 minutes at a time and the batch stops after 8 such waits with no run

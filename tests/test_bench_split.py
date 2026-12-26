@@ -350,6 +350,52 @@ class Machines(unittest.TestCase):
             self.assertLess(self.main("--agent-model", "mistral-x", "--seeds", "BAVANG01,BAVANG02", "--colab", "cpu", "--colab-only"), 20)
         self.assertEqual((self.alive, sorted(x["state"] for x in self.sp.s["tasks"])), (set(), ["done", "waiting"]))
 
+    def dealt(self, seeds=("BAVANG01", "BAVANG02", "BAVANG03")):
+        """The night begins with one machine playing the first seed; what the machine was sent."""
+        self.sp.s["tasks"] = [{"seed": s, "slot": None, "state": "waiting", "tries": 0} for s in seeds]
+        self.play()
+        sent = []
+        with mock.patch.object(bs.cr, "sh", lambda s, script, timeout: sent.append(script) or "ALONE\nstep-done"):
+            self.assertTrue(bs.deal(self.sp, [self.m, bs.Colab(self.sp, "b", 40)]))
+        return sent
+
+    def test_before_the_night_a_machine_gets_the_seeds_left(self):
+        self.assertIn("next BAVANG02.a.1 --seeds BAVANG02\nnext BAVANG03.a.1", self.dealt()[0])
+        self.assertIsNone(self.sp.waiting("b"))
+        self.assertFalse(bs.deal(self.sp, [self.m]))  # asked twice: not two players on one machine
+        with mock.patch.object(bs.Colab, "bring_home", lambda m, t: t.update(state="done") or "home"):
+            self.step("RUN exit=0 pid=1 up= size=9")
+        self.assertEqual(self.sp.playing("a")["id"], "BAVANG02.a.1")  # the name the machine plays it under
+        self.sp.back(self.sp.playing("a"), "ended with no result")
+        self.assertEqual((self.sp.waiting("a")["seed"], self.sp.waiting("b")["seed"]), ("BAVANG03", "BAVANG02"))
+
+    def test_a_machine_gone_in_the_night_gives_its_seeds_back(self):
+        self.dealt()
+        self.alive.clear()
+        self.step()
+        self.assertEqual([(t["seed"], t["slot"], t["state"]) for t in self.sp.s["tasks"]], [(f"BAVANG0{i}", None, "waiting") for i in (1, 2, 3)])
+
+    def test_a_claude_machine_keeps_its_run_and_starts_no_other(self):
+        with mock.patch.object(bs.cr, "send_token", create=True), mock.patch.object(bs.Split, "closed", lambda *a: 0):
+            self.sp.s["cli"], self.sp.s["account"] = "claude", "secondary"
+            self.assertNotIn("\nnext BAVANG", self.dealt()[0])
+        self.assertEqual(self.sp.waiting("b")["seed"], "BAVANG02")
+
+    def test_the_nights_script_plays_one_after_another_and_stops_when_the_model_is_gone(self):
+        root = bs.DATA / "root"
+        (root / "split").mkdir(parents=True)
+        (root / "play.sh").write_text(f"""#!/bin/bash
+echo $$ > {root}/split/$1.pid
+[ "$1" = BAVANG03.a.1 ] && code={bs.agent_play.GONE} || code=0
+echo "$*" >> {root}/played; echo $code > {root}/split/$1.exit
+""")
+        (root / "play.sh").chmod(0o755)
+        (root / "split/BAVANG01.a.1.exit").write_text("0")
+        script = self.dealt(("BAVANG01", "BAVANG02", "BAVANG03", "BAVANG04"))[0].replace("/root", str(root))
+        out = bs.subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30).stdout
+        self.assertIn("ALONE", out)
+        self.assertEqual((root / "played").read_text().split("\n"), ["BAVANG02.a.1 --seeds BAVANG02", "BAVANG03.a.1 --seeds BAVANG03", ""])
+
     def test_drain_colab_reaches_only_a_running_batch(self):
         with self.assertRaises(SystemExit), mock.patch.object(sys, "argv", ["bench_split.py", "--drain-colab"]):
             bs.main()

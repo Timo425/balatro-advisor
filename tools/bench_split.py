@@ -9,6 +9,7 @@
     tools/bench_split.py --colab-only             # no seed on this PC (it's needed for other work); the build and the checks still run here
     tools/bench_split.py --status                 # each split's seeds and machines, nothing started
     tools/bench_split.py --drain-colab            # the running batch's machines end their seed, then stop; this PC goes on
+    tools/bench_split.py --overnight              # before this PC sleeps: the running batch's machines play the rest by themselves
     tools/bench_split.py --stop-machines          # finished runs home, then every machine of a split stopped
 
 Run detached (it goes on for hours); the same command resumes a cut one: the seeds in play are found
@@ -96,6 +97,7 @@ SILENT_S = 45 * 60  # a machine still listed that answers nothing for this long 
 RENT_AGAIN_S = 15 * 60
 V5E_AGAIN_S = 3600  # `auto`: none came, so no slot asks before this
 ASK_S = 20 * 60  # a v5e came 5 to 12 minutes after it was asked for (2026-12-22)
+NIGHT_S = 18 * 3600  # `--overnight`: a machine waits so long for this PC to come and get its runs
 LONELY_S = 3600  # e.g. this PC suspended: an idle v5e costs 3.43 units an hour
 TRIES = 3
 GONE_S = 15 * 60  # the model can't be reached: no seed is handed out for this long
@@ -321,7 +323,15 @@ class Split:
         self.save()
 
     def waiting(self, slot):
-        return next((t for t in self.s["tasks"] if t["state"] == "waiting" and t["slot"] in (None, slot)), None)
+        """This slot's own next seed (a pilot's, or one dealt for the night), else the next of all."""
+        mine = [t for t in self.s["tasks"] if t["state"] == "waiting" and t["slot"] in (None, slot)]
+        return next((t for t in mine if t["slot"]), mine[0] if mine else None)
+
+    def undeal(self, slot):
+        """The seeds dealt to a machine for the night are anyone's again."""
+        for t in self.s["tasks"]:
+            if t["state"] == "waiting" and t["slot"] == slot and not self.s["pilot"]:
+                t["slot"] = None
 
     def playing(self, slot):
         return next((t for t in self.s["tasks"] if t["state"] == "playing" and t["on"] == slot), None)
@@ -349,6 +359,8 @@ class Split:
         self.say(f"{t['where']}: {t['seed']} {f'THE MODEL IS GONE ({gone})' if gone else why}; "
                  + ("handed out again" if t["state"] == "waiting" else f"given up after {t[n]} tries")
                  + (f"; no seed goes out for {GONE_S // 60} minutes" if gone else ""))
+        if not self.s["pilot"]:
+            t["slot"] = None  # dealt for the night: its machine is at the next one by now
         if t["state"] == "waiting" and t["slot"] is None:
             self.s["tasks"].remove(t)
             self.s["tasks"].insert(len(self.s["tasks"]) if gone else 0, t)
@@ -570,7 +582,9 @@ class Colab:
 
     def ask(self, script, timeout=120):
         """The script's output on the machine, or None when it didn't run to its end."""
-        out = cr.sh(self.m["session"], "touch /root/split/contact 2>/dev/null\n" + script, timeout)
+        night = self.sp.s["since"].get("night", 0)  # until then a machine with nothing left to play keeps its runs for this PC
+        when = f"-d @{night} " if night > time.time() else ""
+        out = cr.sh(self.m["session"], f"touch {when}/root/split/contact 2>/dev/null\n" + script, timeout)
         if "step-done" not in out:
             return None
         self.m["heard"] = int(time.time())
@@ -643,6 +657,7 @@ class Colab:
         spent = (time.time() - m["rented"]) / 3600 * RATE[m["kind"]]
         sp.s["units"] += spent
         sp.say(f"{self.where}: {why}; stopped after {(time.time() - m['rented']) / 3600:.1f} h, about {spent:.1f} units")
+        sp.undeal(self.slot)
         if t:
             sp.back(t, "was lost with its machine")
         sp.s["machines"][self.slot] = None
@@ -711,6 +726,23 @@ class Colab:
         self.ask(f"[ -f /root/split/{t['id']}.pid ] || (setsid nohup /root/play.sh {shlex.join([t['id'], *self.sp.s['args'], '--seeds', t['seed']])} "
                  ">/dev/null 2>&1 < /dev/null &); sleep 2")
 
+    def alone(self, first, ids):
+        """The machine plays these runs one after another by itself, once `first` (its run in play) has ended."""
+        runs = "\n".join(f"next {shlex.join([i, *self.sp.s['args'], '--seeds', i.split('.')[0]])}" for i in ids)
+        return self.ask(f"""rm -f /root/split/alone.up; cat > /root/split/alone.sh <<'ALONE'
+cd /root/split
+echo ALONE > alone.up
+last={first}
+next() {{
+  while [ ! -f $last.exit ]; do sleep 5; done
+  [ "$(cat $last.exit)" = {agent_play.GONE} ] && exit  # the model is gone: the next would end the same way
+  [ -f $1.pid ] || setsid /root/play.sh "$@" > /dev/null 2>&1 < /dev/null
+  last=$1
+}}
+{runs}
+ALONE
+(setsid nohup bash /root/split/alone.sh > /root/split/alone.log 2>&1 < /dev/null &); sleep 2; cat /root/split/alone.up""")
+
     def settle_in(self):
         """The setup's end: the machine must give this PC's answers on the saved moments."""
         sp, m = self.sp, self.m
@@ -772,6 +804,33 @@ class Colab:
         shutil.rmtree(got)
         sp.done(t, r, self.dest() / "shops" / pathlib.PurePosixPath(r["states"]).name)
         return "home"
+
+
+def deal(sp, machines):
+    """`--overnight`: this PC goes to sleep, so every machine gets its share of the seeds left and plays them by itself;
+    its runs come home when this PC is awake again. Claude's machines only end and keep the seed they play. Waits for a machine in its setup. Whether it is done."""
+    if any(m.m and m.m["phase"] != "ready" for m in machines):
+        return False
+    dealt = {t["slot"] for t in sp.s["tasks"] if t["state"] == "waiting"}  # asked twice: those play on alone already
+    ready = [m for m in machines if m.m and sp.playing(m.slot) and m.slot not in dealt]
+    if not ready:
+        return False
+    sp.s["since"]["night"] = int(time.time()) + NIGHT_S
+    left = [t for t in sp.s["tasks"] if t["state"] == "waiting" and t["slot"] is None]
+    if sp.s.get("cli") == "claude":  # each run takes the plan's token from the machine's RAM once, so a second couldn't sign in
+        left = []
+    for n, m in enumerate(ready):
+        mine = left[n::len(ready)]
+        for t in mine:
+            t["slot"] = m.slot
+        said = m.alone(sp.playing(m.slot)["id"], [f"{t['seed']}.{m.slot}.{t['tries'] + 1}" for t in mine])  # the ids `give` will name them by
+        if not said or "ALONE" not in said:
+            sp.undeal(m.slot)
+            sp.say(f"{m.where}: couldn't be given its seeds for the night; it ends the one it plays")
+        else:
+            sp.say(f"{m.where}: plays on alone after {sp.playing(m.slot)['seed']}: {', '.join(t['seed'] for t in mine) or 'nothing left for it'}")
+    sp.save()
+    return True
 
 
 def ask_for(session, kind, out):
@@ -957,6 +1016,7 @@ def main():
     p.add_argument("--agent-thinking", default="high", choices=["low", "medium", "high", "xhigh", "max"])
     p.add_argument("--status", action="store_true")
     p.add_argument("--drain-colab", action="store_true", help="the running batch's Colab machines end the seed they play and are stopped, none is rented again; this PC goes on. Nothing is restarted")
+    p.add_argument("--overnight", action="store_true", help="before this PC sleeps: the running batch's Colab machines get the seeds left and play them by themselves; the runs come home once it is awake. Nothing is restarted")
     p.add_argument("--stop-machines", action="store_true")
     p.add_argument("--no-dash", action="store_true", help="do not start the read-only live dashboard for this split")
     p.add_argument("--dash-port", type=int, default=8765, help="preferred loopback dashboard port (busy: ephemeral fallback)")
@@ -973,7 +1033,12 @@ def main():
     except OSError:
         if a.drain_colab:
             return drain(known[-1])  # the running one saves its state at every poll
+        if a.overnight:
+            (known[-1].dir / "overnight").touch()
+            return print(f"{known[-1].s['label']}: asked; split.log says within minutes what each machine got (one in its setup is waited for)")
         sys.exit("a split is running already (--status)")
+    if a.overnight:
+        sys.exit("no batch is running")
     if a.drain_colab:
         sys.exit("no batch is running; --stop-machines stops the machines of one that was cut, the batch's own command with --colab none goes on with it and drains them")
     if a.stop_machines:
@@ -1074,6 +1139,8 @@ def main():
                 m.drop(str(e))
             except (OSError, ValueError, tarfile.TarError) as e:
                 sp.say(f"Colab {m.slot}: {type(e).__name__}: {e}")
+        if (sp.dir / "overnight").exists() and alive is not None and deal(sp, machines):
+            (sp.dir / "overnight").unlink()
         stuck = sp.nobody() and any(t["state"] == "waiting" for t in sp.s["tasks"])
         if (sp.gave_up() or stuck) and not any(t["state"] == "playing" for t in sp.s["tasks"]):
             for m in machines if alive is not None else []:
