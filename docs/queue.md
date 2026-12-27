@@ -187,6 +187,8 @@ Worth: 18 edition-tag choices match between the bot's 412d099 and e5a7232 batche
 
 Where: any (saved shops and the shop judge, not beside a claim on `shop_playon.rs`)
 
+Who: Astra 6.3 high preferred. The owner tries it on analysis.
+
 _In play: when the board may lose this ante, would spending now save it, and what would that cost next ante?_
 
 Worth: on e5a7232, 16 of 239 shop screens with leaving first had at least $25 and under 40% through **this** ante (8 seeds), against 7 of 222 on 412d099. Eleven of the 16 came in antes the earlier run never reached. A reroll tied leaving in 15, with a higher raw rank in 14. [H116](design-history.md#h116) found about a point through both bosses overall. The effect on boards in danger is unknown.
@@ -195,9 +197,11 @@ Worth: on e5a7232, 16 of 239 shop screens with leaving first had at least $25 an
 2. Level 1, paired shop judge as in `reviews/rich-tie-2026-12-25/`. Compare leaving with one paid reroll and buying what helps, then the same policy on both sides. Check “The shop judge's player buys nothing where no joker wins a round” ([H121](design-history.md#h121)) on these boards. If that limits the comparison, report which cases it affects. Separate near-zero chances and jokers that score by money (BAVANG15, Bootstraps).
 3. Done when gap 17 records survival through this boss and through both (at Ante 8, the finish), uncertainty by seed, and what the judge leaves out. Say if it can't tell. No change to the judge, advice or bot policy.
 
-## The next ante's boss is beaten far more often than shown: do the shops ahead find more than the advice expects? (gaps 17 and 39)
+## The next ante's boss is beaten far more often than shown: do the shops ahead find more than the advice expects? (analysis, gaps 17 and 39)
 
 Where: any (saved runs; no game needed)
+
+Who: Astra 6.3 high preferred. The owner tries it on analysis.
 
 _In play: before a shop or a skip the page shows the next boss as a long shot, and most runs beat it. That chance is in the value of every shop option and of both sides of skip-or-play._
 
@@ -207,14 +211,24 @@ What's known: a Small Blind's shop left the chance through both bosses 0.076 abo
 
 Those runs also read the next ante's boss as one of all it could be, the ones already met included (`bosses_used`, read right since 2026-12-25). That explains no measurable part of the gap: with the met ones left out, the chance on 55 screens of the three Gold batches (few of them Small Blind selects) moves by −0.0007 ± 0.0014, and by −0.002 ± 0.004 on the 19 that read 0.1 or more (01f6fb4 against its parent, 1,000 simulations, each screen averaged over six seeds; fixtures repo, `reviews/01f6fb4-outside-review-evidence/`). The +0.007 this card named before was one run at the bot's 100 simulations, 33 rounds of that boss a board: over 15 seeds there it runs from −0.013 to +0.008.
 
-1. Read a sample of those selects and shops again on today's main: the runs are older than H120, which changed how the shops' jokers read at the next boss. If the gap is gone there, close this.
+1. Read a sample of those selects and shops again on today's main: the runs are older than H120, which changed how the shops' jokers read at the next boss. If the gap is gone there, close this and the fix card below.
 2. On the same shops, what the walk expects of the shop's jokers against what the ones on offer read once simulated. Told apart: no Buffoon Packs in the walk, the pool's jokers read low, the walk buying less than the bot does (`BUY_BARS`, the rerolls), your own jokers not sold for a find.
 3. What's left after the shops: jokers that grow, a boss played better than simulated (gap 6).
-4. Fix the part that carries most, in the walk (one place, every reader of it), not by a factor on the chance.
+4. Done when gap 17 says how much of the gap each of these explains, with its uncertainty by seed, and what stays unexplained, and the fix card below names the part to change. "The cause is open" is a finished answer. No change to the advice.
 
 In it from the old gap 39 (j): of 73 verdicts under 10% at 56b00e3, 1 to 7 expected through, 14 got through; and at the Small Blind this ante's chance is low too where a skip's packs lift it (`tag_meteor`).
 
-It moves every shop's leaving too: step 4 of docs/workflow.md with the shop check and judge. Done = on re-analysed saves the chance doesn't drift from the Small's select to the Big's (`drift2.py`, `split.py` in the fixtures repo's `reviews/skip-chains-2026-12-25/measure/`) and the next boss's reads near what the runs did (`levels.py`), or gap 17 says what the rest is.
+## The next ante's boss is beaten far more often than shown: fix the part that carries most (gaps 17 and 39)
+
+Where: any (saved runs, the shop check and judge)
+
+After: The next ante's boss is beaten far more often than shown: do the shops ahead find more than the advice expects? (analysis, gaps 17 and 39)
+
+_In play: before a shop or a skip, the next boss's chance reads about as often as it is beaten._
+
+Worth: the analysis card's. If no part stands out there, cut this one.
+
+Fix the part it names in the walk (one place, every reader of it), not by a factor on the chance. It moves every shop's leaving too: step 4 of docs/workflow.md with the shop check and judge. Done = on re-analysed saves the chance doesn't drift from the Small's select to the Big's (`drift2.py`, `split.py` in the fixtures repo's `reviews/skip-chains-2026-12-25/measure/`) and the next boss's reads near what the runs did (`levels.py`), or gap 17 says what the rest is.
 
 ## Skip-or-play values the Coupon, Orbital and Top-up Tags, and the Meteor Tag's planet odds (gap 21)
 
@@ -1413,6 +1427,8 @@ Worth: a label on Hieroglyph, Petroglyph, Observatory and Telescope, and on any 
 
 Where: local (the batch's command and its row are in the vault note; step 1 runs anywhere)
 
+Who: Astra 6.3 high preferred. The owner tries it on analysis.
+
 _The owner's question (2026-12-03): "was it found that the 30s mode is basically more or less as good as the unlimited one?"_
 
 Worth: a batch at `large` would take about a quarter less time (not measured).
@@ -1849,6 +1865,10 @@ Done = a timing taken on a busy day says what it would be on a quiet one, or why
 
 ## A shop's first ranking at a deadline against its full ranking, judged
 
+Where: any (saved shops)
+
+Who: Astra 6.3 high preferred. The owner tries it on analysis.
+
 Worth: not measured. It decides whether botrun's `--deadline` is fit for level-3 runs or only for getting past slow states.
 
 With a deadline a shop answers with its first ranking (`FirstSink`, `TimeUp`), which leaves out packs, rerolls and tarots and doesn't weigh leaving against them. On the bot's saved shops whose full pass takes over 10 and 30 s: how often the first ranking's top differs from the full one's, each difference judged by the shop judge. Record in gap 20 and botrun's docstring; if it's often worse, give `--deadline` a shop floor (the full pass up to a cap) and say so.
@@ -1884,6 +1904,30 @@ The owner, 2026-12-26: preparing for tough bosses "could potentially be somethin
 - a slot kept free until then: no card, not looked at
 
 **Next step:** the boss reroll card.
+
+## Standing: the docs and this queue stay short, in ordinary words
+
+Where: nowhere. Not to be taken, and never cut without the owner's word: its next step is always a card of its own. A direction check reads it and brings the count up to date.
+
+_In play: nothing. A chat finds what it needs sooner, and the owner can read a card without a glossary._
+
+The goal, from the owner's architecture work (12 and 24 December): at most half of 24 December's size, and no private dialect: a new reader needs no glossary.
+
+**The count:** words by `wc -w`, cards by `grep -c '^## '`, the term by `grep -o "money's walk" | wc -l`, in design.md and this file.
+
+| date | design.md | this queue | cards | "the money's walk" |
+|---|---|---|---|---|
+| 24 December, before the clean-up | 117,204 | 78,020 | 126 | 86 |
+| 25 December, after it (99891a1) | 30,150 | 37,647 | 126 | 23 |
+| 27 December | 31,436 | 46,867 | 146 | 26 |
+
+**What grew:** the number of cards, not their length: 26 new against 8 finished in two days, 13 of the new ones fix-forward cards from reviews, half the new words.
+
+**When it's worth more work** (a first guess at the lines): the queue over 50,000 words or design.md over 40,000 at a direction check. Then a card for the cause: fix-forward cards of one gap put together or done in one sitting, and those worth too little dropped, before any text is cut.
+
+**Left:** the terms in design.md's "Words used here", which a reader still has to look up. A chat that rewrites a paragraph says the thing in ordinary words there.
+
+**Next step:** none until a line is passed.
 
 ## What's left of gap 13 (b): money past the run's end in shops and skips, and the owner's "win conditions"
 
@@ -2141,6 +2185,10 @@ Given more of its extra planets on the main hand (1 in 9, not 1 in 12), Planet M
 Done = measured, and fixed or recorded.
 
 ## The bot's early boards spread over several hands, so a level doesn't pay: where its picks leave the owner's main hand
+
+Where: any (saved shops)
+
+Who: Astra 6.3 high preferred. The owner tries it on analysis.
 
 Worth: one shop pair (B43IFPN9 Ante 3): the owner's board (Two Pair 41%) ranks a Celestial Pack clearly above leaving, the bot's (Two Pair 33%, Straight 16%, Flush 15%) below. How often the bot's Antes 2-4 boards have no hand above 35% against the owner's on the same seeds: not measured.
 
