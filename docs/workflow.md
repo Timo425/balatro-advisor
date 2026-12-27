@@ -60,7 +60,8 @@ you meet it. Every change to how the advice decides or values things follows the
      way once their code is pushed.
    - **History check:** `tests/history_picks.rs` before (in a `git worktree` of the base, started while you
      work) and after, then `history_judge` in `tests/history.rs` (each moved pick against the old one, the
-     oracle playing on, at two seeds, a verdict where both give it: H91, H114). Explain or fix every WORSE,
+     oracle playing on, at two seeds, a verdict where both give it: H91, H114; on a pick that uses a consumable on
+     cards even that can be luck: read more seeds before leaning on it). Explain or fix every WORSE,
      unclear, ? and LOST pick. The judge shares the valuation and engine: a change to those half judges
      itself, so say so.
      - *Which states:* those the change can reach, told by what its code does and widened to every kind of

@@ -317,7 +317,8 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
     look-ahead plays Blue Seals worse.
   - [H89](#h89) 2026-12-23 (D21, gaps 1, 20, 25): what each part of the depth
     buys, each budget turned alone on 68fcaa5: By Ante 8's rounds and the pool's screen and
-    refine at half save 16% of a shop with no pick judged worse; half the face-down draws
+    refine at half save 16% of a shop together, each judged alone with no pick worse (the three together weren't
+    judged, and H97 took none); half the face-down draws
     halves those hands' time with one pick 12% worse (the draws', not the seed's: the bot
     stays at 4 too); of more depth, only the round cap at
     3,200 moved a pick better (one); the history judge leans to the depth it runs at. The shop
@@ -1692,7 +1693,7 @@ section with the next number.
   with the reroll, to 5th, under leaving (3rd). At the most it reached all run (+24 by Ante 4),
   N2ELPHBR's 4 visits before Ante 3 move at a1-r3, a1-r4 (Mystic Summit to a Jumbo Celestial Pack)
   and a2-r5 (to leaving). As with the offers below, the Mult set counts from the visit, in this ante's
-  blinds still ahead too (N2ELPHBR a1-r3 and a2-r5 had none yet), and it is hindsight: what the
+  blinds still ahead too (N2ELPHBR's Dagger was at 0 Mult at a1-r3 and a2-r5), and it is hindsight: what the
   owner later chose to feed it. On offer, set
   to +6 (the owner's bought Daggers had 0 to +8 within about an ante) and +12 (two antes at +6,
   N2ELPHBR's pace at Ante 3): as valued now it is 4th to 10th in all 10 shop visits, though the owner bought it
@@ -1815,14 +1816,14 @@ section with the next number.
   where both moves end the round now; where one plays on, its later hands can score the Glass too
   (and the break's cost in this ante's blinds ahead isn't charged either way). Counted for how long a
   Glass lasts, a move scoring none then leads by more than the tie margin (`compare::EQUAL`, 1%, and 2
-  standard errors), so the race would put it first, in 2 of the 15 rounds where both moves win the
-  round now: LVZ4W3KB a4-r10 (−1.42%, the Full House with the foil 9♣ for the Glass 9♥; −3.21%
+  standard errors), so the race would put it first, in 2 of the 15 sampled rounds (each pick
+  against one alternative, not a new race), both moves ending the round in those two: LVZ4W3KB a4-r10 (−1.42%, the Full House with the foil 9♣ for the Glass 9♥; −3.21%
   counted all run) and 7JR7ZTZ6 a7-r22 at its round's first hand and at a later one (−2.0% and
   −1.6%, each a Flush with a face-down card in the Glass 5♠'s place). Not settled: F67C37FV
   a7-r17 (−1.35 ± 0.31%, a High Card of the hand's other cards, but neither move ends the round,
   110,000 to score from 0, and the 7♣ stays in the High Card's hand), and 7JR7ZTZ6's moment with The
-  World used first (saved twice, read as 2 hands above; the play of 8♣ alone −2.21 ± 0.08%, but it
-  plays on with the 5♠ in hand). All of these were tied before. In 5 more hands one leans ahead by
+  World used first (saved twice, read as 2 hands above; the play of 8♣ alone −2.21 ± 0.08%, and with
+  a face-down card beside it −2.49 ± 0.08%, but the round goes on with the 5♠ in hand). All of these were tied before. In 5 more hands one leans ahead by
   less (0.01% to 0.71%): tied before and still tied in 3 (41EW553P a3-r5 and a4-r10's Two Pair,
   A7LD1T91 a6-r15), ranked below before in 2 (41EW553P a4-r10 with Death, a5-r11's High Card). In the
   other 9 none scoring none was listed (3) or the pick stays ahead (6). So counting the break moves
@@ -1836,9 +1837,10 @@ section with the next number.
   slots, where a player would sell one first): at ×1 Best play's pick is the same Glass play as
   without it in all 4. At ×1.75 the blinds after this one rise (LVZ4W3KB's The Mark 1% → 46%,
   F67C37FV's The Eye 63% → 93%; with the 9♥, worth 12.9% By Ante 8, and the 7♣ still there, so high), and at 41EW553P a5-r12's Big Blind, not yet won, the
-  round's chance from this hand 3.3% → 30%: a break of the scored A♦ is worth there up to about a
-  quarter of that, 7 points of the round (less: ×1.75 lifts this hand too), which Best play reads as
-  nothing. BLZMQ7NJ's round, won either way, doesn't move.
+  round's chance from this hand 3.3% → 30%. That doesn't say what breaking the A♦ is worth (an estimate of 7
+  points stood here, withdrawn): both settings were in place before the play, and the two picks score
+  different Glass cards, the A♦ at ×1 and the 10♦ at ×1.75. What a break adds to the hand after it isn't
+  measured (the queue's "What's left of gap 8"). BLZMQ7NJ's round, won either way, doesn't move.
 
 ### H87
 
@@ -1927,7 +1929,7 @@ section with the next number.
   the rows that move what it plays on with (By Ante 8's rounds, the look-ahead, the growth runs,
   the deck changes' rounds) were judged a second time mirrored, before = the row and after = the
   base at the default depth, which puts that lean on the base's side. The round cap doesn't move
-  the judge's own play (it plays three times the fixed cap); the face-down draws do in part (its
+  the judge's own play (it plays 400 rounds, starting past three times the cap); the face-down draws do in part (its
   oracle's own decisions keep 4 draws, the futures it plays use the row's), which leans it to the
   row's side.
   A face-down card was in 4 of the 129 in-blind states only, so the face-down draws have rows of their own on 32
@@ -1941,12 +1943,15 @@ section with the next number.
   moves are between moves of the same value. Every pair the seed-43 judge found better (7)
   reverses at seed 42 (+7.5%, +1.8% and +3.2% for seed 43's picks read +1.0%, +0.1% and +5.9% for
   seed 42's, far past their standard errors); of the mirror's 3 worse, 2 agree in sign; over the
-  51 pairs judged both ways, each judge favours its own side on 32 and the other on 16. The judge
+  51 pairs judged both ways, the two judges differ toward their own sides on 32
+  and the other way on 16; each by itself, seed 43's favours its side 32 : 15 and seed 42's 25 : 21. The judge
   leans to the side whose depth it runs at (measured); that it is its play-on goals and policy is
-  a hypothesis, and pairs picked by one reading's verdict also regress to the mean. A turned-down budget keeps every random stream, so it moves fewer picks than a
+  a hypothesis, and pairs picked by one reading's verdict also regress to the mean. A turned-down budget keeps every random stream
+  (but the deck changes' rounds: at 150 the target race starts at another round too, `UsePrice::from`, so its
+  10 moved picks mix fewer rounds with other draws), so it moves fewer picks than a
   new seed however much it changes their value: the 57 is how far a different draw alone moves
   the picks, not what a cut may move. In the shops, 4
-  of 48 top options move (1 worse, 2 even, 1 a Standard Pack the judge can't play) and 18 of 48
+  of 48 top options move (1 worse, 2 within two standard errors, 1 a Standard Pack the judge can't play) and 18 of 48
   lists of the top three change.
 
   **Where a shop's time goes** (the five timing shops, 82 s): the shop options step 33% (`shop_options`:
@@ -1959,7 +1964,7 @@ section with the next number.
   |---|---|---|---|---|
   | none (another seed) | seed 43 | — | 57 of 129 (8 better, 0 worse; mirrored: seed 42's 4 better, 3 worse) | 4 of 48 (1 worse); 18 top-3 lists |
   | By Ante 8: rounds a projected board (48) ‡ | 24 | hands −5%, shops −7% | 8 (5 tie, 3 unclear; mirrored 6 tie, 2 unclear) | 0; 3 top-3 lists |
-  | the pool's screen (`screen_sims` 60) ‡ | 30 | shops −7% | not run † | 2 (both even); 4 lists |
+  | the pool's screen (`screen_sims` 60) ‡ | 30 | shops −7% | not run † | 2 (both within two standard errors); 4 lists |
   | the pool's refine (`rescue_top` 12) ‡ | 6 | shops −3% | not run † | 0; 2 lists |
   | the three above together ‡ | half each | hands −4%, shops −16% | not run | not run |
   | the money's walks (2000) | 1000 | shops −1.4% (within noise) | not run † | 0; 8 lists |
@@ -1993,7 +1998,7 @@ section with the next number.
   save: the walks, the deck changes' rounds and the growth runs (within the timing's noise), and
   the deck changes' rounds move Best play's held-tarot picks (10 of 129) where the judge can't
   settle them. Kept as they are: Best play's round cap (half: 3% of a hand, one pick judged
-  worse, as gap 1 found on 2026-11-14) and the face-down draws (half: the biggest saving here,
+  worse) and the face-down draws (half: the biggest saving here,
   half the time on face-down hands, one pick judged 12% worse, by a judge that leans to the row's
   side if anything; the owner's "go all out" keeps the page at 4, the bot could take 2: a card).
   More depth: look-ahead 16 (+12% of a hand) moved one pick worse and none better; 8 face-down
@@ -2004,8 +2009,9 @@ section with the next number.
   face-down draws already stop once the draws left can't outvote the ones made (`unseen_done`),
   and Best play's race stops near-ties at the cap only (gap 1); a race stopped once every move
   still in is within a margin wasn't tried for the pool's screen and refine or By Ante 8 (gap
-  20's question), nor rounds spent where a round's chance is in the middle. Not reachable by any
-  budget turned here: the shop options step, a third of a shop.
+  20's question), nor rounds spent where a round's chance is in the middle. Hardly reached by any
+  budget turned here (the pool's screen rounds reach the pool's tarots in it): the shop options step, a third of
+  a shop.
   _Since 2026-12-23 the round cap is 3,200 (gap 1 has the check: 6 moments picked another move,
   none read worse, each closer to the reference's best; the one better pick here, M9T2ND47
   a1-r2, read +0.09% ± 0.56% on fresh judge rounds; the slow state +15%)._
@@ -2023,11 +2029,12 @@ section with the next number.
   42, 44, 46, the last with `9♥ 6♦`) and `9♥ 7♦ 6♦` twice; Best play's chance fell from 64-68% to
   62-64% on every seed at 2 (the simulated player playing the round's later face-down hands on 2
   draws). At 2 the player decides on its first draw alone unless that draw uses a consumable
-  first (`unseen_done`: one draw of two can't be outvoted, the earliest winning a tie), so 2 draws
+  first (`unseen_done`: one draw of two can't be outvoted, the earliest winning a tie), so where the first draw uses no consumable 2 draws
   is the 1-draw player (`analyze --unseen-draws 1` and 2 gave the same analysis at seed 42, the
   review's run) and H89's row at 2 measured that; 3 is the fewest that compares draws. Judged the other way round, at 4 draws (before = the 2-draw pick, after = 4's, so the
-  judge's lean (above) is on 4's side where H89's was on 2's): 4's pick +10.6% ± 3.7, agreeing
-  in sign and size with H89's −12.2% ± 4.1. By the card's own test the setting is dropped: an
+  judge's lean (above) is on 4's side where H89's was on 2's): 4's pick +10.6% ± 3.7. That is H89's
+  400 rounds at the same seed again, not a second measurement; on six fresh seeds (43-45, 101-103) 4's pick is
+  ahead on all, by about 8.5% on average (on 102 and 103 against `9♥ 7♦`, its ± not worked out) (`reviews/69f3636-outside-review-evidence/`). By the card's own test the setting is dropped: an
   `analyze --unseen-draws` option carried to the simulated player by the analysis' progress,
   `BAV_UNSEEN_DRAWS` for the history check and botrun passing 2, kept as the fixtures repo's
   `patches/unseen-draws-option-2026-12-23.patch` (on 12f6671); the raw runs in
@@ -2155,9 +2162,11 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   the hardest round's.
   What moved, all on states where the two hands differ (old code 8831a43; raw
   picks in the fixtures repo's `reviews/h90-main-hand-2026-12-23/`):
-  - *Hands in a blind* (quick pass; the 83): Best play moved on 12, judged 2 better (+4.5%, +5.4%), 5 tied, 5
-    unclear, none worse (H89's judge, before H91; it reads what's left by the new main hand, so it half judges
-    itself). The 5 unclear are 4 situations, each a move whose planet or growth counts for another hand now, with too
+  - *Hands in a blind* (quick pass; the 83): Best play moved on 12. H91's judge (seeds 44 and 45, on
+    20a43c7) reads 0 better, 0 worse, 3 tied, 9 unclear: no gain and no harm shown. What stands for the change is its
+    reason, that a boss is met once, and the open pack below. (H89's judge, at the picks' own seed, had read 2 better,
+    5 tied, 5 unclear: EH6FFRAK a3-r6 is a tie since, −0.01% and −0.04%, ± 0.04%, and FHEJG3QR a2-r4 unclear, −0.35%
+    and +1.83%.) Those 5 unclear are 4 situations, each a move whose planet or growth counts for another hand now, with too
     little between the two for the judge's rounds: F67C37FV a7-r19 (Pair, The Eye's Two Pair before; +0.05 ± 2.34%),
     M9T2ND47 a1-r3 (Straight, The Goad's Flush before; +0.16 ± 2.39%), FHEJG3QR a2-r4 on two saves of one hand (Full House,
     The House's Flush before; +0.30 ± 0.67%), I6XKKH65 a2-r4 (High Card, The House's Flush before; +0.75 ± 0.58%).
@@ -2169,7 +2178,11 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   - *Blind selects:* 9 run of the 24 of 200 where they differ; only one has a verdict (FIPKWV7K a2-r4, "close" on both), so
     this says little. It is also the one saved state seen that runs the Meteor Tag's two hands (its pack is
     read at this ante's boss on the planet of the hand that boss is won with, past it on the main hand's: the pack's two picks can be
-    both): fixture `skip_meteor_tag_before_the_window`.
+    both): fixture `skip_meteor_tag_before_the_window`, where the second hand changes nothing. Of 29 blind
+    selects read two more, both the bot's, run them too; on BAVANG16-5 a5-r8 the second hand takes the skip through the ante 23.9% of the time
+    for 16.1%. No test fails if the code goes back to one hand. That state, and two small things left as they are (the
+    style outlook reads this ante's boss; 200 rounds repeated where the boss changes nothing):
+    `reviews/20a43c7-outside-review-evidence/`.
   - *Fixtures:* values moved on the 11 of 81 where the hands differ, only the wording on the rest.
     `pack_pick_before_the_shop_behind_it`: Justice now 1% over The Magician, inside the margin and shown as a tie; pending under gap 7.
   - *Time* (cloud VM): hands in a blind 33.5 → 34.8 s, shops 134.5 → 143.5 s, the day's other commits included.
@@ -2182,7 +2195,7 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   | W3VJ9L1D a3-r6 ($50) | $22 (its own) | 2.75, 15,814 | 0.50, 10,738 | ×0.679 |
   | | $12 | 2.75, 15,814 | 0 (level 1), 10,298 | ×0.651 |
   | | $35 | 2.75, 15,814 | 1.70, 12,971 | ×0.820 |
-  | | $60 | 5.42, 23,653 | 5.30, 23,267 | ×0.984 |
+  | | $60 | 5.52, 23,963 | 5.40, 23,575 | ×0.984 |
   | 1RVL49LQ a2-r5 ($25) | $14 (its own) | 3.25, 41,821 | 1.60, 39,592 | ×0.947 |
   | | $35 | 6.50, 47,235 | 6.19, 46,704 | ×0.989 |
   | BLZMQ7NJ a3-r7, first save ($25, Flush level 1, a rental) | $15 (its own) | 0, 49,327 | 0, 49,327 | ×1.000 |
@@ -2227,11 +2240,14 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   | 44 / 44 | 23 : 24 | 5 / 3 |
   | 45 / 45 | 29 : 17 | 4 / 3 |
 
-  **The cause: the values, not the rounds.** The comparisons below are paired, pair by pair. A shift
+  **The cause: the analysis' seed, not the judged rounds'.** That seed sets the values the judge plays on; it
+  also picks the joker order (`order_search`) and screens the first steps, which weren't told apart from the values
+  here (`reviews/2fe614a-outside-review-evidence/`), so "the values" below means all three. The comparisons below are paired, pair by pair. A shift
   counts when it is past 2 standard errors of the difference and 0.3%.
   - *Moving the judged rounds only* (and the yardstick: the first two rows judge against their own
     pick): pairs move both ways, as noise does. 43 / 43 against 43 / 44 reads 26 : 22, with 1 shift
-    each way. 42 / 42 against 42 / 44 reads 25 : 25, with 0 and 2.
+    toward 43 (F67C37FV) and none toward 42 (one more came only from swapping the before and after files, which
+    also rescales the gain). 42 / 42 against 42 / 44 reads 25 : 25, with 0 and 2.
   - *Moving the values only*, on the same rounds: 43 / 44 against 44 / 44 shifts 6 pairs, all toward
     seed 43, by +0.7% to +8.4%. 42 / 44 against 44 / 44 shifts 6 toward seed 42 and 1 toward 43.
     43 / 44 against 42 / 44 reads 29 : 9, with 11 shifts toward 43 and 0 toward 42.
@@ -2242,7 +2258,7 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   43 / 44 against 42 / 44's 11 shifts, 5 are among the 7 pairs where a consumable is used, by +1.0%
   to +14.2%. The other 6 are among the 44 plain pairs, mostly under 1.4% (I6XKKH65 a5-r11 +8.8%).
   A consumable's target is part of those values. The analysis picks one target a consumable for
-  every move that uses it, at its own seed. On LK1JWUX3 a6-r14, seeds 42 and 45 make the 8♣ a copy
+  every move that uses it, at its own seed. On LK1JWUX3 a6-r14 (its files stayed on the cloud VM), seeds 42 and 45 make the 8♣ a copy
   of the K♠ and seeds 43 and 44 the 3♥. Seed 43's pick reads +7.5% and +7.1% at 43 and 44, and
   −1.0% and −0.8% at 42 and 45: two different moves, not one move's deck value read two ways.
 
@@ -2395,7 +2411,7 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
 
   *The gain:* −0.0073 ± 0.0039 owned, −0.0048 ± 0.0009 and −0.0121 ± 0.0015 offered; without
   Loyalty Card −0.0012 ± 0.0021, −0.0027 ± 0.0009 and −0.0031 ± 0.0014. Loyalty
-  Card is 84%, 44% and 75% of it (0.545 → 0.014 on 4 owned, 0.358 → 0.063 on 53 offered). Closer too: Ice Cream (0.207 → 0.068
+  Card is 84%, 44% and 75% of it (0.545 → 0.014 on 4 owned, from 2 seeds, 0.358 → 0.063 on 53 offered). Closer too: Ice Cream (0.207 → 0.068
   on 6 owned, 0.140 → 0.105 on 51 offered) and, offered, Obelisk (0.119 → 0.064), Space Joker
   (0.045 → 0.027) and Vampire (0.034 → 0.018).
   *Further off:* offered, Ride the Bus (0.022 → 0.049 on 53: ×1.10 where the rounds say ×1.04; the
@@ -2416,7 +2432,8 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   share reads 42.6% on average, 40.4% before, where the rounds say 41.1%). Kept against that by choice, not by the measure: no player picks a hand as if
   Card Sharp's ×3 weren't there. That the first hand's play offsets something else the deals leave
   out, the discards for one, is a guess.
-  *Not kept: the held cards,* which the card asked for. Kept alone they read worse.
+  *Not kept: the held cards,* which the card asked for. Kept alone they read worse (their rows count
+  Loyalty Card's turn the older way).
   With a short play topped up the evidence is mixed: −0.0031 ± 0.0037 owned, −0.0002 ± 0.0019 on
   every joker of the 12 shops, −0.0027 ± 0.0016 on the 34 jokers; some jokers closer (Half, Square,
   Juggler), some further off (Erosion, Raised Fist, Blackboard). Fresh deals stay because every board
@@ -3220,14 +3237,20 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
     card at a time while that scores more. Best play, its joker-order gates and the CLI's `score`
     read that order. After it no play of either set falls short. Against every order of 5 held
     cards (`tests/invariants.rs`, 1,000 random hands on five boards with Baron, Shoot the Moon,
-    Raised Fist and Blackboard): always as good as the best one; on 2 plays no order holds every
-    pair's best. The one-card moves were needed on none of the hands at The Hook and on one with it
+    Raised Fist and Blackboard): as good as the best one on all but 2, where
+    another order averages 4 and 6% more (the test compares with every order only where the engine's score isn't
+    reached); on 2 plays no order holds every pair's best. The one-card moves were needed on none of the hands at The Hook and on one with it
     put in place.
   - Proof: Best play's pick is the same on the 3 hands (it can move only through the sure score,
     which didn't on any play). The replay fixtures don't show it: their one hand at The Hook holds no
     joker that reads held cards, and `expect` has no key for the order of held cards; unit tests do.
   - Not changed: the simulated round, which arranges the cards after its own pick, the race and a
     play's chance; what that is worth in later hands and on other boards isn't measured.
+    - Known and left, too rare for a card: the order is chosen by its average, so it can give up a sure win for a few
+    chips more. With Raised Fist and Shoot the Moon that is 8 of 60,000 random hands, and the page can then say 100%
+    beside an order that loses to some pairs; with Hanging Chad and Shoot the Moon it needs a hand built for it. No
+    saved hand at The Hook holds either pair. The search can also go round for ever (seen with 18 jokers). Cases, a
+    test of the commit's that expects the lost win, and probes: `reviews/326524b-outside-review-evidence/`.
   The measuring tests, their raw output and the script that sums it: the fixtures repo's
   `patches/gap15-hook-order-2026-12-24-*`.
 
@@ -3326,10 +3349,10 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   −0.04 ± 0.18. (d) The hand left estimated without the draws that make the plan (one that does counts
   in both): held_1h3d −0.12 ± 0.08, held_hook_1h3d −0.08 ± 0.05, the others within 0.03. Not tried:
   held cards scored exactly over the pile's kinds.
-  *On the owner's saves* (b0ce603 and 70c66fc, the runs in the commit's check lines) the two Best play
-  picks it moves are both on boards that hold a held-card reader and Banner or Mystic Summit, where a
-  hand is read after the burn and beside drawn cards; no bench board and no unit test has both. Seen
-  after the fact, 2 of the 9 such hands; one move is a near tie, the other's judges can't tell.
+  *On the owner's saves* (b0ce603 and 70c66fc, the runs in the commit's check lines) it moves two Best play
+  picks: one is a near tie, the other's judges can't tell. One of the two is on a board with a held-card reader and a
+  live Banner or Mystic Summit, where a hand is read after the burn and beside drawn cards (no bench board and no unit
+  test has both): 1 of the 5 such hands, seen after the fact. F67C37FV's Banner has perished.
   **What a higher chance on the blinds at risk would move** (gap 6, "Blinds at risk": blinds shown at
   10-90% were won about 11 points more often than shown). A scratch build reads every simulated round
   higher, the same for every option: a round lost on score counts as won where its total times 1.05,
@@ -3338,18 +3361,18 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   the same draws at each level, code b0ce603; 95 shops with such a blind ahead this ante as their log
   shows it (read again here, 6 have none; 70 the bot's, 25 the owner's; 42 seeds) and 62 blind selects
   (55 and 7).
-  *Top picks:* at +10 points 11 of the 95 moved, 6 of them clearly (the old pick no longer tied with
-  the new); at +5, 8 and 4. For scale: the first buy differs somewhere among three seeds in 7-8 of 54
+  *Top picks:* at +10 points 11 of the 95 moved, 9 of them clearly (the old pick no longer tied with
+  the new); at +5, 8 and 6. For scale: the first buy differs somewhere among three seeds in 7-8 of 54
   shops, ties counted (gap 7, code of 2026-11-13), so in about 1 of 10 from one seed to another.
   *Skip or play:* at +10, 3 of 62 verdicts changed (two "close" to "skip", one "skip" to "close"); at
   +5, 1; none went from play to skip or back.
   *Against the bar set before any result* (in the session only, not pushed; "next to nothing": fewer
   clear moves than another seed makes, and under about 1% of the measure lost on average by keeping
-  the old pick): the first half holds, 4 and 6% against about 10%, though all the moves, ties too, are
+  the old pick): the first half holds, only just at +10: 6 and 9% against about 10%; and all the moves, ties too, are
   as many as a seed's (8 and 12%). The second doesn't, by the letter: 1.4% at both levels. One shop is
   more than half of it, a run all but lost (BAVANG24 a8-r15, 0.05% to survive the ante, where the
   ranks are noise); without it, a cut made after seeing it, 0.6% at +5 and 0.5% at +10 (net of moves
-  between tied options that gain; the losses alone, 1.8% and 0.8% at +10). Read as little: the cause
+  between tied options that gain; the losses alone, 1.8% and 0.9% at +10). Read as little: the cause
   wasn't looked for.
   *Its scope:* a raise the same everywhere tests only a chance read low the same everywhere (overall
   pessimism, as the economy, rerolls and skips read it), not one read low on one board and not another
@@ -3389,8 +3412,9 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   | the advice's (Marble Joker and Chaos the Clown sold) | +0.048 ± 0.041, within | +0.149 ± 0.055, better |
 
   At 12 trials on 3f1cd98's: −0.061 ± 0.037 and +0.010 ± 0.029; walking out +0.078 ± 0.079 and +0.163 ±
-  0.080. Played on, then, the pair bought now and the pack first and the pair after it aren't told
-  apart; the old −0.068 ± 0.028, WORSE, doesn't hold. Walking out leans to the pair, on one shop: 13 of
+  0.080. The owner's +0.001 rests on one trial; without it, −0.035 ± 0.026. Played on, then, the pair bought now
+  and the pack first and the pair after it aren't told apart, leaning to the pack for the owner's pair. (The judge
+  itself leans that way: after a joker it never opens the pack; the queue's "The shop judge's known misreadings".) So the old −0.068 ± 0.028, WORSE, doesn't hold. Walking out leans to the pair, on one shop: 13 of
   24 trials up and 11 down, the ups larger, and not an even test, since the pack's branch then mostly
   leaves Chaos the Clown's free reroll unused and Photograph on screen at $1. The fixture's
   expectation (the pair above the pack) stands: the reading that spoke against it is gone, and the
@@ -3401,13 +3425,13 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   with the rest of its shop, a Chaos the Clown bought (its free reroll taken, none paid). Each plays
   or is refused as the module's doc says; an eternal named without its place was refused as "no
   j_order to sell", now as eternal.
-  *Moves to or from leaving:* 10 of the 26 moved picks in the main PC's judge cache, 3 of the 11 on the
-  144 judge shops (the list of the 45 moves the card meant wasn't kept). The 9 states behind the 10,
-  judged again at 12 trials on 3f1cd98's library: with the rest of the shop played on 1 better (The Duo,
+  *Moves to or from leaving:* 9 of the 24 distinct moved picks in the main PC's judge cache, 3 of the 10 on the
+  144 judge shops (the list of the 45 moves the card meant wasn't kept). These 9 states,
+  judged again at 12 trials on 3f1cd98's library by a draft of the judge that was never pushed (66b3523): with the rest of the shop played on 1 better (The Duo,
   CFWUUN7H a3-r7, +0.078 ± 0.026) and 8 within (3 of them exactly 0), summing +0.34; walking out the
   same verdicts, summing +0.20. The fall, 0.140 ± 0.115, isn't told from noise, nor is any one state's
   (the largest: selling Pareidolia, G1SF8AK5 a3-r7, 0.102 ± 0.056).
-  *P4NKP4S7 a4-r10*, 12 trials, 3f1cd98's library, over leaving: the $4 Spectral Pack +0.067 ± 0.018 and
+  *P4NKP4S7 a4-r10*, 12 trials, the same draft and library, over leaving: the $4 Spectral Pack +0.067 ± 0.018 and
   a reroll +0.051 ± 0.026, not told apart; walking out +0.008 ± 0.008 and +0.048 ± 0.010, the reroll
   ahead by 0.040, about three errors (taken as unpaired: no trials kept). The pack gains there by what
   is bought after it, not by its card.
@@ -3647,7 +3671,9 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   run; the shops between find nothing; the blind in play is played from a fresh deal at the points, hands
   and discards left; a skip's side reads its bosses after the skipped blind too, as playing does (tried
   for the next ante's boss: it moved a skip's value by up to 16% on boards that get through either way;
-  that run's output wasn't kept); in the Big Blind the shops' find is sized on the boss at the count now.
+  that run's output wasn't kept); in a blind (the Small too) and in skip-or-play
+  the shops' find is sized on the boss at the count now. More of this kind, none seen to move a pick: gap 28's
+  card.
   Outputs: the fixtures repo's `reviews/loyalty-later-blinds-2026-12-24/`. Fixtures:
   `loyalty_card_new_counts_past_the_next_blind` (fails without the change),
   `loyalty_card_spent_before_the_boss` (guards against the first version).
@@ -3696,9 +3722,10 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   play (what each joker adds, which cards a held consumable goes on) use the limit up, and Best play
   then still plays the first two rounds of its 270 to 300 moves, 12 to 26 s. With no limit real-32
   takes longer than before, 220 s for 122 (one run each). mark-26 takes three times as long (a round
-  of it takes the player 23 ms for 1, most of it the look-ahead). The machine is shared and its
+  of it takes the player 33 ms for 1, most of it the look-ahead). The machine is shared and its
   speed varies by half from hour to hour, so a hand near the limit falls on either side of it: on
-  91889e2 mark-26 and wheel-26 were cut too, and before the change real-32 and mark-20 weren't. The
+  91889e2 mark-26, wheel-26 and up-26 were cut too, and before the change wheel-26 was, real-32 and mark-20
+  weren't. The
   owner's own 28-card hands of BLZMQ7NJ (seven saved at The Eye, one of them real-28): four cut on
   either, the others 23 → 32, 34 → 26 and 12 → 8 s; four more saved hands of 13 and 14 cards take 2
   to 8 s on either. The two blind selects: 62 → 54 s, and 90 s on both for the one before
@@ -3707,8 +3734,8 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   At the half-won targets nine hands win clearly more rounds (3 to 63 points), none clearly fewer;
   mark-20, mark-26, wheel-26 and house-32 can't be told apart. At the saves' own, it leaves clearly
   less on two, 0.5% of a round's value on house-20 and 0.2% on up-20 (why isn't looked into; the
-  finish coming from the short list too is one candidate for house-20, which holds a Gold card, not
-  for up-20, which holds nothing that pays at the round's end), and wheel-26 wins 98% of its rounds
+  finish coming from the short list too is one candidate for house-20, which holds a Gold card, and can't be ruled out for up-20,
+  at The Tooth with Ride the Bus), and wheel-26 wins 98% of its rounds
   for 100% but grows its copied Obelisks more, +9.3% of a round's value as the goals weigh it. Most
   of the gain is the cards past the 16th: the opening hand is held highest first and later draws go
   to its end, so of 5 cards drawn after a play the old player missed one in a 17-card hand and all
@@ -3720,8 +3747,8 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
 
   *Judged:* at the limit 12 saved hands got another pick (9 here, 3 more of BLZMQ7NJ's;
   real-wheel-17's other save reads as it does). The history judge plays the old and the new one on
-  from the same moment, 40 paired rounds at each of two seeds, both sides on 91889e2; percent of a
-  round's value:
+  from the same moment, 40 paired rounds at each of two seeds, both sides on 91889e2 (where only these 12, and the
+  new side of fish-26 and house-32, were run again, not all 27); percent of a round's value:
   - none reads clearly better or worse on both seeds;
   - ahead, noisily: real-28 +33 ± 20 and +86 ± 43, wheel-17 +19.5 ± 8.8 and +5.3 ± 3.6,
     real-wheel-17 +8.0 ± 6.5 and +30 ± 10 (Mars used first), BLZMQ7NJ's 1791747521069 +105 ± 45 and
@@ -3785,7 +3812,9 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
     11 sets of jokers on two saved decks at 15 and 16 cards, 200 rounds each (before the last fix to
     which card stands for a suit): Photograph with Hanging Chad loses 2.0 ± 0.3 points on average
     over 16 runs, about 4% of the round's value (Half Joker −2.9, Hiker and under The Psychic −1.9,
-    Splash −1.4), at worst 5.5 ± 1.6, 15% of the value (Half Joker); at 17 cards and more those four
+    Splash −1.4), at worst 5.5 ± 1.6, 15% of the value (Half Joker; far more
+  on made-up boards at The Psychic, up to 23.4 ± 1.4 with Blackboard and a levelled hand: the queue's "At The
+  Psychic with 15 cards or more"); at 17 cards and more those four
     weren't measured against every subset. Splash with Hack, Seeing Double and Baseball Card, Baron
     with Raised Fist, and Seeing Double with Flower Pot beside Hiker or Splash or under The Psychic:
     between −0.4 and +0.4; beside Blackboard 0, 0, +1.0 and +19.5 ± 3.8, a search that sees fewer
@@ -3938,7 +3967,8 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
 
   The two shops run on more seeds, picked because something moved there (BAVANG07 a2-r5 on 5, P4NKP4S7 a2-r4
   on 3), don't show it: 3.1% at the 90th percentile and 6 of 82 before and after. So the gain is an average
-  over shops, not one to expect in each.
+  over shops, not one to expect in each, and in the ranks most of the 60 rounds' part is one shop's (BLZMQ7NJ
+  a3-r7): the 13 others go from 9.25 to 7.72% at the 90th percentile, but from 5.79 to 6.33% root mean square.
   The reference holds the last row's rounds (60 of its 99 at the next boss, 20 for the other two), so
   that row's lead is partly shared luck; the table above is free of it. The first pairing alone read one
   shop further off (1% at the next boss: P(next) 0.45 to 0.50, the reference 0.31), where the mean score
@@ -3951,8 +3981,8 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   judge is open (the queue's "Spending at $10-19 or saving past $20").
   **The fixtures** (008f9a7 against the change, 97): one first pick moved, the new fixture this was
   measured for (`shop_pool_beside_yours_arcana_a3`: leaving to an Arcana Pack, better than leaving on seeds
-  42-44 where the old code tied them on 42); 10 options in 7 shops moved across "better than leaving", 9 of
-  them to better; one skip verdict of 54, close to play (`shop_hermit_held_while_poor`); no Best play
+  42-44 where the old code tied them on 42); 10 options in 7 shops moved across "better than leaving", 9 of them to better (on the commit's own base one of these is a Standard Pack, a Mega one, not the three its message
+  names); one skip verdict of 54, close to play (`shop_hermit_held_while_poor`); no Best play
   pick (its values moved on 3 hands, the ties shown on 2). One owner fixture no longer holds:
   `shop_splash_eternal_rental_half_renting` (BAVANG07 a2-r5), leaving above an eternal rental Splash. By
   value Splash was over leaving already (0.911 to 0.872), told apart on some seeds: of 42-46, 3 before,
@@ -3962,6 +3992,8 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   options on 2 of them moved across "better than leaving". The tables above weren't measured there.
   **A unit test** of gap 32's told leaving from holding by a 0.7% that was the screen's luck (leaving the
   higher); it now stands in the last shop before the boss, where leaving gives up the rest of the shop.
+  No test fails if a pool joker's help is counted on the old rounds again (15% to count, not 5%), though values
+  move on 21 of 29 fixtures: `reviews/41f5f49-outside-review-evidence/old-count-back.patch` shows it.
   Raw runs and scripts: the fixtures repo's `reviews/pool-beside-yours-2026-12-24/`.
 
 ### H121
@@ -3986,7 +4018,7 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   | and the one two antes further | 0 of 17 | 1 of 17 | 0.022 / 0.028 |
 
   Shopping on leans to a pack set against a joker or a reroll (the branch that took those never opens the pack after it:
-  the queue's "Fix-forward after 82f7c1c: the shop judge never opens a pack after an option"), at every horizon; walking
+  the queue's "The shop judge's known misreadings"), at every horizon; walking
   out doesn't.
   *Why it tells less.* The judge's player seldom gets that far, so there is little chance left to differ in; and on
   the 5 shops where a side still has over 0.05 one ante further, 3 are told apart at the next ante's boss and 2
@@ -4160,10 +4192,12 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   discards as digs (0.4 less than with a junk hand digging too); the jokers' growth over the later
   hands (0.1 more on average, 13.5 less on one board); each later hand dealt as what one play of the
   type leaves and the draw (the worst boards' losses gone, none past -5.2, but +2.3 and +1.8 on
-  average, and more time: `after-one-play.patch`). All but the last were measured on earlier versions,
+  average, and more time: `after-one-play.patch`; that build had a slip, and with it mended the gain is +3.60 and
+  +2.89: the queue's "The simulated player at The Mouth, what's left"). All but the last were measured on earlier versions,
   their outputs not kept.
-  **Time:** on the last code (against f221a87, `timing_last.txt`): 6 hands at The Mouth 47.4 to 49.0 s
-  (+3%), 9 shops before one or with a Standard Pack 196.8 to 207.4 s (+5%); two of the hands are slower
+  **Time:** on the last code (against f221a87, `timing_last.txt`): 6 hands
+  47.4 to 49.0 s (+3%), three of them really at The Mouth, the others on the way there (all 16 saved ones at The
+  Mouth with no hand locked: +10%, one +22%), 9 shops before one or with a Standard Pack 196.8 to 207.4 s (+5%); two of the hands are slower
   each time (6.1 to 7.0 s, 5.4 to 6.9 s). A round there takes 13-22% more (the table's times are
   from 91889e2). The usual set, on b2cab22: +3% on hands, -1% on shops.
   What costs: 64 hands dealt and searched for each board that comes to lock a hand there (about 30 ms
@@ -4176,7 +4210,9 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   **Splash, eternal and rental** (`shop_splash_eternal_rental_half_renting`, BAVANG07 a2-r5, a shop
   before The Mouth): leaving ranks above it on 3 of seeds 42-46, on 1 before, by the tie margin; its
   fixture, pending on gap 27 since H120, is expected again. Why Splash comes so near is still gap 27's.
-  **Left:** the player doesn't discard to look for a better hand to lock (on the saved hands, letting a
+  **Left:** after a discard the 64 deals still hold the cards thrown (dealing anew at every lock wins +0.21 ± 0.07
+  points on the owner's boards, −0.02 ± 0.05 on the bot's, for 11 to 17 times the time: not worth it); the player
+  doesn't discard to look for a better hand to lock (on the saved hands, letting a
   careful player do it added little but on one, V7Q6FBFM), and hands over 12 cards keep the old choice.
   A what-if chain through The Mouth shares its deals too, read in the code only: no test plays one.
   Scripts and outputs: the fixtures repo's `patches/mouth-lock-2026-12-24/`.
@@ -4640,9 +4676,9 @@ reopen it in design.md.
   `reviews/judge-own-targets-2026-12-24/`): picks at seeds 42 and 43, the moved ones judged at 44 and
   45, 400 rounds. On the first saved state of each of the owner's 98 blinds holding a consumable that
   goes on cards, 77 picks differ between the seeds (4 of them in where the consumable goes alone,
-  the same places played); 58 of the 77 have one used on a side. Both seeds use the same one first in 31, on other cards in 25 of those; in
+  the same places played); 58 of the 77 have one used on a side. Both seeds use the same one first in 30, on other cards in 25 of those, different ones in 3; in
   25 only one seed uses one. Judged: the 14 of H91's
-  58 pairs with a consumable, and 27 more of those 58.
+  58 pairs with a consumable, and 27 more of these 58.
 
   | Pairs with a consumable used | H91's judge, its 14 | Now, the same 14 states | Now, all 41 |
   |---|---|---|---|
@@ -4664,7 +4700,10 @@ reopen it in design.md.
   now) against 11 of 41. And a verdict on a pair with a consumable is weaker than it looks: of the 5
   BETTER or WORSE, judged at seeds 46 to 49 too, 1 is given at all six seeds (1RVL49LQ a5-r14, −8.5%
   to −13.8%); 3 keep their side at all six but not always clearly (BLZMQ7NJ a5-r13 from −0.8% to
-  −19.0%); MXW8ATQD a3-r6 reads +2.2% once. The seeds no longer judge different moves; what is left:
+  −19.0%); MXW8ATQD a3-r6 reads +2.2% once. On the four fresh seeds pooled, 2 of the 5 are clear. P6TPNC3T a8-r22 counts no deck worth at all (Ante
+  8's boss): its six readings fit their own ±, and it's the rule that every seed be clear by itself that gives no
+  verdict. The seeds no longer judge different moves; what is left (the queue's "The history judge's BETTER or
+  WORSE on a pick that uses a consumable can be luck"):
   - *What the deck is worth.* It is read on 300 projected rounds, whose luck the judge's ± leaves out.
     LVZ4W3KB a2-r5 reads +3.6%, −3.0%, +3.0%, +0.2%, +0.6% and +0.3% at seeds 44 to 49, each ± 0.05% or
     less. 41EW553P a4-r10 (Death on one card or another, that card played beside the Stone it copies)
@@ -4846,7 +4885,9 @@ reopen it in design.md.
 
   So on 5 of the 7 the skips mostly buy one more ante: the next boss reads 5% or less after them (a read known to be low, the
   queue's card on it).
-  At BLZMQ7NJ the owner skipped both and got through the ante, on what reads as a 9% chance (its lead is the next boss's, by Throwback); at 35K1TYBU they played the Small and the run's saves end there. On the
+  At BLZMQ7NJ the owner skipped both and got through the ante, on what reads as a 9% chance (its lead is the next boss's, and mostly
+  because the skips Throwback grows by aren't counted there: with each line's own counted, playing reads 4 to 5 times
+  higher on two seeds of three and the verdict is "close" on one, 0.0384 against 0.0547; the queue's gap 39 (ii)); at 35K1TYBU they played the Small and the run's saves end there. On the
   other 19 the line isn't better, most often because the board beats the boss anyway and the shops are worth more.
   Old was run on the 15 selects the change touches; on the other 19 the code's old path runs unchanged.
   **At the Big Blind,** 7 saved selects with a Juggle held: one of the three with a tag not valued turns from no verdict to skip
@@ -4866,6 +4907,9 @@ reopen it in design.md.
   the select after that shop's buy reads 0.92 and says play; BAVANG01 Ante 3 (`shop_rare_tags_free_jokers`, nothing bought) said skip
   both, as its select does, and says "play, nearly lost" without it. Likely cause, not shown: the money still to spend counts on no
   line, and one near a sure pass can't gain by it (the queue's gap 39 (f)).
+  **Two mismatches in the line that plays the Small:** at the next ante's boss it leaves out the last shop before it, not
+  the Big's, and playing every blind still credits the Double Tags with copying the Big's tag. With both mended no
+  verdict moved on 7 selects and no value by more than about 3% (`reviews/1863504-outside-review-evidence/`).
   **Not shown:** that these skips win more runs. No judge reads skip verdicts, and H125 found a missed shop charged too little,
   which matters most for the closest two (BAVANG03 $28, BAVANG01 $12).
   The scripts and printouts: the fixtures repo's `reviews/skip-both-2026-12-25/`.
@@ -5005,7 +5049,7 @@ reopen it in design.md.
     said, not modelled.
   - The outside review (2026-12-26): a Negative is still misread in two cases, neither moving a verdict on 28 saved selects: at the boss where
     the joker its place is read in changes the hand size or discards (Juggler, Stuntman), by Ante 8 beside a joker that counts jokers
-    (Abstract Joker: ×1.25 for ×1.42 to ×1.52). On the queue: "Fix-forward after 7f53362".
+    (Abstract Joker: ×1.25 for ×1.42 to ×1.52). On the queue: (j) of "What's left of a skip tag's jokers".
   Scripts and printouts: the fixtures repo's `reviews/full-row-tags-2026-12-26/`, `reviews/7f53362-outside-review-evidence/`.
 
 ### H129

@@ -40,6 +40,15 @@ run saw: run `keep` with the `BALATRO_EXE` and toolchain the run had. When its o
 what is kept for the same code and input, it says so and fails. A base too old for today's checks, their test files copied in, counts as
 uncommitted: its sides aren't shared. Packs older than KEEP_DAYS are dropped then: they
 are copies, no evidence, and 0.8 MB a snapshot (git's history keeps them).
+
+Known limits, no wrong side found among the real packs (the fixtures repo's
+`reviews/2026-12-24-b94c926-outside-review-evidence/`): `keep` refuses a run whose input was written in the
+second it started, and a shop name two bot saves share though BAV_ONLY ran one. It keeps a snapshot file
+overwritten between a killed run and the one that carried it on, and holds a carried-on picks run's Cargo files and
+Rust against the last start. A failed replay run's files are kept once a later part passes. `code_key`
+leaves out crates/core/tests/common/ and build.rs, though uncommitted edits there are refused. `keep` on
+another check's folder, and `get` with no fixtures at all, succeed in silence. Should a wrong side ever turn up, let the checks write
+what they read and each output's hash as they run, and `keep` trust that.
 """
 import argparse
 import hashlib

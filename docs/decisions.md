@@ -429,11 +429,14 @@ owner and the hands log). The quick pass takes 1-60 s a state
 by the Ante (median 2.6 s; all 353 in 58 min), hence the sample (about 20 minutes each side;
 the judge about 30 s a moved pick).
 *Amended 2026-12-23* (docs/design-history.md H91): the judge leaned to the side whose pick was
-made at its seed, through the values it plays on, so it now names both picks and judges at two
+made at its seed, through what the analysis' seed sets (the values it plays on; the joker order and the first
+steps' screen weren't told apart), so it now names both picks and judges at two
 seeds of its own (44, 45), a verdict only where both give it, about 60 s a moved pick; a
 consumable used first goes on the cards the pick put it on (since 2026-12-24, H114; a picks file
 from before has none, and there it goes on the cards the judge's analysis chooses at that seed,
-seeds that choose differently giving no verdict); "?" also covers a move found at one seed only.
+seeds that choose differently giving no verdict); "?" also covers a move found at one seed only. A BETTER or
+WORSE on a pick that uses a consumable on cards can still be luck, as the ± leaves out the luck in what its deck
+is worth by Ante 8: of the 5 in H114, 2 are clear on four fresh seeds.
 
 **Revisit if** most moved picks are ties flipping rather than changes, the oracle's verdicts
 disagree with the owner's on cases the owner can explain, the sample misses regressions the
@@ -505,7 +508,8 @@ the profile from the first ranking.
 **Amended 2026-12-24: the before side can be another chat's run.** `snapshot`, `history_picks` and
 `shop_picks` "for the before side (release, in a worktree or before the edit)" are run only for what
 `tools/kept.py get` doesn't give: a finished run's output, kept in the fixtures repo by the code it
-ran on and each item's own input, on the same kind of machine and game, any Rust version. Why: a full snapshot is about 40 minutes a
+ran on and each item's own input, on the same kind of machine and game, any Rust version. (A side kept from
+an after run has the first ranking too, which a before side here hasn't.) Why: a full snapshot is about 40 minutes a
 side on a cloud VM and sessions share their base; the outputs were the same on every Linux machine
 compared: byte for byte between two cloud VMs, and between cloud VMs on Rust 1.97.0 and the main PC on
 1.98.1 (15 snapshots; the picks come from the same analysis and weren't compared), field by field with
