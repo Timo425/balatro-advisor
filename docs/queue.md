@@ -149,7 +149,10 @@ Timing Blueprint boards: `reviews/copy-board-speed-2026-12-23/four.py`, four bui
 2. One stage at a time, the largest measured share first, in the one engine (no second fast path). After each: the snapshot with zero difference (a budget one too), the parity tier where `engine/` changed, `tests/player.rs` where `sim.rs` did, old against new on tools/timing-states.txt and 7JR7ZTZ6 a7-r22 (no copy joker in either: a stage that touches the copy moves also on the Blueprint boards above).
 3. A stage that gains under about 10% is left out, and said so. Stages left when a chat ends stay here.
 
-Done = each stage landed or left out with its number, and README's speed line updated.
+Done = each stage landed or left out with its number, README's speed line updated, and one more thing settled with the owner:
+whether the repo should look for speed by itself. Today a direction check reacts only past the timing ceiling, so nothing looks
+while answers stay under it. If this card shows there is more to gain, a `Standing:` card for speed does it (the last timings, what
+the newest profile says is left, when to profile again). If not, the commit says why.
 
 ## An LLM choosing over the advice, as a way to play this repo supports: the comparisons, the 25 seeds, the README
 
