@@ -107,8 +107,9 @@ GONE_MAX = 8  # so many of those with no run home between: the batch stops
 FIVE_WAIT, WEEK_END = 0.90, 0.97  # cli_session.full: a run in play waits at the one, and at the other ends with no result
 # What a long seed takes of the 5-hour window and of the week. Sonnet: 1% of the window was about $0.28 by the CLI's count
 # in the run of 2026-12-19, its 100 decisions $1.97 (Nano's batch: 58 a seed, at most 114). Haiku: 17 decisions $0.02.
-RUN_TAKES = {"haiku": (0.01, 0.01), "sonnet": (0.08, 0.02)}
-RUN_UNKNOWN = (0.20, 0.04)  # any other (Opus): a guess; measure its first seed and give it a line above
+# Opus at high (BAVANG09, 2026-12-27): 81 decisions $3.23, 9% of the window and 1% of the week; a long seed taken as twice that.
+RUN_TAKES = {"haiku": (0.01, 0.01), "sonnet": (0.08, 0.02), "opus": (0.20, 0.03)}
+RUN_UNKNOWN = (0.20, 0.04)  # any other: a guess; measure its first seed and give it a line above
 SEED_S = 3600  # a long seed uses that up in no less than this (Sonnet's took 89 and 99 minutes here): of a window that opens sooner, only its part
 QUOTA_S = 240  # what a plan stands at is asked again after this long
 CLAUDE_HOME = {"main": cr.HOME / ".claude-main", "secondary": None}  # each account's CLAUDE_CONFIG_DIR (None: unset, ~/.claude)

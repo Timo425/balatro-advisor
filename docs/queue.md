@@ -158,8 +158,7 @@ What there is: `tools/botrun.py --strategy agent` with `tools/agent_play.py`: a 
 Where it stands:
 - *5 Nano at high, 25 seeds, cd39904:* 2 won, mean ante 5.36, beside the bot's 4 and 5.76: no difference 25 seeds can tell. It skipped 41 of 122 blinds the advice called "close" or "not modelled", which the bot plays: a lead for step 1. No more of Nano.
 - *Sonnet 5.5 at high, 25 seeds, 27ad520:* 4 won, mean ante 5.80; in the vault note.
-- *Opus 5.6 at high, next:* one seed, then the 25, on the owner's word once the bot's batch is done, on Colab alone (`--colab-only`), from
-  a chat on the secondary account.
+- *Opus 5.6 at high, 7f1ada3, playing since 2026-12-27* on Colab alone (`--colab-only`), from a chat on the secondary account; its first seed, BAVANG09, ended at Ante 5.
 - *For a local chat to copy into the vault's LLM table:* BAVANG02, Haiku 5.5 at high, the advice's view, cloud session, lost at Ante 3 (The Needle), never ran `whatif`; its numbers: the fixtures' `bot-cloud/agent-haiku-high-cloud-17d6d15/runs.jsonl`.
 
 Worth: a lead and no more, two runs on one seed. BAVANG02, 5 Flash at high: with the advice's numbers Ante 6 (70 minutes, about EUR 0.65), in the game view Ante 3; the bot alone Ante 2-3 in all ten runs. A 25-seed batch at 5 Flash: about 25 hours of the main PC and EUR 16.
