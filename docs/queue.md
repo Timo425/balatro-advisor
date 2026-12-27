@@ -1140,6 +1140,19 @@ Worth: small. With the old count put back, values move on 21 of 29 fixtures and 
 
 Test level 1 (snapshot: nothing moves). Done = 1 fails with the old count, 2 to 4 done or dropped.
 
+## Fix-forward after 43ab4fb: the split batch can stop a Colab machine that isn't its own, and a voided seed stays done (the bot's tools)
+
+Where: any (`tools/bench_split.py` `stop_strays`, `Colab.rent`, `Split.again`; `tests/test_bench_split.py`)
+
+_In play: nothing. A Colab notebook of the owner's own could be stopped while a batch runs._
+
+Worth: small. 1 hasn't happened; it needs an unnamed machine of the kind the batch just asked for and didn't get: a notebook open in the browser, or one rented from another PC. An open one also takes one of the plan's two places, which is what gets the batch refused. 2 came up once, in 412d099 (BAVANG22), and its replay was run by hand. Evidence: the fixtures repo's `reviews/d0290bb-outside-review-evidence/` (`synthesis.md`, `probe.py`, `void.py`).
+
+1. For an hour after a machine asked for never came, `stop_strays` stops every machine Colab lists without a session name ("?") of that kind. Keep the unnamed ones already there when the split asks for its machine, and never stop those. One that turns up later may be the split's own: say how sure that is before stopping it, or only report it. `test_bench_split.py` expects today's stop: change it.
+2. A run marked `void` after it came home leaves its seed `done`, so a resumed batch neither plays it again nor takes in its replay, and `--status` shows the void run. Let `again` take the accepted run from `runs.jsonl`, or hand the seed out again when there is none.
+
+Test level: `tests/test_bench_split.py`, no machine rented. Done = both cases tested, failing on today's code.
+
 ## Fix-forward after 36b74e1: the bot plays out a shop's Standard Pack behind an open pack for nothing, and two small things on what its card adds (gap 10)
 
 Where: any (`crates/core/src/advise.rs`: `standard_at`, `bot_acts_on`, `AddedRounds`, `on_picked`'s callers, the shop ranking's walks; docs/design-history.md H119)

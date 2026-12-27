@@ -265,7 +265,7 @@ simulations, advisor seed 42, no deadline, restart off, labelled `bench-gold-<co
 `bench-gold-<commit>-<budget>`, its own row). A finished batch, the bot's or a model's, gets one row in
 the owner's vault note `Arvutimängud/Balatro/advisor-bot-benchmark.md` (`tools/status.py --bench` prints
 them) and one in `README.md` (`tools/bench_image.py`). So far: 0e95d7f 0 wins, mean ante 4.72; 8faf446 1
-win, 4.96; 56b00e3 2 wins, 5.08; 412d099 4 wins, 5.76. Whether to run a new batch is decided at each
+win, 4.96; 56b00e3 2 wins, 5.08; 412d099 4 wins, 5.76 (one run cut by the time limit counts by its replay; 5.72 with the cut one). Whether to run a new batch is decided at each
 direction check ([direction-check.md](direction-check.md)): first the advice commits since, by their
 check lines; where they don't settle it, `tools/botcheck.py --reanalyse bench-gold-<last commit>`, the
 last batch's kept moments analysed again, each seed stopping at its first changed choice, the shortest
