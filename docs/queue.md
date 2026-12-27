@@ -513,6 +513,20 @@ Fix: read `round_resets.reroll_cost`, the old field where it's missing. Keep out
 
 Done = the shops ahead cost what the game asks, and every moved pick is explained.
 
+## Fix-forward after f95494f: the benchmark's rerun check counts a refused skip as a changed move, and two more in the bot's tools (gap 39)
+
+Where: any (`tools/botcheck.py` `replay`, `reanalyse`; `tools/botrun.py` `on_more_rounds`, `analyze`)
+
+_In play: nothing. The check that says whether the 11-hour benchmark is due can count a seed whose moves are all the same._
+
+Worth: small. 1: about one run in 35 to 50 of those kept before f95494f (2 of the 33 selects with both sides nearly lost, read on 300 rounds; 95 selects in 207 runs have playing nearly lost). 2 and 3: not seen; every kept run that records its rounds has 100. Evidence: the fixtures repo's `reviews/f95494f-outside-review-evidence/` (`synthesis.md`, `tools_check.py` shows all three).
+
+1. `reanalyse` compares the calls and the not-followed notes together. Where the bot played then and plays now, a new "skip under the bot's line" counts the seed as changed and stops reading it. Count changed calls only; print a changed note without stopping.
+2. `replay` takes a kept answer on more than 100 rounds (`sims`) for a second reading: on a `--sims 300` run it crashes at a Boss select and refuses a skip that run took; a run on 50 is held to 3% where its bot used 6%. Keep the run's own rounds and whether the answer is a second one, and replay both sides by them: `reanalyse`'s new answer has no `sims`, so it reads as 100. Answers kept since f95494f have `sims: 300` and no such mark: on a run of 100 rounds they are second readings.
+3. `on_more_rounds` falls back on a `RuntimeError` only, so a save the game doesn't answer (`RpcError`) sends the whole select round again. Fall back there too, or read the save already kept (`KEPT`, None where nothing is kept; `analyze` always reads `STATE`), which needs no second save.
+
+Test level 1 (unit tests, `tools/botcheck.py`). Done = a test for each that fails today.
+
 ## What's left of gap 39: one measure with the shop ranking, the Big Blind's multiplier, the board the Small leaves, an unvalued tag's skip, leaving shops in every walk
 
 Where: any (the owner's saved blind selects and shops)
@@ -524,7 +538,7 @@ _In play: whether to skip a blind, where the two sides are close or the board is
 Worth: every blind select skip-or-play shows (451 of the owner's with a choice, 230 with the Small on offer). No judge reads skip verdicts yet. A lead for one: on the owner's 78 selects with an edition tag the advice goes against their choice 27 times, 14 of them Polychrome Tags they played.
 
 (a) Skip-or-play on the shop's measure:
-   - (a1) *The error is short:* about two thirds of what a seed moves the lead by, so 17 of 75 sampled verdicts move between close and play by seed, none between play and skip. On the Big Blind as much as on the Small. Find the cause first.
+   - (a1) *The error is short:* about two thirds of what a seed moves the lead by, so 17 of 75 sampled verdicts move between close and play by seed, none between play and skip. On the Big Blind as much as on the Small. Find the cause first: likely what the error leaves out, as `compare::over` itself reads the lead's spread right on made-up rounds of two bosses (1.01 of it at the median, a port without shop walks; the review of f95494f).
    - (a2) *A tag's pack or joker isn't counted at the next ante's boss,* where the same card in the shop is (`next_strength`). One function would serve both and the shop's four places. Tried, it turned sampled tags to skip where the owner played (against them 24 → 30 of 75; `patches/gap39a-tag-strength-2026-12-04.patch`): which is right needs a judge.
    - (a3) *The boss reroll* (`BossReroll`, gap 13 (a)) still multiplies the long run whole and closes within 3%: put it through `shop_measure`. Not counted.
    - (a4) *The play side's board at the next ante is your board as it is:* a played round's Blue Seal planets count in its long run only, where Meteor's count in the skip side's chance and strength too. Goes with (e). Not counted.
