@@ -14,6 +14,8 @@ Judge a task's effort, and what it adds to the advice's time, by how far it move
   proven fix; "Refining the advice" and "CLAUDE.md step N" anywhere mean it. `docs/design.md` is the
   architecture.
 - **In a cloud session**, or handling one's work: `docs/cloud-sessions.md` first.
+- **Running a benchmark batch, bot or LLM, or asked about its seeds:** `docs/development.md`, "What a
+  full batch teaches", first, and again after a compaction.
 - **Building, testing, the bot, finding saves:** `docs/development.md`. Each tool in `tools/`
   explains itself in its docstring.
 - **"What if I…" questions:** `balatro-advisor whatif --help`. Spotting the line is your part.

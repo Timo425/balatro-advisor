@@ -22,7 +22,7 @@ takes under an hour: no code, and no new card except for an open gap that has no
    - None moved a pick: no rerun.
    - Otherwise `tools/botcheck.py --reanalyse bench-gold-<its commit>`, alone on the main PC, stopped at
      50 minutes: about 7 of the 25 seeds, the ones that ended early.
-   - Recommend a new batch (`tools/botrun.py --bench`, about 11 hours overnight) when a
+   - Recommend a new batch (`tools/bench_split.py`) when a
      fifth or more of the seeds read changed (5 of 25; a heuristic), or, by judgement, when the commits
      moved picks those seeds don't reach (later antes, plays in a blind) on spots the bot meets.
    - `--reanalyse` replays old saved moments, so it can't see a bot change that alters what every run holds

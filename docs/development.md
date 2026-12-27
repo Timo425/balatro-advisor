@@ -103,7 +103,8 @@ the week has room before 97% for it and all in play (Sonnet, this PC alone: up t
 It works from a worktree of the
 batch's commit, never from the shared checkout. `tools/colab_run.py` is the single rented machine under it.
 
-**What a full batch teaches, bot or LLM, is read by two chats.** Play a batch when the owner asks for one.
+**What a full batch teaches, bot or LLM, is read by two chats.** Play a batch when the owner asks for one,
+with `tools/bench_split.py` (its docstring first); `tools/botrun.py --bench`, this PC alone, only when they ask for that.
 
 1. The running chat answers single-run questions. Keep leads in
    `~/.local/share/balatro-advisor/split/<label>/leads.md` (create the folder for a direct run if needed),
