@@ -311,9 +311,10 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
     but its ± leaves out the luck in what a deck is worth by Ante 8: of 5 BETTER or WORSE, 1 held at
     six seeds. Judge such a pair at more seeds before it decides anything.
   - [H97](#h97) 2026-12-24 (gaps 7, 20): the four budgets H89 found cheap to halve
-    kept: By Ante 8 on 24 rounds moves no pick judged worse but is noisier and fails two tests;
-    halved, the pool's screen and refine add a third to a rank's error at its 90th percentile, and
-    the look-ahead plays Blue Seals worse.
+    kept: By Ante 8 on 24 rounds moves no pick judged worse but is noisier and fails two tests (on
+    their small budgets); halved, the pool's screen, which the screened tarots share, and refine add a
+    third to a rank's error at its 90th percentile, most of it in Arcana and Spectral packs, and the
+    look-ahead plays Blue Seals worse.
   - [H89](#h89) 2026-12-23 (D21, gaps 1, 20, 25): what each part of the depth
     buys, each budget turned alone on 68fcaa5: By Ante 8's rounds and the pool's screen and
     refine at half save 16% of a shop with no pick judged worse; half the face-down draws
@@ -2594,7 +2595,7 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   | the pool's screen at 30 and refine at 6 | as today | 2.3 / 5.9 / 12.5% | 36 | 5 | 3 (not judged) | 3 of 320 | −14.6% |
 
   What it can't show: the error of the budgets both sides share (300 rounds a blind, the seed, the
-  tarots, planets and packs); and it leans to today's, whose 48 rounds are a tenth of the
+  planets; the tarots it said here aren't one, corrected below); and it leans to today's, whose 48 rounds are a tenth of the
   reference's and whose 12 refined jokers are refined there the same way.
   **By Ante 8 at 24: not taken.** History check on the full sample (8831a43): 9 of 129 hands moved, none
   judged worse. The judge before H91 read 5 tie, 4 unclear on the change's code and 7 tie, 2 unclear on
@@ -2640,6 +2641,22 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   but H89's 129 hands couldn't show it, and the time it saves is a twentieth of a hand.
   Corrects H89: the pool's screen rounds don't screen a *held* tarot (`valued_singly` gives it the
   full budget), so no history check speaks to the screen or the refine.
+  **Corrected 2026-12-27** (outside review, the same raw runs; nothing run again, every budget stays):
+  - *The pool's row is also the screened tarots' and spectrals'.* They play `screen_sims` too
+    (`tarot_values`), so they had 30 rounds in that row and 300 in the reference. Of the rise from 9.4
+    to 12.5%, options other than Arcana and Spectral packs show 9.1 to 10.1% (249 of 278); those 29 packs
+    go from 2.3 to 4.8% at the median. Two of the row's 3 moved first picks leave an Arcana Pack the
+    reference keeps. How much is the pool's own wasn't measured apart; H120 measured the pool directly.
+    A screen on 300 also tries every swap and more typical hands, so the reference differs by more than rounds.
+  - *By Ante 8's error is larger where it counts.* 48 of the 303 options read exactly 1 on both sides
+    (leaving, mostly). Without them: 0.7 / 1.7 / 3.8% today, 0.9 / 2.1 / 5.1% at 24.
+  - *The two failing tests run on small budgets* (`quick()`: 60 rounds a blind, 20 for the screen, 2
+    refined), and so do the 12 seeds; the default's spread wasn't measured. Most of that spread is the
+    seed's own, the same at both counts (correlation 0.87). Two seeds were also run at 480 rounds, left out
+    above: 48 is nearer to them than 24 on both cards and both seeds, which fits the wider noise.
+  - Smaller: of the four hands between moves, The Hanged Man's isn't listed as a tie at 24. The 78 packs
+    are of 73 seeds, the 24 late shops of 23 (one a seed for each player). Not in the raw runs:
+    fbb9ed4's snapshot, and the 73 fixtures behind "of 34"; `J2-new.log` ran on e0a932e, a commit not in the repo.
   Not measured: the bot's runs; what a tenth less work changes under its work budgets or the page's
   30 s limit. Raw runs: the fixtures repo's `reviews/half-budgets-2026-12-23/`; the change as it stood:
   `patches/by-ante-8-24-rounds-2026-12-24.patch`.
