@@ -1923,11 +1923,11 @@ The goal, from the owner's architecture work (12 and 24 December): at most half 
 
 **What grew:** the number of cards, not their length: 26 new against 8 finished in two days, 13 of the new ones fix-forward cards from reviews, half the new words.
 
-**When it's worth more work** (a first guess at the lines): the queue over 50,000 words or design.md over 40,000 at a direction check. Then a card for the cause: fix-forward cards of one gap put together or done in one sitting, and those worth too little dropped, before any text is cut.
+**When it's worth more work:** when the owner or a fresh reader stumbles on the words. The sizes above are there to look at, not a limit: the queue's follows how many cards come in, which shortening text doesn't change.
 
 **Left:** the terms in design.md's "Words used here", which a reader still has to look up. A chat that rewrites a paragraph says the thing in ordinary words there.
 
-**Next step:** none until a line is passed.
+**Next step:** none.
 
 ## What's left of gap 13 (b): money past the run's end in shops and skips, and the owner's "win conditions"
 
