@@ -106,7 +106,10 @@ batch's commit, never from the shared checkout. `tools/colab_run.py` is the sing
 **What a full batch teaches, bot or LLM, is read by two chats.** Play a batch when the owner asks for one.
 
 1. The running chat answers single-run questions. Keep leads in
-   `~/.local/share/balatro-advisor/split/<label>/leads.md` (create the folder for a direct run if needed).
+   `~/.local/share/balatro-advisor/split/<label>/leads.md` (create the folder for a direct run if needed),
+   each written along with the answer it came from. Beside them, what the owner noticed, asked or disagreed with,
+   gains too, in their words and with what is already known about it. Before the handoff read the owner's messages
+   since the batch began (`t3_thread_read`, not memory: the chat gets compacted) and add what is missing.
    Record results only in the vault table and README. Leave conclusions and cards to the analyst.
 2. Before reporting a full batch, check the last lines of `tools/botrun.py --bench` or `tools/bench_split.py`.
    Both use `tools/bench_data.py` (`machine_records`, then `select_series`) across machines. For the exact label,
@@ -123,7 +126,7 @@ batch's commit, never from the shared checkout. `tools/colab_run.py` is the sing
    > for each decision and compare choices only where screen, board and money match. Separate recurring decisions
    > from outcome variance. Then read the leads, reconcile them with your findings and recommend which existing
    > cards to extend, promote or deprioritize and which new cards are worth adding. Save that as a report in
-   > `~/.local/share/balatro-advisor/reviews/`. Then, without being asked, have it reviewed by the `fan-out-review`
+   > `~/.local/share/balatro-advisor/reviews/`, with a line on what became of each point the owner raised. Then, without being asked, have it reviewed by the `fan-out-review`
    > skill: §0's author's chat, by the two model families that didn't write it. Correct what holds and record the scorecard as kind
    > `analysis`. If no outside reviewer can run, leave an owed file (CLAUDE.md, "Review the crucial steps").
    > Then write the cards with the owner, by the queue's "Which follow-up gets a card".
