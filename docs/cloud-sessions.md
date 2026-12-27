@@ -67,8 +67,8 @@ run data a cloud card waits on) runs it itself before the owner starts one.
   independent reviewer's own transcript as another. Count each message ID once. For each sum give
   the model, input, cache_read, cache_write_5m, cache_write_1h and output, or say the transcript
   was unavailable.
-  The review here stands as Claude's: the local chat adds only the outside reviewer, verifies
-  every finding and queues what holds.
+  The review here stands as Claude's: the local chat adds only the outside
+  reviewers `fan-out-review` §0 still wants, verifies every finding and queues what holds.
 - **One card per cloud session; claims work as on any machine** (queue header): read the queue on
   origin/main, claim with `tools/claim.py` (if it can't push, stop first: unclaimed cards stay
   free), edit `docs/queue.md` in your own commits. After pushing, leaving the owed review's

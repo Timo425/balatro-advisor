@@ -124,7 +124,7 @@ batch's commit, never from the shared checkout. `tools/colab_run.py` is the sing
    > from outcome variance. Then read the leads, reconcile them with your findings and recommend which existing
    > cards to extend, promote or deprioritize and which new cards are worth adding. Save that as a report in
    > `~/.local/share/balatro-advisor/reviews/`. Then, without being asked, have it reviewed by the `fan-out-review`
-   > skill: §0's author's chat, with its outside reviewer. Correct what holds and record the scorecard as kind
+   > skill: §0's author's chat, by the two model families that didn't write it. Correct what holds and record the scorecard as kind
    > `analysis`. If no outside reviewer can run, leave an owed file (CLAUDE.md, "Review the crucial steps").
    > Then write the cards with the owner, by the queue's "Which follow-up gets a card".
 

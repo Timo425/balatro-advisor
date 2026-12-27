@@ -371,6 +371,11 @@ about model choice or effort.
 skill's §0 (the scorecards and the fallback are there). The owner's call: the quota covers more
 tasks with one reviewer each than with two.
 
+**Amended 2026-12-27: whoever did the work isn't who judges it.** An analysis, and any work Claude
+didn't write, is reviewed by the two model families that didn't write it; a change by Claude keeps one
+Claude and one outside reviewer. Still two reviewers and one round. Of Astra's eight recorded tasks
+since 19 December, six had been reviewed by Astra alone. Approved by the owner 2026-12-27.
+
 **Amended 2026-12-25: code changed after the last review gets a fresh reader too.** Step 5 ended with
 the second review, and the task-end one with its answers, so fixes made on those two went to main on
 their own tests or one small check. The outside reviews of 0625b26 (three, 2026-12-24 and 25) found

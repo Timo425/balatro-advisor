@@ -75,7 +75,8 @@ work the workflow's reviewer didn't see, also checks 7 and 10-13 of
 `~/.local/share/balatro-advisor/reviews/`.
 
 Work that changed the advice, a judge or check, or a verdict later cards rely on also gets the
-skill's one outside reviewer. When that can't run here (a cloud session, or every
+skill's outside review. Its §0 says who reviews: an analysis, or work Claude didn't write, goes to the
+families that didn't write it. When that can't run here (a cloud session, or every
 outside family is out) or a finding stays unsettled, finish and push as usual and leave a file in
 `tests/fixtures/private/reviews/owed/`, marked `soon` or `later`; its README says how to leave one
 and how to do the next. End the report with `Outside review: soon` or `later`, why
