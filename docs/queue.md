@@ -1679,6 +1679,28 @@ The goal, from the owner's architecture work (12 and 24 December): at most half 
 
 **Next step:** none.
 
+## Standing: does the design still fit? Cards that share one cause
+
+Where: nowhere. Not to be taken, and never cut without the owner's word: its next step is always a card of its own. A direction check reads it and brings the list up to date.
+
+_In play: the same pack, joker or dollar is worth the same wherever the advice meets it._
+
+Each card mends its own corner, and none asks whether one change to the design would mend several. Design rule 1 (docs/design.md, "Rules for changing the advice") says every value goes through one measure; these are places where it doesn't yet.
+
+**The list:** a cause, the cards that share it, what is known. That they share it is read off the cards, not shown.
+
+| One thing, read in two ways | Cards | Known so far |
+|---|---|---|
+| A pack: in the shop, from a tag, opened | "What's left of gap 10"; "Skip-or-play values the Standard, D6, Boss, Voucher and Double Tags"; "A pick from an open pack is valued with what the money and slots left buy in the shop behind it" | not measured as picks moved |
+| Skipping a blind against buying in the shop | "What's left of gap 39" (a); "What's left of a skip tag's jokers"; "What's left of gap 17" (m), (r) to (t) | the shop's measure for a tag's pack or joker, tried, went against the owner's choice more often (24 to 30 of 75), and no judge reads skips yet |
+| Your board in the blinds ahead: as it is now, or as the blinds before leave it | "Gap 28"; "What's left of gap 39" (e); "What's left of gap 8", step 4 | gap 28 has the counts; its six moved picks judged about even |
+
+**When it's worth more work:** a direction check finds a cause whose cards together are worth more than the cards above them, or a second fix in a row made the same change in another place. Then one analysis card (Astra 6.3 high or the newest Opus on xhigh preferred): is it one cause, what would the one design be, which cards would it close, what would show it wrong before it is built.
+
+**What it isn't:** a reason to tidy. The scoring and the simulation keep their shape unless a measurement says otherwise, and a big file isn't one (splitting `advise.rs` has its own card, "Gap 11").
+
+**Next step:** none yet.
+
 ## What's left of gap 13 (b): money past the run's end in shops and skips, and the owner's "win conditions"
 
 Where: any (the owner's and the bot's saved shops and blind selects)
