@@ -1,5 +1,8 @@
 # Refining the advice (required workflow)
 
+For queued work, check `Where:` and any `Who:` before claiming the card
+([Taking a card](queue.md#taking-a-card)). A model preference applies only to that card.
+
 Before changing what the advice says, read in `docs/design.md`: the question, the four stages, the
 patterns and rules, the retire list, what strong play does, "Where things stand" and the gaps your card
 names. The assumption register is a lookup table for the values your change touches; look the rest up as

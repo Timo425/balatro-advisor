@@ -23,6 +23,11 @@ text for the examples and code places left out: `git show 2c16560:docs/queue.md`
      line when you next commit to this file anyway.
    - A cloud session takes only `any` cards. A chat on the owner's PCs takes the first free `local` card
      it can run, and an `any` card only when there is none: nothing else does the local ones.
+   - `Who:` is optional, for a trial the owner wants. Without it any model can take the card.
+     On “pick next”, skip a card assigned to another model. If the next eligible card says
+     `Who: … preferred` and your model or effort differs, say why, name the next alternative
+     and ask once whether to take this one or pass it over. Check before claiming. An explicit
+     override from the owner settles it. Never switch models or start another chat on your own.
    - *"Not beside X"* in a card: the two change the same code. Skip it while X is claimed.
 3. **Claim it before starting:** `python3 tools/claim.py take "<its title>" <file|->` (`--help` has the
    text to write). If another chat was first, read queue and claims again and pick again. It pushes
@@ -56,7 +61,7 @@ text for the examples and code places left out: `git show 2c16560:docs/queue.md`
   proven (its gap names the rest), release and move on. Don't go on testing with a check that can't see
   what the change moves.
 - A step you split off and go on doing yourself goes into your claim, not here: a card no claim names is
-  free to anyone.
+  free to any eligible chat.
 
 ### Writing a card
 
@@ -165,6 +170,53 @@ Worth: a lead and no more, two runs on one seed. BAVANG02, 5 Flash at high: with
 4. **A way to play anyone can set up:** the Vibe runner in `tools/` with its sandbox (read-only, the agent's own copy of the state, no MCP servers, earlier data hidden), no vault path left in the code, the model and thinking settings, and in docs/development.md the setup: Mistral Vibe signed in on the person's own account (its own CLI, never its key handed to other software), the game native or with a window, one command. Other agents only if the owner asks.
 5. **The README:** the results are done (`tools/bench_image.py` adds a batch). Left, with step 4: the one command that plays this way and what it needs.
 
+## Early edition tags: when the advice says close, does playing cost the run? (analysis, gaps 21 and 39)
+
+Where: any (saved Gold runs, native game for paired play)
+
+Who: Astra 6.3 high preferred. The owner wants to try it on an analysis where several changes could explain the result.
+
+_In play: the bot plays on a close call. How often was the free joker worth missing the shop for?_
+
+Worth: 18 edition-tag choices match between the bot's 412d099 and e5a7232 batches (60 offers each). Eight went from skip to close (BAVANG03, 04, 05, 06, 19, 22, 24, 25), six still leaning skip by value. Five runs ended earlier, two later, one level. Both runs in all eight pairs beat the next ante's boss. What the choice cost remains open.
+
+1. Reproduce the 18 from `tools/bench_data.py` (`machine_records`, `select_series` on each `bench-gold-<commit>`, including 412d099's completed BAVANG22 replay). Match seed, ante, blind and tag, then equal `*-blind.gamestate.json` apart from IDs. Keep BAVANG18's play → skip and the unchanged calls as controls. On one build vary the advisor seed. Separate the tie margin and noise from changes in By Ante 8 and next-boss strength. Check gap 39 (a2) and gap 27's pool stickers ([H99](design-history.md#h99)).
+2. Pilot gap 39 (l) on early close calls. Choose cases before seeing the new outcomes, including independent saves. Force just play or skip from the same save, then use the same build and policy. Include the played blind's money and shop, packs, tag delivery, copies and stickers. Check both actions happened. Measure survival through the next ante's boss, money and board strength at the shop after it, and follow a preselected subset further if both sides usually survive. Count losses too.
+3. Level 3, analysis only. Report paired differences and uncertainty by game seed. Done when gap 39 records which calls hold up, what the play-through can settle and what it can't. If a credible pair needs missing machinery, name it and stop there ([H125](design-history.md#h125)). No change to advice or bot policy.
+
+## Leaving a risky shop with cash: would one more reroll help? (analysis, gaps 7 and 17)
+
+Where: any (saved shops and the shop judge, not beside a claim on `shop_playon.rs`)
+
+_In play: when the board may lose this ante, would spending now save it, and what would that cost next ante?_
+
+Worth: on e5a7232, 16 of 239 shop screens with leaving first had at least $25 and under 40% through **this** ante (8 seeds), against 7 of 222 on 412d099. Eleven of the 16 came in antes the earlier run never reached. A reroll tied leaving in 15, with a higher raw rank in 14. [H116](design-history.md#h116) found about a point through both bosses overall. The effect on boards in danger is unknown.
+
+1. In both `bench-gold-<commit>` batches use the completed runs and `*-shop.advice.json` (first option `leave`, its `survive`, the shop's `dollars`). Check the ranking again on one build. Keep BAVANG20 Ante 6 as a control where the reroll trailed leaving, and compare with safer shops where they tied. The cutoffs select cases only.
+2. Level 1, paired shop judge as in `reviews/rich-tie-2026-12-25/`. Compare leaving with one paid reroll and buying what helps, then the same policy on both sides. Check “The shop judge's player buys nothing where no joker wins a round” ([H121](design-history.md#h121)) on these boards. If that limits the comparison, report which cases it affects. Separate near-zero chances and jokers that score by money (BAVANG15, Bootstraps).
+3. Done when gap 17 records survival through this boss and through both (at Ante 8, the finish), uncertainty by seed, and what the judge leaves out. Say if it can't tell. No change to the judge, advice or bot policy.
+
+## The next ante's boss is beaten far more often than shown: do the shops ahead find more than the advice expects? (gaps 17 and 39)
+
+Where: any (saved runs; no game needed)
+
+_In play: before a shop or a skip the page shows the next boss as a long shot, and most runs beat it. That chance is in the value of every shop option and of both sides of skip-or-play._
+
+Worth: at the Small Blind, on bot and LLM runs of the 25 seeds, the next ante's boss was shown at 0.61 and beaten 0.80 of the time by the runs that got there (439 blinds, 56b00e3 to 27ad520); where the chance through both bosses read 0.1 to 0.5, 0.29 shown and 0.64 got through (102). How many picks it would move isn't measured. It may be few where every option reads low alike: this ante's risky blinds raised by 5 and 10 points moved 6 and 9 of 95 shops' top picks and no skip verdict ("What's left of gap 6"), and both sides of skip-or-play read low by about as much here ([H125](design-history.md#h125)).
+
+What's known: a Small Blind's shop left the chance through both bosses 0.076 above what the blind select had said, all of it in visits that brought a new joker (+0.135; the others 0.00), a third of it in visits that began with a Buffoon Pack, which the money's walk doesn't sell. Other packs, planets and tarots added almost nothing. Whether the shops explain the whole gap isn't tested: after the Big's reading the runs still beat the number by 0.09.
+
+Those runs also read the next ante's boss as one of all it could be, the ones already met included (`bosses_used`, read right since 2026-12-25). That explains no measurable part of the gap: with the met ones left out, the chance on 55 screens of the three Gold batches (few of them Small Blind selects) moves by −0.0007 ± 0.0014, and by −0.002 ± 0.004 on the 19 that read 0.1 or more (01f6fb4 against its parent, 1,000 simulations, each screen averaged over six seeds; fixtures repo, `reviews/01f6fb4-outside-review-evidence/`). The +0.007 this card named before was one run at the bot's 100 simulations, 33 rounds of that boss a board: over 15 seeds there it runs from −0.013 to +0.008.
+
+1. Read a sample of those selects and shops again on today's main: the runs are older than H120, which changed how the shops' jokers read at the next boss. If the gap is gone there, close this.
+2. On the same shops, what the walk expects of the shop's jokers against what the ones on offer read once simulated. Told apart: no Buffoon Packs in the walk, the pool's jokers read low, the walk buying less than the bot does (`BUY_BARS`, the rerolls), your own jokers not sold for a find.
+3. What's left after the shops: jokers that grow, a boss played better than simulated (gap 6).
+4. Fix the part that carries most, in the walk (one place, every reader of it), not by a factor on the chance.
+
+In it from the old gap 39 (j): of 73 verdicts under 10% at 56b00e3, 1 to 7 expected through, 14 got through; and at the Small Blind this ante's chance is low too where a skip's packs lift it (`tag_meteor`).
+
+It moves every shop's leaving too: step 4 of docs/workflow.md with the shop check and judge. Done = on re-analysed saves the chance doesn't drift from the Small's select to the Big's (`drift2.py`, `split.py` in the fixtures repo's `reviews/skip-chains-2026-12-25/measure/`) and the next boss's reads near what the runs did (`levels.py`), or gap 17 says what the rest is.
+
 ## Skip-or-play values the Coupon, Orbital and Top-up Tags, and the Meteor Tag's planet odds (gap 21)
 
 Where: any (the owner's saved blind selects)
@@ -251,7 +303,9 @@ What's wrong (gap 21's "Left"): playing keeps the Doubles for the next tag skipp
 
 Value the kept copies through a `LongRun` from the ante the later skip comes in, each later blind's chance of a skip from the advice's own skip-or-play there (or the owner's rate by ante), and count them where the skip side counts its copies: this ante's chance for the Big Blind's tag, and the next ante's chance and strength. Then rerun the 51 states (`patches/gap21-double-tag-sample-2026-12-05.txt`).
 
-Examples, the bot on e5a7232 against 412d099, each at an Ante 4 Big Blind's Polychrome Tag: BAVANG06 had spent its Doubles on the Small's Garbage Tag, read the Polychrome close and played (lost at Ante 5); on 412d099 it kept them, skipped with three copies and won. BAVANG08 had 2 copies against 3: close and played, against skip. One run each, so they show the verdict moving, not what the skip was worth.
+The bot on e5a7232 against 412d099: BAVANG06 already parted at Ante 2's Big Blind Foil Tag (`a2-r2-009-blind`, skip → close). Use the same Ante 4 save for both choices when testing the Doubles.
+
+At Ante 4's Big Blind Polychrome Tag: BAVANG06 had spent its Doubles on the Small's Garbage Tag, read the Polychrome close and played (lost at Ante 5); on 412d099 it kept them, skipped with three copies and won. BAVANG08 had 2 copies against 3: close and played, against skip. One run each, so they show the verdict moving, not what the skip was worth.
 
 Watch fixture `skip_or_play_double_tags_kept_economy_plays` (A7LD1T91 Ante 7, Economy x6; the owner kept the Doubles and won): close by about 2% (H122), and lowering the kept copies can turn it to skip.
 
@@ -819,7 +873,7 @@ Where: any (the bot's native game for the last check: `tools/livecheck.py`)
 
 _In play: nothing on the page; the bot leaves a card the advice would have it take or use._
 
-Worth: small. In the 412d099 batch (e) and (f) came to 3 refusals in 2 of 25 runs; what they cost isn't measured.
+Worth: small. In the 412d099 batch (e) and (f) came to 3 refusals in 2 of 25 runs. On e5a7232, (f) logged 17 warnings across four Charm Tag skips in 3 of 25 runs (BAVANG07, 16, 19 twice). Each tarot was used later. What the delay cost isn't measured.
 
 - (b) When the game refuses a use Best play names, the bot plays the best of its 4 listed moves without a use; in 8 of the owner's 26 such states all 4 use it. Give it a move without the use (the list, or a second analysis).
 - (c) A held Aura can't be given its card through BalatroBot's `use` (use.lua). None in 130 of the owner's blind states. Only if it needs no fork.
@@ -2203,27 +2257,6 @@ The choices don't say why, so the reasons are wanted only where the advice and t
 2. `overrides` on it: where they part, for the owner to find in the recording, with the owner's notes beside them if it helps (`overrides --notes FILE`). For the kind the owner picks, play both lines on; candidate fixtures, none captured without the go-ahead.
 
 Done = one top player's run replayed as overrides, each disagreement listed with the player's reason, and the candidate fixtures named for the owner.
-
-## The next ante's boss is beaten far more often than shown: do the shops ahead find more than the advice expects? (gaps 17 and 39)
-
-Where: any (saved runs; no game needed)
-
-_In play: before a shop or a skip the page shows the next boss as a long shot, and most runs beat it. That chance is in the value of every shop option and of both sides of skip-or-play._
-
-Worth: at the Small Blind, on bot and LLM runs of the 25 seeds, the next ante's boss was shown at 0.61 and beaten 0.80 of the time by the runs that got there (439 blinds, 56b00e3 to 27ad520); where the chance through both bosses read 0.1 to 0.5, 0.29 shown and 0.64 got through (102). How many picks it would move isn't measured. It may be few where every option reads low alike: this ante's risky blinds raised by 5 and 10 points moved 6 and 9 of 95 shops' top picks and no skip verdict ("What's left of gap 6"), and both sides of skip-or-play read low by about as much here ([H125](design-history.md#h125)).
-
-What's known: a Small Blind's shop left the chance through both bosses 0.076 above what the blind select had said, all of it in visits that brought a new joker (+0.135; the others 0.00), a third of it in visits that began with a Buffoon Pack, which the money's walk doesn't sell. Other packs, planets and tarots added almost nothing. Whether the shops explain the whole gap isn't tested: after the Big's reading the runs still beat the number by 0.09.
-
-Those runs also read the next ante's boss as one of all it could be, the ones already met included (`bosses_used`, read right since 2026-12-25). That explains no measurable part of the gap: with the met ones left out, the chance on 55 screens of the three Gold batches (few of them Small Blind selects) moves by −0.0007 ± 0.0014, and by −0.002 ± 0.004 on the 19 that read 0.1 or more (01f6fb4 against its parent, 1,000 simulations, each screen averaged over six seeds; fixtures repo, `reviews/01f6fb4-outside-review-evidence/`). The +0.007 this card named before was one run at the bot's 100 simulations, 33 rounds of that boss a board: over 15 seeds there it runs from −0.013 to +0.008.
-
-1. Read a sample of those selects and shops again on today's main: the runs are older than H120, which changed how the shops' jokers read at the next boss. If the gap is gone there, close this.
-2. On the same shops, what the walk expects of the shop's jokers against what the ones on offer read once simulated. Told apart: no Buffoon Packs in the walk, the pool's jokers read low, the walk buying less than the bot does (`BUY_BARS`, the rerolls), your own jokers not sold for a find.
-3. What's left after the shops: jokers that grow, a boss played better than simulated (gap 6).
-4. Fix the part that carries most, in the walk (one place, every reader of it), not by a factor on the chance.
-
-In it from the old gap 39 (j): of 73 verdicts under 10% at 56b00e3, 1 to 7 expected through, 14 got through; and at the Small Blind this ante's chance is low too where a skip's packs lift it (`tag_meteor`).
-
-It moves every shop's leaving too: step 4 of docs/workflow.md with the shop check and judge. Done = on re-analysed saves the chance doesn't drift from the Small's select to the Big's (`drift2.py`, `split.py` in the fixtures repo's `reviews/skip-chains-2026-12-25/measure/`) and the next boss's reads near what the runs did (`levels.py`), or gap 17 says what the rest is.
 
 ## The shop check misses a moved choice behind an option the run can't pay for (gap 17)
 
