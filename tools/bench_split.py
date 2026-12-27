@@ -1191,6 +1191,7 @@ def main():
     finish(sp)
     if not pilot:
         sp.say("then: tools/bench_image.py puts a full batch in README (picture and table); commit it with the vault note's row (tools/status.py --bench)")
+        sp.say('then: a full batch gets a fresh thread that reads it whole and writes the cards; this chat starts it, its own leads in a file (docs/development.md, "What a full batch teaches")')
     finish_dashboard(dash_reference)
 
 

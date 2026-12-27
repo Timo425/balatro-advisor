@@ -103,6 +103,15 @@ the week has room before 97% for it and all in play (Sonnet, this PC alone: up t
 It works from a worktree of the
 batch's commit, never from the shared checkout. `tools/colab_run.py` is the single rented machine under it.
 
+**What a full batch teaches, bot or LLM, is read by two chats** (the owner's way of working since 2026-12-27). A batch is
+played when the owner asks for one.
+- *The chat that runs it* answers the owner's questions about single runs and keeps its leads in
+  `~/.local/share/balatro-advisor/split/<label>/leads.md`. It writes no cards from them.
+- *A fresh thread reads the whole batch.* The first chat starts it once every seed is home (`t3_thread_launch`: Astra 6.3
+  at high, or Neon at xhigh on the Antigravity subscription when Astra isn't available) and gives the owner its link. The
+  prompt names the batches to compare and where they are, asks what they show, gains as well as losses, and says where the
+  leads file is, to be opened only after its own first look; it quotes no lead. That thread writes the cards with the owner.
+
 `tools/money_ledger.py --bench bench-gold-<commit>` says where the bot's money comes from and goes against
 the owner's runs, kind by kind, up to its first shop of each ante; with `--against <label>` against another
 batch, with a seed or `--run <folder>` one run round by round. It reads saves only (half a minute a batch).
