@@ -10,6 +10,7 @@
     tools/bench_split.py --status                 # each split's seeds and machines, nothing started
     tools/bench_split.py --drain-colab            # the running batch's machines end their seed, then stop; this PC goes on
     tools/bench_split.py --overnight              # before this PC sleeps: the running batch's machines play the rest by themselves
+                                                  # (2026-12-27: both were gone about 3 h into its sleep, and what they had finished with them)
     tools/bench_split.py --stop-machines          # finished runs home, then every machine of a split stopped
 
 Run detached (it goes on for hours); the same command resumes a cut one: the seeds in play are found
