@@ -45,6 +45,29 @@
     } catch (error) { /* the choice still holds until the page is closed */ }
   }
 
+  // The seed the reader picked in each lane, kept for the batch on show; what a lane shows by itself isn't kept.
+  const PICKS = "benchDash.picks";
+  let picks = { batch: null, lanes: {} };
+
+  function restorePicks(batch) {
+    if (picks.batch === batch) return;
+    picks = { batch, lanes: {} };
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(PICKS) || "{}");
+      if (saved.batch === batch && saved.lanes && typeof saved.lanes === "object") picks.lanes = saved.lanes;
+    } catch (error) { /* the lanes start on what they show by themselves */ }
+    state.selections.clear();
+    Object.entries(picks.lanes).forEach(([worker, selected]) => state.selections.set(worker, selected));
+  }
+
+  function pick(workerId, selected) {
+    state.selections.set(workerId, selected);
+    picks.lanes[workerId] = selected;
+    try {
+      window.localStorage.setItem(PICKS, JSON.stringify(picks));
+    } catch (error) { /* the pick still holds until the page is closed */ }
+  }
+
   const comparedRun = data => data.runs.find(run => run.name === state.compare) || data.runs[0] || null;
   const savedCell = (cell, run) => (run && cell.runs?.[run.label]) || null;
   const ghostOn = run => Boolean(state.ghosts[run.name] ?? run.kind === "bot");
@@ -236,14 +259,14 @@
     const worker = state.data.workers.find(candidate => candidate.id === cell.worker);
     if (!worker) return;
     const selected = isLive(cell) && worker.kind === "remote" ? AUTO : cell.key;
-    state.selections.set(cell.worker, selected);
+    pick(cell.worker, selected);
     renderWorkers(state.data);
     if (scroll) scrollToWorker(cell.worker);
   }
 
   function selectRun(workerId, selected) {
     if (!state.data) return;
-    state.selections.set(workerId, selected);
+    pick(workerId, selected);
     renderWorkers(state.data);
   }
 
@@ -561,6 +584,7 @@
 
   function render(data) {
     state.data = data;
+    restorePicks(data.batch.label);
     renderBatch(data);
     renderCompare(data);
     renderCards(data);
