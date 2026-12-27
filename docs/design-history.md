@@ -2684,7 +2684,7 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   |---|---|---|---|---|
   | a card that shapes the deck (104) | +2.3 | +0.2 ± 0.3 | +0.6 ± 0.3 | +0.5 ± 0.4 |
   | of them, it could step toward a shape played (63) | | +0.5 ± 0.3 | +0.7 ± 0.4 | +0.9 ± 0.5 |
-  | an enhancement or a seal (81) | +2.3 | −0.1 ± 0.2 | +0.2 ± 0.2 | +0.5 ± 0.4 |
+  | an enhancement, a seal or Cryptid (79 and 2) | +2.3 | −0.1 ± 0.2 | +0.2 ± 0.2 | +0.5 ± 0.4 |
 
   Death shows nothing (0.0 ± 0.4 with 6, 29 cards). The Hanged Man alone reads +2.2 ± 1.1 (18 cards),
   the other six +0.3 ± 0.2: a lead at most, one of seven cards looked at. The rank takes the square
@@ -2709,6 +2709,26 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   random results weren't tried. One analysis seed. Why the owner takes these cards more often than the
   advice is still open (H87: part of it luck in the odds).
   Scripts, the scratch diff and every output: the fixtures repo's `patches/gap27-deck-heading-2026-12-24*`.
+  **Its outside review, 2026-12-27: nothing built stands, on wider ground.** The two shapes were picked
+  without the card, so 37 of the 46 suit tarots on offer were never followed toward their own suit, and on 7
+  of the 24 packs the owner's change went toward neither shape. Run again on those 24 with the owner's own
+  targets first and the later steps toward the shapes that use serves (up to two suits, two ranks and a window;
+  16 built decks on 100 rounds each, the shape chosen on other decks and other rounds than it's read on): the change is
+  +0.4 ± 0.5 with 3 later steps, +0.9 ± 0.7 with 6 and +3.3 ± 1.8 with 12 (less what the
+  leader's card gains from the same steps: +0.5 ± 0.7, +0.8 ± 0.9, +2.3 ± 2.0). On what is left none, 1 and 3 come
+  within 3% of the best: GA74B7U3 a8-r22's Strength, at Ante 8 where no later step can come, and with 12 BAVANG15 a6-r12's Strength and FHEJG3QR a3-r5's Hanged
+  Man, nearly half of the +3.3 by itself.
+  **Where the 24 gaps come from:** in 23, more than half of the gap isn't By Ante 8 but what is read before it: the odds of
+  this ante's and the next ante's blinds (by themselves over half in 17) and the score there; in 6 the leader is The
+  Wheel of Fortune. By Ante 8 would have
+  to make up all of it, which it does on 2 of those 23.
+  The table leans to the card's side: it could take the shape's targets or the race's, whichever read
+  better. With the race's alone the 63 read +0.2 ± 0.4 with 6 and The Hanged Man +0.6 ± 0.6, so its lead rests on that choice.
+  **Not in either run:** a later step that copies a strong card (Glass, Red Seal) without moving the shape, so
+  "Death shows nothing" is about later steps toward a shape; two ranks together (Full House); an offer with no step that fits,
+  which was drawn again, so how often a deck finds its steps doesn't count; the antes left
+  (12 of the 80 packs are at Ante 8). Scripts, rows and the report: the fixtures repo's
+  `reviews/3b41d64-own-targets-2026-12-27/`.
 
 ### H99
 

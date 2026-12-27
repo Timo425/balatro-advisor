@@ -1279,9 +1279,11 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    - **The deck.** Each change is valued alone, on the deck as it is, so one Death, Strength or Hanged Man that
      moves the deck a step toward a shape can read as "no target", and a Standard pack's cards count as nothing
      by Ante 8. Drawing the later steps too was measured and not built: six later steps add 0.6% ± 0.3% by
-     Ante 8, and bring none of the owner's 24 picks the advice ranks over 3% low within 3%
-     ([H98](design-history.md#h98); not measured: spectrals with random results, a Standard pack's cards,
-     jokers bought for the shape). On picks that shape the deck the advice is within 3% of the owner's 59% of
+     Ante 8. Of the owner's 24 picks the advice ranks over 3% low, six steps toward the owner's own shape bring none
+     within 3% and twelve bring 2 (one more, at Ante 8, has no steps left to come): in 23 of them most of the gap
+     isn't By Ante 8 but this ante's and the next ante's blinds, their odds and the score there
+     ([H98](design-history.md#h98); not measured: a Death that copies a strong card, spectrals with random
+     results, a Standard pack's cards, jokers bought for the shape). On picks that shape the deck the advice is within 3% of the owner's 59% of
      the time, 75% on others (p about 0.09); some of that is luck in the odds (gap 7), and through the next ante's boss
      the advice's own cards mostly do better. What explains the rest is open.
    - **An eternal's slot** is held for good: its By Ante 8 is read against what a strong Ante 8 board holds in
