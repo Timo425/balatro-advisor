@@ -82,6 +82,12 @@ notice), `Worth:`, what's wrong, what to change, whether that is the advice, the
 - A follow-up you found goes under "Found along the way" (not into a Desktop task card), never on top or next to the card that found it. It moves up
   only at a direction check, on the owner's word, or when a card above can't be done without it: that
   card gets an `After:` line and this one goes right above it.
+- **Which follow-up gets a card,** a review's findings included: one that can change a pick, a shown chance, a
+  check's verdict or a bot run in spots the saved games hold, one that is rare but costs a lot when it comes up, or
+  one every later card pays for in time. Make as many cards as there are separate pieces of work, each with what is
+  best fixed together. The rest gets none: a wrong sentence is corrected on the spot, a small thing the next chat in
+  that code would want becomes a line on the card that changes it (or on `What's left of gap N`), and what's left
+  stays in the report.
 - What is left of a gap once its main card is done is one parked card, `What's left of gap N`, amended as
   more turns up, not a row of cards.
 - The final report says in one line how many cards you parked and what the biggest is worth. The next

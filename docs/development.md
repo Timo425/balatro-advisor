@@ -122,7 +122,11 @@ batch's commit, never from the shared checkout. `tools/colab_run.py` is the sing
    > `not_followed` and model fallbacks. Examine gains and regressions. Count how many seeds had the opportunity
    > for each decision and compare choices only where screen, board and money match. Separate recurring decisions
    > from outcome variance. Then read the leads, reconcile them with your findings and recommend which existing
-   > cards to extend, promote or deprioritize and which new cards are worth adding. Write the cards with the owner.
+   > cards to extend, promote or deprioritize and which new cards are worth adding. Save that as a report in
+   > `~/.local/share/balatro-advisor/reviews/`. Then, without being asked, have it reviewed by the `fan-out-review`
+   > skill: §0's author's chat, with its outside reviewer. Correct what holds and record the scorecard as kind
+   > `analysis`. If no outside reviewer can run, leave an owed file (CLAUDE.md, "Review the crucial steps").
+   > Then write the cards with the owner, by the queue's "Which follow-up gets a card".
 
    The analyst's counting and ranking procedure is “How a batch is read” in the vault's
    `Arvutimängud/Balatro/advisor-bot-benchmark.md`. Pass just that section for the first look, without batch commentary.

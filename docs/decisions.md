@@ -830,7 +830,9 @@ current state"; the plan with the three levels and per-card preconditions).
   to 33 and 130 s, since 120 s left the shops 2% of room, about the totals' run-to-run spread). The reviewer's ninth check weighs cost against effect.
 - A follow-up found while working a card is parked at the queue's end ("Found along the way"),
   not put on top, and moves up on the owner's word or as a prerequisite; what is left of a gap
-  is one card there (the queue's "Where it goes").
+  is one card there (the queue's "Where it goes"). Amended 2026-12-27: a review's findings follow the same
+  rule. From 2026-12-23 the owed reviews' README asked for one fix-forward card a review, whatever its findings
+  were worth: by the 27th the queue held 23, a fifth of its words, 13 calling themselves small.
 - Reading: `docs/design.md`'s top and the gaps a card names, not the whole file.
 
 The sentences this makes untrue: CLAUDE.md's "an advisor as good as the owner or better, and

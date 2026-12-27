@@ -62,7 +62,8 @@ count seeds, since one seed's states are mostly one situation.
 
 **Shelve on a missing prerequisite.** When the proof needs something that isn't there yet, commit
 what is proven, queue the missing piece ahead of the rest and move on. Otherwise finish the card in
-one chat: what is left becomes its own card when it needs other checks, or is only edge cases.
+one chat: what is left becomes its own card when it needs other checks and is worth one (`docs/queue.md`,
+"Which follow-up gets a card").
 
 ## Review the crucial steps
 
