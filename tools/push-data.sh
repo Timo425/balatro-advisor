@@ -8,8 +8,10 @@
 # The repo holds one commit, amended and force-pushed each time: the saved games and bot runs come
 # and go (the live page prunes the history at 500 MB), so old commits would only grow every clone.
 # Superseded `bench-gold-*` shop folders (not referenced in docs/ or tools/*.txt) are excluded from
-# the mirror so GitHub stays well under 1 GB without deleting local run data; the size is printed,
-# and past 900 MB it warns. Only this script writes to the repo.
+# the mirror so GitHub stays well under 1 GB without deleting local run data (the Colab batches,
+# `bot-colab-split-*`, are all kept). The size printed is the compressed one, which is what GitHub
+# counts (its docs, 2026-12-27: ideally under 1 GB, 10 GB at most): about a third of the files' own
+# (305 of 918 MB then, a batch adding about 25). Past 900 MB it warns. Only this script writes to the repo.
 #
 # It also refreshes the vault's read-only copy of the work queue (tools/queue-copy.sh); the queue
 # and its claims are in git since 2026-12-04, reached by the cloud directly (docs/decisions.md D23).
@@ -130,6 +132,6 @@ else
   git commit -q -m "Run data as of $(date '+%Y-%m-%d %H:%M %Z')"
 fi
 git push -q -f origin main
-size=$(du -sm --exclude=.git . | cut -f1)
+size=$(( $(git rev-list --objects --disk-usage HEAD) / 1000000 ))
 echo "push-data: pushed ${size} MB"
-[ "$size" -lt 900 ] || echo "push-data: WARNING: ${size} MB, near GitHub's 1 GB: prune the bot's old shops" >&2
+[ "$size" -lt 900 ] || echo "push-data: WARNING: ${size} MB, near the 1 GB GitHub asks to stay under: leave old batches out of the mirror" >&2
