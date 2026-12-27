@@ -115,6 +115,29 @@ class ClaimTest(unittest.TestCase):
         listing = self.cli("b", "list")
         self.assertLess(listing.index("First card"), listing.index("direction-check"))
 
+    def test_list_says_when_a_direction_check_is_due(self):
+        shutil.copyfile(Path(claim.__file__).with_name("timing.py"), self.script.parent / "timing.py")
+        budgets = self.script.parent / "timing-states.txt"
+        local = f"budget quick 40 {platform.node()}\nbudget full 165 {platform.node()}\n"
+        budgets.write_text(local)
+
+        def finished(n):
+            (self.repo / "docs/direction-check.md").write_text(
+                "- a step\n" * 6 + "\n## Finished since the last direction check\n\nText.\n\n" + "- A card\n" * n)
+            self.git(self.repo, "add", "docs")
+            self.git(self.repo, "commit", "-qm", "finished")
+            self.git(self.repo, "push", "-q", "origin", "main")
+
+        finished(4)
+        self.assertNotIn("DUE", self.cli("a", "list"))
+        finished(5)
+        self.assertIn("DIRECTION CHECK DUE: 5 cards", self.cli("a", "list").splitlines()[-1])
+        budgets.write_text("budget quick 40 other-machine\n")
+        self.assertNotIn("DUE", self.cli("a", "list"))
+        budgets.write_text(local)
+        self.cli("a", "take", "--name", "direction-check", "-")
+        self.assertNotIn("DUE", self.cli("b", "list"))
+
     def test_priority_survives_updates_and_equal_timestamps(self):
         self.cli("a", "take", "Second card", "-")
         self.cli("b", "take", "First card", "-")

@@ -11,7 +11,8 @@ text for the examples and code places left out: `git show 2c16560:docs/queue.md`
 ### Taking a card
 
 1. **Read the queue as on origin/main** (`git fetch origin main && git show origin/main:docs/queue.md`;
-   your checkout can be behind) and the claims (`python3 tools/claim.py list`).
+   your checkout can be behind) and the claims (`python3 tools/claim.py list`). When that list ends with
+   `DIRECTION CHECK DUE` and the owner named no card, [the direction check](direction-check.md) is what you take.
 2. **Take the first card that is free:** above "Found along the way", nobody has claimed it, the card
    its `After:` line names is gone from here, its `Where:` fits your machine, and no claim touches the
    same functions, `docs/design.md` sections or fixtures. A parked card (below "Found along the way")

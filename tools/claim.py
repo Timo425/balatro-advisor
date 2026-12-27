@@ -18,6 +18,7 @@ taken, the card gone from origin/main's queue (cut in the commit that finishes i
   claim.py release <slug>               drop your claim (finished, or stopped with the card amended)
 
 Only the main PC can take, update or release direction-check. Other machines keep picking cards.
+There `list` says when one is due: DIRECTION_DUE titles finished since the last, and nobody on it.
 `take` also asks the chat to rename itself to its card.
 `take` refuses a card claimed already, and when another chat pushed first it reports what changed
 and stops: read the claims again and take a card that overlaps none of them (no blind retry).
@@ -41,6 +42,7 @@ REPO = pathlib.Path(__file__).resolve().parent.parent
 FIXTURES = REPO / "tests/fixtures/private"
 CLONE = pathlib.Path(os.environ.get("BAV_CLAIMS_DIR") or pathlib.Path.home() / ".cache/balatro-advisor-claims")
 STALE_H = 24
+DIRECTION_DUE = 5  # finished titles that call for a direction check (docs/direction-check.md)
 
 
 def git(*args, check=True, cwd=CLONE):
@@ -172,18 +174,32 @@ def push(msg, retries):
     return False
 
 
+def main_pc():
+    """Whether this machine has the quick and full timing budgets the direction check reads."""
+    if __package__:
+        from .timing import read_states
+    else:
+        from timing import read_states
+    _, budgets = read_states(REPO / "tools/timing-states.txt")
+    return {"quick", "full"} <= budgets.keys()
+
+
 def check_name(name):
-    """Only the main PC runs the direction check against its quick and full timing budgets."""
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
         sys.exit("claim: a name is lowercase letters, digits and dashes")
-    if name == "direction-check":
-        if __package__:
-            from .timing import read_states
-        else:
-            from timing import read_states
-        _, budgets = read_states(REPO / "tools/timing-states.txt")
-        if not {"quick", "full"} <= budgets.keys():
-            sys.exit("claim: direction checks run only on the main PC. Take the next eligible card in queue order.")
+    if name == "direction-check" and not main_pc():
+        sys.exit("claim: direction checks run only on the main PC. Take the next eligible card in queue order.")
+
+
+def direction_due(claimed):
+    """The line that hands a picking chat the direction check, None when it isn't due, is taken or isn't this machine's.
+    Reads origin/main as last fetched (`queue_titles` fetches)."""
+    r = git("show", "origin/main:docs/direction-check.md", check=False, cwd=REPO)
+    n = len(re.findall(r"^- ", r.stdout.partition("\n## Finished since the last direction check")[2], re.M))
+    if n < DIRECTION_DUE or "direction-check" in claimed or not main_pc():
+        return None
+    return (f"DIRECTION CHECK DUE: {n} cards finished since the last one. Told only to pick the next card? "
+            "It is this, before any other: docs/direction-check.md")
 
 
 def take(rest):
@@ -251,7 +267,11 @@ def main():
         if cmd == "list":
             if not online:
                 print("claim: offline, the claims below are as last synced")
-            show(claims(), queue_titles())
+            rows = claims()
+            show(rows, queue_titles())
+            due = direction_due({row[0] for row in rows})
+            if due:
+                print(due)
             return
         if not online:
             sys.exit("claim: offline: nothing can be claimed or changed until the fixtures repo is reachable")
