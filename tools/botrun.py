@@ -54,7 +54,9 @@ verdict on the advice. As of 2026-10-24 the bot:
   a sale failed and the pack was skipped uncounted, the series up to then included); the
   jokers' order after each shop (the advisor's `order`, one for the board: no order is advised
   per hand, docs/design.md gap 37); since 2026-10-31 (3127f3e), skip-or-play at each Small and
-  Big blind (`blind_select`: one more full analysis a blind, ~8 s at 100 simulations; "close"
+  Big blind (`blind_select`: one more full analysis a blind, ~8 s at 100 simulations, and one
+  on 300 where playing is nearly lost, `on_more_rounds`, since 2026-12-26, where a skip on under 3%
+  through the ante is played and counted in `not_followed`; "close"
   plays; the run logs every verdict with both sides' values and its `skips`). Before, it played
   every blind unasked; `--never-skip` still does, as a measurement's baseline (`never_skip` in
   runs.jsonl). Since 2026-11-02: vouchers the advisor values (not one whose note says
@@ -212,6 +214,7 @@ At Ante 1 the reach can't tell starts apart (no scoring joker yet), so the rule 
 """
 import argparse
 import atexit
+import copy
 import errno
 import json
 import os
@@ -228,7 +231,8 @@ import zlib
 API = "http://127.0.0.1:12346"
 VERBOSE = False
 ANALYSIS_S = 0.0  # the advisor's share of a run's time
-NOT_FOLLOWED = []  # the advisor's top choices the bot couldn't take, this run
+KEPT = None  # the last analysis's kept moment (`keep_state`)
+NOT_FOLLOWED = []  # the advisor's top choices the bot couldn't take, or wouldn't (`by_own_line`), this run
 FOR_BLIND = []  # consumables bought in a shop to use at the next blind's start (`NEEDS_HAND`), this run
 PROGRESS = []  # structured hand projections, independent of `-v`; additive run metadata only
 PROGRESS_FILE = None  # this run's kept folder / progress.jsonl, while a run is active
@@ -405,15 +409,18 @@ def check_advisor():
         sys.exit("the installed balatro-advisor has no `analyze --bot`: cargo install --path crates/cli")
 
 
-def analyze(sims, quick=False, keep=None):
-    global ANALYSIS_S
+def analyze(sims, quick=False, keep=None, again=None):
+    """The advice on the state on screen, from `sims` rounds. `keep`: the moment kept under this name
+    (`keep_state`), the answer beside it with its rounds; `again`: a kept moment's path, asked once
+    more on other rounds, whose answer replaces the first's there."""
+    global ANALYSIS_S, KEPT
     saved = rpc("save", path=WIN_STATE)
     if "settled" not in (saved or {}):
         sys.exit("BalatroBot's save.lua isn't the patched copy (the docstring's \"needs\")")
     if not saved["settled"]:
         print("  (saved with events still queued after 5 s)")
     v = vanilla_state(STATE)
-    kept = keep_state(keep) if keep else None
+    kept = KEPT = again or (keep_state(keep) if keep else None)
     if VERBOSE and v:
         print(f"  (pack state {v})")
     t = time.monotonic()
@@ -457,7 +464,8 @@ def analyze(sims, quick=False, keep=None):
     if kept:
         # Compact JSON without the ~90 KB joker-pool table (`pool`), which neither botrun nor
         # botcheck reads (cuts kept sidecars ~75%; replay the sibling .jkr if pool is ever needed).
-        slim = {k: v for k, v in a.items() if k != "pool"}
+        # `sims`: the rounds asked for, which the run's own don't tell where it asked again
+        slim = {k: v for k, v in a.items() if k != "pool"} | {"sims": sims}
         kept.with_suffix(".advice.json").write_text(json.dumps(slim, separators=(",", ":")))
     # answered at the deadline or budget (the advisor's `time_limit`): the best it had then, counted
     tl = a.get("time_limit")
@@ -1527,6 +1535,56 @@ def open_pack(sims, log):
 TAGS_NOT_FOLLOWED = {}
 
 
+LOST_SIMS = 300  # the live page's rounds
+
+
+def the_skip(a):
+    """The skip-or-play of the blind on deck, {} with none."""
+    return next((b["skip"] for b in a.get("blinds", []) if b.get("state") == "Select" and b.get("skip")), {})
+
+
+def on_more_rounds(sims, a, log):
+    """A blind select where playing has no chance through this ante, read once more on the page's rounds:
+    a chance is told from none at three wins in the rounds, 3% on the bot's 100, which one of 5%
+    misses one time in eight and one of 1.7% passes one time in four (gap 39). The second answer is
+    followed, by the bot's own line (`by_own_line`), and is the one kept and the one an LLM player
+    reads. `a` as it is where the tag has no value (no verdict either way), or the second reading
+    fails or is cut short (a deadline, a budget)."""
+    s, line = the_skip(a), 3 / sims - 1e-9
+    if not s.get("valued") or s["play_survive"] >= line or sims >= LOST_SIMS or a.get("time_limit"):
+        return a
+    path = KEPT and KEPT.with_suffix(".advice.json")
+    first, limited = path.read_text() if path and path.exists() else None, len(TIME_LIMITED)
+    try:
+        more = analyze(LOST_SIMS, again=KEPT)
+        says = "cut short" if more.get("time_limit") or not the_skip(more) else None
+    except RuntimeError as e:
+        says = f"failed: {e}"
+    if says:
+        log.append(f"blind: playing nearly lost on {sims} rounds; the reading on {LOST_SIMS} {says}")
+        del TIME_LIMITED[limited:]  # (an answer not followed)
+        if first:
+            path.write_text(first)
+        return a
+    ours, told = by_own_line(more, line), the_skip(more)["verdict"]
+    log.append(f"blind: playing nearly lost on {sims} rounds ({s['verdict']}), read on {LOST_SIMS}: {told}"
+               + (f" on {the_skip(ours)['refused']}, no real chance: play" if the_skip(ours).get("refused") else ""))
+    return ours
+
+
+def by_own_line(a, line):
+    """The page's rounds tell 1% from none; the bot still wants `line` (3%), a heuristic of its own: with neither
+    side there the ante is nearly lost and it plays, as the owner does with no real chance (2026-12-07), and
+    a skip under it is refused (`refused`: its chance, counted in `not_followed`)."""
+    a = copy.deepcopy(a)
+    s = the_skip(a)
+    if s["skip_survive"] < line and (s["verdict"] == "skip" or s["play_survive"] < line):
+        if s["verdict"] == "skip":
+            s["refused"] = f"{s['skip_survive']:.1%}"
+        s["verdict"], s["lost"] = "play", s["play_survive"] < line
+    return a
+
+
 def blind_select(args, log, skips, a=None):
     """Skips the blind on deck when the advisor's skip-or-play says skip (the blind's `skip`:
     `verdict` skip, play, close, or "not modelled" for a tag it doesn't value), else
@@ -1546,6 +1604,7 @@ def blind_select(args, log, skips, a=None):
                 AGENT.unasked("blind played, its analysis failed")
             rpc("select")
             return
+    a = on_more_rounds(args.sims, a, log)
     # the jokers as the advice valued them (outside a blind it values them as you'd arrange
     # them: gap 26), before the blind is played; a pack a skip tag opened at the last blind
     # select leaves its pick at the right end, with no shop to leave in between
@@ -1584,6 +1643,8 @@ def blind_select(args, log, skips, a=None):
         skips.append([gs.get("ante_num"), b.get("slot"), tag.get("key")])
         return
     if s["verdict"] != "skip":
+        if s.get("refused") and not getattr(args, "never_skip", False):
+            NOT_FOLLOWED.append(f"blind: skip under the bot's line ({s['refused']} through the ante)")
         rpc("select")
         return
     if getattr(args, "never_skip", False):  # (tools/botcheck.py's replay passes only sims)

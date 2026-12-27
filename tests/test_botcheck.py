@@ -2,6 +2,7 @@
 
 import json
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -40,6 +41,55 @@ class SeriesRunsTest(unittest.TestCase):
                 (self.remote / "runs.jsonl").write_text(line, encoding="utf-8")
                 with self.assertRaises(json.JSONDecodeError):
                     botcheck.series_runs("series")
+
+
+class ReanalyseTest(unittest.TestCase):
+    def test_a_blind_select_asked_again_is_read_as_the_bot_reads_it(self):
+        """On the run's rounds first, then on 300: no change where the kept moment holds that second answer,
+        a refused skip too; an older run's moment is what it did then."""
+        def advice(verdict, lost, chance=0.05, play=0.0, **more):
+            side = {f"{k}_{x}": 0.0 for k in ("play", "skip") for x in ("survive", "next", "long")}
+            return {"blinds": [{"slot": "Small", "state": "Select", "skip_tag": {"key": "tag_handy", "name": "Handy Tag"},
+                                "skip": {**side, "play_survive": play, "skip_survive": 0.0 if lost else chance, "tag": "", "verdict": verdict,
+                                         "lost": lost, "valued": True}}], **more}
+        good, refused, mixed = advice("skip", False), advice("skip", False, 0.017), advice("skip", False, 0.015, 0.046)
+        same, changed = "the same at all 1", "changed at moment 1"
+        for name, kept, second, says in (("second answer kept", {**good, "sims": 300}, good, same), ("refused", {**refused, "sims": 300}, refused, same),
+                                         ("refused, playing told", {**mixed, "sims": 300}, mixed, same), ("older, played", advice("play", True), good, changed),
+                                         ("older, skipped at none", advice("skip", False, 0.0), refused, changed)):
+            with self.subTest(name):
+                d, seen, said = Path(self.enterContext(tempfile.TemporaryDirectory())), [], []
+                (d / "a5-r9-040-blind.jkr").write_bytes(b"")
+                (d / "a5-r9-040-blind.gamestate.json").write_text(json.dumps({"state": "BLIND_SELECT", "jokers": {"cards": []}}))
+                (d / "a5-r9-040-blind.advice.json").write_text(json.dumps(kept))
+
+                def run(cmd, **_):
+                    seen.append(cmd[cmd.index("--sims") + 1])
+                    return types.SimpleNamespace(returncode=0, stdout=json.dumps(second if seen[-1] == "300" else advice("play", True)), stderr="")
+
+                with patch.object(botcheck, "series_runs", lambda label: [("S", {"sims": 100}, d)]), patch.object(botcheck.subprocess, "run", run), \
+                        patch("builtins.print", lambda *a, **k: said.append(" ".join(map(str, a)))):
+                    botcheck.reanalyse("x")
+                self.assertEqual(seen[:2], ["100", "300"])
+                self.assertTrue(any(says in line for line in said), said)
+
+    def test_a_second_reading_that_fails_now_leaves_the_seed_unread(self):
+        side = {f"{k}_{x}": 0.0 for k in ("play", "skip") for x in ("survive", "next", "long")}
+        lost = {"blinds": [{"slot": "Small", "state": "Select", "skip_tag": {"key": "tag_handy", "name": "Handy Tag"},
+                            "skip": {**side, "tag": "", "verdict": "play", "lost": True, "valued": True}}]}
+        d, said = Path(self.enterContext(tempfile.TemporaryDirectory())), []
+        (d / "a5-r9-040-blind.jkr").write_bytes(b"")
+        (d / "a5-r9-040-blind.gamestate.json").write_text(json.dumps({"state": "BLIND_SELECT", "jokers": {"cards": []}}))
+        (d / "a5-r9-040-blind.advice.json").write_text(json.dumps(lost))
+
+        def run(cmd, **_):
+            fails = cmd[cmd.index("--sims") + 1] == "300"
+            return types.SimpleNamespace(returncode=int(fails), stdout=json.dumps(lost), stderr="stopped" if fails else "")
+
+        with patch.object(botcheck, "series_runs", lambda label: [("S", {"sims": 100}, d)]), patch.object(botcheck.subprocess, "run", run), \
+                patch("builtins.print", lambda *a, **k: said.append(" ".join(map(str, a)))):
+            botcheck.reanalyse("x")
+        self.assertTrue(any("not read past moment 1" in line for line in said), said)
 
 
 class RunModeTest(unittest.TestCase):

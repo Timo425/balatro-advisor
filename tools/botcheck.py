@@ -13,7 +13,8 @@ their own), an open pack (`open_pack`) and a blind select (`blind_select`). Each
 game is the moment's gamestate, changed only as far as needed for the bot to go on (a card bought
 moves to your consumables; the screen moves on after a pick or a select). So a game's refusal (full
 slots, a sale it won't make) isn't seen here, nor anything in a blind: those are the live run's.
-What the bot did is the list of calls it made to the game and what it counted as not followed.
+What the bot did is the list of calls it made to the game and what it counted as not followed. A blind
+select the new botrun would ask about again on more rounds is only asked with `--reanalyse`.
 
 `--reanalyse <label>`, the benchmark's rerun check (docs/direction-check.md, the bot bench
 paragraph in docs/design.md): the same replay, but on new advice. Each seed of the series (its last
@@ -67,8 +68,10 @@ def base_botrun(rev, into):
     return into / "tools/botrun.py"
 
 
-def replay(mod, screen, gs, advice):
-    """What the bot does on this moment: (its calls to the game, what it counted as not followed)."""
+def replay(mod, screen, gs, advice, more=None):
+    """What the bot does on this moment: (its calls to the game, what it counted as not followed). A blind
+    select asked again on more rounds (botrun's `on_more_rounds`) is answered by `more` (rounds ->
+    advice); without it, `advice` is the last answer the bot had then, and nothing is asked again."""
     gs = copy.deepcopy(gs)
     calls, first = [], [True]
 
@@ -93,7 +96,11 @@ def replay(mod, screen, gs, advice):
             gs["state"] = "DONE"
         return gs
 
-    def analyze(sims, quick=False, keep=None):
+    def analyze(sims, quick=False, keep=None, again=None):
+        if sims > 100:
+            if more is None:
+                raise RuntimeError("no other answer kept")  # (botrun then goes by the one it has)
+            return more(sims)
         out = advice if first[0] else LEAVE
         first[0] = False
         return out
@@ -111,7 +118,9 @@ def replay(mod, screen, gs, advice):
     elif screen == "pack":
         mod.open_pack(100, log)
     elif screen == "blind":
-        mod.blind_select(types.SimpleNamespace(sims=100), log, [], advice)
+        # (kept from a second reading: the bot's own line on it, and no third)
+        second = advice.get("sims", 100) > 100 and hasattr(mod, "by_own_line")
+        mod.blind_select(types.SimpleNamespace(sims=advice["sims"] if second else 100), log, [], mod.by_own_line(advice, 0.03 - 1e-9) if second else advice)
     return calls, mod.NOT_FOLLOWED[:]
 
 
@@ -205,15 +214,27 @@ def reanalyse(label, seeds=None, enough=5, max_minutes=50):
             gsf, jkr = d / f"{stem}.gamestate.json", d / f"{stem}.jkr"
             if not gsf.exists() or not jkr.exists():
                 continue
-            out = subprocess.run([*nice, "balatro-advisor", "analyze", "--file", str(jkr), "--sims", str(run.get("sims") or 100),
-                                  "--seed", str(run.get("advisor_seed") or 42), *run_mode(run), *run_limit(run)], capture_output=True, text=True)
-            if out.returncode != 0:
-                # (not a change: the seed is left unread from here, and doesn't count towards --enough)
-                fail = (i, stem, out.stderr.strip()[-200:])
-                break
+            kept, failed_now = json.loads(adv.read_text()), []
+
+            def ask(sims):
+                out = subprocess.run([*nice, "balatro-advisor", "analyze", "--file", str(jkr), "--sims", str(sims),
+                                      "--seed", str(run.get("advisor_seed") or 42), *run_mode(run), *run_limit(run)], capture_output=True, text=True)
+                if out.returncode != 0:
+                    failed_now.append(out.stderr.strip()[-200:])  # (botrun plays on where its second reading fails)
+                    raise RuntimeError(failed_now[-1])
+                return json.loads(out.stdout)
+
             screen, gs = stem.rsplit("-", 1)[-1], json.loads(gsf.read_text())
-            a = replay(new, screen, gs, json.loads(adv.read_text()))
-            b = replay(new, screen, gs, json.loads(out.stdout))
+            a = replay(new, screen, gs, kept)
+            try:
+                # (asked as the bot asks: on the run's rounds, then on more where its `on_more_rounds` does)
+                b = replay(new, screen, gs, ask(run.get("sims") or 100), ask)
+            except RuntimeError:
+                pass
+            if failed_now:
+                # (not a change: the seed is left unread from here, and doesn't count towards --enough)
+                fail = (i, stem, failed_now[-1])
+                break
             if a != b:
                 first = (i, stem, a, b)
                 break

@@ -4999,12 +4999,13 @@ reopen it in design.md.
   against 1.0%, BAVANG03-5 Ante 7 Big 4.7% against 0.8%) and one plays on 4.6%. Of six of the 13 skips all skip on 300, five on 4 to 10%
   and one on 1.7%, 4.9% before (BAVANG14-7 Ante 6 Small), which the bot now plays. The page, whose line is 1%, skips that one and two of the 30
   (1.5% and 2.4% against 0%): the owner's call was for no real chance; that 1 or 2% isn't one is a heuristic of the bot's.
+  On the 43 selects read on both, the bot's move changes on five: four become skips, one a play.
   *Time:* 10 to 56 s for the second reading on six of them on a quiet cloud VM, 10-22% more than the first at 100 rounds (9 to
   50 s). Such selects are 77 in 52 of the 170 runs whose blind selects
   are kept (older advice): three runs in ten. Reading every blind select on 300 isn't tried ("What's left of gap 39", (n)).
   *In the real game* (`tools/livecheck.py`), on the second reading: BAVANG16-7 Ante 6 Big (close on 100) was skipped, BAVANG14-7 Ante 6 Small (skip on
   100, 1.7% on 300) and BAVANG14-11 Ante 5 Small (2.4%) played. One moment is kept a select, with the second answer and its
-  rounds (`sims`); `tools/botcheck.py --reanalyse` asks as the bot does, on the run's rounds and then on 300.
+  rounds (`sims`); a refused skip is in `not_followed`; `tools/botcheck.py --reanalyse` asks as the bot does, on the run's rounds and then on 300.
   *What a model is told:* the ante is called nearly lost only with a tag the advice counts, so not for a Boss Tag, which
   would replace the boss that loses it (a0426c9); and why it is play where the skip's value is ahead.
   Not shown: that the moved verdicts win more; nothing judges skip verdicts.
