@@ -513,19 +513,22 @@ Fix: read `round_resets.reroll_cost`, the old field where it's missing. Keep out
 
 Done = the shops ahead cost what the game asks, and every moved pick is explained.
 
-## Fix-forward after f95494f: the benchmark's rerun check counts a refused skip as a changed move, and two more in the bot's tools (gap 39)
+## Skip a blind only on a 3% chance through the ante, on the page as the bot does; and the bot tools' faults from f95494f (gap 39)
 
-Where: any (`tools/botcheck.py` `replay`, `reanalyse`; `tools/botrun.py` `on_more_rounds`, `analyze`)
+Where: any (`crates/core/src/advise.rs` `told` beside `skip_verdict`'s call, `SKIP_NOTE`; `tools/botrun.py` `on_more_rounds`, `by_own_line`; `tools/botcheck.py` `replay`, `reanalyse`)
 
-_In play: nothing. The check that says whether the 11-hour benchmark is due can count a seed whose moves are all the same._
+Not beside the other skip cards.
 
-Worth: small. 1: about one run in 35 to 50 of those kept before f95494f (2 of the 33 selects with both sides nearly lost, read on 300 rounds; 95 selects in 207 runs have playing nearly lost). 2 and 3: not seen; every kept run that records its rounds has 100. Evidence: the fixtures repo's `reviews/f95494f-outside-review-evidence/` (`synthesis.md`, `tools_check.py` shows all three).
+_In play: with the ante nearly lost, the page says skip on a 1.5% chance of getting through it, where the bot plays the blind for its shop._
 
-1. `reanalyse` compares the calls and the not-followed notes together. Where the bot played then and plays now, a new "skip under the bot's line" counts the seed as changed and stops reading it. Count changed calls only; print a changed note without stopping.
-2. `replay` takes a kept answer on more than 100 rounds (`sims`) for a second reading: on a `--sims 300` run it crashes at a Boss select and refuses a skip that run took; a run on 50 is held to 3% where its bot used 6%. Keep the run's own rounds and whether the answer is a second one, and replay both sides by them: `reanalyse`'s new answer has no `sims`, so it reads as 100. Answers kept since f95494f have `sims: 300` and no such mark: on a run of 100 rounds they are second readings.
-3. `on_more_rounds` falls back on a `RuntimeError` only, so a save the game doesn't answer (`RpcError`) sends the whole select round again. Fall back there too, or read the save already kept (`KEPT`, None where nothing is kept; `analyze` always reads `STATE`), which needs no second save.
+Worth: small. Of 43 of the bot's low-chance selects read on 300 rounds the page and the bot part on three (skipping gets through 1.5%, 1.7% and 2.4%, playing none). The faults in 2 to 4: one older run in 35 to 50, or not seen. Evidence: H129; the fixtures repo's `reviews/f95494f-outside-review-evidence/` (`synthesis.md`, `tools_check.py`).
 
-Test level 1 (unit tests, `tools/botcheck.py`). Done = a test for each that fails today.
+1. The owner, 2026-12-27, asked 1% (the page) or 3% (the bot) as "no real chance", on our recommendation: 3%, "go both" (docs/owner-view.md). So a side's chance through this ante is told from none at three wins in its rounds and never under 3%, for the verdict and `lost`; what a side's value is read at least at (`now_floor`) stays three wins. Then the bot needs no line of its own: `by_own_line` and the refused skip go, the second reading stays. The page's and `SKIP_NOTE`'s words, design.md and H129 say so.
+2. `reanalyse` counts a refused skip's note as a changed move and stops reading that seed: gone with 1. Check it with a test.
+3. `replay` takes a kept answer on more than 100 rounds (`sims`) for a second reading, so a `--sims 300` run crashes at a Boss select. With 1 it needs no such case: a kept answer is replayed as it is, on its own rounds (`reanalyse`'s new answer has no `sims`: give it the run's).
+4. `on_more_rounds` falls back on a `RuntimeError` only, so a save the game doesn't answer (`RpcError`) sends the whole select round again. Fall back there too.
+
+Test level 1 (the snapshot; the three selects as cases, BAVANG12 a6-r12-072, BAVANG14-7 a6-r14-064, BAVANG14-11 a5-r12-049; unit tests for 3 and 4). Done = page and bot give one verdict on those three, play, and 2 to 4 tested.
 
 ## What's left of gap 39: one measure with the shop ranking, the Big Blind's multiplier, the board the Small leaves, an unvalued tag's skip, leaving shops in every walk
 

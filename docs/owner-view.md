@@ -175,6 +175,9 @@ said. `tools/status.py` reads the ratings below; CLAUDE.md says when to read thi
   noisy win-rate verdict: group divergences by tag and ante, and inspect the actual blind-select
   states to see whether the valuation or survival odds [...] are genuinely miscalibrated, so we
   come away with actionable failure patterns and fixture candidates."
+- **2026-12-27** Asked how small a chance through the ante counts as "no real chance" for a skip,
+  1% (the page) or 3% (the bot), with 3% for both recommended: "I don't fully understand the open
+  question. seems you and every AI is suggesting 3% so go both for a follow-up".
 
 ## Each gap's impact
 
