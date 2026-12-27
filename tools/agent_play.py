@@ -274,12 +274,15 @@ def blind(a, b):
     sv = s.get("skip_value", s["skip_survive"] * s["skip_next"] * s["skip_long"])
     # (with no next ante the advice gives 1 for it on both sides)
     ahead = any(r.get("horizon") for r in a.get("rounds", []))
-    # ("nearly lost either way" only with the tag counted: a Boss Tag would replace the boss that loses it)
+    # ("nearly lost either way" only with the tag counted: a Boss Tag would replace the boss that loses it;
+    # play with skipping's value ahead: skipping has no chance of its own, advise.rs `skip_verdict`)
+    why = (" (the ante is nearly lost either way)" if s.get("lost") and s.get("valued") else
+           " (skipping hardly ever gets through this ante)" if s["verdict"] == "play" and sv > pv else "")
     side = lambda k: f"{chances(s[k + '_survive'], s[k + '_next'] if ahead else None)}; long run ×{s[k + '_long']:.3f}"
     return (f"{b.get('slot')} blind on deck: {b.get('name')}, target {b.get('target'):,.0f}, win {pct(b.get('p_win'))}, "
             f"pays ${b.get('reward')}. Skipping it gives the {tag.get('name')}.\n"
             f"The advisor's skip-or-play: play {pv:.3f} ({side('play')}) against skip {sv:.3f} ({side('skip')}), "
-            f"±{s.get('error', 0):.3f}: {s['verdict']}{' (the ante is nearly lost either way)' if s.get('lost') and s.get('valued') else ''}. {s.get('tag', '')}{'. ' + s['held'] if s.get('held') else ''}")
+            f"±{s.get('error', 0):.3f}: {s['verdict']}{why}. {s.get('tag', '')}{'. ' + s['held'] if s.get('held') else ''}")
 
 
 FALLBACKS_MAX = 3

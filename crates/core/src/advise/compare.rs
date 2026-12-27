@@ -179,8 +179,9 @@ pub(super) fn better_by(a: &[f64], b: &[f64], lost_outright: bool) -> f64 {
 #[derive(Debug, Clone, Default)]
 pub struct Noise {
     /// (the set, each round's influence: read with the estimate's slope were its luck good,
-    /// the truth below it, and were it bad)
-    pub parts: Vec<(u8, Vec<[f64; 2]>)>,
+    /// the truth below it, and were it bad; then the first as it is before a floor the estimate is
+    /// read at cuts its fall short, which tells whose luck it is: `add_cut`)
+    pub parts: Vec<(u8, Vec<[f64; 3]>)>,
 }
 
 impl Noise {
@@ -188,6 +189,13 @@ impl Noise {
     /// mean, above it: the same where the estimate is a straight line in it): one more part
     /// (added to the part of the same set, round by round, when there is one)
     pub(super) fn add(&mut self, set: u8, slope: (f64, f64), rounds: impl ExactSizeIterator<Item = f64>) {
+        self.add_cut(set, (slope.0, slope.1, slope.0), rounds);
+    }
+
+    /// `add` for an estimate read no lower than at a floor: `slope`'s third is its slope below the
+    /// mean were there no floor. At the floor it can't fall, but it was the same rounds that put
+    /// it there, so how far it shares its luck with another is told by that one (`over`)
+    pub(super) fn add_cut(&mut self, set: u8, slope: (f64, f64, f64), rounds: impl ExactSizeIterator<Item = f64>) {
         let n = rounds.len().max(1) as f64;
         let x: Vec<f64> = rounds.collect();
         let mean = x.iter().sum::<f64>() / n;
@@ -200,11 +208,12 @@ impl Noise {
         };
         let part = &mut self.parts[at].1;
         if part.len() < x.len() {
-            part.resize(x.len(), [0.0; 2]);
+            part.resize(x.len(), [0.0; 3]);
         }
         for (p, v) in part.iter_mut().zip(&x) {
             p[0] += slope.0 * (v - mean) / n;
             p[1] += slope.1 * (v - mean) / n;
+            p[2] += slope.2 * (v - mean) / n;
         }
     }
 }
@@ -214,7 +223,7 @@ impl Noise {
 /// paired set by set and round by round (a set or a round only one rests on counts whole).
 /// With slopes the same both ways this is the paired standard error of the difference. Where
 /// an estimate bends, two readings, weighed by how far the two share their luck (the
-/// correlation of their influences, none below 0):
+/// correlation of their influences falling, before a floor cuts a fall short; none below 0):
 /// - luck of their own: `a` was lucky and `b` unlucky, so `a` falls by its slope below and `b`
 ///   rises by its slope above;
 /// - one luck (two options on one board's rounds): both were lucky, and `a` falls further than
@@ -222,7 +231,7 @@ impl Noise {
 ///   (where `b`'s rise is the larger). A sure thing and a chance near none on the same rounds
 ///   aren't parted by the one's fall against the other's rise, which one luck can't do.
 pub(super) fn over(a: &Noise, at: f64, b: &Noise, bt: f64) -> f64 {
-    fn part(n: &Noise, set: u8) -> &[[f64; 2]] {
+    fn part(n: &Noise, set: u8) -> &[[f64; 3]] {
         n.parts.iter().find(|p| p.0 == set).map_or(&[], |p| p.1.as_slice())
     }
     let mut var = 0.0;
@@ -232,21 +241,24 @@ pub(super) fn over(a: &Noise, at: f64, b: &Noise, bt: f64) -> f64 {
     for set in sets {
         let (x, y) = (part(a, set), part(b, set));
         // (a's fall against b's rise; both falling; both rising; then for the share of luck
-        // they have in common: the falls' product and each one's size, falling and rising)
+        // they have in common: the uncut falls' product and each one's size)
         let (mut apart, mut lucky, mut unlucky) = (0.0, 0.0, 0.0);
         let (mut dot, mut fall_a, mut fall_b, mut rise_a, mut rise_b) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        let (mut luck_a, mut luck_b) = (0.0, 0.0);
         for i in 0..x.len().max(y.len()) {
-            let (x, y) = (x.get(i).map_or([0.0; 2], |v| [v[0] * at, v[1] * at]), y.get(i).map_or([0.0; 2], |v| [v[0] * bt, v[1] * bt]));
+            let (x, y) = (x.get(i).map_or([0.0; 3], |v| v.map(|v| v * at)), y.get(i).map_or([0.0; 3], |v| v.map(|v| v * bt)));
             apart += (x[0] - y[1]) * (x[0] - y[1]);
             lucky += (x[0] - y[0]) * (x[0] - y[0]);
             unlucky += (y[1] - x[1]) * (y[1] - x[1]);
-            dot += x[0] * y[0];
+            dot += x[2] * y[2];
+            luck_a += x[2] * x[2];
+            luck_b += y[2] * y[2];
             fall_a += x[0] * x[0];
             fall_b += y[0] * y[0];
             rise_a += x[1] * x[1];
             rise_b += y[1] * y[1];
         }
-        let shared = if fall_a > 0.0 && fall_b > 0.0 { (dot / (fall_a * fall_b).sqrt()).clamp(0.0, 1.0) } else { 0.0 };
+        let shared = if luck_a > 0.0 && luck_b > 0.0 { (dot / (luck_a * luck_b).sqrt()).clamp(0.0, 1.0) } else { 0.0 };
         let one_luck = (if fall_a >= fall_b { lucky } else { 0.0 }).max(if rise_b >= rise_a { unlucky } else { 0.0 });
         var += (1.0 - shared) * apart + shared * one_luck;
     }
@@ -594,6 +606,21 @@ mod tests {
         // and by the larger fall where only that differs (slope 2 against 1 below, 2 above for
         // both): not nothing, as one's fall against the other's rise would have it
         assert!((over(&a, 1.0, &noise(0, (1.0, 2.0), 0), 1.0) - 0.05).abs() < 1e-9);
+        // one that can't fall (its value at the floor it is read at; a slope of 1 without it) shares
+        // that luck all the same: the other's fall counts whole, not against its rise. On other rounds
+        // it's luck of their own, the fall and the rise together
+        let floored = |set: u8| {
+            let mut n = Noise::default();
+            n.add_cut(set, (0.0, 2.0, 1.0), won(0));
+            n
+        };
+        assert!((over(&a, 1.0, &floored(0), 1.0) - 0.1).abs() < 1e-9);
+        assert!((over(&a, 1.0, &floored(1), 1.0) - 0.1 * 2f64.sqrt()).abs() < 1e-9);
+        // and with another blind's rounds in the set, which leave it a fall of their own (a skip-or-play
+        // side at its floor whose blind on offer isn't always won): at least most of the other's fall
+        let mut mixed = floored(0);
+        mixed.add(0, (0.2, 0.2), (0..100).map(|i| (i / 2 % 2) as f64));
+        assert!(over(&a, 1.0, &mixed, 1.0) > 0.09, "{}", over(&a, 1.0, &mixed, 1.0));
         // each a share of its estimate: twice the estimate, twice the error
         assert!((over(&a, 2.0, &Noise::default(), 1.0) - 0.2).abs() < 1e-9);
     }

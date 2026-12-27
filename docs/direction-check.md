@@ -99,3 +99,4 @@ A chat adds its card's title here in the commit that finishes it.
 - The huge hands timed at the page's 30 s on a main PC
 - Fix-forward after 412d099: on a full row, a skip tag's joker counts the joker you'd keep (gap 21)
 - The bot's patched `buy` on the main PC: a Negative joker into full slots
+- Fix-forward after 4e40d92: a skip-or-play lead on exactly three wins reads as sure, and an LLM player is told a Boss Tag can't save the ante (gap 39)

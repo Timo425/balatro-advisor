@@ -53,6 +53,11 @@ class AgentBoard(unittest.TestCase):
         self.assertNotIn("nearly lost", told(verdict="not modelled", valued=False, tag="Boss Tag: its effect isn't valued, only what skipping costs"))
         self.assertIn("play (the ante is nearly lost either way).", told(verdict="play", valued=True))
 
+    def test_play_with_skipping_ahead_says_why(self):  # skipping has no chance of its own through the ante
+        s = {**SMALL["skip"], "play_survive": 0.04, "skip_survive": 0.0, "play_value": 0.02, "skip_value": 0.026}
+        self.assertIn("play (skipping hardly ever gets through this ante).", ap.blind({"rounds": [BIG, BOSS, NEXT]}, {**SMALL, "skip": s}))
+        self.assertIn("±0.004: play.", ap.blind({"rounds": [BIG, BOSS, NEXT]}, SMALL))
+
 
 if __name__ == "__main__":
     unittest.main()

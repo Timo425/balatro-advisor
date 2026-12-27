@@ -54,6 +54,8 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
   - [H16](#h16) 2026-10-24 (gap 17): over-buying on the owner's runs: not shown,
     and reopened when the bot's rent turned up (H26).
 - *Shop ranking, skip-or-play and packs:*
+  - [H129](#h129) 2026-12-26 (gap 39): a skip with no chance of its own through the ante is never better, a lead
+    resting on three wins in the rounds reads close, and the bot reads a lost ante once more on 300 rounds.
   - [H126](#h126) 2026-12-25 (gap 39): with a Juggle Tag on offer, skipping the Big Blind too is a line of its own,
     so the boss gets its hand size: 7 of 27 saved Small selects turn to skip, all but one from an ante the advice called lost
     or near it.
@@ -4954,3 +4956,56 @@ reopen it in design.md.
     the joker its place is read in changes the hand size or discards (Juggler, Stuntman), by Ante 8 beside a joker that counts jokers
     (Abstract Joker: ×1.25 for ×1.42 to ×1.52). On the queue: "Fix-forward after 7f53362".
   Scripts and printouts: the fixtures repo's `reviews/full-row-tags-2026-12-26/`, `reviews/7f53362-outside-review-evidence/`.
+
+### H129
+
+- **Done 2026-12-26:** the fix-forward of [H106](#h106), from the outside review of 4e40d92 (gap 39): four small things
+  about an ante nearly lost.
+  *A lead on three wins read as sure.* With the side behind exactly on the floor its value can't fall, and
+  `compare::over` read how far two sides share their luck from their falls: none, so it set the leader's fall against
+  the other's rise on the same rounds, which nearly cancel. In the unit test's setup 3 wins in 100 were sure at any lead
+  tried (×1.1 to ×3), 4 and 5 at none. How far a skip-or-play's sides share their luck is now read from their falls before the
+  floor cuts them (`cut_slope`, `Noise::add_cut`); away from a floor nothing changes.
+  *Does it happen at a real blind select?* Once in 89 read, all the bot's at 100 rounds: 59 with a side under 10%
+  through the ante (one for each seed, ante, blind and tag), 30 more with a chance under 25% at the next ante's boss, both by the
+  advice saved then. BAVANG13 Ante 5 Big has skipping on exactly 3%, and playing leads by enough (×3.6) to be sure either way. Of the 56
+  with a side told (with neither it's play whatever the error) the error moves on that one (×0.86) and on BAVANG05-9 Ante 4 Big (playing
+  3.4%; ×1.17), no verdict does.
+  *Two versions not kept.* The rise read where the fall is nothing left it as it was where another blind's rounds are in the set (the
+  blind on offer's, the next boss's), as at a real blind select: the first review, on a port of the code with made-up rounds. The share read from fall
+  and rise together moved boards nowhere near a floor, and the lead's spread over five or six seeds didn't side with it: its
+  median error against that spread, as shares of the higher value (a spread from so few seeds is good to about a third):
+
+  | blind select | the lead's spread | error before, and now | from fall and rise together |
+  |---|---|---|---|
+  | BAVANG13 Ante 4 Big | 3.2% | 1.8% | 1.1% |
+  | BAVANG09-11 Ante 6 Small | 5.6% | 6.1% | 3.6% |
+  | BAVANG24-14 Ante 4 Big | 8.6% | 9.0% | 12.0% |
+  | BAVANG02 (bavhelium) Ante 6 Small | 10.8% | 12.4% | 13.5% |
+
+  *The shop's options* have the same fault at their floors and keep it (gap 7): read from fall and rise together, 2 of 1,046 comparisons changed in
+  40 of the bot's shops and open packs with a low chance (25 with this ante at 6% or less, 15 with the next at 15% or less, by the advice saved then),
+  neither the top pick.
+  *Playing's chance going up turned play into close.* Now play wherever skipping's own chance isn't told from none
+  (`skip_verdict`). On the same 89 it moves one verdict, close to play: BAVANG09-8 Ante 8 Small, a Rare Tag (3.5% playing, 2.2% skipping;
+  4.3% and 2.5% on 300 rounds, where both are told and it is play by value). With neither side's told it is play as before, the owner's call. No fixture: they are
+  read on 300 rounds, and none of the 43 selects read so shows it; a unit test does.
+  *The other way round,* only skipping told, was looked at and left: a skip when clearly better, else close, as three wins may be luck. 13 of
+  the 59 are such skips and 2 are closes (BAVANG14-7 Ante 6 Big, 3.0% against 2.4%; BAVANG16-7 Ante 6 Big, 4.2% against 0.2%). On 300 rounds
+  both are skips (4.0% against 2.6%, 3.4% against 0.1%).
+  *So the bot asks again.* Where playing is under the line on its 100 rounds, whatever the verdict, it reads the select once more on
+  300 (`botrun.py` `on_more_rounds`) and follows that, an LLM player too, but skips only on a chance of 3% there. Of the 33 of the 59
+  with neither side told, 30 have both sides under 3% on 300 too; two skip on a chance of their own (BAVANG10-9 Ante 8 Small 6.8%
+  against 1.0%, BAVANG03-5 Ante 7 Big 4.7% against 0.8%) and one plays on 4.6%. Of six of the 13 skips all skip on 300, five on 4 to 10%
+  and one on 1.7%, 4.9% before (BAVANG14-7 Ante 6 Small), which the bot now plays. The page, whose line is 1%, skips that one and two of the 30
+  (1.5% and 2.4% against 0%): the owner's call was for no real chance; that 1 or 2% isn't one is a heuristic of the bot's.
+  *Time:* 10 to 56 s for the second reading on six of them on a quiet cloud VM, 10-22% more than the first at 100 rounds (9 to
+  50 s). Such selects are 77 in 52 of the 170 runs whose blind selects
+  are kept (older advice): three runs in ten. Reading every blind select on 300 isn't tried ("What's left of gap 39", (n)).
+  *In the real game* (`tools/livecheck.py`), on the second reading: BAVANG16-7 Ante 6 Big (close on 100) was skipped, BAVANG14-7 Ante 6 Small (skip on
+  100, 1.7% on 300) and BAVANG14-11 Ante 5 Small (2.4%) played. One moment is kept a select, with the second answer and its
+  rounds (`sims`); `tools/botcheck.py --reanalyse` asks as the bot does, on the run's rounds and then on 300.
+  *What a model is told:* the ante is called nearly lost only with a tag the advice counts, so not for a Boss Tag, which
+  would replace the boss that loses it (a0426c9); and why it is play where the skip's value is ahead.
+  Not shown: that the moved verdicts win more; nothing judges skip verdicts.
+  Scripts and printouts: the fixtures repo's `patches/gap39-three-wins-2026-12-26/`.

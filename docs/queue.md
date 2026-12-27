@@ -320,7 +320,7 @@ What's wrong (docs/design.md gap 7, "Left"), each its own step:
 (g) **A shop where a round is nearly lost** (gap 7, "A hopeless round's options told apart on the margin alone"). Low worth: where every rank is at the floor, the bot got through the ante 0 of 44 times.
    1. Option and leaving both at the floor every round this ante: the margin tells them apart on the long run and the read-off strength alone (1 of 34 trouble shops).
    2. A leader by value whose own error keeps it from being found better than leaving goes below it, while an option it beats goes above (1 of the owner's 5: 41EW553P's Ante 5 at $20). Placing leaving as a race does (D8) would mend it in every shop.
-   3. The noise reads a chance at its floor three ways: use the slopes of the floored chance for all.
+   3. The noise reads a chance at its floor three ways: use the slopes of the floored chance for all, with the uncut fall beside them (`cut_slope`, `Noise::add_cut`), as skip-or-play has since H129: without it an option exactly at its floor shows no luck shared with the others.
    4. The floor is put on the walk's result (`max(walk(p), floor)`), which erases a lift the shops ahead give; `walk(max(p, floor))` keeps it (a reroll's lead in 1 of 21 shops, leaving's in 2).
    5. The swap race counts this ante's blinds before its hardest round as one (`SwapRound::before`) where the ranking floors each: `now_floor.powi(lost)` matches it. And the race and `swap_measure` floor on the mean, the ranking by `max(p, floor)`.
    6. No test pins the per-round floor in the ranking: it needs the survival pulled out of `analyze_as_given`'s closure.
@@ -513,23 +513,6 @@ Fix: read `round_resets.reroll_cost`, the old field where it's missing. Keep out
 
 Done = the shops ahead cost what the game asks, and every moved pick is explained.
 
-## Fix-forward after 4e40d92: a skip-or-play lead on exactly three wins reads as sure, and an LLM player is told a Boss Tag can't save the ante (gap 39)
-
-Where: any (`crates/core/src/advise.rs` `skip_slope`, `skip_verdict`, `SkipCompare::lost`; `advise/compare.rs` `over`; `tools/agent_play.py`, `tools/botrun.py`)
-
-Not beside the other skip cards. Item 2, which the next LLM batch waited for, is in.
-
-_In play: with the ante nearly lost, a lead that rests on three lucky rounds can read as sure._
-
-Worth: small. 1 and 3 weren't seen in the 80 or so saved blind selects read for H106; the rest weren't searched. 2: 9 of 264 blind selects in Nano's batch and 8 of 281 in Sonnet's had a tag not valued and both sides under 3%. 4: two of nine of the bot's spots near the line. Evidence: the fixtures repo's `reviews/4e40d92-outside-review-evidence/` (`synthesis.md`, `probes.txt`, `probe.patch`).
-
-1. With the side behind on exactly three wins, its fall is 0, `compare::over` sees no shared luck and sets the leader's fall against the other's rise on the same rounds, which nearly cancel. In the unit test's setup 3 wins in 100 read sure at any lead tried (×1.1 to ×3), 4 and 5 at none; a real blind select adds the next boss's rounds, so look first whether it happens there. Read how far they share their luck where one fall is cut off too, and start the test's loop at 3. `over` also ranks the shop's options: snapshot those, or fix it in `skip_slope`.
-2. Done 2026-12-26: a model is told the ante is nearly lost only with a tag the advice counts, so not for a Boss Tag (`agent_play.py` `blind`; the bot's log the same).
-3. Playing's chance going up can turn "play" into "close": skipping at 0% with an Investment Tag, play at 1.9%, close at 4.1%, play at 6.5%. The skip still counts at the floor, times all that comes after the ante. Where only playing has a chance of its own, say play, whether skipping is ahead or playing leads by too little to be sure. Look at the mirror case, only skipping with a chance, at the same time.
-4. The line is three wins in the rounds: 3% for the bot, 1% on the page, so the bot plays two spots the page skips. Try reading a blind select under the line again at 300 rounds; keep it if its time on a run is small.
-
-Test level 1. Done = a test for each of 1 to 3 that fails today, 4 done or dropped with its time.
-
 ## What's left of gap 39: one measure with the shop ranking, the Big Blind's multiplier, the board the Small leaves, an unvalued tag's skip, leaving shops in every walk
 
 Where: any (the owner's saved blind selects and shops)
@@ -557,6 +540,7 @@ Worth: every blind select skip-or-play shows (451 of the owner's with a choice, 
 (j) *The next ante's chance reads low:* its own card, "The next ante's boss is beaten far more often than shown".
 (l) *A judge of skip verdicts*, which (a2), (c), the kept Double Tags and H125's open question wait on: from the same blind select, both sides played on by one policy, the skip with its tag (a joker tag's joker in the next shop, copies by the Double Tags held), the play with its round's money and its shop, through the next ante's boss at least, its shops and packs bought alike, the same shops and rounds for both. The shop judge (`shop_playon.rs`) has the shops and the paired rounds; it lacks the tags, the blind before the first shop and packs in the shops ahead. The noise: runs not played both ways leave ±0.10 on the difference (508 blinds). The shop judge's own, for one pick against leaving, was up to 0.10 a shop at 12 trials (0.02 at the median), so about 0.01 over 30 selects before the selects' own spread; the lean looked for is at most a few points. Further than that boss it tells fewer choices apart (H121), so what a skip costs at Ante 8 stays out of its reach. Where to look first: in the three Gold batches' shops from Ante 3 the advice's first pick read ×1.31 over leaving with a free joker slot (49 shops, 13 seeds) and ×1.14 on a full row (126, 21 seeds), medians that read high as the best of several (`measure/out-shopworth2.txt`): a skipped shop likely costs more on a board that still needs jokers, and the charge of about 1% (H125) wasn't split that way.
 (m) *At the Big Blind with Juggle Tags held,* the skip side's boss still counts the Big Blind's hands before it (`RoundStart::later`, read by Loyalty Card), and its chance is floored at your board's own, which held cards can break (Blackboard). Not counted. There the Big's own cards aren't charged at the boss either ((e)), so after a Small's "skip both" the Big can say play before The Pillar and the bot stops halfway: 1 of 8 built from saves (BAVANG01 Ante 3, $12: the Big read at 0.74 there, 0.47 from the Small; H126).
+(n) *The bot reads a blind select on 100 rounds,* the page on 300. On six nearly lost ones 300 took 10-22% longer (H129), as most of the time is elsewhere, so every select on 300 may be cheap. Not timed on ordinary selects, nor how many verdicts it moves.
 
 Start with (a1)-(a4) by their worth, then (b), (e), (f), (h), (d); (c) only on the owner's word. Test level 1: the snapshot; the owner's samples with their choices (`patches/gap39-owner-samples-2026-12-03.txt`); the shop check where a walk moves. Code: advise.rs `upcoming_spec`, `Ctx::with_ahead`, `hold_plan`, `shop_measure`, `rank_options`; value.rs `Ahead::with_lifts`, `walk_policies`, `money_value_by_shop`.
 
