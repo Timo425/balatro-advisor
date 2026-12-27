@@ -33,8 +33,10 @@ you meet it. Every change to how the advice decides or values things follows the
      changes the diagnosis, in one line.
    - *What can the fix be worth at most,* said before building it: how often the situation comes up in the
      saved games it is about ("Which saved data serves what"; states and seeds, of how many of their kind,
-     by `tools/find_saves.py`), and how far the pick, the chance or a run's money can move there, a small lean
-     that repeats every shop counted over the run (measured, or "not measured" and why). When that is small and the owner hasn't rated the gap high or
+     by `tools/find_saves.py`; shop rankings only from finished analyses, `pending` empty: at `--budget small`
+     most shops answer before packs, rerolls and tarots are valued), and how far the pick, the chance or a
+     run's money can move there, a small lean that repeats every shop counted over the run (measured, or "not
+     measured" and why). When that is small and the owner hasn't rated the gap high or
      above, record it in the gap, tell the owner in one line and take the next card (D21). Fixing forward what a
      review found in committed work is weighed the same way, against reverting, before building it. A rating the owner gave unsure ("not sure i
      understood", `docs/owner-view.md`) doesn't close a gap: ask them first, one question in game terms, what

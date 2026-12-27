@@ -454,7 +454,7 @@ Worth: moves no pick. (a)(1) is on every hand played, and the owner asked for it
 (a) What the core must say first: (1) whether Best play's hand wins the blind or is still short (the page isn't given the chips scored so far); (2) at Verdant Leaf, that keeping every joker was tried and lost (`play.rs` `leaf_sales`); (3) the Orbital Tag's hand, which the save has (`G.GAME.orbital_choices`) and the state doesn't read.
 (b) What the options' order follows. The table's win chance is your board against the boss as each row leaves it; the ranking also counts what the shops ahead still buy (`survive`). On BAVANG15's Ante 2 shop a reroll shows 73%, below "next round" at 46%; by the ranking's own chance they are 62.4% and 62.6%. Both cold readers stumbled on it (`reviews/2026-12-24-live-page-says-less/`). To try: show the ranking's chance in that column. Not diagnosed: a Standard Pack at ×1.08 6th, under leaving, with every win chance at 100% (LK1JWUX3 a3-r5).
 (c) "Left" leaves out what the joker sold to make room pays when a joker is bought (`money_after`; `committed_sale` counts only a tarot's). Whether the ranking misses it too: not looked at.
-(d) How strong the board is for Ante 8's boss (the owner: "does the advisor show in some way how strong my joker board is for ante 8 boss?"). From Ante 5 the projection reads about a quarter of what boards reach (H100), so a number needs that put right and its spread said.
+(d) How strong the board is for Ante 8's boss (the owner: "does the advisor show in some way how strong my joker board is for ante 8 boss?"). From Ante 5 the projection reads about a quarter of what boards reach (H100), so a number needs that put right and its spread said; not by one factor, since the weaker projections caught up more, and only runs that reached Ante 8 were counted.
 
 Also open: the owner's look at one shop and one blind on the main PC after the texts were rewritten. Test level 1.
 
@@ -1894,13 +1894,15 @@ _In play: near the end of the run, money kept or spent as if there were an Ante 
 Worth: not measured. (a) is every shop and skip near the end; (b) has one example, BAVANG15's Double Tag on an Orbital Full House.
 
 (a) By Ante 8 counts money, rerolls and packs as if the run went on past Ante 8's boss: skips read low and spending high for a board that already beats the bosses ahead. In the last shop it helps hold a better chance down to a tie with leaving (BAVANG02 a8-r17-100, $71: leaving first at 0.890, a Bull on offer 0.975; 54 other last shops moved by at most 0.3 points, H116). It also lifts the skip in fixture `skip_or_play_double_tags_kept_economy_plays`. Best play's half: "Gap 13's horizon at the win ante's boss".
-(b) The owner, 2026-12-05: "every game has like 'win conditions' [...] or if not win conditions, strong jumps in ante 8 boss chances". Turning By Ante 8 into the chance against Ante 8's boss moves few picks at Antes 5-6 (H100); whether the projection sees such a jump wasn't looked at.
+(b) The owner, 2026-12-05: "every game has like 'win conditions' [...] or if not win conditions, strong jumps in ante 8 boss chances". Turning By Ante 8 into the chance against Ante 8's boss moves 10 picks in 71 shops at Antes 5-6 and wins no more by its own reading (H100); whether the projection sees such a jump wasn't looked at.
+(c) A pack or a reroll is read as the average of its draws, and a chance isn't a straight line in strength: the one opening H100 put a size on, about 0.3 points of win chance a shop if draws spread as widely as assumed there (0.6 in ln). How widely they do isn't measured.
 
-1. (a): at Antes 7-8, how often the top pick or verdict moves when money left after Ante 8's boss counts nothing (H100's scripts, no new analysis).
+1. (a): at Antes 7-8, how often the top pick or verdict moves when money left after Ante 8's boss counts nothing. It needs scratch code in `LongRun`/`Spending` and new analyses run to the end (`pending` empty): a saved option's By Ante 8 is one number, money and strength together.
 2. (b): on BAVANG15's Orbital and Double Tag states, what By Ante 8 reads for the jump against what the later board scored.
-3. Build only what moves picks; step 4.
+3. (c): log the spread of By Ante 8 over a pack's and a reroll's draws on H100's shops, then read its table with it (`reviews/68a88ed-finished-analyses-2026-12-27/`: `worth.py`).
+4. Build only what gains chance to win; step 4.
 
-Done = (a) and (b) measured, and built or closed with the numbers.
+Done = (a), (b) and (c) measured, and built or closed with the numbers.
 
 ## What's left of gap 13 (a): boss rerolls past the first, and in a blind
 

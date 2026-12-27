@@ -797,7 +797,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      boss where the advice says").
    - (b) *"Anticipate earlier"* (the owner, 2026-11-19): at Antes 5-6 only By Ante 8 could see a final boss
      the board can't beat, and it plays rounds with no boss. Read as the chance against the five final bosses
-     it would move the pick in 6 of 72 shops, 2 by over 3%: not built ([H100](design-history.md#h100)). A
+     it would move the pick in 10 of 71 shops and win no more by its own reading (23.4% a shop either way): not
+     built ([H100](design-history.md#h100)). Open: a pack or reroll read as its draws, not their average. A
      later try should know the projection is about a quarter of what boards reach by Ante 8 as seen from Ante
      5, and that three of the five bosses are about a plain target in the simulation (gap 15).
 14. **You can't keep a joker out of the sell choices.** Every choice that makes room may sell any joker that

@@ -89,8 +89,8 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
     Ante 4; measured by kind, the cause open (candidates: Hermits passed, boards with a rental, fewer
     blinds played, spending at $10-19). Nothing built.
   - [H100](#h100) 2026-12-24 (gap 13): By Ante 8 read as the chance against the
-    final bosses would move the pick in 6 of 72 shops at Antes 5-6, 2 by over 3% on the new
-    measure: By Ante 8 seldom decides there. Nothing built.
+    final bosses would move the pick in 10 of 71 shops at Antes 5-6 and win no more by its own reading
+    (put right 2026-12-27: the first count read unfinished analyses). Nothing built.
   - [H128](#h128) 2026-12-26 (gap 21): on a full row a skip tag's joker counts only by
     what it's worth over the joker you'd keep; few verdicts on saved games move, at the page's rounds all toward playing.
   - [H99](#h99) 2026-12-24 (gap 21): a skip tag's joker is read with the stickers
@@ -2786,48 +2786,57 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
 
 - **Measured 2026-12-24, nothing built** (gap 13 (b); on 69fb3b5, a cloud VM): should what you buy at
   Antes 5 and 6 be read for the chance against Ante 8's boss, in place of a stronger board by Ante 8?
-  It would seldom change the pick, because By Ante 8 seldom decides it at these antes, however it is
-  weighed: left out altogether it moves the pick in 7 of the 72 shops below, weighed at a power of 1.25
-  in place of the square root's 0.5 in 4, at 2 or 3 in 7.
+  Put right 2026-12-27 by the outside review: the pick moves in 10 of 71 shops, not 6 of 72, but the new
+  picks win no more by the measure's own reading (23.4% either way), so it stays unbuilt.
+  **What the first reading missed.** `--budget small` answered before packs, rerolls and tarots were
+  valued in 58 of the 72 shops, and the entry didn't say so. It also followed the top score, where the
+  advice leaves unless something is clearly better (another option in 11 shops), and had one shop twice
+  (BAVANG22 Ante 5). Those 58 were analysed again to the end on the same code; in 23 of the 57 distinct
+  ones the first choice became a pack, a reroll or a tarot.
   **What the simulation knows of the five final bosses:** Verdant Leaf's rule and Violet Vessel's 6×
   target. What Crimson Heart, Cerulean Bell and Amber Acorn do isn't simulated (gap 15): they are
   about a plain 2× target there. With Verdant Leaf's rule played in 1 projected round in 5 (18 of the
-  shops, all Ante 5) no top pick moved; By Ante 8 moved 0.2% in the median, 3% at the 90th percentile.
+  shops, all Ante 5, 14 of them cut off as above) no top score moved; By Ante 8 moved 0.2% in the median, 3% at the 90th percentile.
   That reading can't show the targets; the table has them.
   **The projection is far below what boards reach.** 30 saved runs have an Ante 8 shop; without an
   LLM's and one with no Ante 5 or 6 shop saved, 28 (22 seeds, the owner's and the bot's, on many
   commits). The board of the last such shop scores 3.6× what the projection said at Ante 5 (the middle
   shop) and 2.6× at Ante 6 (the first), one standard deviation a further ×2.3 and ×2.1 either way.
-  Against the boss's 400,000 the raw projection falls short in 64 of the 72 shops. The ranking reads
+  Against the boss's 400,000 the raw projection falls short in 63 of the 71 shops. The ranking reads
   only its ratios, so the level alone doesn't tilt it.
-  **The pick:** 72 shops of Antes 5 and 6 (43 and 29; 42 seeds: the owner's runs and the 412d099 batch,
-  one shop an ante each; `--budget small`, seed 42), each option's By Ante 8 turned into its chance
-  against the five bosses, the shortfall above put right and its spread counted. The option with the
-  highest rank moves:
+  **The pick:** 71 shops of Antes 5 and 6 (42 and 29; 42 seeds: the owner's runs and the 412d099 batch,
+  one shop an ante each; seed 42), each option's By Ante 8 turned into its chance against the five
+  bosses, the shortfall above put right and its spread counted. The advice's pick moves:
 
   | the chance takes the place of | in | by over 3% on the new measure |
   |---|---|---|
-  | By Ante 8 alone, under the square root | 3 of 72 | 0 |
-  | By Ante 8 alone, outside the root | 7 | 2 |
-  | By Ante 8 and the next ante's strength | 6 | 2 |
+  | By Ante 8 alone, under the square root | 4 of 71 | 0 |
+  | By Ante 8 alone, outside the root | 11 | 6 |
+  | By Ante 8 and the next ante's strength | 10 | 7 |
 
-  The two: 2BTAA2XK Ante 5, Hologram over Hanging Chad, which gives up 66% for 47% at the next ante's
-  boss; and GA74B7U3 Ante 5, Gros Michel over Abstract Joker, a tie today, where Gros Michel's ×1.19
-  already has him gone in 5 rounds (perishable) and counts the Cavendish his break lets in (H104). Which
-  pick is better isn't measured: the shop judge stops at the next ante's boss.
-  **What it could be worth:** by its own reading the last row's picks gain 0.4% of the chance to win a
-  shop on average (of that chance, not points); 0.1-1.8%, over 3% in 1 to 4 shops, with the
-  correction's level or spread moved alone (±0.35 in ln, ×0.7 and ×1.3), 4.2% with both moved the way
-  that moves most. With the level not put right 9 move, 7 by over 3%, 3.7% on average. An estimate, not a bound.
-  The chance weighs strength more than the square root does on most boards (a power of 1.25 in the
-  median shop, where the chance reads 30%), and less on strong ones (the two meet at about 70%).
+  Eight of the last row's ten have a pack, a reroll or a tarot on one side. By Ante 8 left out altogether
+  moves 7, weighed at a power of 1.25 in place of the square root's 0.5 moves 8, at 2 moves 14.
+  **What it is worth:** the chance through this ante and the next boss times the one against Ante 8's (the
+  rounds between left out) is 23.4% a shop with today's picks and with the last row's: +0.01 points a
+  shop, 95% -0.09 to +0.10. Four of the ten are on boards under 2%; three gain a point or more (at most
+  1.6), two lose one or more. Always taking the option with the most chance would add 0.13. With the
+  correction's level or spread moved (±0.35 in ln, ×0.7, ×1.3, both the way that moves most, or no
+  correction) 9 to 17 move, for -0.03 to +0.11 points. With packs and rerolls read
+  as their average, that is under a point over the six or so shops of Antes 5-6.
+  Two of the ten: 2BTAA2XK Ante 5, Hologram over Hanging Chad, which gives up 98% for 87% this ante and
+  66% for 47% at the next boss; and GA74B7U3 Ante 5, Gros Michel over Abstract Joker, near a tie today, where
+  Gros Michel's ×1.19 already has him gone in 5 rounds (perishable) and counts the Cavendish his break
+  lets in (H104). Which pick is better in play isn't measured.
   **What it can't show:**
-  - Two clear moves in 72 fit a true rate of roughly 1 to 10%.
+  - *A pack or a reroll read as its draws, not their average.* A chance isn't a straight line in strength,
+    so the average misreads a wide draw. If their By Ante 8 spread by 0.6 in ln (assumed, not measured) 16
+    picks would move, 11 of them to leaving or a joker, for +0.30 points a shop (95% +0.02 to +0.64).
   - The correction is of runs that got to Ante 8 and is used on every shop, which reads the chance
-    high and makes moves fewer; it is fitted partly on the same seeds, and is one factor for all,
-    where the weaker projections caught up more.
-  - The joker sold, a tarot's targets and what the projection lets go were chosen as today; packs' and
-    rerolls' averages were turned into a chance as one number.
+    high; it is fitted partly on the same seeds, and is one factor for all, where the weaker projections
+    caught up more (a slope of 0.52 at Ante 5, 0.65 at Ante 6). It is read as each shop was left and used
+    on shops as entered, which project 1.2× less on average (1.05× in
+    the median); put right, the same 10 move, for +0.00.
+  - The joker sold, a tarot's targets and what the projection lets go were chosen as today.
   - The final bosses' rules that aren't simulated could part jokers more than their targets do.
   - Skip-or-play, on the same measure, wasn't looked at, nor money past the run's end (the queue's
     "What's left of gap 13 (b)").
@@ -2835,7 +2844,8 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   **For the page:** the owner asked how strong their board is for Ante 8's boss. Between those runs the
   projection and the board at Ante 8 go together somewhat from Ante 5 (correlation 0.51, the middle
   shop), more from the first shops of Ante 6 (0.65) and Ante 7 (0.86).
-  Scripts, the scratch diff and the outputs: the fixtures repo's `patches/gap13-final-boss-2026-12-24*`.
+  Scripts, the scratch diff and the outputs: the fixtures repo's `patches/gap13-final-boss-2026-12-24*`; the
+  finished analyses and the review: `reviews/68a88ed-finished-analyses-2026-12-27/`.
 
 ### H101
 
