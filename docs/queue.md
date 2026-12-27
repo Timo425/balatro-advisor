@@ -1695,7 +1695,7 @@ Each card mends its own corner, and none asks whether one change to the design w
 | Skipping a blind against buying in the shop | "What's left of gap 39" (a); "What's left of a skip tag's jokers"; "What's left of gap 17" (m), (r) to (t) | the shop's measure for a tag's pack or joker, tried, went against the owner's choice more often (24 to 30 of 75), and no judge reads skips yet |
 | Your board in the blinds ahead: as it is now, or as the blinds before leave it | "Gap 28"; "What's left of gap 39" (e); "What's left of gap 8", step 4 | gap 28 has the counts; its six moved picks judged about even |
 
-**When it's worth more work:** a direction check finds a cause whose cards together are worth more than the cards above them, or a second fix in a row made the same change in another place. Then one analysis card (Astra 6.3 high or the newest Opus on xhigh preferred): is it one cause, what would the one design be, which cards would it close, what would show it wrong before it is built.
+**When it's worth more work:** when a direction check sees two or more cards that share a cause coming up to be worked on, and each would fix it separately. Then one bounded analysis card goes before them (Astra 6.3 high or the newest Opus on xhigh preferred), not an open redesign: is it one cause, what one change would fix it, which of the cards would that close, and what would show it wrong before it's built.
 
 **What it isn't:** a reason to tidy. The scoring and the simulation keep their shape unless a measurement says otherwise, and a big file isn't one (splitting `advise.rs` has its own card, "Gap 11").
 
