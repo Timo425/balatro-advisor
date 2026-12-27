@@ -103,14 +103,29 @@ the week has room before 97% for it and all in play (Sonnet, this PC alone: up t
 It works from a worktree of the
 batch's commit, never from the shared checkout. `tools/colab_run.py` is the single rented machine under it.
 
-**What a full batch teaches, bot or LLM, is read by two chats** (the owner's way of working since 2026-12-27). A batch is
-played when the owner asks for one.
-- *The chat that runs it* answers the owner's questions about single runs and keeps its leads in
-  `~/.local/share/balatro-advisor/split/<label>/leads.md`. It writes no cards from them.
-- *A fresh thread reads the whole batch.* The first chat starts it once every seed is home (`t3_thread_launch`: Astra 6.3
-  at high, or Neon at xhigh on the Antigravity subscription when Astra isn't available) and gives the owner its link. The
-  prompt names the batches to compare and where they are, asks what they show, gains as well as losses, and says where the
-  leads file is, to be opened only after its own first look; it quotes no lead. That thread writes the cards with the owner.
+**What a full batch teaches, bot or LLM, is read by two chats.** Play a batch when the owner asks for one.
+
+1. The running chat answers single-run questions. Keep leads in
+   `~/.local/share/balatro-advisor/split/<label>/leads.md` (create the folder for a direct run if needed).
+   Record results only in the vault table and README. Leave conclusions and cards to the analyst.
+2. Before reporting a full batch, check the last lines of `tools/botrun.py --bench` or `tools/bench_split.py`.
+   Both use `tools/bench_data.py` (`machine_records`, then `select_series`) across machines. For the exact label,
+   each of BAVANG01–25 needs a latest non-void result ending in a win or game over without an analysis timeout.
+   Check retries against the kept runs, including local replays of failed split attempts. Count each seed once.
+   Resolve missing or broken results before publishing or handing off, even if all split tasks say `done`.
+3. The running chat starts one fresh thread per completed batch (`t3_thread_launch`, Astra 6.3 high, or Neon xhigh
+   on the Antigravity subscription if Astra is unavailable) and gives the owner its link. On resume, reuse that
+   link if already started. Supply the exact labels, data paths and leads path without quoting any leads. Use this prompt:
+
+   > Compare the whole batches. Write down your findings before reading the running chat's leads or conclusions.
+   > Check the canonical 25 and retries for each label. Check the anomaly ticker against the kept runs, including
+   > `not_followed` and model fallbacks. Examine gains and regressions. Count how many seeds had the opportunity
+   > for each decision and compare choices only where screen, board and money match. Separate recurring decisions
+   > from outcome variance. Then read the leads, reconcile them with your findings and recommend which existing
+   > cards to extend, promote or deprioritize and which new cards are worth adding. Write the cards with the owner.
+
+   The analyst's counting and ranking procedure is “How a batch is read” in the vault's
+   `Arvutimängud/Balatro/advisor-bot-benchmark.md`. Pass just that section for the first look, without batch commentary.
 
 `tools/money_ledger.py --bench bench-gold-<commit>` says where the bot's money comes from and goes against
 the owner's runs, kind by kind, up to its first shop of each ante; with `--against <label>` against another

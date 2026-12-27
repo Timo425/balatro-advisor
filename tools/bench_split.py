@@ -975,7 +975,7 @@ def drop_key(sp):
 def finish(sp):
     s = sp.s
     done = [t for t in s["tasks"] if t["state"] == "done"]
-    sp.say(f"finished: {len(done)} of {len(s['tasks'])} runs, {sum(t['won'] for t in done)} won, about {s['units']:.1f} units"
+    sp.say(f"split tasks finished: {len(done)} of {len(s['tasks'])} runs, {sum(t['won'] for t in done)} won, about {s['units']:.1f} units"
            + "".join(f"; {t['seed']} FAILED" for t in s["tasks"] if t["state"] == "failed"))
     again = [f"{t['seed']} ({t['tries']})" for t in s["tasks"] if t["tries"] > 1]
     if again:  # an LLM plays a seed differently each time, so one started over is told
@@ -1190,8 +1190,9 @@ def main():
         time.sleep(POLL_S)
     finish(sp)
     if not pilot:
-        sp.say("then: tools/bench_image.py puts a full batch in README (picture and table); commit it with the vault note's row (tools/status.py --bench)")
-        sp.say('then: a full batch gets a fresh thread that reads it whole and writes the cards; this chat starts it, its own leads in a file (docs/development.md, "What a full batch teaches")')
+        import bench_data
+        for line in bench_data.batch_handoff(label, DATA):
+            sp.say(line)
     finish_dashboard(dash_reference)
 
 

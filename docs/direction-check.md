@@ -22,11 +22,12 @@ takes under an hour: no code, and no new card except for an open gap that has no
    - None moved a pick: no rerun.
    - Otherwise `tools/botcheck.py --reanalyse bench-gold-<its commit>`, alone on the main PC, stopped at
      50 minutes: about 7 of the 25 seeds, the ones that ended early.
-   - A new batch (`tools/botrun.py --bench`, about 11 hours, overnight; the command is in the note) when a
+   - Recommend a new batch (`tools/botrun.py --bench`, about 11 hours overnight) when a
      fifth or more of the seeds read changed (5 of 25; a heuristic), or, by judgement, when the commits
      moved picks those seeds don't reach (later antes, plays in a blind) on spots the bot meets.
    - `--reanalyse` replays old saved moments, so it can't see a bot change that alters what every run holds
      (as 1c91aa0 did). That calls for a new batch by judgement, read as a new baseline.
+   - Play a batch on the owner's request and follow “What a full batch teaches” in [development.md](development.md).
    - No new batch: a row "no rerun" in the note, with the seeds read, how many changed and why.
 3. **The timing ceiling** (`tools/timing-states.txt`): each group's newest total on the main PC, from the
    commits since the last check (`git log -i --grep=timing`) that name its hostname; with none, one

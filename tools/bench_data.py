@@ -113,6 +113,39 @@ def select_series(records, label, seeds=None):
     return {seed: record for seed, (_, record) in chosen.items()}
 
 
+def batch_handoff(label, data_dir=DATA):
+    """Both runners report on the whole label, even when this invocation played only its last seed."""
+    records = [r for r in machine_records(data_dir) if r.get("label") == label and r.get("seed") in BENCH_SEEDS]
+    chosen = select_series(records, label, BENCH_SEEDS)
+    # A lost attempt may have no result. A local replay may have no split task.
+    state = read_json(pathlib.Path(data_dir) / "split" / label / "state.json") or {}
+    attempts = collections.Counter(r["seed"] for r in records)
+    retries = {s for s, n in attempts.items() if n > 1}
+    for task in state.get("tasks", []):
+        seed, tries = task["seed"], task.get("tries", 0)
+        if tries > 1 or (tries and task.get("state") != "done" and seed in chosen):
+            retries.add(seed)
+    if retries:
+        yield "check retries against the latest non-void results: " + ", ".join(sorted(retries))
+
+    issues = []
+    for seed in BENCH_SEEDS:
+        run = chosen.get(seed)
+        if not run:
+            issues.append(f"{seed} missing")
+        elif run.get("ended") not in ("won", "game over"):
+            issues.append(f"{seed} {run.get('ended') or 'unfinished'}")
+        elif any("analysis timed out" in line for line in run.get("log") or []):
+            issues.append(f"{seed} timed out")
+    if issues:
+        yield f"{label} incomplete: " + ", ".join(issues)
+        return
+    yield f"{label}: {len(chosen)} canonical results, {sum(r['ended'] == 'won' for r in chosen.values())} won"
+    yield "then: after checking retries, update README (tools/bench_image.py) and the vault row (tools/status.py --bench)"
+    yield ('then: start one fresh analysis thread for this batch if none exists '
+           '(docs/development.md, "What a full batch teaches"). Keep leads out of its prompt.')
+
+
 def series_labels(records):
     labels = collections.defaultdict(list)
     for record in records:

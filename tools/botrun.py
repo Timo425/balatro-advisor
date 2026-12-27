@@ -2493,6 +2493,11 @@ def main():
         if started_from is not None:
             stop_game(started_from)
         finish_benchmark_dashboard(dash_reference)
+    # Split workers and remote machines leave the handoff to the main PC.
+    if args.bench and not os.environ.get("BAV_BOT_DIR") and os.environ.get("BAV_DASH_AUTO") != "0":
+        import bench_data
+        for line in bench_data.batch_handoff(args.label, OUT.parent):
+            print(line)
 
 
 if __name__ == "__main__":
