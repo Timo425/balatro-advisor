@@ -64,6 +64,9 @@ button, select { font: inherit; max-width: 100%; }
 .worker-name { font-size: 15px; font-weight: 750; }
 .worker-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--worker-color); box-shadow: 0 0 0 3px color-mix(in srgb, var(--worker-color) 18%, transparent); }
 .seed-badge, .seed-picker { padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px; color: var(--text); background: var(--panel-2); font-size: 11px; }
+.new-seeds { padding: 3px 8px; border: 1px solid var(--good); border-radius: 9px; color: var(--good); background: #34d39918; font-size: 11px; font-weight: 700; cursor: pointer; }
+.new-seeds:hover { background: #34d39930; }
+.new-seeds:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
 .legend { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: 9px; max-width: 100%; margin-left: auto; padding-right: 4px; color: var(--muted); font-size: 10px; }
 .legend span { display: inline-flex; flex: none; align-items: center; gap: 4px; white-space: nowrap; }
 .legend-line { width: 16px; height: 2px; background: var(--worker-color); }

@@ -47,14 +47,18 @@
 
   // The seed the reader picked in each lane, kept for the batch on show; what a lane shows by itself isn't kept.
   const PICKS = "benchDash.picks";
-  let picks = { batch: null, lanes: {} };
+  // `seen`: the finished runs the reader has had open by their own pick; the others are "new" in their lane.
+  let picks = { batch: null, lanes: {}, seen: [] };
 
   function restorePicks(batch) {
     if (picks.batch === batch) return;
-    picks = { batch, lanes: {} };
+    picks = { batch, lanes: {}, seen: [] };
     try {
       const saved = JSON.parse(window.localStorage.getItem(PICKS) || "{}");
-      if (saved.batch === batch && saved.lanes && typeof saved.lanes === "object") picks.lanes = saved.lanes;
+      if (saved.batch === batch && saved.lanes && typeof saved.lanes === "object") {
+        picks.lanes = saved.lanes;
+        if (Array.isArray(saved.seen)) picks.seen = saved.seen;
+      }
     } catch (error) { /* the lanes start on what they show by themselves */ }
     state.selections.clear();
     Object.entries(picks.lanes).forEach(([worker, selected]) => state.selections.set(worker, selected));
@@ -63,9 +67,21 @@
   function pick(workerId, selected) {
     state.selections.set(workerId, selected);
     picks.lanes[workerId] = selected;
+    keepPicks();
+  }
+
+  function keepPicks() {
     try {
       window.localStorage.setItem(PICKS, JSON.stringify(picks));
     } catch (error) { /* the pick still holds until the page is closed */ }
+  }
+
+  const runId = cell => cell.run_id || cell.key;
+
+  function markSeen(cell) {
+    if (picks.seen.includes(runId(cell))) return;
+    picks.seen.push(runId(cell));
+    keepPicks();
   }
 
   const comparedRun = data => data.runs.find(run => run.name === state.compare) || data.runs[0] || null;
@@ -517,7 +533,7 @@
       const options = [
         ...(autoAvailable ? [{ id: AUTO, label: finished.length ? `Auto · latest (${finished[0].seed})` : "Auto · latest finished" }] : []),
         ...(!remoteWorker ? localLive.map(cell => ({ id: cell.key, label: `${cell.seed} · live` })) : []),
-        ...finished.map(cell => ({ id: cell.key, label: cell.seed }))
+        ...finished.map(cell => ({ id: cell.key, label: cell.seed, cell }))
       ];
       let selected = state.selections.get(worker.id);
       const fallback = remoteWorker ? (autoAvailable ? AUTO : null) :
@@ -528,6 +544,8 @@
       const autoSelected = remoteWorker && selected === AUTO;
       const liveSelected = !remoteWorker && live.some(cell => cell.key === selected);
       const chosen = autoSelected ? (finished[0] || null) : rows.find(cell => cell.key === selected) || null;
+      if (chosen && !autoSelected && isFinished(chosen) && picks.lanes[worker.id] === chosen.key) markSeen(chosen);
+      const unseen = finished.filter(cell => cell !== chosen && !picks.seen.includes(runId(cell)));
       let label = null;
       if (chosen) {
         if (autoSelected) label = `Showing last finished: ${chosen.seed}`;
@@ -536,8 +554,11 @@
         else label = `Showing finished: ${chosen.seed}`;
       }
       const picker = options.length > 1 ? `<select class="seed-picker" data-worker="${esc(worker.id)}" aria-label="${esc(worker.name)} seed">
-        ${options.map(option => `<option value="${esc(option.id)}" ${selected === option.id ? "selected" : ""}>${esc(option.label)}</option>`).join("")}
+        ${options.map(option => `<option value="${esc(option.id)}" ${selected === option.id ? "selected" : ""}>${option.cell && unseen.includes(option.cell) ? "● " : ""}${esc(option.label)}</option>`).join("")}
       </select>` : "";
+      const next = unseen[unseen.length - 1];
+      const news = next ? `<button type="button" class="new-seeds" data-worker="${esc(worker.id)}" data-key="${esc(next.key)}"
+        title="${esc(`Finished, not opened yet: ${unseen.map(cell => cell.seed).reverse().join(", ")}\nClick to open ${next.seed}`)}">${unseen.length} new</button>` : "";
       const badge = chosen && !picker
         ? `<span class="seed-badge ${isLive(chosen) ? "live" : ""}">${esc(chosen.seed)} · ${isLive(chosen) ? "live" : "finished"}</span>` : "";
       const legend = chosen ? `<div class="legend">
@@ -553,13 +574,16 @@
         <div class="lane-header">
           <span class="worker-dot"></span>
           <span class="worker-name">${esc(worker.name)}</span>
-          ${badge}${picker}${legend}
+          ${badge}${picker}${news}${legend}
         </div>
         ${body}
       </section>`;
     }).join("");
     container.querySelectorAll(".seed-picker").forEach(select => {
       select.addEventListener("change", () => selectRun(select.dataset.worker, select.value));
+    });
+    container.querySelectorAll(".new-seeds").forEach(button => {
+      button.addEventListener("click", () => selectRun(button.dataset.worker, button.dataset.key));
     });
     container.querySelectorAll(".ghost-toggle").forEach(button => {
       button.addEventListener("click", () => toggleGhost(button.dataset.run));
