@@ -4,7 +4,7 @@ A local advisor for **Balatro**. It reads your run from the game's own files and
 play, buy and skip. How far its advice gets:
 
 <!-- benchmark picture (tools/bench_image.py writes it) -->
-[![Benchmark on Anaglyph Deck at Gold Stake, runs won and runs that reached Ante 8: Advice only: 4 and 9 of 25; Mistral 5 Nano, high thinking: 2 and 6 of 25](docs/images/benchmark.png)](#benchmark)
+[![Benchmark on Anaglyph Deck at Gold Stake, runs won and runs that reached Ante 8: Advice only: 2 and 6 of 25; Claude Sonnet 5.5, high thinking: 4 and 5 of 25; Mistral 5 Nano, high thinking: 2 and 6 of 25](docs/images/benchmark.png)](#benchmark)
 <!-- /benchmark picture -->
 
 In a small window that updates as you play, it shows:
@@ -48,13 +48,12 @@ changing often.
 [bot](docs/development.md#the-bot) that follows the advisor. In the LLM rows a model picks the blinds,
 shops and packs instead, with the advice in front of it (experimental, not packaged yet).
 
-<!-- benchmark table: bench-gold-412d099 llm-gold-cd39904-mistral-5-0-nano-high -->
+<!-- benchmark table: bench-gold-e5a7232 llm-gold-27ad520-claude-sonnet-5-5-high-claude llm-gold-cd39904-mistral-5-0-nano-high -->
 | Who chooses | Won | Reached Ante 8 | Mean ante | Played |
 |---|---|---|---|---|
-| Advice only | 4 of 25 | 9 of 25 | 5.76 | 23 December 2026, `412d099` |
+| Advice only | 2 of 25 | 6 of 25 | 5.72 | 27 December 2026, `e5a7232` |
+| Claude Sonnet 5.5, high thinking | 4 of 25 | 5 of 25 | 5.80 | 25 December 2026, `27ad520` |
 | Mistral 5 Nano, high thinking | 2 of 25 | 6 of 25 | 5.36 | 24 December 2026, `cd39904` |
-
-The advice-only batch lost three runs to a since-fixed bot bug, and one of its runs was replayed after a time-out.
 <!-- /benchmark table -->
 
 With 25 seeds a few runs either way can be luck. The author wins about 1 in 7 on this deck and stake

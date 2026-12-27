@@ -251,6 +251,8 @@ What's wrong (gap 21's "Left"): playing keeps the Doubles for the next tag skipp
 
 Value the kept copies through a `LongRun` from the ante the later skip comes in, each later blind's chance of a skip from the advice's own skip-or-play there (or the owner's rate by ante), and count them where the skip side counts its copies: this ante's chance for the Big Blind's tag, and the next ante's chance and strength. Then rerun the 51 states (`patches/gap21-double-tag-sample-2026-12-05.txt`).
 
+Examples, the bot on e5a7232 against 412d099, each at an Ante 4 Big Blind's Polychrome Tag: BAVANG06 had spent its Doubles on the Small's Garbage Tag, read the Polychrome close and played (lost at Ante 5); on 412d099 it kept them, skipped with three copies and won. BAVANG08 had 2 copies against 3: close and played, against skip. One run each, so they show the verdict moving, not what the skip was worth.
+
 Watch fixture `skip_or_play_double_tags_kept_economy_plays` (A7LD1T91 Ante 7, Economy x6; the owner kept the Doubles and won): close by about 2% (H122), and lowering the kept copies can turn it to skip.
 
 Changes valuation (`kept`): step 4, `skip_verdict` fixtures; only a judge of skip verdicts would settle it (gap 39).
@@ -1652,7 +1654,7 @@ Worth: not measured as picks moved. The owner's saved games hold 102 hands with 
 *What a play leaves that isn't counted:*
 - (e) Yorick's count by Ante 8 is linear over its turn (gap 13; 12 saved states, 1 run).
 - (f) A scored Glass card's break (1 time in 4; a median 0.4% By Ante 8, at most 2.1%), Vampire's stripping. Counted, a move scoring none leads past the 1% tie margin in 2 of 15 rounds; Glass Joker owned, one break lifts the blinds after the round, which Best play doesn't count (H86). The step: a roll in the hand's pass (`Rolls::chance`), the cards destroyed carried in `Outcome` to `Board::after_hand`, agreeing with `glass_presence`; the parity tier's `GLASS` group then goes.
-- (g) Obelisk's hands played aren't carried to Ante 8 or counted for a play; which hand leads is a threshold, so it needs the runs' own leads apart. 63 owner states, 2 runs.
+- (g) Obelisk's hands played aren't carried to Ante 8 or counted for a play; which hand leads is a threshold, so it needs the runs' own leads apart. 63 owner states, 2 runs. One in the bot's (BAVANG02 on e5a7232, lost at Ante 8's Verdant Leaf): Obelisk at ×5.2 with Brainstorm copying it, but six hands tied at 8 plays (High Card, Pair, Straight, Straight Flush; Flush and Two Pair joined them at the Big Blind), so any of them would reset it, and the boss's Straight did. The boss's own chance read 0.18 before the Big (`a8-r18-104`), 0.07 after (`a8-r19-106`); whether the tie is why is not tested.
 - (h) A Supernova the shop could still offer is read on today's count, and says so.
 - (i) Best play's quick pass counts no shop ahead, so a joker's change can read far too much in this ante's blinds ahead: a play for Supernova +157% against +9% on the full pass; Ride the Bus's +1 Mult 25% against 10% (GA74B7U3 a5-r12); Obelisk on FHEJG3QR a3-r5 (H114). How often: not measured.
 - (j) Growth bought with win chance: GA74B7U3 a6-r16 (4.5 to 4.9 points) and Q84UC3NR a3-r7 (3.9, quick pass), of 40 hands at risk (H107). Whether it pays back: play both moves on through the next ante's boss.
@@ -1813,6 +1815,7 @@ The owner, 2026-12-26: preparing for tough bosses "could potentially be somethin
 | batch | weak | the wrong boss | neither |
 |---|---|---|---|
 | the bot, 412d099 | 13 | 2 | 3 |
+| the bot, e5a7232 | 17 | 2 | 2 |
 | the bot, Nano cd39904 and Sonnet 27ad520 together | 44 (20 seeds) | 7 (5 seeds) | 5 |
 
 **When it's worth more work:** the wrong boss ends about as many of a bot batch's runs as a weak board does. Then an analysis card: which ways out were there and not taken.
