@@ -1996,7 +1996,7 @@ Where: any
 
 _In play: with $28-30 at Ante 3 and a Hermit in the pack (+$20), the advice picks Justice or The Star._
 
-Worth: at 412d099 the bot's packs showed a Hermit 6 times before Ante 4 and it took 2, giving up $52 ($2.6 a run; it enters Ante 4 about $12 short of the owner, H101). On the owner's 7 the advice takes 6 (the owner all 7). Whether the picks are wrong isn't judged.
+Worth: at 412d099 the bot's packs showed a Hermit 6 times before Ante 4 and it took 2, giving up $52 ($2.6 a run; it enters Ante 4 about $12 short of the owner, though three of the four passed Hermits — $44 of $52 — come in Ante 3 after most of the gap already opened in Ante 2, H101). On the owner's 7 the advice takes 6 (the owner all 7). Whether the picks are wrong isn't judged.
 
 First why The Hermit doesn't even beat skipping on BAVANG07 a3-r6 at $30, though its next-ante strength is above Justice's (1.05 against 1.02). Then judge the four picks (`BAV_PLAYON` in shop_playon.rs plays an open pack: `tarot:<key>:0`, `skip`) and fix if they're wrong. The states, in balatro-advisor-data: `bot-colab-split-412d099-a3/shops/BAVANG07/a3-r6-026-pack.jkr`, `bot/shops/BAVANG19-6/a3-r6-030-pack.jkr`, `bot-colab-split-412d099-b2/shops/BAVANG13/a2-r2-007-pack.jkr`, `bot/shops/BAVANG09-6/a3-r7-022-pack.jkr`.
 
@@ -2008,7 +2008,7 @@ Where: any
 
 _In play: with $10-19 the advice spends in 59 of the owner's 70 such shops at Antes 2-3, where the owner left with all the money in 29._
 
-Worth: 29% of the bot's shops before Ante 4 are entered with $10-19. It spends $6.7 there against the owner's $3.3 and enters the next shop with $14.7 against $21.2 (H101). Whether that costs wins: not measured.
+Worth: 29% of the bot's shops before Ante 4 are entered with $10-19. It spends $6.7 there against the owner's $3.3 and enters the next shop with $14.7 against $21.2; over all money bands at equal money, overall overspending isn't shown on 412d099 ($7.2 against $6.4 a shop; +$4.7 [−4.1, +12.4] gross, +$0.3 [−8.2, +7.8] net of sales a run, H101). Whether that costs wins: not measured.
 
 What's wrong: maybe nothing. The shop judge found such joker buys right, but stops at the next ante's boss (gap 40). Played one ante further (H121) it can't tell a single buy from leaving, but its player gets further when it pays for no rerolls below the interest cap: +0.048 ± 0.017 through the next ante's boss, +0.028 ± 0.013 one further (17 shops, looked for afterwards); refusing buys under 5 points too cost 0.029 ± 0.010 through the next ante's boss and gained nothing one further. Fixture `shop_gluttonous_spent_below_interest` waits here. A lead on packs: P4NKP4S7 a2-r4 ($17), a $4 Celestial Pack first where the judge has leaving well ahead (0.176 ± 0.032, H120).
 
