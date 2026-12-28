@@ -134,6 +134,15 @@
       naturalCompare(left.seed, right.seed) || naturalCompare(left.key, right.key));
   }
 
+  // " · 28 Dec 02:22" on the reader's clock: when the run itself ended, which can be hours before its files came home.
+  function finishedWhen(cell) {
+    const seconds = Number(cell.record?.time) || 0;
+    if (!seconds) return "";
+    const date = new Date(seconds * 1000);
+    return ` · ${date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${
+      date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+  }
+
   function lastAnte(cell) {
     const points = cell.progress?.points || [];
     return points.length ? points[points.length - 1].ante : null;
@@ -531,9 +540,9 @@
       const remoteWorker = worker.kind === "remote";
       const autoAvailable = remoteWorker && (live.length > 0 || finished.length > 0);
       const options = [
-        ...(autoAvailable ? [{ id: AUTO, label: finished.length ? `Auto · latest (${finished[0].seed})` : "Auto · latest finished" }] : []),
+        ...(autoAvailable ? [{ id: AUTO, label: finished.length ? `Auto · latest (${finished[0].seed}${finishedWhen(finished[0])})` : "Auto · latest finished" }] : []),
         ...(!remoteWorker ? localLive.map(cell => ({ id: cell.key, label: `${cell.seed} · live` })) : []),
-        ...finished.map(cell => ({ id: cell.key, label: cell.seed, cell }))
+        ...finished.map(cell => ({ id: cell.key, label: `${cell.seed}${finishedWhen(cell)}`, cell }))
       ];
       let selected = state.selections.get(worker.id);
       const fallback = remoteWorker ? (autoAvailable ? AUTO : null) :
@@ -560,7 +569,7 @@
       const news = next ? `<button type="button" class="new-seeds" data-worker="${esc(worker.id)}" data-key="${esc(next.key)}"
         title="${esc(`Finished, not opened yet: ${unseen.map(cell => cell.seed).reverse().join(", ")}\nClick to open ${next.seed}`)}">${unseen.length} new</button>` : "";
       const badge = chosen && !picker
-        ? `<span class="seed-badge ${isLive(chosen) ? "live" : ""}">${esc(chosen.seed)} · ${isLive(chosen) ? "live" : "finished"}</span>` : "";
+        ? `<span class="seed-badge ${isLive(chosen) ? "live" : ""}">${esc(chosen.seed)} · ${isLive(chosen) ? "live" : `finished${finishedWhen(chosen)}`}</span>` : "";
       const legend = chosen ? `<div class="legend">
         <span><i class="legend-line"></i>${esc(currentName(data))}</span>
         ${ghostToggles(chosen, data, worker.id)}
