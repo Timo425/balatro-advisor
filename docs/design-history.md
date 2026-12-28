@@ -54,6 +54,8 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
   - [H16](#h16) 2026-10-24 (gap 17): over-buying on the owner's runs: not shown,
     and reopened when the bot's rent turned up (H26).
 - *Shop ranking, skip-or-play and packs:*
+  - [H132](#h132) 2026-12-29 (gaps 17, 39): the next boss still reads low. Buffoon Packs
+    help the finds catch up to the forecast. Hand levels stand out in both batches in hindsight.
   - [H131](#h131) 2026-12-28 (gaps 7, 17): one paid reroll on risky ties gained about two
     points this ante in the judge. Before Ante 8 it can't tell whether that lasts.
   - [H130](#h130) 2026-12-27 (gaps 21, 39): early edition tags played both ways. No losses through
@@ -5533,3 +5535,268 @@ and traces in private `reviews/risky-shop-2026-12-28/`.
 **When to ask again.** After the judge's player buys on weak boards and reads expiring jokers and money
 as the round does (the judge cards in the queue that name H131), or with many more seeds. The same
 test on these ten seeds before that would likely come out as open as this one.
+
+### H132
+
+**How much the shops ahead find** (29 December 2026, gaps 17 and 39). Analysis only, d61f101.
+The low forecast survives H120. On e5a7232 the jokers retained at the boss, valued as
+acquired, come close to the forecast in aggregate. Buffoon Packs help get them there.
+Hand levels add about four points in hindsight in both Anaglyph batches.
+Most paths include skips. Other decks have not been tested. How much the valuation
+could predict of them and which picks that would change are open. The earlier test of
+growing and fading jokers is in gap 28.
+
+**Which wins count?** All 25 completed Gold Anaglyph runs of bench-gold-e5a7232,
+one Small select per reached ante 1–7. Read the actual side's unfloored `*_survive` (P)
+and `*_next` (Q) at the bot's 100 simulations, seed 42. The second is the next boss with
+shops ahead, not survival of the intervening blinds. The two estimates do not share a surviving
+board. These are the bot's actual paths, including later skips and actions it couldn't follow.
+Intervals in points are 95% bootstrap ranges by game seed (5,000 resamples, windows kept
+together). Overlapping starts, the same seeds across batches, no new holdout. Simulation
+draws fixed. Read the ranges as sensitivity to the seeds, especially on the small subsets.
+
+| Starting sample | Comparison | Forecast | Observed | Difference in points |
+|---|---|---:|---:|---:|
+| All 135 | both bosses, P × Q | 47.2% | 95/135 | +23.1 [15.9, 29.5] |
+| Cleared this ante, 116 | through the next, Q (H125 convention) | 57.5% | 95/116 | +24.4 [17.5, 30.0] |
+| Reached that boss, 106 | boss only, Q | 61.4% | 95/106 | +28.2 [21.2, 34.1] |
+
+The two counts on the card have the same wins. Excluding all four seeds with any
+unfollowed action still leaves +26.4 [18.9, 33.1] at 88 bosses. The ten losses between bosses
+averaged just 15.8% shown. Counting all 29 nonappearances as losses against Q alone
+leaves +19.0 points
+[11.4, 25.3] on all starts. That is a lower bound for any completion of missing boss
+outcomes holding observed results fixed, not a way to infer what the dead runs would do.
+The 26 at 10–50% through both had 29.5% shown and 18 through. Played and skipped starts
+missed by 23.2 and 23.0 points respectively, on different boards. No verdict comparison.
+
+For a current-ante clear C and both cleared Y, **Y − PQ = (C − P)Q + C(Y − Q)**.
+The first term is +2.2 points [−0.1, 3.9] over 135 starts, despite C beating P by 11.9
+points. Q tends to be low where P misses. The second is +20.9 [14.6, 26.7]. This is an
+accounting order, not independent causes. Below, use the 116 starts in the second term,
+including the ten losses, on their own scale.
+
+H125's 439 also counted next-ante starts. Its 102 in the 10–50% band came from
+508 plays that won the Small or skips with valued tags, dividing out the Small's risk
+on plays. The 26 above use the unconditional product and include lost Smalls.
+
+**Why H125's rise is different.** The 0.076 there was the whole Small-to-Big change
+through both bosses among plays that won the Small. The first shop's leave option was
+0.009 below the starting estimate after dividing out the Small's own win chance. Leave to
+playing at the Big added 0.085. On the 198 visits gaining a joker
+(key or edition), +0.135 starts at the Small, +0.150 starts at leave. The 32% share
+for Buffoon Packs grouped visits by the highest affordable rank at entry.
+Leaving walks past the shelf. Neither that rank nor the cards kept isolate the shop's
+contribution. On e5a7232's 79 won Smalls the change to leave is +1.7 [−0.9, 5.0]
+and leave to Big +7.1 [4.3, 10.1] points. Results still exceed the Big's estimate
+by 15.4 [7.0, 22.8]. This compares a play line even where the bot later skipped the Big.
+
+**Same old screens, new advice.** Randomly take one played and won Small per seed
+where available in H125's 412d099 bot paths. Reanalyse all 24, their first shop and
+the Big on d61f101 at the same budget. All 72 finished. Through both bosses after
+dividing out the Small's risk as above, the starting estimate goes from 58.3% to
+60.1%, leave from 56.3% to 58.3%, Big from 67.4% to 67.9%. Drift falls by 1.3 points
+[−0.4, 3.2], still +7.8 [2.1, 14.0]. The 18 wins exceed the new starting estimate
+by 14.9 [−3.3, 32.2]. On the 21 clearing this ante, Q goes from 65.5% to 67.0%,
+still 18.7 points low [−0.2, 36.5]. Imprecise on its own. This changes every intervening
+revision together and holds the played paths fixed. The isolated boss-pool change at
+01f6fb4 moved the estimate by just −0.07 points on 55 mostly other screens (1,000
+simulations, six seeds). The old +0.7 was inside the −1.3 to +0.8 range across 15 seeds
+at 100 simulations (fixtures, `reviews/01f6fb4-outside-review-evidence/`).
+
+**Does the walk underbuy or undervalue what it sees?** One random played Small per seed
+in e5a7232, selected without requiring a win. On today's build all 25 play-side Qs match
+the saves (the intervening advice changes affect uncertainty and verdicts). On those 25,
+both bosses still clear 19.4 points more often than P × Q [2.7, 35.3]. Among the 20
+clearing this ante, Q is low by 23.7 [7.1, 39.6]. No new run was played.
+
+- For each start, trace `walk_policies` to that boss. Keep its choice of policy on the
+  1,000 selection draws. Check the same sets of jokers kept on every 16th evaluation
+  walk (63 of 1,000), playing them together against the original board on 24 fresh
+  paired deals each. Include draws with no buys. The walk predicts +48.7 points on those
+  draws, direct simulation gives +47.6, difference −1.1 [−4.6, 2.0]. This tests combining
+  plain, fresh finds, not the bot's shops. It omits a usable boss reroll on one start
+  (without that start −0.5 [−3.9, 2.6]) and freezes the board's other resources.
+- Change one restriction on the same draws, no retuning. The walk buys 2.89 jokers,
+  rerolls 2.43 times and replaces 0.58 originals on average over its five potential shops.
+  Removing the buy threshold adds 0.2 points [0.0, 0.7] in direct simulation (24 already
+  chose zero). Disabling paid rerolls costs 2.7 [0.2, 5.7]. Blocking replacement of
+  originals costs 3.0 [0.5, 6.5]. The walk can sell originals (`owned_n`, `froms`).
+  These switches show what is already counted, not what optimising those policies could gain.
+- One Small lost. Replace only the opening shelf in each of the other 24 by its matched
+  joker keys, keeping the walk's prices, cash and synthetic later draws. A policy passing
+  that shop still passes it (three). First-shelf keys change the simulated final chance by
+  +0.9 points [−0.9, 3.1]. In that visit the bot takes 0.33 row jokers against 0.58 on
+  the walk, difference −0.25 [−0.47, −0.01], and rerolls 0.17 against 0.29, difference
+  −0.13 [−0.33, 0.13]. Before rerolls alone the buy difference is −0.17 [−0.42, 0.08].
+  The bot can spend on packs and sees actual cash, stickers and editions. Across all 25
+  the bot sees only 3.44 shops on average because of skips and deaths. Even on
+  19 arrivals it sees 4.05 and takes 1.95 shelf jokers against 2.80 on the walk
+  (−0.86 [−1.47, −0.23]). Include shop Buffoons and the difference is −0.12
+  [−0.58, 0.39]. On the five paths with all five visits, bot less walk
+  is −0.82 row buys [−2.29, 0.64], +0.38 including shop Buffoons [−0.78, 1.68] and
+  −1.79 rerolls [−3.99, 0.40]. Too few to exclude underbuying there.
+- Of 36 offers, 35 on 22 seeds match the pool (15's Ice Cream already owned at select).
+  On that same opening board and sale, 240 fresh paired deals per offer, fresh key less
+  raw pool gain −0.4 points [−1.2, 0.4]. With the saved offer against the three-win-gated
+  gain, +1.4 [−2.2, 6.8], largely one Holographic Cartomancer. This checks individual
+  inputs before price, not whether a different sale or buying the card pays.
+- **Pack money has another use.** Nine Ante 1 first shops, all with the normal Buffoon
+  Pack (functions/common_events.lua `get_pack`, game.lua `Game:init_item_prototypes`).
+  On the same opening shelves, after ordinary buys but before rerolls, spend $4 when
+  affordable on two plain pool draws with replacement, keep at most one by the walk's
+  rule. Versus no pack, +3.1 points [0.8, 5.4] in direct simulation, spending the same
+  $4 for nothing −1.3 [−2.3, −0.3]. Paid in four of nine. With $5.61 the walk
+  spends too much on the shelf to open five packs, four of which the bot opened
+  (eight total, with $5–7 at entry). Repeat with the pack first, then the shelf.
+  All nine pay, +2.6 [−0.5, 5.5] against no pack, −0.5 [−1.9, 1.1] against shelf
+  first. No stickers, reoptimisation or later packs. This cannot price all Buffoons.
+
+**What the runs brought to the boss.** Hold the Small's boss pool and other resources fixed.
+On 160 fresh paired rounds per window, take off departed jokers and put on the ones still held
+at the boss, at their first seen values. Then restore their final status and counters, hand
+levels and the rest of the final board. Finally show the real boss and compare with the result.
+Match by key (same-key swaps can hide). This uses hindsight, including what was worth
+keeping and who lived to shop. It is an accounting
+of changes in the simulator, not the result of forbidding purchases. The groups interact.
+
+| Change from Q to results | Points per 116 next-ante starts, 95% range |
+|---|---:|
+| Lost before the boss, charge Q on those ten | −1.4 [−3.1, −0.3] |
+| Replace Q by retained originals and row finds, rerolls included | −15.4 [−19.8, −11.5] |
+| Add retained shop Buffoons | +6.8 [3.7, 10.7] |
+| Add retained Buffoons from blind skips | +6.5 [1.7, 12.3] |
+| Add other acquisitions | +2.3 [0.4, 4.9] |
+| Restore status including editions, debuffs and sell values | +1.7 [0.0, 3.6] |
+| Restore joker counters, including growth, fading and resets | +7.9 [3.3, 12.6] |
+| Restore hand levels, chips and Mult | +3.8 [2.1, 5.8] |
+| Restore remaining board, deck, money and timing | +2.5 [0.9, 4.3] |
+| Actual boss and start effects | +2.5 [0.1, 5.2] |
+| Actual wins above the simulation on arrival | +7.1 [2.6, 11.4] |
+
+After the first line each row counts only the 106 reached, with zero change elsewhere.
+On those 106, dropping originals costs 7.7 points, the first shelves add 26.3 and
+rerolled shelves 9.1. Together they fall short of Q, which already gives 43.2 points
+over the starting board (including skip effects). Shelf includes tag deliveries.
+The new simulation of the starting board itself reads 1.5 points lower. Subtracting
+that difference puts fresh finds from all sources at +1.7 [−2.9, 6.2] over the lift
+in Q on the 106. Only 34 windows
+keep a shop Buffoon. Put those in first and they add 8.9 points on 106, last on the final
+board 7.5. The main order gives +22.9 [9.9, 38.5] on 23 Ante 1
+starts that arrived and +3.2 [0.9, 5.9] on the other 83. The fresh row against Q
+splits +9.5 [−0.2, 15.6] and −2.3 [−8.6, 3.4] respectively.
+These pack contributions are gross, without refunding money or restoring alternatives.
+
+**Why the small net?** The −15.4 against Q includes lost originals, fewer visits and
+money spent elsewhere. The other sources add +15.7 [10.5, 21.4]. The walk sells no
+shop packs. The skip side deliberately omits the Buffoon Tag's pack at this horizon
+(`skip_p0`, gap 39 (a2)). Of +6.5 from skip packs, +3.2 is on starts skipping for
+that tag, +2.5 on played Smalls with a later skip, the rest on other skipped Smalls.
+At least 31 of 132 retained first-shelf jokers show a $0 offer (18 prices unresolved).
+These offsets don't establish that the walk prices shelf finds or tags correctly.
+
+**Skips matter here.** Of 116 windows, 94 include a skip, including 46 of 68 that
+played the Small. Anaglyph can multiply tag rewards. In the 22 skip-free windows
+(14 seeds), shop Buffoons add 14.9 [3.9, 28.7], the fresh row less Q is −1.8
+[−15.9, 8.9], counters +13.2 [2.0, 25.4] and levels +1.2 [0.4, 2.0].
+Choosing never to skip is itself selective. Two next-ante Juggle windows (01 from
+Ante 2 and 22 from Ante 4) carry 1.48 of the 2.91 added wins at boss reveal.
+The comparison changes the boss and start together.
+
+All sources at acquisition together are **+0.2 [−3.9, 4.2] on 116**, leaving
++24.2 [16.7, 31.0] with early losses charged. Using each early loss's last available
+board too gives −0.5 [−4.6, 3.3] for the row. On all 135 starts it is −2.1
+[−6.4, 1.7] at the last available board, with shorter paths on losses. Neither
+estimates what lost boards would buy if they lived.
+
+**Where the forecast is low.** Exploratory split of the 116 by Q. Below 50%
+(46 starts), the miss is +42.2 [32.1, 49.5], fresh row +4.0 [−2.3, 9.4].
+At or above 50% (70), +12.7 [7.6, 17.1] and −2.2 [−8.0, 3.2].
+On 412d099 the 32 below half look different. The fresh row is +25.8 [8.4, 41.0]
+against a miss of +49.0 [30.9, 62.2]. A shop shortfall on some boards remains
+plausible. Selecting on a noisy low estimate also selects underestimates.
+
+**How much can be seen in advance?** On 116, of the 7.9 points for joker changes,
++6.6 [2.5, 10.5] comes from restoring originals first, +1.3 [0.0, 2.8] from finds
+(the lower end is slightly negative). Hand levels still add +3.3 [1.8, 5.1] if
+restored last. Restore counters and levels together last and they add +9.6 [5.3, 14.3].
+They include changes earned by playing, shopping and skipping. Neither gross pack value
+nor those 9.6 points can simply be added to Q.
+
+- The same substitution last on 412d099 gives +6.7 [1.8, 13.3] per 115 next-ante starts.
+  There the fresh row is +5.7 [−2.7, 13.5] over the old Q, with +11.1 [6.5, 15.8]
+  from shop Buffoons in the main order. Paths differ, seeds overlap. Comparing these
+  batches cannot identify H120's effect.
+- **Which part repeats?** In the main order on 412d099 levels add +3.9 [1.6, 7.4]
+  and counters +3.1 [−2.0, 10.2]. Drop the seed with the largest total counter gain
+  in each batch and counters give −0.3 [−2.8, 2.1] there (drop 03), +6.5 [2.4, 10.6]
+  on e5a7232 (drop 05). This and the following subgroup checks are exploratory.
+  Meteor's planets already enter Q. The first substitution removes that forecast too,
+  so putting back all levels can overstate what was missing. Excluding the four Meteor
+  starts leaves +3.3 [1.9, 4.9] for levels on e5a7232. Count later skips too and
+  11 windows include Meteor (10 arrivals), accounting for 37% of the level change.
+  Overlapping windows can share a planet. Excluding all 11 leaves +2.6 [1.2, 4.3]
+  on 105, and the same exclusion on 412d099 leaves +4.0 [1.5, 7.6] on 110.
+  Even those levels needn't come from shop purchases.
+- **Can we predict growth?** Unsettled. In a no-shop stress test 36 of 55 starts
+  with jokers changed by hands or discards win under 5% against the future boss as
+  they stand. On the 27 of those 36 that arrived, the initial row wins 0.5%, the
+  retained row before restoring counters 33.7%. Growth can matter beside later finds
+  even if the starting row still loses. The probe also held vanished jokers at their
+  original values, so discard its pooled estimate. Exclude all 27 starts with Ice
+  Cream, Seltzer or Ramen. On the other 28 (eight seeds), playing intervening blinds
+  without purchases or tag payouts and copying only the surviving jokers' lasting
+  Chips, Mult and ×Mult onto the starting row adds +10.0 [4.2, 19.5] against the
+  pooled boss on paired draws (128 chains per start, continuing through losses).
+  Counting zero change after losses gives +7.9 [2.8, 16.2]. This selected test
+  measures neither the change in Q with shops nor the accuracy of projected counters.
+- **Still unexplained.** On 116, even giving the forecast the retained jokers, their
+  status, counters and hand levels on arrivals leaves +10.8 [5.5, 15.9], including early
+  losses. The rest of the board, the boss drawn and the last round make up that balance.
+  On all 135 the corresponding joint balance is +11.5 [6.5, 15.9], including the first
+  term above. The causal shares of the original miss remain open.
+- At the boss itself the remaining +7.8 [2.8, 12.8] per 106 compares with +7.1
+  [2.3, 11.9] against the saved boss forecast and +7.1 [2.2, 12.1] counting simulated
+  Mr. Bones rescues. Only +1.3 [−2.8, 4.8] on 412d099's 111 arrivals. Better play
+  (gap 6), consumable use, deal luck and differences from the game are still mixed.
+  The bot also began ordering played cards correctly between batches (89a30d6).
+  Two documented losses in the older batch (01 at Ante 2, 18 at Ante 4) contribute
+  −1.64 wins to its boss residual. The batch comparison cannot isolate play.
+- Change just decision search in the unmodified `blind_odds` test on all 106. Over 256
+  trials per board the simulated player wins 82.0%. On its first 24 deals per board,
+  82.6% against the oracle's 83.2% (16 futures per alternative), paired gain +0.6
+  [−0.2, 1.4]. Results still beat that oracle by 6.4 [1.7, 11.3], by 5.9 [2.3, 9.9]
+  on the 94 without held consumables. Both policies score outright wins. Excluding
+  the three boards with simulated rescues in the 160-trial check leaves +6.1
+  [1.3, 11.0] above the oracle on 103, +5.5 [2.0, 9.5] on 91 without consumables.
+  Gap 6's larger gain was on risky blinds across other boards. The oracle shares the engine and differs from the bot. Identifying the
+  bot's advantage would take its own policy on the same deals.
+
+  Of 106, 74 already win over 90% in simulation. On the 26 at 10–90% by the 256
+  trials, the oracle gains +2.4 [−1.0, 5.7]. The runs beat the simulated player by
+  27.6 [9.9, 44.3] there, 7.2 of the 8.1 excess wins. Selecting on estimated odds
+  can bias this split. Gap 6's rough +8.5 ± 3.5 for Best play on other blinds still
+  warrants testing the bot itself.
+
+**What to take forward.** No single change to the walk stands out. Retire that
+active fix and park the separate implementation question about hand levels, which
+show up in both batches. Test what the player could predict before the shops.
+Gap 28 already moved the top pick outside a tie in about 1.5% of the owner's shops
+for growing and fading jokers, with six picks judged about even. H132 supplies no
+new pick evidence to reopen it. The player question stays with gap 6. No single
+cause or correction size established.
+
+**Two older leads.** `calib3.py` took 56b00e3's last verdict per run and ante, excluding
+shared earlier screens before the first skip, on rounded log chances. Of 73 products below
+10%, 1.05 expected (6.64 after flooring each at 3/33, no confidence bound), 14 through
+on eight seeds, all Big readings, 12 with P at least 10%. Two of 73 were Ante 8 losses
+without a next boss. On 71 real horizons the excess is 18.2 points [8.2, 28.0].
+All 14 saw packs, five took a shop Buffoon joker, two took one from a skip, eight took
+row jokers, twelve gained a hand level and ten lost a joker from the row at a shop or
+Buffoon choice. Overlapping events, more chances to shop for survivors. Four e5a7232
+Small Meteor skips all cleared this ante against 66% shown. After the packs, playing
+at the Big read 9.6 points higher [−11.2, 28.7]. Too few to isolate the planets or
+a later tag.
+
+Raw rows, scripts, checks and simulation limits in the fixtures repo,
+`reviews/next-boss-2026-12-28/`.

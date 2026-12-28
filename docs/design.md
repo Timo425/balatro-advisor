@@ -254,8 +254,9 @@ What the runs have shown, each as strong as its series allows:
 - *Eternals:* 7 of the 0e95d7f batch's runs died with three or more. Whether charging them for their slot
   pays is open: four seeds for, one against (gap 27, H113).
 - *Odds:* a blind shown at 10-90% is won more often than shown, why isn't settled (gap 6, "Blinds at
-  risk"), and the next ante's boss is beaten more often than shown unless it's near sure (at the Small Blind
-  0.61 shown, 0.80 beaten, runs of 56b00e3 to 27ad520; H125, the queue's "The next ante's boss is beaten far more often than shown").
+  risk"). From the Small Blind, the next ante's boss also reads low. On e5a7232, 95 wins on
+  116 paths that cleared this ante (58% shown), the same 95 on 106 that reached the boss (61%).
+  The jokers that arrive have often grown and the hands levelled up (gap 17, [H132](design-history.md#h132)).
 - *Open on a fixture:* `shop_gluttonous_spent_below_interest`, a joker bought at $14 on its By Ante 8
   alone where the owner would "rather save the economy": the judge can't tell the two apart (gap 40; the
   queue's "Spending at $10-19 or saving past $20").
@@ -947,6 +948,32 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    (`Kept::given_back`, `Kept::owned`, H75, H81). A row with none to sell has no place for a find
    (`open_slots`). Leaving walks out of the shop. To the Moon pays a rate on the money held.
 
+   **Do the shops ahead find more than expected?** [H132](design-history.md#h132), Gold Anaglyph
+   bot, e5a7232. The next boss reads low even counting losses before it. No clear excess from
+   the jokers retained at their first seen values. In points per 116 next-ante starts, 95% ranges
+   resampling game seeds, changes counted on arrivals only:
+   - Relative to the forecast, keeping just surviving originals and shelf finds leaves −15.4
+     [−19.8, −11.5]. Shop Buffoons add 6.8 [3.7, 10.7], skip Buffoons 6.5 [1.7, 12.3],
+     other sources 2.3 [0.4, 4.9]. Together +0.2 [−3.9, 4.2] against a miss of +24.4
+     [17.5, 30.0]. Large changes cancel. The forecast omits shop Buffoons and the Buffoon
+     Tag's pack here (gap 39 (a2)). Gross contributions depend on order and give no money
+     back. Correcting for the starting simulation's offset gives +1.5 [−2.7, 5.5] overall.
+   - In separate matched tests on play starts, direct simulation less the walk for plain finds
+     together is −1.1 [−4.6, 2.0] points on 25. On 35 matched offers, saved card less gated
+     pool gain is +1.4 [−2.2, 6.8]. No sign the walk buys too little on the first shelf.
+     Removing its buy bar adds 0.2 [0.0, 0.7], disabling paid rerolls costs 2.7 [0.2, 5.7],
+     forbidding swaps of originals costs 3.0 [0.5, 6.5]. A simplified paid pack in nine
+     Ante 1 shops adds 3.1 [0.8, 5.4] after shelf buys or 2.6 [−0.5, 5.5] before them.
+   - Back on 116, after status changes, joker counters add 7.9 [3.3, 12.6] and hand levels
+     3.8 [2.1, 5.8]. Still +10.8 [5.5, 15.9] unexplained at that point, including +7.1
+     [2.6, 11.4] over the simulation even on the board and boss faced (gap 6, play and luck
+     mixed). The oracle gained 0.6 [−0.2, 1.4] on 106 boss boards and 2.4 [−1.0, 5.7]
+     on the 26 at risk. The older 412d099 batch showed more from finds where the forecast
+     was low. There, counters add 3.1 [−2.0, 10.2], levels 3.9 [1.6, 7.4]. All in hindsight.
+     Skips occur in 94 of 116 windows. Without any Meteor skip, levels add 2.6 [1.2, 4.3]
+     and 4.0 [1.5, 7.6] respectively. Testing predictable levels is parked, as are growing
+     and fading jokers (gap 28). No causal split or size of a correction established.
+
    **Against the money played on** (`shop_playon.rs` `money_finds`, 25 shops): this boss 0.022 low, the next
    ante's boss 0.028 high (mean errors 0.041, 0.062). On 12 full rows about the same lean, at a power that
    can't see one under about 0.06. On shops with a rental the walk reads about 0.06 high, much of it the
@@ -1559,6 +1586,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    tell. Fixtures: `skip_or_play_unvalued_tag`, `skip_or_play_weak_board_plays`, `skip_or_play_money_tag_skips`,
    `skip_or_play_next_ante_hopeless_plays`, `shop_rare_tags_free_jokers`,
    `skip_both_juggles_against_the_vessel`, `skip_both_juggles_ante3_pillar`, `skip_both_juggles_pillar_rare_next`, `skip_big_unvalued_tag_juggles_held`.
+
+   From the Small, the chance through both bosses reads low by 23 points on plays and skips
+   alike on e5a7232 ([H132](design-history.md#h132), gap 17). Different boards took those
+   actions. The 56b00e3 long shots and four Meteor skips give no separate verdict on tags.
 
    **Left** (the queue's and the parked "What's left of gap 39"):
    - The Juggle Tags' two-blind line leaves out: a Big Blind whose own tag is a Juggle behind another tag on the

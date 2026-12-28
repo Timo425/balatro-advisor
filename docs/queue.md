@@ -179,39 +179,6 @@ Worth: a lead and no more, two runs on one seed. BAVANG02, 5 Flash at high: with
 4. **A way to play anyone can set up:** the Vibe runner in `tools/` with its sandbox (read-only, the agent's own copy of the state, no MCP servers, earlier data hidden), no vault path left in the code, the model and thinking settings, and in docs/development.md the setup: Mistral Vibe signed in on the person's own account (its own CLI, never its key handed to other software), the game native or with a window, one command. Other agents only if the owner asks.
 5. **The README:** the results are done (`tools/bench_image.py` adds a batch). Left, with step 4: the one command that plays this way and what it needs.
 
-## The next ante's boss is beaten far more often than shown: do the shops ahead find more than the advice expects? (analysis, gaps 17 and 39)
-
-Where: any (saved runs; no game needed)
-
-Who: Astra 6.3 high preferred. The owner tries it on analysis.
-
-_In play: before a shop or a skip the page shows the next boss as a long shot, and most runs beat it. That chance is in the value of every shop option and of both sides of skip-or-play._
-
-Worth: at the Small Blind, on bot and LLM runs of the 25 seeds, the next ante's boss was shown at 0.61 and beaten 0.80 of the time by the runs that got there (439 blinds, 56b00e3 to 27ad520); where the chance through both bosses read 0.1 to 0.5, 0.29 shown and 0.64 got through (102). How many picks it would move isn't measured. It may be few where every option reads low alike: this ante's risky blinds raised by 5 and 10 points moved 6 and 9 of 95 shops' top picks and no skip verdict ("What's left of gap 6"), and both sides of skip-or-play read low by about as much here ([H125](design-history.md#h125)).
-
-What's known: a Small Blind's shop left the chance through both bosses 0.076 above what the blind select had said, all of it in visits that brought a new joker (+0.135; the others 0.00), a third of it in visits that began with a Buffoon Pack, which the money's walk doesn't sell. Other packs, planets and tarots added almost nothing. Whether the shops explain the whole gap isn't tested: after the Big's reading the runs still beat the number by 0.09.
-
-Those runs also read the next ante's boss as one of all it could be, the ones already met included (`bosses_used`, read right since 2026-12-25). That explains no measurable part of the gap: with the met ones left out, the chance on 55 screens of the three Gold batches (few of them Small Blind selects) moves by −0.0007 ± 0.0014, and by −0.002 ± 0.004 on the 19 that read 0.1 or more (01f6fb4 against its parent, 1,000 simulations, each screen averaged over six seeds; fixtures repo, `reviews/01f6fb4-outside-review-evidence/`). The +0.007 this card named before was one run at the bot's 100 simulations, 33 rounds of that boss a board: over 15 seeds there it runs from −0.013 to +0.008.
-
-1. Read a sample of those selects and shops again on today's main: the runs are older than H120, which changed how the shops' jokers read at the next boss. If the gap is gone there, close this and the fix card below. The e5a7232 batch, which has H120, says it isn't: 0.61 shown at the Small Blind, 0.90 beaten (106 selects, Opus's count; 0.575 and 0.82 by Astra's).
-2. On the same shops, what the walk expects of the shop's jokers against what the ones on offer read once simulated. Told apart: no Buffoon Packs in the walk, the pool's jokers read low, the walk buying less than the bot does (`BUY_BARS`, the rerolls), your own jokers not sold for a find.
-3. What's left after the shops: jokers that grow, a boss played better than simulated (gap 6).
-4. Done when gap 17 says how much of the gap each of these explains, with its uncertainty by seed, and what stays unexplained, and the fix card below names the part to change. "The cause is open" is a finished answer. No change to the advice.
-
-In it from the old gap 39 (j): of 73 verdicts under 10% at 56b00e3, 1 to 7 expected through, 14 got through; and at the Small Blind this ante's chance is low too where a skip's packs lift it (`tag_meteor`).
-
-## The next ante's boss is beaten far more often than shown: fix the part that carries most (gaps 17 and 39)
-
-Where: any (saved runs, the shop check and judge)
-
-After: The next ante's boss is beaten far more often than shown: do the shops ahead find more than the advice expects? (analysis, gaps 17 and 39)
-
-_In play: before a shop or a skip, the next boss's chance reads about as often as it is beaten._
-
-Worth: the analysis card's. If no part stands out there, cut this one.
-
-Fix the part it names in the walk (one place, every reader of it), not by a factor on the chance. It moves every shop's leaving too: step 4 of docs/workflow.md with the shop check and judge. Done = on re-analysed saves the chance doesn't drift from the Small's select to the Big's (`drift2.py`, `split.py` in the fixtures repo's `reviews/skip-chains-2026-12-25/measure/`) and the next boss's reads near what the runs did (`levels.py`), or gap 17 says what the rest is.
-
 ## Skip-or-play values the Coupon, Orbital and Top-up Tags, and the Meteor Tag's planet odds (gap 21)
 
 Where: any (the owner's saved blind selects)
@@ -502,6 +469,18 @@ Worth: each checks a verdict later cards rely on. None changed the advice. How o
 
 The other files there wait until a card needs what they check. A file left there later that is worth doing gets a line here.
 
+## The next ante's boss is beaten far more often than shown: test what hand levels can be gained before it (gaps 17 and 39)
+
+Where: any (saved runs, the shop check and judge)
+
+_In play: before a shop or a skip, the chance at the next ante's boss allows for the levels the run can still add to the hands it plays._
+
+Worth: [H132](design-history.md#h132). In hindsight, restoring hand levels adds 3.8 points per next-ante start on e5a7232 and 3.9 on 412d099. Excluding every window with a Meteor skip leaves +2.6 and +4.0. These are Anaglyph runs with frequent skips. The predictable part and how many picks it moves are open. Carrying growing and fading jokers between rounds stays parked under gap 28.
+
+1. Test projecting hand levels in the valuation of the next boss using only what is known at the choice. Account for what the money could buy instead, the hands played and which planets already count (Meteor, Blue Seals, By Ante 8). One projection for every reader, no factor on the chance.
+2. Compare with unchanged advice on the same starts and draws. Include other decks when available. Reserve seeds before tuning and say which were already used here. Keep losses before the boss in the through-both count, report boss arrivals separately and keep plays and skips apart. Check the drift from the Small to the Big and the remaining miss by level (adapt H132 and the older batch filters in `drift2.py`, `split.py`, `levels.py` in the fixtures repo's `reviews/skip-chains-2026-12-25/measure/`). A better average alone doesn't show better choices.
+3. Keep only a supported change, with docs/workflow.md step 4 including the shop check and judge. Done when gap 17 says how far the change helped and what remains, or why it isn't worth keeping.
+
 ## Mr. Bones at Ante 8: the shop works out his save, then drops it
 
 Where: any (the state has to be built: none is saved)
@@ -635,7 +614,7 @@ Worth: every blind select skip-or-play shows (451 of the owner's with a choice, 
 (h) *`before_boss` has two formulas,* under three wins of the boss alone and above; where the two sides fall either side of it on a board the Big grows, the growth counts on one side only. One formula: the Big's own chance always, times the growth factor only where the paired runs show it (`compare::better_by`).
 (i) *A shop's walks play every blind ahead,* so a skip right after the shop isn't in its money. The owner (BAVANG15 a3-r5) skipped for a Handy Tag that paid $39: "why it didnt suggest grabber and all that if i could just go for a skip right after the shop and get all that money". Not counted.
 (ii) *Throwback's skips at the next ante's boss* are counted one too few when both blinds are skipped, and not at all when the Small is played and the Big skipped: BLZMQ7NJ Ante 6, the only one of 34 saved selects with Juggle Tags that holds a Throwback, reads playing 4 to 5 times too low on two seeds of three, and "skip both" turns to "close" on one. Count the skips each line makes, in chance and strength; `reviews/1863504-outside-review-evidence/` (F1, `probe.patch`). Also: the long run projects no later skip (`event_cap`: none for `SkipBlind`), so its growth isn't seen ("should skip evaluation take into account throwback scaling in case i have it"). Not counted.
-(j) *The next ante's chance reads low:* its own card, "The next ante's boss is beaten far more often than shown".
+(j) *The next ante's chance reads low:* measured in [H132](design-history.md#h132). The parked next-boss card tests hand levels. See (a2) for the tags.
 (l) [H130](design-history.md#h130) played early edition calls both ways in the native game. Use more independent starts with a real risk of losing, including close calls with Double Tags held (only the reverse control had one). Use native saves or first check loading vanilla saves under Steamodded (2BTAA2XK failed on missing `play_limit`). *A judge of skip verdicts*, which (a2), (c), the kept Double Tags and H125's open question wait on: from the same blind select, both sides played on by one policy, the skip with its tag (a joker tag's joker in the next shop, copies by the Double Tags held), the play with its round's money and its shop, through the next ante's boss at least, its shops and packs bought alike, the same shops and rounds for both. The shop judge (`shop_playon.rs`) has the shops and the paired rounds; it lacks the tags, the blind before the first shop and packs in the shops ahead. The noise: runs not played both ways leave ±0.10 on the difference (508 blinds). The shop judge's own, for one pick against leaving, was up to 0.10 a shop at 12 trials (0.02 at the median), so about 0.01 over 30 selects before the selects' own spread; the lean looked for is at most a few points. Further than that boss it tells fewer choices apart (H121), so what a skip costs at Ante 8 stays out of its reach. Where to look first: in the three Gold batches' shops from Ante 3 the advice's first pick read ×1.31 over leaving with a free joker slot (49 shops, 13 seeds) and ×1.14 on a full row (126, 21 seeds), medians that read high as the best of several (`measure/out-shopworth2.txt`): a skipped shop likely costs more on a board that still needs jokers, and the charge of about 1% (H125) wasn't split that way.
 (m) *At the Big Blind with Juggle Tags held,* the skip side's boss still counts the Big Blind's hands before it (`RoundStart::later`, read by Loyalty Card), and its chance is floored at your board's own, which held cards can break (Blackboard). Not counted. There the Big's own cards aren't charged at the boss either ((e)), so after a Small's "skip both" the Big can say play before The Pillar and the bot stops halfway: 1 of 8 built from saves (BAVANG01 Ante 3, $12: the Big read at 0.74 there, 0.47 from the Small; H126).
 (n) *The bot reads a blind select on 100 rounds,* the page on 300. On six nearly lost ones 300 took 10-22% longer (H129), as most of the time is elsewhere, so every select on 300 may be cheap. Not timed on ordinary selects, nor how many verdicts it moves.
@@ -808,6 +787,8 @@ _In play: a risky blind is won more often than the page says; why isn't known._
 Worth: small if every board reads low alike: raised by about 5 and 10 points, the at-risk blinds clearly move 6 and 9 of 95 shops' top picks (H110 says 4 and 6: miscounted) and no skip verdict (docs/design-history.md H110). What a chance read low only on some boards moves: not measured.
 
 What's wrong (gap 6, "Blinds at risk"): blinds shown at 10-90% are won 11.3 ± 4.2 points more often than shown. Two leads, found after the fact: the bosses that turn cards down (the oracle +8.2 ± 2.0 over the simulated player on 15 blinds, The Fish and The Wheel most) and Blackboard (Best play +19 of 100 rounds on 5 blinds of two seeds, the oracle nothing there).
+
+[H132](design-history.md#h132) adds 26 risky next-boss arrivals, 15 seeds, picked after seeing the aggregate. The bot beat the simulation by 27.6 points there. The oracle gained 2.4 [−1.0, 5.7]. Use these for diagnosis only (`reviews/next-boss-2026-12-28/bosses.tsv`, 10–90% over 256 rounds).
 
 Put the simulated player's moves beside Best play's on the same deals, in the rounds one wins and the other loses (BAVANG10-9 a6-r15 and BAVANG10-10 a6-r17 for Blackboard), and the decisions the oracle takes over under The Fish and The Wheel (gap 25 (a) has what was tried). A fix is a rule for what the score reads, not for one joker, judged on boards the leads weren't picked from.
 
@@ -1396,6 +1377,8 @@ _In play: the page's odds for the blinds ahead read your jokers as they are now,
 
 Parked on the owner's word (2026-12-03: "only if picks move"). Comes back when a judge shows the moved picks better, or when bot runs lose to such a misread at Antes 1-4; whether H103 meets that for the round's end alone is the next direction check's or the owner's call.
 
+[H132](design-history.md#h132) adds a hindsight comparison. Restoring final joker counters on arrivals adds 7.9 points per next-ante start on e5a7232, 3.1 on 412d099 (one seed carries the latter). No new evidence of picks helped. If reopened, check the counters `sim::grown_over` predicts against saved counters. A growth test on the starting row alone misses the effect beside later finds.
+
 Worth:
 - *Growers and what a round uses up* (Green Joker, Ice Cream): this ante's chance is off by more than 0.05 in about 11% of the owner's shops, 18% at the next ante's boss. The top pick moves outside a tie on about 1.5%, all at Antes 1-4; the judge has six such picks about even (−0.05 ± 0.12).
 - *What a round's end takes* (Popcorn's Mult, a perishable's rounds): the first pick changed in 10 of 36 owner shops at Antes 1-3 with such a joker first, the judge leaning to the new picks, +1.00 ± 0.33 in all, half from one shop, none clearly worse (H103). On five Ante 7 shops of two runs lost at Ante 8 the chance at the next boss goes from 0.36-0.76 to 0.00 with it counted (H116). A perishable of yours runs out by the next ante's boss on 148 of the owner's 551 shop visits and 106 of the bot's 219. In the three Gold batches the board stood 30 points or more weaker at an ante's first shop than just before it, against the same boss, in 6 of 259 antes: 3 with a perishable run out, 2 with Gros Michel broken, 1 with Popcorn and Ice Cream a step weaker; one died there, at Ante 8 (H124).
@@ -1707,7 +1690,7 @@ Each card mends its own corner, and none asks whether one change to the design w
 |---|---|---|
 | A pack: in the shop, from a tag, opened | "What's left of gap 10"; "Skip-or-play values the Standard, D6, Boss, Voucher and Double Tags"; "A pick from an open pack is valued with what the money and slots left buy in the shop behind it" | not measured as picks moved |
 | Skipping a blind against buying in the shop | "What's left of gap 39" (a); "What's left of a skip tag's jokers"; "What's left of gap 17" (m), (r) to (t) | the shop's measure for a tag's pack or joker, tried, went against the owner's choice more often (24 to 30 of 75), and no judge reads skips yet |
-| Your board in the blinds ahead: as it is now, or as the blinds before leave it | "Gap 28"; "What's left of gap 39" (e); "What's left of gap 8", step 4 | gap 28 has the counts; its six moved picks judged about even |
+| Your board in the blinds ahead: as it is now, or as the blinds before leave it | "Gap 28"; "What's left of gap 39" (e); "What's left of gap 8", step 4 | gap 28 has the counts; its six moved picks judged about even. [H132](design-history.md#h132) adds no new pick evidence |
 
 **When it's worth more work:** when a direction check sees two or more cards that share a cause coming up to be worked on, and each would fix it separately. Then one bounded analysis card goes before them (Astra 6.3 high or the newest Opus on xhigh preferred), not an open redesign: is it one cause, what one change would fix it, which of the cards would that close, and what would show it wrong before it's built.
 
