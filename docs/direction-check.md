@@ -102,3 +102,4 @@ A chat adds its card's title here in the commit that finishes it.
 - The bot's patched `buy` on the main PC: a Negative joker into full slots
 - Fix-forward after 4e40d92: a skip-or-play lead on exactly three wins reads as sure, and an LLM player is told a Boss Tag can't save the ante (gap 39)
 - Early edition tags: when the advice says close, does playing cost the run? (analysis, gaps 21 and 39)
+- Leaving a risky shop with cash: would one more reroll help? (analysis, gaps 7 and 17)

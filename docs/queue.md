@@ -179,20 +179,6 @@ Worth: a lead and no more, two runs on one seed. BAVANG02, 5 Flash at high: with
 4. **A way to play anyone can set up:** the Vibe runner in `tools/` with its sandbox (read-only, the agent's own copy of the state, no MCP servers, earlier data hidden), no vault path left in the code, the model and thinking settings, and in docs/development.md the setup: Mistral Vibe signed in on the person's own account (its own CLI, never its key handed to other software), the game native or with a window, one command. Other agents only if the owner asks.
 5. **The README:** the results are done (`tools/bench_image.py` adds a batch). Left, with step 4: the one command that plays this way and what it needs.
 
-## Leaving a risky shop with cash: would one more reroll help? (analysis, gaps 7 and 17)
-
-Where: any (saved shops and the shop judge, not beside a claim on `shop_playon.rs`)
-
-Who: Astra 6.3 high preferred. The owner tries it on analysis.
-
-_In play: when the board may lose this ante, would spending now save it, and what would that cost next ante?_
-
-Worth: on e5a7232, 16 of 239 shop screens with leaving first had at least $25 and under 40% through **this** ante (8 seeds), against 7 of 222 on 412d099. Eleven of the 16 came in antes the earlier run never reached. A reroll tied leaving in 15, with a higher raw rank in 14. [H116](design-history.md#h116) found about a point through both bosses overall. The effect on boards in danger is unknown. By the advice's own numbers the reroll added 0.0001 to this ante's survival at the median and 0.029 at most, and 8 of the 16 had under 10% to survive, so expect little from this ante alone (Opus's review of 5fe7a5c, checked).
-
-1. In both `bench-gold-<commit>` batches use the completed runs and `*-shop.advice.json` (first option `leave`, its `survive`, the shop's `dollars`). Check the ranking again on one build. Keep BAVANG20 Ante 6 as a control where the reroll trailed leaving, and compare with safer shops where they tied. The cutoffs select cases only.
-2. Level 1, paired shop judge as in `reviews/rich-tie-2026-12-25/`. Compare leaving with one paid reroll and buying what helps, then the same policy on both sides. Check “The shop judge's player buys nothing where no joker wins a round” ([H121](design-history.md#h121)) on these boards. If that limits the comparison, report which cases it affects. Separate near-zero chances and jokers that score by money (BAVANG15, Bootstraps).
-3. Done when gap 17 records survival through this boss and through both (at Ante 8, the finish), uncertainty by seed, and what the judge leaves out. Say if it can't tell. No change to the judge, advice or bot policy.
-
 ## The next ante's boss is beaten far more often than shown: do the shops ahead find more than the advice expects? (analysis, gaps 17 and 39)
 
 Where: any (saved runs; no game needed)
@@ -1019,7 +1005,9 @@ Worth: item 1, any shop check on a list that mixes the owner's saves with the bo
 6. Sales and slots, each small: a joker on screen is sold for half its price now, a free one for $1 (the save's `sell_value` is right); a card that makes a joker (`Judge::make_room`) takes a sale that may not pay for it, where nobody named one; `sale_made_before` misses a sale named twice before a `pick:` or `joker:` step (count only one named on both sides of the pick, `BESIDE_PLACE`: a shop pair may rightly sell two copies), and a held planet used before a Fool that would have copied Judgement; `Judge::waits` takes a card at $0 for the open pack's, so a shop card a Coupon Tag made free, with the same card in the pack, is used at once: tell them apart by the step's place; a Negative's copy is scored as Negative again (`Held::spec`) and sold for $1, not half its price (`Judge::sell`; `reviews/fix-forward-cards-2026-12-27/`, 0ed5f85's).
 7. In no saved shop: a Judgement or Wraith on a full row can sell a Chaos the Clown whose reroll is used and draw another in one step (`Here::row_now` gives no free reroll where the game does); `Judge::there` leaves out an open Buffoon Pack's jokers, which the game won't deal again; `BAV_PLAYON_LEGS` prints 0 rerolls for `money`.
 
-The judge only. Change the cache's code string (`judge_code`) first, or old verdicts are read back. Test level 1: a test for each fixed. Done = 1 fixed, 2 measured and decided, 3 to 5 fixed, 6 and 7 fixed or said in the module's doc.
+8. [H131](design-history.md#h131) counted surviving every blind on each chain, Mr. Bones saves included and Ante 8 once. Compare that with multiplying marginal boss wins after earlier losses and squaring Ante 8. Check verdicts both ways on saved moves. On BAVANG13 a4-r7 and a4-r8 counting saves reversed two gains this ante in block B. Check the buying policy too, which ignores saves and can sell a used-up Mr. Bones.
+
+The judge only. Change the cache's code string (`judge_code`) first, or old verdicts are read back. Test level 1: a test for each fixed. Done = 1 fixed, 2 measured and decided, 3 to 5 fixed, 6 and 7 fixed or said in the module's doc, 8 measured and decided.
 
 ## The split batch can stop a Colab machine that isn't its own, and a voided seed stays done (the bot's tools)
 
@@ -1343,6 +1331,8 @@ _In play: nothing directly; the judge's verdicts on weak boards._
 
 Worth: with the aim changed, its player's chance through the next ante's boss rose by 0.019 ± 0.007 on average on 17 judge shops (0.27 to 0.37 and 0.03 to 0.10 on two); 5 choices told apart, not 3, no verdict turned round (docs/design-history.md H121).
 
+Before this boss too ([H131](design-history.md#h131)). On 362 of 1,056 paid rolls on risky ties the board and every feasible buy had zero aim. Even with wins the 0.005 bar can take over 25 points at this boss when the next looks lost (BAVANG11 a4-r7, Popcorn). At Ante 8 the policy counts the same boss twice. Check zero aims and gains below the bar separately here and in the shops ahead. Compare gains and losses through each boss on the same deals.
+
 What's wrong: after this ante's boss the policy aims at the next boss's chance alone (`Judge::aim_if`). Where no joker for sale wins any of its 150 rounds every gain is 0 and it buys nothing: "cap" keeps its money to the end, "spend" loses it on rerolls.
 
 1. `patches/judge-antes-aim-2026-12-25.patch`, `BAV_PLAYON_REACH=all`: the aim is the chance + 0.2 × (1 − chance) × the share of the target reached. The 0.2 is a first guess: try others, and one that counts only where the chance is 0. "cap" buys below the interest cap only for 5 points, so scale its bar with the term. At the win ante the patch stores the raised value as this boss's chance (`next_boss_on`): store the plain one.
@@ -1353,14 +1343,18 @@ Done = the judge's player spends on weak boards too, or the reason it shouldn't 
 
 ## The shop judge's policy reads a held joker as the rounds left it
 
+Where: any (`crates/core/tests/shop_playon.rs`, not beside another card on it)
+
 _In play: nothing directly; the judge's verdicts on rows with growing or fading jokers._
 
-Worth: not measured past one look: in 24 trials on three shops the policy never sold the Green Joker it bought.
+Worth: in 24 trials on three shops the policy never sold the Green Joker it bought. On 7 of 22 risky ties a held perishable would expire by this boss ([H131](design-history.md#h131), e.g. The Duo on BAVANG15 a7-r16). How often that changes a decision is open.
 
 What's wrong: the judge's policy (`tests/shop_playon.rs` `Judge::aim`, `with`) reads your jokers as saved and a bought one at its bought size, so on a full row it can sell a Green Joker the rounds have grown or keep a Popcorn that's used up, while the chained scoring counts what the rounds did. A Loyalty Card it finds in a later shop it reads as if bought in the first one, with the blinds between already played on it, where the scoring counts it from that shop (read in the code, how often it buys one not counted). Also not played by it: a tarot held for a better moment, a second deck change on one that destroyed or added cards; a perishable bought is kept for good.
 
 1. With `BAV_PLAYON_LEGS`, on the 144 judge shops' moved picks and gap 28's six: how often a branch sells, or keeps past its use, a joker a round changes (`engine::CHANGE_IN_ROUND`, Popcorn, Turtle Bean). If nearly never, record it in gap 28 and close.
 2. Else read a held joker at its mean state after the rounds the branch played, and judge both on those shops.
+
+Count perishables too. Separately, `Judge::run_for` uses saved money for Bull and Bootstraps even as the shopping balance changes (H131, Bootstraps on three BAVANG15 ties). Check the policy and the scoring against the branch's money, spending and income included. Measure how often this moves a verdict and which way. Change `judge_code` before using cached verdicts with a changed judge.
 
 Done = how often the blind spot moves a branch, measured, and fixed where it does.
 

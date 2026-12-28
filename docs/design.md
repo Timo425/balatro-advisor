@@ -627,6 +627,10 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    [H120](design-history.md#h120)); on a board that nearly always wins that shows nothing, 0.7-1.0 points
    too much on average.
 
+   On saved risky Gold ties with cash the judge favoured one paid reroll this ante.
+   Before Ante 8 it can't tell whether the gain lasts ([H131](design-history.md#h131),
+   gap 17). Leaving still comes first. A change to that rule hasn't been tested.
+
    **How far luck still reaches.** On 54 saved shops, seeds 42-44, what the bot takes first differs by
    seed in 7, buying against keeping in 2. The error read is about 1.5 times too small for jokers and
    sales, 2-2.5 times for packs and vouchers before the margin; with it the bar is about 2 real standard
@@ -949,6 +953,18 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    judge spending what rent then takes; a lean against every policy stays on 8I93CDBG a3-r6, CFWUUN7H a1-r2,
    BLZMQ7NJ a3-r7 and RB51DNGQ a3-r7 (the queue's "The money's walk on a board with rentals…"). On the
    owner's blind selects next-ante chances showed 0.70 on average, 0.80 got through.
+
+   **One more paid reroll on a risky tie** ([H131](design-history.md#h131)). On 22 screens,
+   10 seeds, the paired judge read +1.95 ± 0.79 percentage points through this boss and
+   +1.03 ± 0.50 through both (two sets of shop draws averaged, Ante 8 once, SE across seeds).
+   At Ante 8, +2.01 ± 1.08 on three seeds. Earlier the gain through both was +1.08 ± 0.91,
+   then +0.12 ± 0.12 on separate shop draws by seed, almost all of the latter after buying
+   nothing on the roll. Whether the gain lasts is open.
+   Only 85 buys on 1,056 rolls. Even a gain of 24 points at this boss can fall short
+   when the next looks lost ([H121](design-history.md#h121) covers zero wins).
+   The policy can count jokers about to expire and overlooks Mr. Bones saves. Scoring
+   misses shop spending on Bull and Bootstraps. The safer ties differ in boards and
+   horizons too. A change to the tie rule hasn't been tested.
 
    **Tried, not kept.** Gains multiplied: small finds on a hopeless board stack into a near-sure pass.
    *Tried 2026-11-29:* finds combined by each joker's own scoring steps, as the game's score is: the next

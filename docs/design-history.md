@@ -54,6 +54,8 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
   - [H16](#h16) 2026-10-24 (gap 17): over-buying on the owner's runs: not shown,
     and reopened when the bot's rent turned up (H26).
 - *Shop ranking, skip-or-play and packs:*
+  - [H131](#h131) 2026-12-28 (gaps 7, 17): one paid reroll on risky ties gained about two
+    points this ante in the judge. Before Ante 8 it can't tell whether that lasts.
   - [H130](#h130) 2026-12-27 (gaps 21, 39): early edition tags played both ways. No losses through
     the following ante's boss. One boss further, only 04's play branch lost. Cash and strength mixed.
   - [H129](#h129) 2026-12-26 (gap 39): a skip with no chance of its own through the ante is never better, a lead
@@ -5379,3 +5381,147 @@ reopen it in design.md.
   and a horizon with losses. The standing gap 39 (l) remains open.
 
   Evidence and scripts in the private fixtures repo, `reviews/early-editions-2026-12-27/`.
+
+### H131
+
+**One more paid reroll before leaving a risky shop** (28 December 2026, gaps 7 and 17, analysis
+on 37ac2e6). The judge gives the reroll **about two points through this boss** on the saved
+ties. At Ante 8 that's the finish, on just three seeds. Earlier, it can't tell whether the
+gain lasts through the next boss. It rarely buys, can pass up a 24-point improvement and
+misses some costs of spending. What a better shopper could save, what spending now costs
+next ante and whether to change the tie rule remain open.
+
+**Selection.** All 25 completed Gold runs per label across machines, latest non-void, entry money
+checked against the saves. On 412d099, 222 of 940 shop screens put leaving first, 58 with at least
+$25, 7 of those below 40% shown through this ante. On e5a7232, 239 of 986, 71 and 16. Four of
+the 7 and 11 of the 16 were beyond the ante the other run reached. These are different opportunities
+on paths the bot selected. Neither the counts nor the runs' endings measure a change in play quality.
+
+Keep the saved cut, including negative raw leads. All 22 ties with leaving still tie head to head
+on one build (100 simulations, seed 42, bot mode), 19 rerolls ahead on raw rank, up from 18.
+Leaving still leads the list in 21 (a tarot now first on 412d099's BAVANG11 a4-r8).
+BAVANG20 a6-r14 still favours leaving outright. The thresholds only select examples.
+
+**Played both ways.** Shop judge, leave vs `reroll+leave` (pay once, buy at most one joker if
+its estimated gain clears the bar below, then out). Same future shop streams and deals per pair. Held
+jokers can change what's drawn. Spend and cap each pick on 150 rounds. Count **every blind**
+through the named boss on the same 400 scoring deals per planned path, including Mr. Bones saves.
+The standard judge reports marginal boss wins even after losses and multiplies them, squaring
+the last boss at Ante 8. Here the finish counts once. The buying policy still uses its usual aim.
+
+Average policies and 24 trials per screen, then screens per BAVANG seed across batches, then seeds
+equally. A uses the usual shop draws shared across seeds. Two trial indices (14 and 19) supplied
+most of A's net gain through both, so B repeats all screens with disjoint shop draws by seed.
+Screens on one seed still share draws (B trial 8 offered Brainstorm on both 07 risky ties).
+Same boards and scoring deals. Entries are reroll less leave in percentage points ± one SE across
+seeds. Small selected groups, overlapping subgroups, no allowance in that SE for common draws or model error.
+
+| Screens / seeds | A this boss | A both or finish | B this boss | B both or finish |
+|---|---:|---:|---:|---:|
+| Risky ties 22 / 10 | +2.26 ± 1.04 | +1.20 ± 0.66 | +1.64 ± 0.76 | +0.85 ± 0.59 |
+| Before Ante 8, 17 / 7 | +2.60 ± 1.47 | +1.08 ± 0.91 | +1.25 ± 0.84 | +0.12 ± 0.12 |
+| Ante 8, 5 / 3 | +1.49 ± 0.80 | same | +2.54 ± 1.76 | same |
+| Below 10% shown, 9 / 5 | +0.14 ± 0.14 | 0 difference | +0.04 ± 0.12 | 0 difference |
+| 10% to under 40%, 13 / 7 | +3.21 ± 1.36 | +1.72 ± 0.88 | +2.47 ± 0.99 | +1.21 ± 0.82 |
+| All 23 exits / 10 | +1.82 ± 0.77 | +0.88 ± 0.40 | +1.34 ± 0.61 | +0.81 ± 0.59 |
+| Safer ties 9 / 9 | +3.34 ± 1.40 | +1.69 ± 0.53 | +1.72 ± 0.96 | +0.98 ± 0.68 |
+
+**Size of the gain.** Averaging A and B afterwards within the same ten seeds, risky ties went
+from 9.56% to 11.52% through this boss (+1.95 ± 0.79 points on unrounded figures) and 3.30%
+to 4.33% through both (+1.03 ± 0.50). The latter was +0.60 ± 0.52 before Ante 8 and
++2.01 ± 1.08 at the finish. Shop draw SEs alone on all risky ties were 1.05 and 0.81 points
+in A, 0.61 and 0.47 in B. Both policies leaned positive. Counting only the 21 still leaving first
+keeps the means. Similar in size to [H116](#h116), on different screens and policies with the
+marginal boss product (that proxy here with Ante 8 once gave +0.90 ± 0.44).
+
+**Comparisons.** The non-tie control added 0.39 then 0 points this ante and 0 through both.
+It showed 27% through this ante but scored under 1% leaving in both blocks. The reverse can
+happen too (20 a4-r8 showed 21%, scored 47% and 48%). The risk cut uses what was shown.
+Safer ties came from the same seed and batch, one pair per seed where possible (all but 02),
+nearest ante then cash then price. Eight still leave first. Pooled, safer ties gained
++2.53 ± 1.15 and +1.33 ± 0.45. Comparing just the nine pairs, risky less safer was
+−0.17 ± 1.13 and −0.40 ± 0.68. Six safer screens came one ante earlier, including Ante 7
+against the finish on 07. Checked afterwards, for the seven pairs both before Ante 8 the
+contrast through both was −0.80 ± 0.85 in A and −0.67 ± 0.75 in B. For just the three
+same-ante pairs it went the other way (+1.47 ± 1.47 and +1.17 ± 2.28). The safer 15 holds
+both Bull and Bootstraps. Leaving that pair out barely moves the nine-pair contrast.
+Different horizons, boards, buying behaviour and selection on the advice's own chances
+make these poor controls for the effect of risk.
+
+**Gains and losses.** On paired deals, reroll alone survived this boss on 2.56% and leave
+alone on 0.61% (pooled risky ties, same weights). Through both, 1.20% and 0.17%.
+This ante, ten screens gained and none lost in A, eight gained and six lost in B.
+Through both, six gained and none lost in A, four gained and two lost in B.
+On BAVANG02 the Ante 8 mean switched from +1.73 to −0.52 points.
+In A trial 11 at a8-r18 the $7 roll bought nothing. Cap then stopped at $26 before the next
+shop's second reroll, missing Blueprint (73% to 4% through). In B, 07 a8-r21 trial 8 found
+Brainstorm in place of an expiring Supernova (0% to 92%). Before Ante 8 only 20 a4-r8
+supplied B's net gain through both. In A there, spend trial 19 found Stuntman and went from
+3% to 92% through both. Trial 9 found Popcorn and rose from 77% to nearly 100% this ante
+but fell from 19% to 2% through both. Later purchases differed too. These are effects of
+the whole line in the model. The gap between horizons doesn't isolate a price paid next ante.
+
+**Where the pre-final gain came from.** Split each block's difference through both bosses
+by what happened after paying. Keep all trials' original weights. The two splits overlap.
+
+| Contribution in points, 17 ties | A | B |
+|---|---:|---:|
+| Bought on the initial roll | +1.081 | +0.001 |
+| Bought nothing on it | 0.000 | +0.121 |
+| Either plan held Bull or Bootstraps at any blind | +0.497 | +0.003 |
+| Neither did | +0.584 | +0.120 |
+
+On 20 a4-r8 in A, spend trial 14, both plans bought Bull later. At the next boss the
+reroll plan had $5 and leaving had $28, yet both scored from the $75 save (99% vs 15%
+through both). In B, cap trial 0, the roll bought nothing. Four shops later leaving had
+$31 and traded Brainstorm for Raised Fist on one more win in 150. With $26 the reroll
+plan kept Brainstorm to keep the $25 reserve, scoring 79% through both against 39%.
+The same reserve missed Blueprint above. These splits locate large swings. Conditioning
+on later buys can't measure how much a change to the judge or a purchase alone would gain.
+
+**What it bought.** On the paid roll the player bought a joker on 54 of 528 risky rolls in A,
+31 in B, against 47 and 31 of 216 safer rolls (one decision shared by both policies).
+Only jokers can turn up. There were none on 44 and 51 risky rolls. Omitting useful planets
+and tarots here can undervalue the reroll. Replaying all initial offers after review, 74 and
+57 risky rolls had a positive gain too small to buy, 175 and 208 no improvement on a
+positive aim, the rest zero across feasible choices. Later shops were checked for zeros only.
+
+Before this boss the judge buys here only for a gain above 0.005 in this boss's chance
+times the next one's (floored at 2% on 150 rounds). When both next chances stay at that
+floor it takes **over 25 points** at this boss. The starting next chance was at or below
+the floor on 16 of 17 pre-final risky ties. Both were there on 128 of the 131 risky passes
+with positive gains. On 11 a4-r7, A trials 9 and 23, Popcorn
+raised the policy's estimate from 0 to 37 wins in 150 at The Wall. It passed both times.
+At Ante 8 the policy still uses this boss for both factors (from zero it takes 11 wins in 150).
+
+**Where the judge goes blind.** On 14 of 17 pre-final risky ties in A and 15 in B neither
+side ever got through both, against 1 and 2 of 9 safer ties. Check [H121](#h121) only where at least one scoring path entered
+a shop with a feasible offer. On the following ante's planned shops the board and every feasible
+buy scored zero wins throughout in at least one branch and trial on 10 ties in A, 11 in B.
+BAVANG13 both screens in both batches, 11 a6-r12, 12 a5-r10 (also a5-r9 in B), 15 a6-r14
+and a7-r17, 18 a7-r14, 20 a4-r8. Also the control and safer 11, 12, 13 and 20.
+On 181 of 528 risky rolls in each block the starting board and every feasible buy had zero aim
+(07 a8-r20, 11 both Ante 4 and first two Ante 6, 17 a8-r15, 06 a5-r9, 12 a5-r9, 18 a7-r14).
+Passing then doesn't establish there was no useful buy. The effect of another policy is unknown.
+
+On seven risky ties and the control a perishable held at entry expires by this boss if kept.
+The policy values the saved row while scoring plays the rounds out. On 15 a7-r16 The Duo
+had one round left. The policy read 43% at this boss and 4% at the next and bought nothing
+on all 48 initial rolls. Leaving showed 38%
+through this ante and scored 0.4% and 0%. On the control both Hanging Chad and Ancient Joker
+expire. How much this explains of the gaps is unknown.
+
+The policy values wins on points alone. On 13 a4-r7 in e5a7232 it sold Mr. Bones on all
+17 initial buys, keeping an expiring Even Steven. In B, counting saves turns +2.53 into
+−0.26 points this ante there and +0.79 into −1.04 at a4-r8. In A both gains survive
+counting saves. Even this correction leaves a fixed shopping plan that can sell Mr. Bones
+after a round used him up (a4-r8, B cap trial 15).
+
+Bootstraps on 15's three risky ties read +1.10 then +2.20 points this ante, zero gain through
+both. The judge spends from a separate balance, so scoring misses the shopping cost
+(`Judge::run_for`, card.lua `Card:calculate_joker`). Excluding 15 leaves +1.34 then +0.94
+through both. Ignoring spending favours rerolling where lower cash should cost it points
+with either money joker. Balances can cross. No skips, packs or consumable buys
+ahead, new joker stickers or editions, or value beyond the horizon. The judge shares the engine
+and simulated player with the advice. No run win rate measured. Scripts, per-screen and seed results
+and traces in private `reviews/risky-shop-2026-12-28/`.
