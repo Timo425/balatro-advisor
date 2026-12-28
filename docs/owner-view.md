@@ -178,6 +178,12 @@ said. `tools/status.py` reads the ratings below; CLAUDE.md says when to read thi
 - **2026-12-27** Asked how small a chance through the ante counts as "no real chance" for a skip,
   1% (the page) or 3% (the bot), with 3% for both recommended: "I don't fully understand the open
   question. seems you and every AI is suggesting 3% so go both for a follow-up".
+- **2026-12-28** On which decks the advisor and its benchmark are for: "i remember it being more from moving to all decks and not
+  being anaglyph specific"; "this advisor should be for all decks at gold stake so it would make sense to focus just on that, even
+  though i did keep playing on anaglyph just to grind out some more gold stickers". On the order: "yes, all decks ahead of the
+  anaglyph cards". On keeping some seeds unread: "not looking might mean we have less of an idea why sometimes the result seems to
+  worsen". On README: "not just latest benchmark but some kind of longer visualization, in a visually nice way?"; "lets ensure this
+  doesnt fall between the cracks".
 
 ## Each gap's impact
 

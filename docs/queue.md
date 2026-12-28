@@ -280,6 +280,42 @@ Worth: in the three Gold batches 5 of 64 lost runs ended at Violet Vessel (six t
 
 Done = the bot rerolls the boss when the advice says to, and an LLM player can.
 
+## Every deck: the advice reads its rules, and the bot plays it
+
+Where: local (short bot runs on each deck; step 1 is the Lua and the code, and runs anywhere)
+
+_Asked for by the owner 2026-12-23. On 2026-12-28: "this advisor should be for all decks at gold stake so it would make sense to focus just on that", and "yes, all decks ahead of the anaglyph cards", which replaces their earlier wish to finish Anaglyph Deck's own gaps first. A direction check may move it, but not behind a card that matters on Anaglyph Deck alone._
+
+_In play: on any of the game's 15 decks the advice counts what that deck does, or says what it leaves out._
+
+Worth: nothing on the runs saved so far, all on Anaglyph Deck. Which decks the advice reads right isn't known.
+
+What there is: `tools/botrun.py --deck <NAME> --stake <NAME>` starts any deck; `--bench` is fixed to Anaglyph Deck at Gold Stake. What a deck changes at the start should come with the save: not checked. In the code already: Plasma Deck's balance and bigger blinds (`ante_scaling`), Green Deck's money (`no_interest`; its own card), Ghost Deck's Spectral cards in the shop (`spectral_rate`).
+
+Some of the long run's yardsticks were made on Anaglyph Deck (effect on a pick not measured). Plasma first: jokers on offer are compared with a typical find of ×1.25 Mult (`value.rs` `stand_in`), but Plasma averages chips and Mult first, so there it is about ×1.04 at 200 chips × 20 Mult and ×1.44 at 100 × 400. Then Black and Painted Deck's slots against `ANTE8_SLOTS` (from boards of 5-6 slots).
+
+1. A table in docs/design.md, a row per deck: what it does (game.lua `P_CENTERS` `b_*`, back.lua `Back:apply_to_run`, `Back:trigger_effect`, any other place that names a deck), whether and where the advice reads each rule, and which yardsticks don't fit it. Look past the start too: what the projected shops and later antes assume (no face cards, Checkered Deck's two suits, Erratic Deck's random ranks).
+2. One native bot run per deck at Gold Stake, the same seed: it starts, ends without an error, and its plays score what the advice showed. About 15 runs of 15-20 minutes, in parts of 50 minutes, or on Colab.
+3. Fix what steps 1 and 2 find, the largest first, by docs/workflow.md; what is left shows as `not modelled` in text and JSON.
+4. **The benchmark becomes all decks at Gold Stake** (the owner, 2026-12-28), once steps 1-3 are done, so a missing rule doesn't read as bad play:
+   - 15 decks x 3 fixed seeds, BAVALL01-45 in the game's deck order (01-03 the first deck), the same 45 each batch. All of them are open to study;
+     none is held back, as 15 sealed runs couldn't tell tuning to the seeds from luck.
+   - The deck comes from the seed in `--bench`, `tools/bench_split.py`, `tools/bench_data.py`, `tools/status.py --bench`, `tools/botcheck.py --reanalyse`, the dashboard and
+     `tools/bench_image.py`; its rows never mix with BAVANG01-25's. Update "What a full batch teaches" in docs/development.md, the bench paragraph in docs/design.md and the vault note.
+   - Read it whole: what ended the runs, counted across decks, the commonest causes first. Three runs say nothing about one deck's strength, and one
+     seed's better or worse end is no evidence.
+   - The first batch is the new baseline: about 23 Colab units (from 13 for 25 runs). The owner says go. BAVANG01-25 on Anaglyph Deck
+     then retires without a last batch: 14 other decks change too much for it to say what the new seeds changed. Its rows stay.
+5. **README shows the progress over time** (the owner, 2026-12-28: "not just latest benchmark but some kind of longer visualization, in a visually nice way"),
+   in the same commit as the first BAVALL batch's results: a panel in `tools/bench_image.py`'s picture, in its look, drawn from every full bot batch
+   (`tools/status.py --bench` reads them). Mean ante by date with its uncertainty, wins in gold, one line per seed set with a gap between sets, never joined. The BAVANG
+   line starts it. Batches with a known bot fault are marked, not dropped. Each later batch adds its point by itself, and `status.py` already says when README lacks one.
+   Look at it drawn, and have someone who hasn't seen it say what it tells them.
+
+Not in this card: the Challenge Decks, and other stakes ("The bot at Red Deck White Stake, against balatro-engine-sim").
+
+Done = the table, a clean run on each deck, each missing rule fixed or shown as `not modelled`, README saying which decks were checked, the first BAVALL batch played, and its results and the progress panel in README. If the batch still waits for the owner's go, steps 4 and 5 stay here as the card.
+
 ## Skip-or-play's kept Double Tags: the later tag valued at its ante, its chance from the advice's own verdicts (gap 21)
 
 Where: any (the owner's saved blind selects)
@@ -323,31 +359,6 @@ Worth: (b): about 12 shops in 7 of the 412d099 batch's runs, 7 of the owner's in
 - (f) The long run plans no later skip (but `kept`), on a deck where the bot skipped 3.7 times a run (gap 39 (i) and (ii)). First find where it could turn a pick.
 
 Test level 1: every moved verdict explained. Done = (b) counted, (e) and (f) measured, and gap 21 holds a short list "Anaglyph Deck: what is counted, what isn't".
-
-## Every deck: the advice reads its rules, and the bot plays it
-
-Where: local (short bot runs on each deck; step 1 is the Lua and the code, and runs anywhere)
-
-After: Anaglyph Deck: the rest of what its tags do (gap 21, gap 39 (a5))
-
-_Asked for by the owner 2026-12-23 ("i think we should have a card and modifications to play on any pack or whatever these are called"). A direction check may move it by its worth, but Anaglyph Deck's own gaps stay ahead of it ("if we dilute it to all kinds of decks [...] im much less likely to notice such gaps later")._
-
-_In play: on any of the game's 15 decks the advice counts what that deck does, or says what it leaves out._
-
-Worth: nothing on the runs saved so far, all on Anaglyph Deck. Which decks the advice reads right isn't known.
-
-What there is: `tools/botrun.py --deck <NAME> --stake <NAME>` starts any deck; `--bench` is fixed to Anaglyph Deck at Gold Stake. What a deck changes at the start should come with the save: not checked. In the code already: Plasma Deck's balance and bigger blinds (`ante_scaling`), Green Deck's money (`no_interest`; its own card), Ghost Deck's Spectral cards in the shop (`spectral_rate`).
-
-Some of the long run's yardsticks were made on Anaglyph Deck (effect on a pick not measured). Plasma first: jokers on offer are compared with a typical find of ×1.25 Mult (`value.rs` `stand_in`), but Plasma averages chips and Mult first, so there it is about ×1.04 at 200 chips × 20 Mult and ×1.44 at 100 × 400. Then Black and Painted Deck's slots against `ANTE8_SLOTS` (from boards of 5-6 slots).
-
-1. A table in docs/design.md, a row per deck: what it does (game.lua `P_CENTERS` `b_*`, back.lua `Back:apply_to_run`, `Back:trigger_effect`, any other place that names a deck), whether and where the advice reads each rule, and which yardsticks don't fit it. Look past the start too: what the projected shops and later antes assume (no face cards, Checkered Deck's two suits, Erratic Deck's random ranks).
-2. One native bot run per deck at Gold Stake, the same seed: it starts, ends without an error, and its plays score what the advice showed. About 15 runs of 15-20 minutes, in parts of 50 minutes, or on Colab.
-3. Fix what steps 1 and 2 find, the largest first, by docs/workflow.md; what is left shows as `not modelled` in text and JSON.
-4. `--bench --deck <NAME>`, labelled so its rows never mix with Anaglyph Deck's in `tools/status.py --bench`, and `tools/bench_image.py` naming the deck. Whole batches on another deck are the owner's call (about 5 hours and 13 Colab units each). Suggested, not decided: BAVANG01-25 stays the measure over time, and a second series plays the 15 decks on 2 new seeds each (named before the first run, never tuned on), each run lost by Ante 2 read for a misread rule, a risk it showed, or bad luck.
-
-Not in this card: the Challenge Decks, and other stakes ("The bot at Red Deck White Stake, against balatro-engine-sim").
-
-Done = the table, a clean run on each deck, each missing rule fixed or shown as `not modelled`, and README saying which decks were checked.
 
 ## What's left of gap 7
 

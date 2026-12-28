@@ -29,6 +29,11 @@ takes under an hour: no code, and no new card except for an open gap that has no
      (as 1c91aa0 did). That calls for a new batch by judgement, read as a new baseline.
    - Play a batch on the owner's request and follow “What a full batch teaches” in [development.md](development.md).
    - No new batch: a row "no rerun" in the note, with the seeds read, how many changed and why.
+   - Once the all-decks benchmark has its first batch (the queue's "Every deck" card), it is the one read here. A batch is only recommended;
+     the owner says go. Recommend 45 new seeds (BAVALL46-90, and so on) instead of the same ones when the causes the last batch showed are fixed, or
+     after a couple of rounds of fixes on the same seeds. The first batch on new seeds
+     plays the same commit as the last one on the old. If it does clearly worse, the fixes were tuned to the old seeds or the new ones are harder: an old commit
+     played on the new seeds tells which.
 3. **The timing ceiling** (`tools/timing-states.txt`): each group's newest total on the main PC, from the
    commits since the last check (`git log -i --grep=timing`) that name its hostname; with none, one
    `tools/timing.py --new <main's release build>` (5 minutes). A total inside the ceiling counts at any
