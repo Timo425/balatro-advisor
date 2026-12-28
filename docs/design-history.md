@@ -2930,12 +2930,16 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   **Other places it could come from, not a full list:**
   - *Hermits passed.* The bot's packs showed 6 and it took 2 (56b00e3: 5 of 7; the owner 7 of 7;
     supporting shop/pack scripts count 32 owner runs, including S1XKN84L which reached Ante 4 without a
-    saved Ante 4 shop). Today's advice still puts another card first in all four it passed (BAVANG07 and
-    BAVANG19 a3-r6 at $30 and $28, BAVANG13 a2-r2, BAVANG09 a3-r7): $52 between them, $2.6 a run, though
-    three of the four ($44 of $52) come in Ante 3 after most of the gap already opened in Ante 2. On the
-    owner's 7 it takes 6. Whether those picks are wrong isn't judged. The bot also opened fewer Arcana
-    Packs, 0.9 a run against 2.0; at the money it had, the owner's rates give as many (14 against 14.1),
-    though at $20-29 it opened one on 2 of 6 visits, the owner on 21 of 27.
+    saved Ante 4 shop). Today's advice (69fb3b5) still puts another card first on the three single-pick
+    packs (BAVANG07 and BAVANG19 a3-r6 at $30 and $28, BAVANG13 a2-r2) and on BAVANG09 a3-r7's first
+    Mega Arcana pick (`022-pack.jkr`, 2 picks left, taking Justice while leaving The Hermit; the actual
+    refusal was `023-pack.jkr`, where 412d099's advice picked Death over The Hermit and 69fb3b5 wasn't
+    re-run): $52 between them, $2.6 a run, though three of the four ($44 of $52) come in Ante 3 after
+    most of the gap already opened in Ante 2. On the owner's 7 it takes 6. Whether those picks are wrong
+    isn't judged. The bot also opened fewer Arcana Packs, 0.9 a run against 2.0; at the money it had, the
+    owner's rates give 15.6 visits with an opening against the bot's 14 (54 of 108 owner visits once two
+    free $0 packs are counted; `vis.py` reported 52 and 14.1 by checking paid spending only), and at
+    $20-29 it opened one on 2 of 6 visits, the owner on 21 of 27.
   - *Boards with a rental.* At Ante 4's first shop the gap is −16.4 [−30, −3] with a rental held (13
     runs against 18) and −3.7 [−15, 7] with none (7 against 13); 56b00e3 −21.9 and +2.8. The rental vs
     no-rental gap difference is −12.6 [−30.0, +4.2] on 412d099 (not told apart from zero) and −24.8
