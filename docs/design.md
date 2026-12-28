@@ -1137,12 +1137,12 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      Heuristic: on your board as it is, as if taken now; the chances are the owner's skips, not the advice's
      own verdicts ahead; the kept copies count in playing's By Ante 8 alone, while the skip side's money
      counts in the chances too (how much that leaves out isn't measured); a kept money tag is read with nothing spent in between. On 51 of the owner's
-     blind selects with a Double the advice agrees with 20 of 21 skips and 15 of 30 plays; no judge reads
-     skip verdicts (gap 39). Fixtures: `skip_or_play_double_tag_charm_before_investment`,
+     blind selects with a Double the advice agrees with 20 of 21 skips and 15 of 30 plays. The paired pilot
+     (gap 39) leaves the value of keeping a Double open. Fixtures: `skip_or_play_double_tag_charm_before_investment`,
      `skip_or_play_double_tags_copy_garbage`, `skip_or_play_double_tags_kept_economy_plays`,
      `skip_or_play_this_ante_lost_both_ways_plays`. Left: the kept tag valued at the ante it would come, its
      chance from the advice's own verdicts; a Double Tag on offer (it copies any tag but a Double).
-   - *Tags that make a joker* ([H99](design-history.md#h99)): each Rare or Uncommon Tag makes one, the edition
+   - *Tags that make a joker* ([H99](design-history.md#h99), [H130](design-history.md#h130)): each Rare or Uncommon Tag makes one, the edition
      tags' editions go on those first, then on the pool's own (UI_definitions.lua `create_card_for_shop`); one
      shop makes a card for each slot (`made_in_one_shop`). By Ante 8 a skip is worth the jokers made with its
      tag over those made without (`jokers_long`), with the stickers the stake gives them (`sticker_mix`). On a
@@ -1520,9 +1520,23 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
 
    On 75 of the owner's blind selects with a valued tag (2026-12-04) the advice was against their choice on 13,
    all where they played, with it on 37, close on the rest. Run again on another seed 17 verdicts change, none from
-   play to skip: a seed moves the lead by more than its stated error says (1.0-1.2 of it at the median, 0.67 if it were right). **No judge reads skip verdicts**, so which side
-   is right isn't known; one would play both sides on through the next ante's boss, its shops bought by the
-   advice, on the same seeds. A skipped blind's shop is charged about 1% of playing's value and turns out to be worth more, but the
+   play to skip: a seed moves the lead by more than its stated error says (1.0-1.2 of it at the median, 0.67 if it were right).
+   In a different sample two unchanged Gold skips moved all the way to play over five
+   advisor seeds (BAVANG06 and 08, Ante 1 Small). Most of the spread came from this ante.
+
+   **Early edition tags** ([H130](design-history.md#h130)). Of eight Gold skips that became
+   close, five stayed close over five advisor seeds, three also said play. Six leaned skip on
+   seed 42, only three at their median lead. The bot would play all eight on every reading.
+   The reverse change (BAVANG18) always leaned skip but only twice clearly.
+   On the same build from the same saves, all eight known benchmark survivors and two
+   fresh close calls survived either way through the following ante's boss. Skipping left
+   higher simulated scores on six of the eight and less cash on four. One boss further,
+   the four preselected pairs still survived both ways. Extending the rest later found
+   one loss after playing (04) and none after skipping. That settles this opening under
+   this policy through that boss. The small pilot cannot settle win rate or separate the
+   joker's value from the shops and later choices. A general judge is still missing.
+
+   A skipped blind's shop is charged about 1% of playing's value and turns out to be worth more, but the
    chance through the next boss reads low by about as much after a skip whose tag has paid, and the runs beat the number shown by the
    same amount after either: no verdict is shown wrong. After three skips in a row the advice says skip more often, not less,
    though skipping both blinds of a late ante seems to cost the board growth ([H125](design-history.md#h125)). The bot following the verdicts did no better or worse than playing every blind, as far as 25 seeds can

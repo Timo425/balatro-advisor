@@ -54,6 +54,8 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
   - [H16](#h16) 2026-10-24 (gap 17): over-buying on the owner's runs: not shown,
     and reopened when the bot's rent turned up (H26).
 - *Shop ranking, skip-or-play and packs:*
+  - [H130](#h130) 2026-12-27 (gaps 21, 39): early edition tags played both ways. No losses through
+    the following ante's boss. One boss further, only 04's play branch lost. Cash and strength mixed.
   - [H129](#h129) 2026-12-26 (gap 39): a skip with no chance of its own through the ante is never better, a lead
     resting on three wins in the rounds reads close, and the bot reads a lost ante once more on 300 rounds.
   - [H126](#h126) 2026-12-25 (gap 39): with a Juggle Tag on offer, skipping the Big Blind too is a line of its own,
@@ -5105,3 +5107,261 @@ reopen it in design.md.
   would replace the boss that loses it (a0426c9); and why it is play where the skip's value is ahead.
   Not shown: that the moved verdicts win more; nothing judges skip verdicts.
   Scripts and printouts: the fixtures repo's `patches/gap39-three-wins-2026-12-26/`.
+
+### H130
+
+- **Measured 2026-12-27–28, no policy change** (gaps 21, 39). **One play branch lost
+  in the longer follow-up.** All ten close calls survived both ways through the following
+  ante's boss. On BAVANG04, the play branch lost on the first blind after that
+  checkpoint. The skip branch cleared another boss. These few starts cannot tell us
+  which choice wins more runs.
+
+  **What changed in the benchmark.** Gold Stake, Anaglyph Deck, `bench-gold-412d099` and
+  `bench-gold-e5a7232`. `bench_data.py`'s `machine_records` and `select_series` give 25 finished
+  runs apiece, including 412d099's local BAVANG22-6 replay. Of 60 edition offers each, 51 shared
+  seed, ante, blind and tag. Only 18 on 14 seeds also matched the entire blind-select gamestate
+  ignoring `id`. The advisor's save reads agreed apart from snapshot metadata, as did the saved
+  random streams. Eight skips became close and were played. Five runs ended earlier
+  (03 Ante 8 → 4, 04 8 → 3, 06 win → 5, 19 7 → 6, 24 8 → 5), two later (05 5 → 8,
+  25 6 → 7) and one level (22 6 → 6). All sixteen runs beat the following ante's boss.
+  BAVANG18 went the opposite way and finished three antes later (4 → 7). The builds and
+  later choices varied too. Those endings cannot measure the first action.
+
+  Old and new are skip's percentage lead over play at advisor seed 42. The last column gives
+  the calls on 378ffc7 at seeds 42–46, 100 rounds, `--bot` (S skip, C close, P play).
+  Its first reading reproduced the new values and errors. BAVANG numbers, ante and blind.
+
+  | Select | Tag | Old | New | Verdict change | Five readings |
+  |---|---|---:|---:|---|---|
+  | 03-1S | Foil | +8.91 | +1.02 | S → C | CCPPP |
+  | 04-1B | Polychrome | +8.80 | -1.18 | S → C | CCCCC |
+  | 05-1S | Holo | +14.22 | +5.28 | S → C | CCCCC |
+  | 06-1S | Foil | +14.16 | +6.88 | S → S | SSCPP |
+  | 06-2B | Foil | +13.06 | -2.31 | S → C | CCCCC |
+  | 06-2S | Negative | +28.45 | +10.19 | S → S | SSSSS |
+  | 08-1B | Holo | -23.47 | -33.66 | P → P | PPPPP |
+  | 08-1S | Holo | +15.05 | +7.49 | S → S | SSCPP |
+  | 12-1B | Foil | +0.64 | -6.75 | C → C | CPPPP |
+  | 13-1S | Polychrome | +18.99 | +7.87 | S → S | SCCCC |
+  | 18-2S | Holo | -3.86 | +3.75 | P → S | SCCCS |
+  | 19-1S | Holo | +9.29 | +2.85 | S → C | CCPCP |
+  | 21-1B | Foil | +2.36 | -4.46 | C → C | CPPPP |
+  | 21-2S | Holo | +11.66 | +8.02 | S → S | SSSSS |
+  | 22-1S | Foil | +13.24 | +4.71 | S → C | CCCCC |
+  | 23-1S | Foil | +5.51 | -1.96 | C → C | CCPPP |
+  | 24-1S | Foil | +8.87 | +0.97 | S → C | CCPPP |
+  | 25-1B | Foil | +11.54 | +0.13 | S → C | CCCCC |
+
+  **How much is a tie?** Both builds require a lead above the square root of
+  (3% of the larger value)² + (twice the reported error)². No survival floor bound here.
+  At seed 42 six new closes leaned skip. Only 04 and 06 Big leaned play. The 3% alone ties six,
+  the error alone seven (except 06 Big). Only 05 and 22 clear 3%, both for skipping.
+  Five stay close on all five readings, the others sometimes say play. Only 06 Big keeps
+  the same raw leader throughout. The bot would play all 40 times.
+
+  Taking each call's median lead across seeds, only 05 (+0.88%), 22 (+0.19%) and
+  25 (+0.13%) lean skip. On 03, 19 and 24 only seed 42 favours skipping. It gives a
+  higher lead than the median on all five opening Smalls among the eight. They start
+  with $4 and no jokers or tags. Two face The Hook, two The Manacle. Their estimates
+  can move together when the advisor seed changes. These five readings don't establish
+  a systematic bias in seed 42 or tell us how the old build would vary.
+
+  Even unchanged skips can turn to play (06 and 08 Ante 1 Small). On those two the
+  standard deviation of the log value ratio is about 7.7%, mostly in this ante's
+  factor, beside a reported error about 1.2% of the higher value. This shows
+  sensitivity. Five readings cannot calibrate the error. 18 always leans skip but
+  only two readings call it. These are repeated measurements on the same games.
+
+  **Which part moved?** Divide skip by play in `shop_measure`. On the eight, the median
+  lead fell from 10.4% to 1.0%. In 100 × the change in log ratio, the contribution from
+  √(By Ante 8) ranged from −16.20 to −7.17, against −1.19 to +0.34 through this ante,
+  0.01 to 1.22 for the next boss's chance and −0.54 to +0.36 from √(strength there).
+  Restoring just the old long ratio with new errors fixed gives eight skips. On 18 the
+  contributions in that order were +5.68, 0, +1.04 and +0.90. Swapping the long ratio
+  alone in either direction there gives close. This is arithmetic on the saved answers.
+  Applying the same seed-42 correction factor to the other four readings, 03 and 24
+  remain close on all four, 19 on two. This arithmetic gives eight restored skips only on 42.
+
+  **What H99 changed.** Replayed the same e5a7232 saves on 2490c43 (the parent)
+  and 69fb3b5. All eight were skip immediately before, seven close and 06 Big play
+  immediately after. 18 went play → close. Only later did 06 Big settle at close and
+  18 reach skip. Neither final verdict follows from H99 alone.
+
+  In scratch builds I turned off only the sticker mix for jokers made by tags, including
+  those a kept Double might copy. At H99 this alone restored just 25 to skip among the
+  eight (06 Big became close). At 378ffc7 it restores 05, 19 and 25. On 22 the
+  sticker-free lead of 0.0554 still falls short of the 0.0602 margin. Stickers lower
+  the skip/play ratio on all 18 at 378ffc7, even on 18 Small (1.0662 → 1.0375).
+  This comparison changes the long terms and can change the error. The two survival
+  factors and next-boss strength stayed fixed.
+
+  A separate trace at H99 without that mix reproduced the parent's skip By Ante 8
+  on all nine changes with the old formula. It multiplied the edition into the pool
+  joker's value **after** taking the better of keeping and selling later. H99 applies it
+  to the joker first, then compares selling. That order accounts for the fall without
+  stickers on the seven single tags with none held (03, 1.328 → 1.212). On 06 Big
+  it gives 1.507 → 1.353, then valuing the extra joker beside the held Negatives
+  gives 1.160. On 18, applying both editions to a single pool draw with a typical
+  second joker still gives 1.066. Valuing **two** pool draws, each against leaving
+  it, gives 1.278. With stickers 1.193. Playing's long term also moved (1.094 on
+  the parent, 1.100 at H99). These are changes to the estimates, not evidence that
+  either treatment plays better.
+
+  Gap 27 is distinct. By Ante 8 the model weighs all three sticker types for a tag
+  joker. Ordinary finds in the shop walks never lock eternal slots, perish or pay rent.
+  In the first shops gained by playing the eight, four of 12 paid joker offers
+  were eternal, four perishable (one eternal also rented). Real tags carry stickers too
+  (`common_events.lua` `create_card`, `tag.lua` `Tag:apply_to_run`). Both walks see
+  finds. The net bias from those missing stickers wasn't measured.
+
+  **What the next boss is missing (39 a2).** In `advise.rs` the tag joker itself enters neither
+  the next boss's chance nor its strength. Both sides start those shop walks on the original
+  row, so its slot and rent are absent too. The tag can still count through this ante and by
+  Ante 8. Holding all else including absolute error fixed, the eight need 4.7–20.0% extra
+  relative strength to call skip (solve the same tie test after multiplying skip value by
+  √strength). How much the missing joker would add remains unknown.
+  The old (a2) patch predates edition tags.
+  The actual shop gives the joker a `next_strength` (03's Foil Ride the Bus ×2.93
+  alone). That is conditional on seeing that shop and giving up the alternative there. Applying it
+  at the blind select would give the skip advance knowledge and ignore what play buys.
+
+  **Playing both ways (39 l).** Fixed before playing out the branches, all eight changes to
+  close, 18 separately and two fresh close calls. The ten eligible vanilla saves lacked Steamodded's
+  hand limits. Loading 2BTAA2XK failed. Used the planned fallback, the first two close edition
+  offers at the opening Small in EDTEST01–37, without looking ahead. Neither had
+  the Double we sought in one owner save. Only the reverse control had one.
+  The BAVANG endings were known when choosing the sample. The EDTEST outcomes were
+  unseen. We followed 03, 05 and 22 (earlier, later, level) and the first fresh case
+  one boss further.
+
+  Native Profile 3, 378ffc7, same save reloaded per arm (e5a7232 for BAVANG), same seeded game,
+  advisor seed 42 and 100 rounds without a time or work budget. Saved random streams
+  matched at load. Advisor inputs matched after ignoring snapshot metadata, set order
+  and `c_base` in `used_jokers` (added on all 22 loads). The first advice matched
+  the probe on each original save. Forced only the first verdict in `botrun.blind_select`, checked
+  the action, blind status and tag counts, then let the bot play hands, cash out, shop,
+  open packs and choose later skips. Same policy throughout. Later draws, shops and choices
+  can diverge as a result. No refused calls. Only 19 logged advice it couldn't follow, on
+  both paths (held Empress in open packs, three entries each).
+
+  At entry to the shop after the **following ante's boss**, before spending. P then S.
+  Reach is simulated mean score divided by the upcoming Small's target. Rounds stop on
+  winning, so overkill counts and two boards with very different reach can both win every
+  simulation. The first cash column shows what playing had at the shop it gained.
+  E eternal, R rental, P perishable on the free joker. All listed jokers were bought except
+  the second on 18. Differences (Δ) are skip minus play, calculated before rounding.
+
+  | Select | First cash if played | Free joker if skipped | Cash P / S | Reach P / S | Δ cash | Δ reach |
+  |---|---:|---|---:|---:|---:|---:|
+  | 03-1S | $7 | Foil Ride the Bus E | 2 / 3 | 1.476 / 2.692 | +1 | +1.2163 |
+  | 04-1B | $10 | Polychrome Burglar ER | 6 / 6 | 0.947 / 1.964 | 0 | +1.0171 |
+  | 05-1S | $6 | Holographic Egg | 14 / 8 | 1.201 / 1.348 | -6 | +0.1478 |
+  | 06-2B | $15 | Foil Walkie Talkie | 67 / 73 | 1.525 / 1.188 | +6 | -0.3369 |
+  | 18-2S | $31 | Holographic Swashbuckler E and Showman P | 63 / 23 | 1.317 / 1.318 | -40 | +0.0003 |
+  | 19-1S | $7 | Holographic Egg P | 9 / 24 | 1.267 / 1.255 | +15 | -0.0124 |
+  | 22-1S | $6 | Foil Splash E | 7 / 2 | 1.621 / 2.624 | -5 | +1.0033 |
+  | 24-1S | $7 | Foil Photograph E | 36 / 5 | 1.472 / 1.730 | -31 | +0.2587 |
+  | 25-1B | $7 | Foil Even Steven RP | 12 / 2 | 1.542 / 1.774 | -10 | +0.2320 |
+  | EDTEST18-1S | $6 | Foil Misprint E | 11 / 32 | 1.316 / 1.485 | +21 | +0.1695 |
+  | EDTEST37-1S | $6 | Holographic Half Joker | 69 / 72 | 1.127 / 1.234 | +3 | +0.1071 |
+
+  **What playing bought.** The extra shop in all eight Small Blind pairs offered
+  the eventual tag joker for money without the edition. At the checkpoint both sides
+  held that kind of joker on 04, 06, 18, 24 and both EDTEST starts. Packs below are
+  packs bought through that boss, excluding those from tags. Later skips are those
+  before the checkpoint, excluding the forced one. A dash means none.
+
+  | Select | Extra shop if played (pack picks in brackets) | Packs P / S | Later skips P / S |
+  |---|---|---:|---|
+  | 03 | [Ramen], Odd Todd | 2 / 2 | – / – |
+  | 04 | Grabber | 1 / 2 | – / Holographic |
+  | 05 | [Green Joker] | 2 / 2 | – / – |
+  | 06 | Negative Mail-In Rebate and Negative Clever Joker | 2 / 1 | – / Skip Tag |
+  | 18 | [Familiar], [Uranus] | 7 / 4 | – / – |
+  | 19 | [Foil Erosion] | 2 / 1 | Charm / Charm |
+  | 22 | [Turtle Bean] | 4 / 1 | Buffoon / Buffoon |
+  | 24 | Gluttonous Joker | 2 / 3 | Economy / – |
+  | 25 | [Even Steven], Judgement | 3 / 0 | – / Rare |
+  | EDTEST18 | Misprint | 4 / 3 | – / – |
+  | EDTEST37 | Half Joker | 3 / 3 | Investment / Investment |
+
+  06 held two Negative Tags. Playing delivered them before the boss. Skipping filled the
+  first shop after it with their two jokers and delayed the Foil until the next shop.
+  On 18 a Double gave two Holographics. Playing kept that Double. On 24 playing went on to
+  double $16 twice with Economy, skipping didn't. The $31 difference includes that later
+  choice. The pair measures the whole path under this bot, not the edition alone.
+
+  **How much repeated?** At this checkpoint all eight play branches matched e5a7232
+  on money and joker keys. Six matched the full gamestate apart from IDs (06 and 22
+  differed). Only 25's skip branch matched 412d099's gamestate that closely. These
+  are eight comparisons on familiar starts, with only two new starts to test them on.
+
+  **Losses and uncertainty.** Zero losses on either side of the eight, both fresh cases
+  and the reverse control through the following ante's boss. Zero in all four planned
+  extensions too. Only the two fresh starts were unseen. Even treating them as
+  independent draws from one population, zero discordant results in two still allows
+  up to 78% discordance (one-sided exact 95% upper limit, 1 − 0.05^(1/2)). Either
+  side could benefit. The eight familiar seeds cannot tighten that bound.
+
+  Skip minus play on the eight, mean and descriptive 95% percentile ranges resampling
+  whole game seeds (50,000 draws, RNG seed 378). Cash −$3.75 [−13, +4.38], reach +0.44
+  [+0.09, +0.81], six higher, two lower. Omitting 24 alone takes cash to +$0.14.
+  The two fresh differences were +$21 and +$3, +0.17 and +0.11. On 18 cash fell $40
+  with reach nearly level. As a cross-check after seeing the results, against the new
+  ante's actual boss on the same boards, seven of eight reach differences were positive,
+  including 19 by just 0.003. 06 was lower by 0.48. None of these ranges includes
+  simulation or model error. The mean lead on that boss drops to +0.27. On 18 the
+  near tie on the Small hides a +0.58 lead against The Wall.
+
+  **Beyond overkill?** In those same simulations before buying, skipping won all
+  100 rounds against the upcoming Small on each of the ten close calls. Playing
+  fell short on 04 (41 wins), 24 (99), EDTEST18 (94) and EDTEST37 (88). Against
+  the new ante's boss, skip had more simulated wins on six of the eight and both
+  fresh starts. 22 tied. On 06 it fell from 96 wins to zero. On 04 it rose from
+  zero to 100. These test the board as it stood. The bot could still shop before
+  facing those blinds. For example, 05 played through The Fish despite 16 wins in
+  100 here. Six of eight pairs had 100 wins both ways on the Small, so that measure
+  often compares only how far the winning hand overshoots.
+
+  **One boss further.** The four preselected pairs all survived both ways.
+  Reach switched from favouring skip to favouring play on 05 and EDTEST18.
+  Review flagged that 04 in e5a7232 lost on the very next blind after the first
+  checkpoint. On 2026-12-28 I therefore extended **every remaining pair** to the same
+  horizon, separately from the original four. Both sides resumed the unspent shops
+  on 378ffc7. The visible states apart from IDs, saved random streams and first shop
+  round estimates matched. The same input comparison passed (`c_base` added on 11
+  of 14 reloads). A driver error stopped the first 04 skip continuation before the
+  blind. The restart used the same saved shop. No loss was discarded.
+
+  | Select | Extension | Cash P / S | Reach P / S | Δ cash | Δ reach |
+  |---|---|---:|---:|---:|---:|
+  | 03-1S | Planned | -3 / -3 | 1.182 / 1.424 | 0 | +0.242 |
+  | 04-1B | Later | lost / 5 | lost / 1.457 | – | – |
+  | 05-1S | Planned | 4 / 23 | 1.444 / 1.289 | +19 | -0.155 |
+  | 06-2B | Later | 75 / 34 | 0.375 / 1.340 | -41 | +0.965 |
+  | 18-2S | Later | 20 / 8 | 1.426 / 1.521 | -12 | +0.095 |
+  | 19-1S | Later | 26 / 43 | 1.145 / 1.311 | +17 | +0.166 |
+  | 22-1S | Planned | 14 / 12 | 1.394 / 1.565 | -2 | +0.171 |
+  | 24-1S | Later | 45 / 9 | 1.364 / 1.333 | -36 | -0.031 |
+  | 25-1B | Later | 20 / 4 | 1.776 / 1.376 | -16 | -0.400 |
+  | EDTEST18-1S | Planned | 34 / 43 | 1.401 / 1.209 | +9 | -0.192 |
+  | EDTEST37-1S | Later | 68 / 88 | 1.227 / 1.263 | +20 | +0.036 |
+
+  04's play branch lost on Ante 3 Small (2,390 of 3,200 chips). It had bought
+  Grabber in the extra shop and later bought a Burglar without an edition. The skip
+  path took the free Polychrome Burglar, skipped again for a Holographic Tag and
+  later for an Ethereal Tag, and beat The Eye. The split holds on this build and
+  seed. It cannot tell which purchase or later action mattered most.
+
+  On 06 the skip branch beat The Head despite zero simulated wins on
+  the board before shopping. It bought Smiley Face and Pareidolia there and
+  went into the fight with Popcorn and Blackboard among other changes. Both
+  sides survived. On 24 and 25 the later score comparison favoured playing.
+  Across the seven historical close pairs still alive both ways, five reach
+  leads reversed. Don't treat the surviving boards as a comparison of all eight.
+
+  The extended results are exploratory. Native pairs can measure these paths.
+  Judging a small win-rate change still needs many more independent starts
+  and a horizon with losses. The standing gap 39 (l) remains open.
+
+  Evidence and scripts in the private fixtures repo, `reviews/early-editions-2026-12-27/`.
