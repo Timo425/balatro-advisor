@@ -105,6 +105,8 @@ batch's commit, never from the shared checkout. `tools/colab_run.py` is the sing
 
 **What a full batch teaches, bot or LLM, is read by two chats.** Play a batch when the owner asks for one,
 with `tools/bench_split.py` (its docstring first); `tools/botrun.py --bench`, this PC alone, only when they ask for that.
+The main PC already backs up `~/.local/share/balatro-advisor/` (runs, reasons, leads) to its other disk, Proton Drive and
+Google Drive: vault `Linux/Linux Mint/proton-drive-sync.md`.
 
 1. The running chat answers single-run questions. Keep leads in
    `~/.local/share/balatro-advisor/split/<label>/leads.md` (create the folder for a direct run if needed),
