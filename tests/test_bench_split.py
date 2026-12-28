@@ -240,6 +240,18 @@ class Machines(unittest.TestCase):
         self.sp.again(["BAVANG01", "BAVANG02"], {"a": "none", "b": "none"})
         self.drained(t)
 
+    def test_this_pc_may_nap_once_every_machine_has_its_seed(self):
+        self.assertFalse(bs.settled(self.sp))  # none is rented yet
+        self.sp.s["colab"]["b"] = "none"
+        self.machine()  # in its setup
+        self.assertFalse(bs.settled(self.sp))
+        self.play()
+        self.assertTrue(bs.settled(self.sp))
+        self.sp.s["colab"]["b"] = "cpu"
+        self.assertFalse(bs.settled(self.sp))
+        self.sp.s["since"]["held b"] = bs.time.time() + 600  # Claude's plan has no room for a seed there
+        self.assertTrue(bs.settled(self.sp))
+
     def test_a_drained_machine_with_no_seed_yet_goes_at_once(self):
         self.machine()  # in its setup
         bs.drain(self.sp)

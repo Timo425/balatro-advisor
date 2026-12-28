@@ -11,6 +11,8 @@
     tools/bench_split.py --drain-colab            # the running batch's machines end their seed, then stop; this PC goes on
     tools/bench_split.py --overnight              # before this PC sleeps: the running batch's machines play the rest by themselves
                                                   # (2026-12-27: both were gone about 3 h into its sleep, and what they had finished with them)
+    tools/bench_split.py --settled                # exit 0: every machine has its seed, so this PC may nap. For the `nap-and-check` skill, which
+                                                  # wakes a sleeping PC every 2 hours: with cpu machines only, a v5e waits an hour
     tools/bench_split.py --stop-machines          # finished runs home, then every machine of a split stopped
 
 Run detached (it goes on for hours); the same command resumes a cut one: the seeds in play are found
@@ -100,7 +102,7 @@ V5E_AGAIN_S = 3600  # `auto`: none came, so no slot asks before this
 ASK_S = 20 * 60  # a v5e came 5 to 12 minutes after it was asked for (2026-12-22)
 SPEED = {"this PC": 1.4, "v5e": 2.8}  # over the high-RAM CPU machine's, by jobs a second on all cores (2026-12-18)
 NIGHT_S = 18 * 3600  # `--overnight`: a machine waits so long for this PC to come and get its runs
-LONELY_S = 3600  # e.g. this PC suspended: an idle v5e costs 3.43 units an hour
+LONELY_S = {"v5e": 3600, "cpu": 3 * 3600}  # e.g. this PC suspended: an idle v5e costs 3.43 units an hour, a cpu one 0.26, and it outlasts a 2-hour nap (`--settled`)
 TRIES = 3
 GONE_S = 15 * 60  # the model can't be reached: no seed is handed out for this long
 GONE_MAX = 8  # so many of those with no run home between: the batch stops
@@ -142,7 +144,7 @@ echo $? > {split}/$id.exit
 """
 
 LIFELINE = r'''#!/usr/bin/env python3
-# The machine gives itself back when nobody has asked it anything for {lonely} s and no run is in play
+# The machine gives itself back when nobody has asked it anything for LONELY_S and no run is in play
 import os, pathlib, time
 from google.colab import runtime
 split = pathlib.Path("/root/split")
@@ -151,7 +153,7 @@ while True:
     playing = [p for p in split.glob("*.pid") if not p.with_suffix(".exit").exists()]
     try: quiet = time.time() - (split / "contact").stat().st_mtime
     except OSError: quiet = 0
-    if not playing and quiet > float(os.environ.get("LONELY_S", "{lonely}")):
+    if not playing and quiet > float(os.environ["LONELY_S"]):
         print("lonely: giving the machine back", flush=True)
         runtime.unassign()
 '''
@@ -645,7 +647,7 @@ class Colab:
         self.lifeline()  # this PC can fall asleep during the setup too
 
     def lifeline(self):
-        self.ask("(setsid nohup python3 /root/lifeline.py > /root/lifeline.log 2>&1 < /dev/null &)")
+        self.ask(f"(LONELY_S={LONELY_S[self.m['kind']]} setsid nohup python3 /root/lifeline.py > /root/lifeline.log 2>&1 < /dev/null &)")
 
     def drop(self, why, stop=True):
         """The machine given back; its run, if one was on it, handed out again."""
@@ -946,7 +948,7 @@ def prepare(sp):
     for name, jkr in checks_from(all_runs()):
         shutil.copy2(jkr, root / "check" / f"{name}.jkr")
     (root / "check.py").write_text(CHECK_PY.replace("{timing}", " ".join(sorted(TIMING))))
-    (root / "lifeline.py").write_text(LIFELINE.replace("{lonely}", str(LONELY_S)))
+    (root / "lifeline.py").write_text(LIFELINE)
     short = f"git -C /root/balatro-advisor config core.abbrev {len(s['short'])}\n"
     (root / "setup.sh").write_text(cr.setup_script(s["commit"], clis).replace(
         "echo SETUP-DONE", short + "BALATRO_EXE=/root/game/Balatro.exe python3 /root/check.py /root/.cargo/bin/balatro-advisor /root/check || fail\necho SETUP-DONE"))
@@ -1006,6 +1008,18 @@ def status(sp):
             print(f"  machine {slot}: {m['session']} ({m['kind']}), {m['phase']}")
 
 
+def settled(sp):
+    """Nothing for this PC to do before a nap: every machine that may play has its seed (`--settled`)."""
+    s, waiting = sp.s, any(t["state"] == "waiting" for t in sp.s["tasks"])
+    for slot in SLOTS[1:]:
+        if s["machines"].get(slot):
+            if not sp.playing(slot):
+                return False
+        elif waiting and s["colab"].get(slot) != "none" and not s["since"].get("week") and s["since"].get(f"held {slot}", 0) < time.time():
+            return False  # one is to be rented yet
+    return True
+
+
 def drain(sp):
     """Asks the running batch to drain its machines: it looks for this file at every poll."""
     held = [f"{m['session']} ({'plays ' + t['seed'] if (t := sp.playing(slot)) else m['phase']})" for slot, m in sp.s["machines"].items() if m]
@@ -1048,6 +1062,7 @@ def main():
     p.add_argument("--claude-account", choices=cr.CLAUDE_ACCOUNTS, help="whose plan a Claude batch uses, from start to end (default: the calling chat's own; a chat can't name the other. main: ~/.claude-main; secondary: ~/.claude)")
     p.add_argument("--agent-thinking", default="high", choices=["low", "medium", "high", "xhigh", "max"])
     p.add_argument("--status", action="store_true")
+    p.add_argument("--settled", action="store_true", help="exit 0 when every Colab machine of the newest batch has its seed, 1 when one still needs this PC")
     p.add_argument("--drain-colab", action="store_true", help="the running batch's Colab machines end the seed they play and are stopped, none is rented again; this PC goes on. Nothing is restarted")
     p.add_argument("--overnight", action="store_true", help="before this PC sleeps: the running batch's Colab machines get the seeds left and play them by themselves; the runs come home once it is awake. Asked again, the seeds not begun are dealt anew. Nothing is restarted")
     p.add_argument("--stop-machines", action="store_true")
@@ -1055,6 +1070,8 @@ def main():
     p.add_argument("--dash-port", type=int, default=8765, help="preferred loopback dashboard port (busy: ephemeral fallback)")
     a = p.parse_args()
     known = [Split(f.parent.name) for f in sorted((DATA / "split").glob("*/state.json"), key=lambda f: f.stat().st_mtime)]
+    if a.settled:
+        sys.exit(0 if not known or settled(known[-1]) else 1)
     if a.status:
         for sp in known:
             status(sp)
