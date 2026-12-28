@@ -483,6 +483,25 @@ Done = that works, `cargo test` and clippy clean, the owner has tried it in a ru
 
 _Parked follow-ups ("Where it goes" above): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
 
+## The outside reviews still owed: four worth doing, one a chat
+
+Where: local (T3, for the second reviewer)
+
+_In play: nothing by itself. Later cards build on these verdicts, and only Claude, who wrote them, has read them._
+
+For a Codex or Gemini chat: it is one of the two reviewers itself and starts the other. A Claude chat passes this card over.
+
+Worth: each checks a verdict later cards rely on. None changed the advice. How often such a review overturns one: not measured.
+
+1. Take the first of these in the fixtures repo's `reviews/owed/` that nobody has claimed, and do it by the README there. Claim the review, as it says, not this card, so two chats can each do one:
+   - `later-7d01787-skipped-blinds-shop.md`
+   - `later-ad210a2-judge-past-the-next-ante.md`
+   - `later-ab51516-leaving-first-on-a-tie.md`
+   - `later-9cc64b4-wrong-boss-boards.md`
+2. Then take its line out here. The card stays for the next chat until the list is empty; the last one cuts it.
+
+The other files there wait until a card needs what they check. A file left there later that is worth doing gets a line here.
+
 ## Mr. Bones at Ante 8: the shop works out his save, then drops it
 
 Where: any (the state has to be built: none is saved)
