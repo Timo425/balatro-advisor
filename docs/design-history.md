@@ -88,8 +88,8 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
     Judgement's, a tag's) is read at its shop price, which ranks a Buffoon pack about 2% low; read
     right, a first pick you could buy changed on 2 bot shops, both ties: nothing built.
   - [H101](#h101) 2026-12-24 (gap 40): the bot is about $12 poorer than the owner by
-    Ante 4; measured by kind, the cause open (candidates: Hermits passed, boards with a rental, fewer
-    blinds played, spending at $10-19). Nothing built.
+    Ante 4 (most of it opened in Ante 2); measured by kind, the cause open (candidates: Hermits passed,
+    boards with a rental, spending at $10-19). Nothing built (put right 2026-12-28).
   - [H100](#h100) 2026-12-24 (gap 13): By Ante 8 read as the chance against the
     final bosses would move the pick in 10 of 71 shops at Antes 5-6 and win no more by its own reading
     (put right 2026-12-27: the first count read unfinished analyses). Nothing built.
@@ -2884,6 +2884,10 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   | Ante 3 | $17.4 (22) | $28.1 (37) | −10.6 ±7.5 |
   | Ante 4 | $20.2 (20) | $32.0 (31) | −11.7 ±9.6 |
 
+  Among runs that reach Ante 4 (20 bot, 31 owner), most of the gap opens in Ante 2: entering Ante 2
+  −2.4, change over Ante 2 −8.7 [−16.3, −1.9], change over Ante 3 −0.6 [−10.6, +9.1] (56b00e3: −8.7
+  then −4.0; without the two Hieroglyph runs, −6.7 in Ante 2 on both).
+
   By Ante 4 the bot has both taken in and spent less, income by more. Two of the owner's runs bought
   Hieroglyph and played an ante over, which swells both sides, so each figure with and without them
   (95% bootstrap over runs):
@@ -2901,30 +2905,40 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   Arcana Packs $4.6 against $8.9, tarots and planets $1.4 against $5.0; the rest within its error.
   **By the causes the card asked for:**
   - *Skips:* skipping as advised left more money than playing every blind on 56b00e3, the one commit with
-    such a pair: +$6.7 ±5.9 by Ante 4 on 15 seeds (median $0, five seeds carry it). 412d099 skips twice
-    as often (2.25 a run by Ante 4 against 1.16; the owner 0.94), mostly for joker tags, and has no pair.
-    It is paid as much a blind as the owner ($7.2 against $7.3) and played 6.75 against 8.26, so most of
-    its cash-out gap is blinds not played, and its tags paid less money than the owner's.
+    such a pair: +$6.7 ±5.9 by Ante 4 on the 15 seeds where both reached it (median $0, five seeds carry
+    it; +$3.3 ±9.4 unpaired over 19/19). There, 17 fewer blinds cost $33 of cash-out ($1.9 a blind; $3.8
+    without the interest skips gained), not the average blind's pay. 412d099 skips twice as often (2.25 a
+    run by Ante 4 against 1.16; the owner 0.94), mostly for joker tags, and has no pair; its 1.51 fewer
+    blinds (6.75 against 8.26) explain only $3-6 of its $11.8 cash-out gap at 56b00e3's rate, while its
+    equal per-blind average ($7.2 against $7.3) hides higher unspent hands ($2.39 against $1.73) and blind
+    rewards ($3.44 against $3.20) offsetting lower interest ($1.25 against $1.89) and paying jokers ($0.15
+    against $0.52), and its tags paid less cash than the owner's.
   - *Spending:* entering a shop with $10-19 the bot spent $6.7 ($5.9 at 56b00e3), the owner $3.3 (+$3.4
     [1.8, 5.4], $2.4 of that on jokers and Buffoon Packs; about 1.8 times the owner's at the bot's mix of
     antes), and entered the next shop with $14.7 against $21.2. On the owner's 70 such shops at Antes 2-3
     the advice spends in 59, the owner did in 41; its first buy alone averages $3.8, the owner's
     whole visit $3.5 (Ante 2: 3.9 against 3.1; Ante 3: 3.8 against 4.6; neither told apart). What the
-    advice would buy after that wasn't played.
+    advice would buy after that wasn't played. Over all four money bands at equal money, the bot spent
+    $7.2 a shop against the owner's $6.4 (+$4.7 [−4.1, +12.4] a run gross, +$0.3 [−8.2, +7.8] net of
+    sales on 412d099; +$5.7 [−0.3, +12.1] and +$2.8 [−2.3, +7.9] on 56b00e3), so overall overspending
+    isn't shown on 412d099.
   - *A weaker board's income:* not seen on 412d099, paid as much a blind as above (more from unspent
     hands, less from interest and jokers that pay). 56b00e3 played 7.84 blinds and was paid $6.6 each, so
     most of its cash-out gap is there.
   **Other places it could come from, not a full list:**
-  - *Hermits passed.* The bot's packs showed 6 and it took 2 (56b00e3: 5 of 7; the owner 7 of 7). Today's
-    advice still puts another card first in all four it passed (BAVANG07 and BAVANG19 a3-r6 at $30 and
-    $28, BAVANG13 a2-r2, BAVANG09 a3-r7): $52 between them, $2.6 a run. On the owner's 7 it takes 6.
-    Whether those picks are wrong isn't judged. The bot also opened fewer Arcana Packs, 0.9 a run
-    against 2.0; at the money it had, the owner's rates give as many (14 against 14.1), though at $20-29 it
-    opened one on 2 of 6 visits, the owner on 21 of 27.
+  - *Hermits passed.* The bot's packs showed 6 and it took 2 (56b00e3: 5 of 7; the owner 7 of 7;
+    supporting shop/pack scripts count 32 owner runs, including S1XKN84L which reached Ante 4 without a
+    saved Ante 4 shop). Today's advice still puts another card first in all four it passed (BAVANG07 and
+    BAVANG19 a3-r6 at $30 and $28, BAVANG13 a2-r2, BAVANG09 a3-r7): $52 between them, $2.6 a run, though
+    three of the four ($44 of $52) come in Ante 3 after most of the gap already opened in Ante 2. On the
+    owner's 7 it takes 6. Whether those picks are wrong isn't judged. The bot also opened fewer Arcana
+    Packs, 0.9 a run against 2.0; at the money it had, the owner's rates give as many (14 against 14.1),
+    though at $20-29 it opened one on 2 of 6 visits, the owner on 21 of 27.
   - *Boards with a rental.* At Ante 4's first shop the gap is −16.4 [−30, −3] with a rental held (13
-    runs against 18) and −3.7 [−15, 7] with none (7 against 13); 56b00e3 −21.9 and +2.8. Rent paid is
-    equal at 412d099 and $5.1 ±5.7 more at 56b00e3. At Ante 3 412d099 shows it the other way round, and a
-    poor run may take $1 rentals because it is poor.
+    runs against 18) and −3.7 [−15, 7] with none (7 against 13); 56b00e3 −21.9 and +2.8. The rental vs
+    no-rental gap difference is −12.6 [−30.0, +4.2] on 412d099 (not told apart from zero) and −24.8
+    [−42.5, −6.5] on 56b00e3. Rent paid is equal at 412d099 and $5.1 ±5.7 more at 56b00e3. At Ante 3
+    412d099 shows it the other way round, and a poor run may take $1 rentals because it is poor.
   - *Vouchers* the bot passes up, which keeps money but forgoes what they earn (Hieroglyph's extra
     blinds): at the owner's rates for its money the bot would have bought 19 and bought 7 (56b00e3: 17.9 and 4). Of the 36 the owner bought at Antes 1-3 the advice puts 11
     clear of leaving and most of the rest within 10% of it.

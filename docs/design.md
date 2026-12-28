@@ -1576,8 +1576,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    the advice kept aren't judged. An ante further the spends at a sure win still can't be told apart
    ([H121](design-history.md#h121)). Open: `shop_gluttonous_spent_below_interest` (the owner: "I'd rather save
    the economy"; the advice +0.042 over leaving, the judge a wash). Entering Ante 4 the bot holds $20 against the
-   owner's $32, most of it less income; the cause is open: Hermits it passed, rental boards, fewer blinds played,
-   or spending at $10-19, where it spends twice as much ([H101](design-history.md#h101),
-   `tools/money_ledger.py`). The judge's player that pays for no rerolls below the interest cap gets further
+   owner's $32 (most of it opened in Ante 2), mostly less income; the cause is open: Hermits it passed, rental boards,
+   or spending at $10-19, where it spends twice as much though overall equal-money spending is not shown higher
+   ([H101](design-history.md#h101), `tools/money_ledger.py`). The judge's player that pays for no rerolls below the interest cap gets further
    (+0.048 ± 0.017, looked for afterwards), but refusing small buys there too costs at the first boss and gains
    nothing at the second (the queue's "Spending at $10-19 or saving past $20").
