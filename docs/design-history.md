@@ -5525,3 +5525,7 @@ with either money joker. Balances can cross. No skips, packs or consumable buys
 ahead, new joker stickers or editions, or value beyond the horizon. The judge shares the engine
 and simulated player with the advice. No run win rate measured. Scripts, per-screen and seed results
 and traces in private `reviews/risky-shop-2026-12-28/`.
+
+**When to ask again.** After the judge's player buys on weak boards and reads expiring jokers and money
+as the round does (the judge cards in the queue that name H131), or with many more seeds. The same
+test on these ten seeds before that would likely come out as open as this one.
