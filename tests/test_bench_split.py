@@ -402,11 +402,29 @@ class Machines(unittest.TestCase):
         self.step()
         self.assertEqual([(t["seed"], t["slot"], t["state"]) for t in self.sp.s["tasks"]], [(f"BAVANG0{i}", None, "waiting") for i in (1, 2, 3)])
 
-    def test_a_claude_machine_keeps_its_run_and_starts_no_other(self):
+    def test_a_claude_machine_hands_the_plans_token_to_each_run_of_the_night(self):
+        root = bs.DATA / "root"
+        (root / "split").mkdir(parents=True)
+        (root / "play.sh").write_text(f'#!/bin/bash\necho "$1 $CLAUDE_CODE_OAUTH_TOKEN" >> {root}/played; echo 0 > {root}/split/$1.exit\n')
+        (root / "play.sh").chmod(0o755)
+        (root / "split/BAVANG01.a.1.exit").write_text("0")
+        token = root / "token"
         with mock.patch.object(bs.cr, "send_token", create=True), mock.patch.object(bs.Split, "closed", lambda *a: 0):
             self.sp.s["cli"], self.sp.s["account"] = "claude", "secondary"
-            self.assertNotIn("\nnext BAVANG", "".join(self.dealt()))
-        self.assertEqual(self.sp.waiting("b")["seed"], "BAVANG02")
+            script = self.dealt()[1].replace("/root", str(root)).replace(bs.cr.TOKEN_REMOTE, str(token))
+        token.write_text("secret")
+        bs.subprocess.run(["bash", "-c", script], capture_output=True, timeout=30)
+        self.assertEqual((root / "played").read_text().split("\n"), ["BAVANG02.a.1 secret", "BAVANG03.a.1 secret", ""])
+        self.assertFalse(token.exists())
+        self.assertNotIn("secret", (root / "split/alone.sh").read_text())
+
+    def test_a_dealt_seed_the_machine_began_by_itself_is_not_held_or_started_again(self):
+        self.dealt()
+        began = self.sp.s["tasks"][1]
+        with mock.patch.object(bs.Split, "closed", lambda *a: 9999), mock.patch.object(bs.Colab, "bring_home", lambda m, t: t.update(state="done")), \
+                mock.patch.object(bs.Colab, "launch") as launch:
+            self.step("RUN exit=0 pid=5 up= size=1\nBEGAN")
+        self.assertEqual((began["state"], began["on"], launch.called, len(self.alive)), ("playing", "a", False, 1))
 
     def test_the_nights_script_plays_one_after_another_and_stops_when_the_model_is_gone(self):
         root = bs.DATA / "root"

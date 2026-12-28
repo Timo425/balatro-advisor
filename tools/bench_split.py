@@ -10,9 +10,9 @@
     tools/bench_split.py --status                 # each split's seeds and machines, nothing started
     tools/bench_split.py --drain-colab            # the running batch's machines end their seed, then stop; this PC goes on
     tools/bench_split.py --overnight              # before this PC sleeps: the running batch's machines play the rest by themselves
-                                                  # (2026-12-27: both were gone about 3 h into its sleep, and what they had finished with them)
-    tools/bench_split.py --settled                # exit 0: every machine has its seed, so this PC may nap. For the `nap-and-check` skill, which
-                                                  # wakes a sleeping PC every 2 hours: with cpu machines only, a v5e waits an hour
+                                                  # (2026-12-27: both were gone about 3 h into its sleep, and what they had finished with
+                                                  # them: for longer than 2 hours let the `nap-and-check` skill wake it, with `--settled`)
+    tools/bench_split.py --settled                # exit 0: every machine has its seed, so this PC may nap
     tools/bench_split.py --stop-machines          # finished runs home, then every machine of a split stopped
 
 Run detached (it goes on for hours); the same command resumes a cut one: the seeds in play are found
@@ -103,6 +103,7 @@ ASK_S = 20 * 60  # a v5e came 5 to 12 minutes after it was asked for (2026-12-22
 SPEED = {"this PC": 1.4, "v5e": 2.8}  # over the high-RAM CPU machine's, by jobs a second on all cores (2026-12-18)
 NIGHT_S = 18 * 3600  # `--overnight`: a machine waits so long for this PC to come and get its runs
 LONELY_S = {"v5e": 3600, "cpu": 3 * 3600}  # e.g. this PC suspended: an idle v5e costs 3.43 units an hour, a cpu one 0.26, and it outlasts a 2-hour nap (`--settled`)
+STOP_ALONE = "pkill -f '^bash /root/split/alone.sh'"  # the run it began goes on
 TRIES = 3
 GONE_S = 15 * 60  # the model can't be reached: no seed is handed out for this long
 GONE_MAX = 8  # so many of those with no run home between: the batch stops
@@ -716,6 +717,12 @@ class Colab:
         t = sp.waiting(self.slot)
         if not t:
             return self.drop("no seed left for it")
+        if t["slot"] and not sp.s["pilot"] and self.began(t):  # dealt for the night, and the machine went on by itself
+            sp.give(self.slot, t, self.where)
+            if self.draining():
+                self.ask(STOP_ALONE)
+                sp.undeal(self.slot)
+            return
         if self.draining():
             return self.drop("drained")
         if units(sp) > self.max_units:
@@ -728,20 +735,32 @@ class Colab:
     def launch(self, t):
         if self.sp.s.get("cli") == "claude":  # each run takes it from the machine's RAM as it starts (cr.TOKEN_ENV)
             cr.send_token(self.m["session"], self.sp.s["account"])
-        self.ask(f"[ -f /root/split/{t['id']}.pid ] || (setsid nohup /root/play.sh {shlex.join([t['id'], *self.sp.s['args'], '--seeds', t['seed']])} "
+        self.ask(f"[ -f /root/split/{t['id']}.pid ] && rm -f {cr.TOKEN_REMOTE} || (setsid nohup /root/play.sh {shlex.join([t['id'], *self.sp.s['args'], '--seeds', t['seed']])} "
                  ">/dev/null 2>&1 < /dev/null &); sleep 2")
 
+    def began(self, t):
+        """Whether the machine plays, or has played, this waiting seed by itself (`alone`)."""
+        return "BEGAN" in (self.ask(f"[ -f /root/split/{t['seed']}.{self.slot}.{t['tries'] + 1}.pid ] && echo BEGAN") or "")
+
     def alone(self, first, ids):
-        """The machine plays these runs one after another by itself, once `first` (its run in play) has ended."""
+        """The machine plays these runs one after another by itself, once `first` (its run in play) has ended.
+        Claude's plan: the script takes the token from RAM once, holds it in a shell variable of root's and hands it to each run."""
+        claude = self.sp.s.get("cli") == "claude"
+        try:
+            if claude:
+                cr.send_token(self.m["session"], self.sp.s["account"])
+        except SystemExit:  # the upload failed for good
+            return None
         runs = "\n".join(f"next {shlex.join([i, *self.sp.s['args'], '--seeds', i.split('.')[0]])}" for i in ids)
         return self.ask(f"""rm -f /root/split/alone.up; cat > /root/split/alone.sh <<'ALONE'
 cd /root/split
+{cr.TOKEN_READ if claude else ""}
 echo ALONE > alone.up
 last={first}
 next() {{
   while [ ! -f $last.exit ]; do sleep 5; done
   [ "$(cat $last.exit)" = {agent_play.GONE} ] && exit  # the model is gone: the next would end the same way
-  [ -f $1.pid ] || setsid /root/play.sh "$@" > /dev/null 2>&1 < /dev/null
+  [ -f $1.pid ] || {'CLAUDE_CODE_OAUTH_TOKEN="$CCT" ' if claude else ""}setsid /root/play.sh "$@" > /dev/null 2>&1 < /dev/null
   last=$1
 }}
 {runs}
@@ -824,7 +843,7 @@ def expected():
 def deal(sp, machines):
     """`--overnight`: this PC goes to sleep, so every machine gets its share of the seeds left and plays them by itself;
     its runs come home when this PC is awake again. The shares take about equally long (`expected`). Asked again, the seeds
-    not begun are dealt anew. Claude's machines only end and keep the seed they play. Waits for a machine in its setup. Whether it is done."""
+    not begun are dealt anew. Claude's plan isn't asked before these seeds: each run watches it itself (it waits at FIVE_WAIT). Waits for a machine in its setup. Whether it is done."""
     if any(m.m and m.m["phase"] != "ready" for m in machines):
         return False
     ready, has, load = [m for m in machines if m.m and sp.playing(m.slot)], {}, {}
@@ -834,7 +853,7 @@ def deal(sp, machines):
     usual = sum(took.values()) / len(took) if took else 40
     for m in ready:
         # an earlier deal's script ends (the run it began goes on), and what it has begun stays with its machine
-        out = m.ask("pkill -f '^bash /root/split/alone.sh'; cd /root/split; for p in $(ls -tr *.pid); do echo BEGUN ${p%.pid}; done")
+        out = m.ask(STOP_ALONE + "; cd /root/split; for p in $(ls -tr *.pid); do echo BEGUN ${p%.pid}; done")
         if out is None:
             return False  # tried again at the next poll, before anything has moved
         begun = [l.split()[1] for l in out.splitlines() if l.startswith("BEGUN ")]
@@ -847,8 +866,6 @@ def deal(sp, machines):
             if t["state"] == "waiting" and not any(t in kept for kept in has.values()):
                 t["slot"] = None
     left = [t for t in sp.s["tasks"] if t["state"] == "waiting" and t["slot"] is None]
-    if sp.s.get("cli") == "claude":  # each run takes the plan's token from the machine's RAM once, so a second couldn't sign in
-        left = []
     for t in sorted(left, key=lambda t: -took.get(t["seed"], usual)):  # the longest first, each to whoever would be free first
         slot = min(load, key=load.get)
         load[slot] += took.get(t["seed"], usual)
@@ -1010,6 +1027,8 @@ def status(sp):
 
 def settled(sp):
     """Nothing for this PC to do before a nap: every machine that may play has its seed (`--settled`)."""
+    if (sp.dir / "overnight").exists():
+        return False  # the seeds are to be dealt first
     s, waiting = sp.s, any(t["state"] == "waiting" for t in sp.s["tasks"])
     for slot in SLOTS[1:]:
         if s["machines"].get(slot):
