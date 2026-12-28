@@ -843,9 +843,9 @@ def expected():
 def deal(sp, machines):
     """`--overnight`: this PC goes to sleep, so every machine gets its share of the seeds left and plays them by itself;
     its runs come home when this PC is awake again. The shares take about equally long (`expected`). Asked again, the seeds
-    not begun are dealt anew. Claude's plan isn't asked before these seeds: each run watches it itself (it waits at FIVE_WAIT). Waits for a machine in its setup. Whether it is done."""
-    if any(m.m and m.m["phase"] != "ready" for m in machines):
-        return False
+    not begun are dealt anew. Claude's plan isn't asked before these seeds: each run watches it itself (it waits at FIVE_WAIT). Waits for a machine in its setup or without its first seed. Whether it is done."""
+    if any(m.m and (m.m["phase"] != "ready" or not sp.playing(m.slot) and sp.waiting(m.slot)) for m in machines):
+        return False  # one just set up gets its first seed at the next poll
     ready, has, load = [m for m in machines if m.m and sp.playing(m.slot)], {}, {}
     if not ready:
         return False

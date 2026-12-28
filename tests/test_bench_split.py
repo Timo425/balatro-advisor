@@ -396,6 +396,12 @@ class Machines(unittest.TestCase):
             self.assertEqual(self.sp.waiting("b")["seed"], "BAVANG07")  # it plays there already
             self.assertEqual(share("a"), ["BAVANG03", "BAVANG04", "BAVANG05"])
 
+    def test_the_night_waits_for_a_machine_without_its_first_seed(self):
+        self.play()
+        self.sp.s["machines"]["b"] = {**self.sp.s["machines"]["a"], "session": "other"}
+        self.assertFalse(bs.deal(self.sp, [self.m, bs.Colab(self.sp, "b", 40)]))
+        self.assertEqual([t["slot"] for t in self.sp.s["tasks"] if t["state"] == "waiting"], [None])
+
     def test_a_machine_gone_in_the_night_gives_its_seeds_back(self):
         self.dealt()
         self.alive.clear()
