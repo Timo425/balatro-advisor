@@ -357,7 +357,6 @@ For a Codex or Gemini chat: it is one of the two reviewers itself and starts the
 Worth: each checks a verdict later cards rely on. None changed the advice. How often such a review overturns one: not measured.
 
 1. Take the first of these in the fixtures repo's `reviews/owed/` that nobody has claimed, and do it by the README there. Claim the review, as it says, not this card, so two chats can each do one:
-   - `later-7d01787-skipped-blinds-shop.md`
    - `later-ad210a2-judge-past-the-next-ante.md`
    - `later-ab51516-leaving-first-on-a-tie.md`
    - `later-9cc64b4-wrong-boss-boards.md`
@@ -1809,7 +1808,7 @@ _In play: buying Bootstraps with your last dollars reads its Mult from the dolla
 
 Worth: such a joker is on offer in 1 of gap 7's 55 shops, where it decides the bot's first take, and held in 2 (A7LD1T91 Ante 7, BAVANG15-4 Ante 5).
 
-What's wrong: the board an option leaves keeps the run's money (`Board::dollars`; `with_joker` and a sale's board don't change it), so Bootstraps and Bull are played with the money held before paying, in every round simulated. BAVANG04-3's Ante 3 shop (`bot/shops/BAVANG04-3/a3-r6-012-shop.jkr`, $10, Bootstraps $7): at $10 it gets through the Small 97%, the Big 95%, the boss 61%; at the $3 you'd hold 94%, 56%, 4%, your board's own.
+What's wrong: the board an option leaves keeps the run's money (`Board::dollars`; `with_joker` and a sale's board don't change it), so Bootstraps and Bull are played with the money held before paying, in every round simulated. BAVANG04-3's Ante 3 shop (`bot/shops/BAVANG04-3/a3-r6-012-shop.jkr`, $10, Bootstraps $7): at $10 it gets through the Small 97%, the Big 95%, the boss 61%; at the $3 you'd hold 94%, 56%, 4%, your board's own. Skip-or-play money tags hit the same omission (H125 outside review: `nano BAVANG23 a6` Bull +$79 Economy Tag drifted +0.370; `bot56 BAVANG04 a4` Bootstraps +$22 Handy Tag drifted +0.264).
 
 1. On those three shops: what each blind's money would be (the price off, then each round's reward, interest and the board's money as `money_value_walks` counts it), and how far the chances move.
 2. Play each simulated round with the money held then, for every option's board and yours, from the walk's own money by round.
