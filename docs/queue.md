@@ -137,7 +137,7 @@ Of the cards already placed, Every deck and the shop's close calls (gap 7) moved
 Where: any (the timing set; the last timing on timo-PC)
 Kind: performance
 
-It changes `engine/score.rs` and `sim.rs` all through: start it when no claim touches them.
+Not beside a card that changes `engine/score.rs` or `sim.rs`: it changes both all through.
 
 _In play: every answer sooner, on the page and in the bot, none of them different._
 
@@ -247,8 +247,10 @@ Test level 1: every moved verdict explained. Done = the 55 choices and the owner
 
 ## The shop check misses a moved choice behind an option the run can't pay for (gap 17)
 
-Where: any (`crates/core/tests/shop_picks.rs`, `shop_playon.rs`; not beside another card on them)
+Where: any (`crates/core/tests/shop_picks.rs`, `shop_playon.rs`)
 Kind: tools
+
+Not beside the other shop judge cards.
 
 _In play: nothing directly; which moved choices the shop check finds and judges._
 
