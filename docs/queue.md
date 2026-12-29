@@ -360,7 +360,6 @@ For a Codex or Gemini chat: it is one of the two reviewers itself and starts the
 Worth: each checks a verdict later cards rely on. None changed the advice. How often such a review overturns one: not measured.
 
 1. Take the first of these in the fixtures repo's `reviews/owed/` that nobody has claimed, and do it by the README there. Claim the review, as it says, not this card, so two chats can each do one:
-   - `later-ad210a2-judge-past-the-next-ante.md`
    - `later-ab51516-leaving-first-on-a-tie.md`
    - `later-9cc64b4-wrong-boss-boards.md`
 2. Then take its line out here. The card stays for the next chat until the list is empty; the last one cuts it.
@@ -377,10 +376,10 @@ Worth: 29% of the bot's shops before Ante 4 are entered with $10-19. It spends $
 
 A separate check once the judge plays Standard Packs (gap 10 f): below $25 with at least 90% through this ante if leaving, Opus 7f1ada3 left instead of buying a recommended Standard Pack 14 of 22 times (12 of 16 seeds), Sonnet 0/19, Nano 2/17 on their own paths. Try both choices from each save, including the times Opus bought. See the local batch report under “Later: overrides, how much each one mattered”.
 
-What's wrong: maybe nothing. The shop judge found such joker buys right, but stops at the next ante's boss (gap 40). Played one ante further (H121) it can't tell a single buy from leaving, but its player gets further when it pays for no rerolls below the interest cap: +0.048 ± 0.017 through the next ante's boss, +0.028 ± 0.013 one further (17 shops, looked for afterwards); refusing buys under 5 points too cost 0.029 ± 0.010 through the next ante's boss and gained nothing one further. Fixture `shop_gluttonous_spent_below_interest` waits here. A lead on packs: P4NKP4S7 a2-r4 ($17), a $4 Celestial Pack first where the judge has leaving well ahead (0.176 ± 0.032, H120).
+What's wrong: maybe nothing. The shop judge found such joker buys right, but stops at the next ante's boss (gap 40). Played one ante further (H121) it can't tell the three waiting shops' choices (pack, reroll, joker) from leaving, while its player got further without paid rerolls below the interest cap on one option side (+0.048 ± 0.017 through the next ante's boss, +0.028 ± 0.013 one further, 17 shops, looked for afterwards; +0.019 ± 0.017 tarot side and +0.027 ± 0.015 leaving at the next boss, +0.031 ± 0.016 by seed one further, and confounded by `spend` rerolling at sure wins and by the patch's $0 round-money bug past the next boss); adding the 5-point buy bar without those rerolls cost 0.029 ± 0.010 through the next ante's boss and was unresolved one further (fourth factorial cell untested). Fixture `shop_gluttonous_spent_below_interest` waits here. A lead on packs: P4NKP4S7 a2-r4 ($17), a $4 Celestial Pack first where the judge has leaving well ahead (0.176 ± 0.032, H120).
 
 1. gaps 40 and 17, H101, `reviews/money-ledger-2026-12-24/README.md`.
-2. The judge one ante further (`patches/judge-antes-2026-12-25.patch`, `BAV_PLAYON_ANTES=2`) on fresh shops of those: rerolls below the cap or not, each with the 5-point bar on buys or not (`judge-antes-aim-2026-12-25.patch`: "nobar", `BAV_PLAYON_ONLY`). How many of the advice's first picks there are rerolls.
+2. The judge one ante further (`patches/judge-antes-2026-12-25.patch`, `BAV_PLAYON_ANTES=2`) on fresh shops of those: rerolls below the cap or not, each with the 5-point bar on buys or not (`judge-antes-aim-2026-12-25.patch`: "nobar", `BAV_PLAYON_ONLY`). Before reusing those patches: fix `Judge::round_money` past `past >= 1` (it drops to $0 when the starting board can't beat the later ante's plain blinds), split `Policy.reserve` into separate reroll and buy reserves so the fourth cell (paid rerolls below cap + 5-point buy bar) exists, stop `spend` from rerolling when `max_a - now <= 0.005`, and if calling `shop_judge` fix `kept` (`Trials`), `judge_code()`, and `per_trial()`. How many of the advice's first picks there are rerolls.
 3. If saving wins: which rerolls and buys it would refuse, what the advice misses there, then the fix. If the horizon can't tell: paired bot runs with a scratch switch that keeps $20 at Antes 2-3 unless the next boss is in doubt, sized first.
 
 Done = the advice's spending at $10-19 shown right, or fixed; or what it would take to tell, written in gap 40.
@@ -784,7 +783,7 @@ The example, BAVANG17's Ante 4 The Manacle, same jokers, Green Joker at +24 Mult
 A won round's value weighs the two (`RoundGoals::value`: `per_hand` times the dollar's weight, against `grown.long` and `grown.ahead`). "What's left of gap 30" (a) doubts the same dollar the other way (too *high* where you're poor, so finishing too early): read it first, and don't change the dollar in both.
 
 1. Is it a choice? Play such blinds on from their blind selects and count how often Best play passes up a hand that wins sooner at the same chance.
-2. Is it the right one? From the shop after, play on with the same rounds twice: as saved, and with k dollars more and Green Joker k Mult smaller (`gap30_judge` in `patches/gap30-dollar-weight-2026-12-24/` adds money; the Mult is new). Growth pays late, so read past the next ante's boss (`patches/judge-antes-2026-12-25.patch`, `BAV_PLAYON_ANTES=2`); its error on a single buy was 0.017 to 0.042 (H121), so size the difference first.
+2. Is it the right one? From the shop after, play on with the same rounds twice: as saved, and with k dollars more and Green Joker k Mult smaller (`gap30_judge` in `patches/gap30-dollar-weight-2026-12-24/` adds money; the Mult is new). Growth pays late, so read past the next ante's boss (`patches/judge-antes-2026-12-25.patch`, `BAV_PLAYON_ANTES=2`; fix its `$0` `Judge::round_money` bug past `past >= 1` first, H121); its error on a single buy was 0.017 to 0.042 (H121), so size the difference first.
 3. Shops from several seeds, short of money and comfortable, with and without a copy of Green Joker, early and late: does the answer turn with the money?
 
 Done = both sides measured on several seeds, with what Best play reads for them. If it's wrong one way past the noise, fix the part; if the noise hides it, say how large it could still be and close the card.
@@ -1403,7 +1402,7 @@ Before this boss too ([H131](design-history.md#h131)). On 362 of 1,056 paid roll
 What's wrong: after this ante's boss the policy aims at the next boss's chance alone (`Judge::aim_if`). Where no joker for sale wins any of its 150 rounds every gain is 0 and it buys nothing: "cap" keeps its money to the end, "spend" loses it on rerolls.
 
 1. `patches/judge-antes-aim-2026-12-25.patch`, `BAV_PLAYON_REACH=all`: the aim is the chance + 0.2 × (1 − chance) × the share of the target reached. The 0.2 is a first guess: try others, and one that counts only where the chance is 0. "cap" buys below the interest cap only for 5 points, so scale its bar with the term. At the win ante the patch stores the raised value as this boss's chance (`next_boss_on`): store the plain one.
-2. `shop_judge` before and after on saved moved picks, every changed verdict explained. Change the cache's code string (`judge_code`) first, or old verdicts are read back. Keep it if the player gets further on more shops than it falls back on and no verdict turns round without a cause.
+2. `shop_judge` before and after on saved moved picks, every changed verdict explained. Change the cache's code string (`judge_code`) first to include `BAV_PLAYON_REACH`, `BAV_PLAYON_ONLY` and `BAV_PLAYON_NOWALK` (and widen `per_trial` beyond `spend`/`cap` if judging `nobar`), or old verdicts are read back / dropped. Keep it if the player gets further on more shops than it falls back on and no verdict turns round without a cause.
 3. Say in gap 17 from which date verdicts aren't comparable.
 
 Done = the judge's player spends on weak boards too, or the reason it shouldn't recorded.
@@ -1421,9 +1420,9 @@ What's wrong: the judge's policy (`tests/shop_playon.rs` `Judge::aim`, `with`) r
 1. With `BAV_PLAYON_LEGS`, on the 144 judge shops' moved picks and gap 28's six: how often a branch sells, or keeps past its use, a joker a round changes (`engine::CHANGE_IN_ROUND`, Popcorn, Turtle Bean). If nearly never, record it in gap 28 and close.
 2. Else read a held joker at its mean state after the rounds the branch played, and judge both on those shops.
 
-Count perishables too. Separately, `Judge::run_for` uses saved money for Bull and Bootstraps even as the shopping balance changes (H131, Bootstraps on three BAVANG15 ties). Check the policy and the scoring against the branch's money, spending and income included. Measure how often this moves a verdict and which way. Change `judge_code` before using cached verdicts with a changed judge.
+Count perishables too (including bought perishables kept for good), and size or explicitly dispose of the two tarot limits above (a held tarot waited for a better moment, and a second deck change after a deck-size change) rather than closing without checking them. Separately, `Judge::run_for` uses saved money for Bull and Bootstraps even as the shopping balance changes (H131, Bootstraps on three BAVANG15 ties). Check the policy and the scoring against the branch's money, spending and income included. Measure how often this moves a verdict and which way. Change `judge_code` before using cached verdicts with a changed judge.
 
-Done = how often the blind spot moves a branch, measured, and fixed where it does.
+Done = how often the blind spot moves a branch, measured, and fixed where it does, and the transferred tarot/perishable limits sized or disposed of.
 
 ## Gap 28: blind odds, shop survival and outlook chained
 
