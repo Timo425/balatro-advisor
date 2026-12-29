@@ -99,8 +99,10 @@ queue outside a task gets one checker who re-derives it.
   Lovely with `Mods/advisor-live` alone, because Steamodded turns achievements off
   (`balatro-agent/tools/mods.sh bot|play` switches).
 - **The bot's game runs one of three ways**, `tools/botrun.py --game steam|native|windows`;
-  "headless" means `native`. `tools/colab_run.py` plays on a rented machine. One Claude account per
-  task. An LLM run outside a batch gets a row in the vault's
+  "headless" means `native`. `tools/colab_run.py` plays any bot run on a rented machine, not only a
+  benchmark's: choose it when this PC's heavy slot is taken or the PC will sleep (`--machine cpu` takes
+  about half a compute unit and 1.5 hours a run, on pushed code; `colab usage` shows what's left). One
+  Claude account per task. An LLM run outside a batch gets a row in the vault's
   `Arvutimängud/Balatro/advisor-bot-benchmark.md`.
 - **A cloud session's PR** is reviewed and checked against the fixtures here, then rebased onto main
   and fast-forwarded; its branch goes once merged.
