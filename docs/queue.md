@@ -22,8 +22,7 @@ text for the examples and code places left out: `git show 2c16560:docs/queue.md`
      page, the owner's own game, profile, vault, global rules or sign-ins, timing on a quiet PC.
      Needing the game is no reason for `local`. A card without the line: judge by its text, and add the
      line when you next commit to this file anyway.
-   - A cloud session takes only `any` cards. A chat on the owner's PCs takes the first free `local` card
-     it can run, and an `any` card only when there is none: nothing else does the local ones.
+   - A cloud session takes only `any` cards. A chat on the owner's PCs takes the first free card of either kind.
    - `Who:` is optional, for a trial the owner wants. Without it any model can take the card.
      On “pick next”, skip a card assigned to another model. If the next eligible card says
      `Who: … preferred` and your model or effort differs, say why, name the next alternative
@@ -139,7 +138,7 @@ It changes `engine/score.rs` and `sim.rs` all through: start it when no claim to
 
 _In play: every answer sooner, on the page and in the bot, none of them different._
 
-Who: Opus 5.6, from Neon's plan (the owner, 2026-12-24: "see how it does"). If it gains little, Neon may get a bolder try later, so the commits say what each stage gained against the plan's estimate, and an owed outside review is left though no advice changes: it scores this beside Neon's speed work.
+Who: Opus 5.6 preferred, from Neon's plan (the owner, 2026-12-24: "see how it does"; Neon is good for it too). If it gains little, Neon may get a bolder try later, so the commits say what each stage gained against the plan's estimate, and an owed outside review is left though no advice changes: it scores this beside Neon's speed work.
 
 Worth: 98.7-99.8% of an analysis' CPU is simulated rounds, so a cut there shortens every hand, shop and batch about as much. The profile (738e4ef) estimates 2.8-4.5x on the timing states and 4-8x on a slow face-down hand; nothing built. The earlier Neon card measured 2.35x on shops, 1.93x on hands.
 
