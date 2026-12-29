@@ -47,6 +47,9 @@ text for the examples and code places left out: `git show 2c16560:docs/queue.md`
 
 ### Finishing or stopping
 
+- **A report's first line says whether the chat is still needed:** `Done with this chat, you can archive it`, or
+  `Not done, keep this chat: waiting for <what>, until about <when>`. A review and scorecard halfway through a card
+  otherwise read as its end. A chat whose own run goes on waits for it in the background and carries on by itself.
 - **Finished:** in the commit that lands the work or the one right after, cut the card, add its
   follow-ups (below) and add its title to the finished list at the end of [direction-check.md](direction-check.md);
   then `claim.py release`. That commit's message has a line `Check-time: <hours> h, claim <slug>`: the hours
