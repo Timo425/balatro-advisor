@@ -349,22 +349,6 @@ Fixtures also: shop_mail_in_sold_rich, shop_gluttonous_spent_below_interest.
 
 Done = one letter closed and proven, the rest left here.
 
-## The outside reviews still owed: four worth doing, one a chat
-
-Where: local (T3, for the second reviewer)
-
-_In play: nothing by itself. Later cards build on these verdicts, and only Claude, who wrote them, has read them._
-
-For a Codex or Gemini chat: it is one of the two reviewers itself and starts the other. A Claude chat passes this card over.
-
-Worth: each checks a verdict later cards rely on. None changed the advice. How often such a review overturns one: not measured.
-
-1. Take the first of these in the fixtures repo's `reviews/owed/` that nobody has claimed, and do it by the README there. Claim the review, as it says, not this card, so two chats can each do one:
-   - `later-9cc64b4-wrong-boss-boards.md`
-2. Then take its line out here. The card stays for the next chat until the list is empty; the last one cuts it.
-
-The other files there wait until a card needs what they check. A file left there later that is worth doing gets a line here.
-
 ## Spending at $10-19 or saving past $20: what the money left earns past the next ante's boss
 
 Where: any
@@ -1718,7 +1702,7 @@ The 412d099 counts include BAVANG22's local replay (`bot/shops/BAVANG22-6`), one
 - the Boss Tag: "Skip-or-play values the Standard, D6, Boss, Voucher and Double Tags"
 - Juggle Tags kept for the boss: H126; gap 39
 - an eternal some bosses switch off: rare (1 ante of 259, H124); whether its price should count that wasn't looked at
-- a better buy once the boss is known, valuing every boss still to come: H124, By Ante 8 against the final bosses: H100
+- a better buy once the boss is known (H124: no better listed line found, unlisted lines unchecked); valuing every boss still to come (H124: 0 of 48 at `--budget small` with 44 unfinished and Ante 7 `1e300` mean scores, full-ranking effect unmeasured; By Ante 8 against the final bosses: H100)
 - Luchador, Chicot: gap 15; (g) of "What's left of gap 13 (a)"
 - money kept until the boss is known: it didn't part the runs that got through from those that died, on 8 antes (H124)
 - a slot kept free until then: no card, not looked at

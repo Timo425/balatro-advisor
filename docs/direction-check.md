@@ -64,3 +64,4 @@ takes under an hour: no code, and no new card except for an open gap that has no
 A chat adds its card's title here in the commit that finishes it.
 
 - Green Deck's no-interest rule read in the Lua
+- The outside reviews still owed: four worth doing, one a chat
