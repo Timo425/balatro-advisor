@@ -360,7 +360,6 @@ For a Codex or Gemini chat: it is one of the two reviewers itself and starts the
 Worth: each checks a verdict later cards rely on. None changed the advice. How often such a review overturns one: not measured.
 
 1. Take the first of these in the fixtures repo's `reviews/owed/` that nobody has claimed, and do it by the README there. Claim the review, as it says, not this card, so two chats can each do one:
-   - `later-ab51516-leaving-first-on-a-tie.md`
    - `later-9cc64b4-wrong-boss-boards.md`
 2. Then take its line out here. The card stays for the next chat until the list is empty; the last one cuts it.
 
@@ -563,6 +562,22 @@ Done = that works, `cargo test` and clippy clean, the owner has tried it in a ru
 
 _Parked follow-ups ("Where it goes" above): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
 
+## Leaving first on a tie when rich: re-test repeated ties and above-cap rerolling (D8, H116)
+
+Where: any (saved shops and `crates/core/tests/shop_playon.rs`)
+
+_In play: at $70+ the advice still puts "next round" first when a reroll or buy ties with leaving, shop after shop._
+
+_The owner, 2026-12-25: "playing yourself into a tight spot by saving excess money seems like an obvious misplay. it makes me ask if the advisor truly thinks there is just an infinite 'later' as if its a supermarket with infinite shelves"; "what if you rely on economy jokers?"._
+
+Worth: unmeasured cleanly. H116's 1-point verdict rested on fixed-budget `reserve: $0` policies that forced 8 rerolls/shop after this ante's boss (never testing repeated leaving on ties), burned cash on sure wins (`max_a - now <= 0.005`), collapsed 14/29 `ahead == 0` starts into single shops, left Bull/Bootstraps at starting dollars, and missed the owner's two `$76`/`$72` BAVANG15 saves. Stratifying H116's logs on `$70+` shops (14 shops, 7 seeds) shows `money(cap) − leave(cap)` (3 rerolls/shop keeping `>= $25`) at +0.033 ± 0.011 (14/14 positive, 6/7 seeds up >0.002, 0 down; Ante 7 6 seeds +0.027 ± 0.011), vs +0.0005 ± 0.0045 under `$70` — confounded by shared 24-trial shop RNG across seeds and smaller `reroll(cap) − leave(cap)`.
+
+1. Wait on or include the judge fixes tracked elsewhere: branch money in `Judge::run_for` for Bull/Bootstraps ("The shop judge's policy reads a held joker as the rounds left it"), stopping paid rerolls when `max_a - now <= 0.005`, disjoint shop RNG streams per seed (H131), and joint through-survival ("The shop judge's known misreadings", item 8).
+2. From each run's first eligible rich tie (`$70+` / Ante 6–7, plus the two actual BAVANG15 saves `1796484626131-a3-r6` at `$76` and `1796489464102-a6-r11` at `$72`), compare leaving on every tie against spending excess money above the interest cap (and the best playable tied option via `shop_picks.rs`, fixing H116's `celestial:4:4` and missed `2BTAA2XK` Jumbo Celestial Pack), stratifying by Bull/Bootstraps, Director's Cut/rent reserves, and sure/lost boards.
+3. Build a rule only if paired runs or the fixed judge show a clear gain past the noise; else record the clean numbers in H116 and close. Test level 1 (then 3 if a rule changes ties).
+
+Done = repeated-tie leaving and above-cap spending when rich measured without H116's confounds, and either a rule built or the question cleanly closed in H116.
+
 ## Hieroglyph and Petroglyph: what an extra ante buys for a hand or discard every round
 
 Where: local (the saved purchases and native game branches)
@@ -619,11 +634,11 @@ Where: any (saved shops and blinds)
 
 _In play: with $100 before The Ox the advice says "next round", you play your most played hand, and the $100 is gone._
 
-Worth: of the saved runs that met The Ox holding over $10, the bot came out with $1-7 in 5 of 6 (3 seeds; $18 to $176 before), the owner with about what they had in 2 of 2. What the money would have bought: 3 rerolls a shop before it read +0.10 and +0.06 ± 0.04 over none in BAVANG24's two shops, −0.01 to +0.02 in BAVANG23's three.
+Worth: of the saved runs that met The Ox holding over $10, 4 of 4 advisor-bot runs (3 seeds; $18 to $176 before) came out with $1-7, 1 of 2 Mistral 5 Nano LLM runs did (cd39904: BAVANG19 $78 -> $4, BAVANG23 $112 -> $141), and the owner lost money in 1 of 3 (P4NKP4S7 $27 -> $0 in-blind, $12 next shop; missed by `ox.py` overwriting entry money) while keeping it in 2 of 3 (FIPKWV7K $56 -> $64, P6TPNC3T $26 -> $36 at next shop; H116). What the money would have bought: 3 rerolls a shop before it read +0.10 and +0.06 ± 0.04 over none in BAVANG24's two shops, −0.01 to +0.02 in BAVANG23's three.
 
 What's wrong: a hand of your most played type sets your money to $0 (blind.lua `Blind:debuff_hand`; `engine/score.rs` plays it). The shop ranking's walk seems to carry the money past it, and whether Best play weighs the money against another hand isn't known; neither was read in code. The shop judge's money for the shops ahead doesn't lose by it (H116).
 
-1. Read what the walk (`money_value_with`) and Best play (`value::Ahead`, the round's money) count of The Ox, and how the 5 runs lost the money: could the blind be won without the most played hand? BAVANG24 a7-r14, BAVANG23-8 a7-r16, BAVANG23-9 a7-r17, BAVANG19 a6-r11, BAVANG19-6 a6-r15 (`reviews/rich-tie-2026-12-25/ox.txt`).
+1. Read what the walk (`money_value_with`) and Best play (`value::Ahead`, the round's money) count of The Ox, and how the 5 runs lost the money: could the blind be won without the most played hand? BAVANG24 a7-r14, BAVANG23-8 a7-r16, BAVANG23-9 a7-r17, BAVANG19 a6-r11 (cd39904 Nano LLM, Best play hands), BAVANG19-6 a6-r15 (`reviews/rich-tie-2026-12-25/ox.txt`), plus owner P4NKP4S7 a6-r17.
 2. Fix the side that is wrong: the hand played there, or the money the shop before it keeps. docs/workflow.md step 4.
 
 Done = the money The Ox takes is counted where the shop and the hand are chosen, or closed with the numbers.
@@ -1420,7 +1435,7 @@ What's wrong: the judge's policy (`tests/shop_playon.rs` `Judge::aim`, `with`) r
 1. With `BAV_PLAYON_LEGS`, on the 144 judge shops' moved picks and gap 28's six: how often a branch sells, or keeps past its use, a joker a round changes (`engine::CHANGE_IN_ROUND`, Popcorn, Turtle Bean). If nearly never, record it in gap 28 and close.
 2. Else read a held joker at its mean state after the rounds the branch played, and judge both on those shops.
 
-Count perishables too (including bought perishables kept for good), and size or explicitly dispose of the two tarot limits above (a held tarot waited for a better moment, and a second deck change after a deck-size change) rather than closing without checking them. Separately, `Judge::run_for` uses saved money for Bull and Bootstraps even as the shopping balance changes (H131, Bootstraps on three BAVANG15 ties). Check the policy and the scoring against the branch's money, spending and income included. Measure how often this moves a verdict and which way. Change `judge_code` before using cached verdicts with a changed judge.
+Count perishables too (including bought perishables kept for good), and size or explicitly dispose of the two tarot limits above (a held tarot waited for a better moment, and a second deck change after a deck-size change) rather than closing without checking them. Separately, `Judge::run_for` uses saved money for Bull and Bootstraps even as the shopping balance changes (H116's four Bull/Bootstraps shops, H131's Bootstraps on three BAVANG15 ties). Check the policy and the scoring against the branch's money, spending and income included. Measure how often this moves a verdict and which way. Change `judge_code` before using cached verdicts with a changed judge.
 
 Done = how often the blind spot moves a branch, measured, and fixed where it does, and the transferred tarot/perishable limits sized or disposed of.
 
@@ -1766,7 +1781,7 @@ _In play: near the end of the run, money kept or spent as if there were an Ante 
 
 Worth: not measured. (a) is every shop and skip near the end; (b) has one example, BAVANG15's Double Tag on an Orbital Full House.
 
-(a) By Ante 8 counts money, rerolls and packs as if the run went on past Ante 8's boss: skips read low and spending high for a board that already beats the bosses ahead. In the last shop it helps hold a better chance down to a tie with leaving (BAVANG02 a8-r17-100, $71: leaving first at 0.890, a Bull on offer 0.975; 54 other last shops moved by at most 0.3 points, H116). It also lifts the skip in fixture `skip_or_play_double_tags_kept_economy_plays`. Best play's half: "Gap 13's horizon at the win ante's boss". Opus 7f1ada3 before the final boss: 5 of 47 screens with a playable reroll (3 of 4 seeds) put leaving above a higher-ranked reroll. The 3% margin alone suffices on BAVANG04 ($31, found Seltzer) and 16 ($29, $22, $14, at most 0.5 points shown over leaving, $24 spent with no buy). On 07 ($23) sampling error suffices. Separate the tie from the planets and tarots rerolls can find. Revisit after the judge fixes or with more seeds ([H131](design-history.md#h131)).
+(a) By Ante 8 counts money, rerolls and packs as if the run went on past Ante 8's boss: skips read low and spending high for a board that already beats the bosses ahead. In the last shop it helps hold a better chance down to a tie with leaving (BAVANG02 a8-r17-100, $71: leaving first at 0.890, a Bull on offer 0.975 priced at the pre-purchase $71; 50 direct last-shop comparisons of 54 analysed moved by at most 0.3 points, H116). It also lifts the skip in fixture `skip_or_play_double_tags_kept_economy_plays`. Best play's half: "Gap 13's horizon at the win ante's boss". Opus 7f1ada3 before the final boss: 5 of 47 screens with a playable reroll (3 of 4 seeds) put leaving above a higher-ranked reroll. The 3% margin alone suffices on BAVANG04 ($31, found Seltzer) and 16 ($29, $22, $14, at most 0.5 points shown over leaving, $24 spent with no buy). On 07 ($23) sampling error suffices. Separate the tie from the planets and tarots rerolls can find. Revisit after the judge fixes or with more seeds ([H131](design-history.md#h131)).
 (b) The owner, 2026-12-05: "every game has like 'win conditions' [...] or if not win conditions, strong jumps in ante 8 boss chances". Turning By Ante 8 into the chance against Ante 8's boss moves 10 picks in 71 shops at Antes 5-6 and wins no more by its own reading (H100); whether the projection sees such a jump wasn't looked at.
 (c) A pack or a reroll is read as the average of its draws, and a chance isn't a straight line in strength: the one opening H100 put a size on, about 0.3 points of win chance a shop if draws spread as widely as assumed there (0.6 in ln). How widely they do isn't measured.
 
@@ -1991,7 +2006,7 @@ Where: any (the owner's saved shops)
 
 _In play: rich shops, where leaving, a reroll and a buy tie (the owner at $76: "okay why does it tell to do next round at 76$? this seems like a huge plunder"; rerolls at $72 found nothing: "right, these rerolls were a waste")._
 
-Worth: 300 of the owner's 2,025 saved shops hold money past the cap (the interest line + $30); on 20 of them the second long run was counted on 11 and moved no first option. That tie played both ways: H116. How far the letters move a pick: not measured.
+Worth: 300 of the owner's 2,025 saved shops hold money past the cap (the interest line + $30); on 20 of them the second long run was counted on 11 and moved no first option. The tie itself: H116 (confounded, re-test parked under "Leaving first on a tie when rich: re-test repeated ties and above-cap rerolling"). How far the letters move a pick: not measured.
 
 There the long run is built a second time and counts what money past the cap buys every ante (`LongRun::past_cap`, `Spending::factor_with`), for the jokers on offer, your jokers' sales, round-changing vouchers and the choice to keep or let a joker go.
 - *Still read on the first long run,* so a money joker's income past the cap counts nothing and a rental's rent costs nothing: (a) the pool and what draws from it (the dig list, the reroll, Buffoon Packs, Judgement, Wraith, the tarot packs, The Fool, The Emperor) and what `Spending` is valued from; (b) the rescue list; (c) the joker a buy replaces.
