@@ -23,6 +23,9 @@ text for the examples and code places left out: `git show 2c16560:docs/queue.md`
      Needing the game is no reason for `local`. A card without the line: judge by its text, and add the
      line when you next commit to this file anyway.
    - A cloud session takes only `any` cards. A chat on the owner's PCs takes the first free card of either kind.
+   - The Windows laptop (`timo_850_g5`) needs about four times as long as the main PC for the heavy checks (`cargo test` 5 h,
+     the shop check's picks 4 h). It takes a card only if it says `Where: any, light` (no heavy checks). With none free, say so and
+     offer the next owed review. The WSL laptop is the fastest machine and takes any `any` card.
    - `Who:` is optional, for a trial the owner wants. Without it any model can take the card.
      On “pick next”, skip a card assigned to another model. If the next eligible card says
      `Who: … preferred` and your model or effort differs, say why, name the next alternative
