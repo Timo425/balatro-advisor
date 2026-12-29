@@ -25,7 +25,8 @@ it is free. No fixed shares: a seed's length isn't known beforehand (BAVANG14 to
 A run comes home as it ends: this PC's into bot/, a Colab machine's into bot-colab-<session>/ (its
 runs.jsonl and shops/, read by status.py and botcheck like any other machine's). When a machine is gone,
 or a run died or stood still for STALL_S, its seed goes back to the head of the list, at most TRIES times, and
-another machine is rented. With no seed left to hand out, a Colab machine is stopped at once.
+another machine is rented. Past MAX_AGE_S between seeds, a Colab machine is recycled cleanly to a fresh one
+for the slot before starting another seed. With no seed left to hand out, a Colab machine is stopped at once.
 
 The same on every machine: one commit (a worktree here, ../balatro-advisor-bench, with its own build; a
 clone there), one packed game and bot profile, and before a machine gets a seed it analyses CHECKS saved
@@ -103,6 +104,7 @@ ASK_S = 20 * 60  # a v5e came 5 to 12 minutes after it was asked for (2026-12-22
 SPEED = {"this PC": 1.4, "v5e": 2.8}  # over the high-RAM CPU machine's, by jobs a second on all cores (2026-12-18)
 NIGHT_S = 18 * 3600  # `--overnight`: a machine waits so long for this PC to come and get its runs
 LONELY_S = {"v5e": 3600, "cpu": 3 * 3600}  # e.g. this PC suspended: an idle v5e costs 3.43 units an hour, a cpu one 0.26, and it outlasts a 2-hour nap (`--settled`)
+MAX_AGE_S = 12 * 3600  # high-RAM CPU machines vanished around 16 h (2026-12-28/29); recycle between seeds before handing out another
 STOP_ALONE = "pkill -f '^bash /root/split/alone.sh'"  # the run it began goes on
 TRIES = 3
 GONE_S = 15 * 60  # the model can't be reached: no seed is handed out for this long
@@ -586,6 +588,22 @@ class Colab:
         """No seed and no machine for this slot any more: its run in play ends, then its machine is stopped."""
         return self.sp.s["colab"].get(self.slot) == "none" or self.sp.draining()
 
+    def aged(self):
+        """Past MAX_AGE_S since rented: recycled before another seed starts (never mid-run)."""
+        return bool(self.m and "rented" in self.m and time.time() - self.m["rented"] >= MAX_AGE_S)
+
+    def stop_alone(self):
+        """Stop alone.sh and free only the dealt seeds this machine hasn't begun yet."""
+        out = self.ask(STOP_ALONE + "; cd /root/split; for p in $(ls -tr *.pid 2>/dev/null); do echo BEGUN ${p%.pid}; done")
+        if out is None:
+            return
+        begun = {l.split()[1] for l in out.splitlines() if l.startswith("BEGUN ")}
+        for task in self.sp.s["tasks"]:
+            if task["state"] == "waiting" and task["slot"] == self.slot and not self.sp.s["pilot"] \
+                    and f"{task['seed']}.{self.slot}.{task['tries'] + 1}" not in begun:
+                task["slot"] = None
+        self.sp.save()
+
     def ask(self, script, timeout=120):
         """The script's output on the machine, or None when it didn't run to its end."""
         night = self.sp.s["since"].get("night", 0)  # until then a machine with nothing left to play keeps its runs for this PC
@@ -719,14 +737,21 @@ class Colab:
             return self.drop("no seed left for it")
         if t["slot"] and not sp.s["pilot"] and self.began(t):  # dealt for the night, and the machine went on by itself
             sp.give(self.slot, t, self.where)
-            if self.draining():
-                self.ask(STOP_ALONE)
-                sp.undeal(self.slot)
+            if self.draining() or self.aged():
+                self.stop_alone()
             return
         if self.draining():
             return self.drop("drained")
         if units(sp) > self.max_units:
             return self.drop(f"about {units(sp):.0f} units spent, over --max-units {self.max_units:g}")
+        if self.aged():
+            old = m["session"]
+            self.drop(f"aged past {MAX_AGE_S // 3600} h; recycling")
+            if not self.m:
+                sp.s["since"].pop(f"rent {self.slot}", None)
+                sp.save()
+                self.rent(alive - {old})
+            return
         if wait := sp.closed(self.slot):
             return self.drop("waits for Claude's plan") if wait > 1800 else None  # its hours cost units, its setup 6 minutes
         sp.give(self.slot, t, self.where)
@@ -866,8 +891,9 @@ def deal(sp, machines):
             if t["state"] == "waiting" and not any(t in kept for kept in has.values()):
                 t["slot"] = None
     left = [t for t in sp.s["tasks"] if t["state"] == "waiting" and t["slot"] is None]
+    targets = {m.slot for m in ready if not m.aged()} or set(load)  # prefer fresh machines over aged ones for new overnight seeds
     for t in sorted(left, key=lambda t: -took.get(t["seed"], usual)):  # the longest first, each to whoever would be free first
-        slot = min(load, key=load.get)
+        slot = min(targets, key=load.get)
         load[slot] += took.get(t["seed"], usual)
         t["slot"] = slot
     for m in ready:

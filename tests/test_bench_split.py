@@ -479,6 +479,102 @@ echo "$*" >> {root}/played; echo $code > {root}/split/$1.exit
         self.sp.done(t, {"ante": 1, "won": False, "minutes": 1, "log": [], "ended": "game over"}, "f")
         self.assertFalse(self.sp.gave_up())
 
+    def test_an_aged_machine_ends_its_seed_then_recycles_to_the_same_kind(self):
+        self.sp.s["colab"] = {"a": "cpu", "b": "none"}
+        self.step()  # cpu asked for and here
+        self.step()  # setup
+        self.step("SETUP-DONE\nCHECK x 1\nHEAD ccccccc")
+        self.step()  # BAVANG01 launched
+        t = self.sp.playing("a")
+        old_session = self.sp.s["machines"]["a"]["session"]
+        self.sp.s["machines"]["a"]["rented"] = bs.time.time() - bs.MAX_AGE_S - 60
+        # Never cut a running seed
+        self.step("RUN exit= pid=1 up=yes size=5")
+        self.assertEqual((t["state"], self.sp.s["machines"]["a"]["session"]), ("playing", old_session))
+        # Once the seed ends, drop the aged machine and immediately ask for a fresh cpu replacement
+        with mock.patch.object(bs.Colab, "bring_home", lambda m, x: x.update(state="done") or "home"):
+            self.step("RUN exit=0 pid=1 up= size=9")
+        self.assertEqual(t["state"], "done")
+        self.assertEqual(self.sp.waiting("a")["seed"], "BAVANG02")
+        self.assertEqual(self.sp.s["machines"]["a"]["phase"], "asked")
+        self.assertEqual(self.sp.s["machines"]["a"]["kind"], "cpu")
+        self.assertNotEqual(self.sp.s["machines"]["a"]["session"], old_session)
+        self.assertFalse(bs.settled(self.sp))  # waits for the replacement before a nap
+        self.step()  # setup
+        self.step("SETUP-DONE\nCHECK x 1\nHEAD ccccccc")
+        self.step()  # BAVANG02 launched on the fresh machine
+        self.assertEqual(self.sp.playing("a")["seed"], "BAVANG02")
+
+    def test_an_aged_machine_retries_drop_when_stop_is_not_confirmed(self):
+        self.sp.s["colab"] = {"a": "cpu", "b": "none"}
+        self.step()
+        self.step()
+        self.step("SETUP-DONE\nCHECK x 1\nHEAD ccccccc")
+        self.step()
+        old_session = self.sp.s["machines"]["a"]["session"]
+        self.sp.s["machines"]["a"]["rented"] = bs.time.time() - bs.MAX_AGE_S - 60
+        with mock.patch.object(bs.Colab, "bring_home", lambda m, x: x.update(state="done") or "home"), \
+                mock.patch.object(bs.cr, "colab", lambda *a, **k: (1, "no answer")):
+            self.step("RUN exit=0 pid=1 up= size=9")
+        self.assertEqual(self.sp.s["machines"]["a"]["session"], old_session)  # stop unconfirmed: kept, BAVANG02 not launched
+        self.assertIsNone(self.sp.playing("a"))
+        self.step()  # stop succeeds now and replacement is asked for
+        self.assertNotEqual(self.sp.s["machines"]["a"]["session"], old_session)
+        self.assertEqual(self.sp.s["machines"]["a"]["phase"], "asked")
+
+    def test_an_aged_machine_adopts_begun_overnight_seeds_without_losing_later_begun_ones(self):
+        self.dealt(("BAVANG01", "BAVANG02", "BAVANG03", "BAVANG04"))
+        began2, began3, unbegun4 = self.sp.s["tasks"][1], self.sp.s["tasks"][2], self.sp.s["tasks"][3]
+        self.sp.s["machines"]["a"]["rented"] = bs.time.time() - bs.MAX_AGE_S - 60
+        scripts = []
+
+        def fake_sh(s, script, timeout):
+            scripts.append(script)
+            if bs.STOP_ALONE in script:
+                return "BEGUN BAVANG02.a.1\nBEGUN BAVANG03.a.1\nstep-done"
+            return self.answer + "\nstep-done"
+
+        with mock.patch.object(bs.cr, "sh", fake_sh), mock.patch.object(bs.Colab, "bring_home", lambda m, x: x.update(state="done") or "home"):
+            self.step("RUN exit=0 pid=5 up= size=1\nBEGAN")
+            self.assertEqual((began2["state"], began2["on"], began3["slot"], unbegun4["slot"]), ("playing", "a", "a", None))
+            self.assertTrue(any(bs.STOP_ALONE in s for s in scripts))
+            # Next poll: BAVANG02 finishes and BAVANG03 (already begun on the VM) is adopted rather than cut
+            self.step("RUN exit=0 pid=6 up= size=1\nBEGAN")
+            self.assertEqual((began2["state"], began3["state"], began3["on"], len(self.alive)), ("done", "playing", "a", 1))
+
+    def test_overnight_prefers_fresh_machine_over_aged_one(self):
+        tasks = [{"seed": s, "slot": None, "state": "waiting", "tries": 0} for s in ("BAVANG03", "BAVANG04")]
+        self.sp.s["tasks"] = tasks + [{"seed": s, "slot": None, "state": "playing", "on": on, "tries": 1, "id": f"{s}.{on}.1", "started": bs.time.time()} for s, on in (("BAVANG01", "a"), ("BAVANG02", "b"))]
+        now = bs.time.time()
+        self.sp.s["machines"] = {
+            "a": {"session": "a", "kind": "cpu", "phase": "ready", "rented": now - bs.MAX_AGE_S - 60},
+            "b": {"session": "b", "kind": "cpu", "phase": "ready", "rented": now - 600},
+        }
+        machines = [self.m, bs.Colab(self.sp, "b", 40)]
+        with mock.patch.object(bs.cr, "sh", lambda s, script, timeout: "ALONE\nstep-done"):
+            self.assertTrue(bs.deal(self.sp, machines))
+        self.assertEqual([t["slot"] for t in tasks], ["b", "b"])
+
+    def test_an_aged_machine_drops_during_short_pause_instead_of_idling(self):
+        self.sp.s["colab"] = {"a": "cpu", "b": "none"}
+        self.step()
+        self.step()
+        self.step("SETUP-DONE\nCHECK x 1\nHEAD ccccccc")
+        self.step()
+        self.sp.s["machines"]["a"]["rented"] = bs.time.time() - bs.MAX_AGE_S - 60
+        with mock.patch.object(bs.Split, "closed", lambda *a: 600), \
+                mock.patch.object(bs.Colab, "bring_home", lambda m, x: x.update(state="done") or "home"):
+            self.step("RUN exit=0 pid=1 up= size=9")
+        self.assertEqual((self.alive, self.sp.s["machines"]["a"]), (set(), None))  # dropped, not held idle or re-rented yet
+
+    def test_a_fresh_machine_under_max_age_is_not_recycled(self):
+        t = self.play()
+        session = self.sp.s["machines"]["a"]["session"]
+        self.sp.s["machines"]["a"]["rented"] = bs.time.time() - bs.MAX_AGE_S + 300
+        with mock.patch.object(bs.Colab, "bring_home", lambda m, x: x.update(state="done") or "home"):
+            self.step("RUN exit=0 pid=1 up= size=9")
+        self.assertEqual((t["state"], self.sp.playing("a")["seed"], self.sp.s["machines"]["a"]["session"]), ("done", "BAVANG02", session))
+
 
 if __name__ == "__main__":
     unittest.main()
