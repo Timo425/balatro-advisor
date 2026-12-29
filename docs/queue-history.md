@@ -8,6 +8,113 @@ next chat needs. Nothing here is a card or a rule; a finished card itself is in 
 
 **Where it lived before (for digging).** Until 2026-12-04 the queue was the owner's Obsidian note `Arvutimängud/Balatro/advisor-queue.md` (started 2026-10-22; every edit is in the vault's git backup, vault note `Linux/Linux Mint/obsidian-git-setup.md`), with local chats' claims as files in the vault's `Arvutimängud/Balatro/advisor-active/` and cloud sessions' claims and finished-card results in the private fixtures repo's `cloud-outbox/` (its git log). A card cut before then, and the claims and results of that time, are found there, not in this repo's history. The Obsidian note is now a read-only copy of this file (`tools/queue-copy.sh`). Why it moved: docs/decisions.md D23.
 
+## The direction check of 2026-12-29
+
+Main PC, read at 78a97b5. The 46 titles finished since the check of 24 December follow below.
+
+**Gold Stake, Anaglyph Deck.** The bot at e5a7232 won 2 of 25, BAVANG09 and 23. Two runs ended
+at Ante 1, 17 at Antes 3–7 and four at Ante 8. Of the 21 losses from Ante 2 on, 17 had at most
+a 30% estimate against the possible bosses before the ante began, two went from at least 60% to at
+most 30% once the boss was known and two fit neither group. This rough split includes runs
+lost before the boss. It points first to building a stronger board. It can't tell us which
+choice cost a run.
+
+The bot logged 18 warnings about advice it couldn't follow. Seventeen were messages
+about using a held tarot with a pack open on 07, 16 and 19 (gap 31). The other was The Devil
+without a target on 21. The owner's only recorded benchmark play, BAVANG15, was already compared.
+
+**No rerun.** The seven shortest seeds of e5a7232 (14, 10, 04, 01, 08, 06, 11) gave the same
+bot actions at all 256 saved shops, packs and blind selects on 78a97b5. The replay resumed
+after three seeds with a 45-minute cap for the rest. It doesn't replay hands in a blind.
+The play changes since e5a7232 concern skip decisions (124f299, f95494f). Only two of 13 valued
+tag choices with playing below 3% through the ante were in these seven seeds, so the bot's
+second look could still change later skips elsewhere. With no change seen and the move to all
+decks coming, save the next batch for the new benchmark.
+
+**Time.** At 78a97b5 on timo-PC, starting load 2.6, the five hands took 15.3 s of 40 and the
+five shops 73.5 s of 165. Both are inside the ceilings.
+
+**Order.** All 113 parked cards reviewed. Comparing headings below “Found along the way”
+with 602081d gives 44 additions, including moves and retitles. Seven moved up.
+The simulation speed trial and the running LLM comparison stay in place.
+
+- Every deck moves ahead of the tag work. The owner wants all 15 at Gold Stake and the next
+  benchmark needs their rules checked. Both groups of missing tags stay together, Coupon first.
+  At e5a7232, 27 choices on 16 seeds lacked a verdict for Coupon, Orbital or Top-up and 57 on
+  24 seeds for the other five. Count the last select per seed, ante and blind.
+- Bring up both shop checks before valuing a pack pick with the shop behind it. The first
+  option was unaffordable on 81 of 986 saved shop screens with a finished ranking at e5a7232
+  (22 seeds, including repeated visits within a shop). The check can miss a change in the first
+  affordable choice. The judge also leaves out packs after a buy. The cost in wins is unknown.
+- Bring up the test of hand levels before the next boss. Restoring the levels actually gained
+  added about four percentage points at both e5a7232 and 412d099 ([H132](design-history.md#h132)).
+  How much can be predicted at the shop is open. Move gap 7 ahead of the remaining Double Tag
+  work too. The first take varied with simulation seed in 7 of 54 shops.
+- Bring up the four owed reviews as one card before the spending test. They include the check
+  of how far the shop judge can see. Spending at $10–19 moves up too. Of 115 shops before Ante 4 in
+  the 412d099 runs that reached it, 33 opened with that much (see [H101](design-history.md#h101)
+  and `reviews/money-ledger-2026-12-24/spent-by-money.txt` in the fixtures repo).
+  Whether saving more wins is open. This card already covers gap 40's open question and its waiting fixture.
+  No open gap needs a new card.
+- Bring up Crimson Heart after the broader work. On e5a7232, BAVANG05 lost there after the
+  first play showed 88% and the second 0%. The cause is open. Bring up the owner's 3% rule
+  alongside the fix to the replay check, which can count a refused skip's log entry as a move.
+  The page and bot disagreed on three of 43 low-chance choices ([H129](design-history.md#h129)).
+
+**Standing cards.** The tough-boss table already has e5a7232. Its two cases fall well short
+of 17 weak boards. Updated the word counts. The Standard Tag needs a price for an unopened
+pack, while an open pack needs the value of the buys still possible after a pick. They need
+different calculations, so no shared design study yet.
+
+**Finished titles**
+
+- What's left of gap 21: the edition tags' joker as the shop makes it, one projection for a tag's jokers
+- Gap 27's deck half: tarots that build toward a hand, valued by where the deck is heading
+- The bot buys both jokers of a pair
+- By Ante 8 against the final bosses: the long run sees the boss the board must beat to win
+- The bot's money by ante on today's code: a ledger of what comes in and goes out
+- A joker made or picked for free read at the price a shop asks for it: measured, nothing built
+- What's left of gap 16: rent and debt in the long run's money model, and the money cards held
+- The shop judge commits full-row Judgement/Wraith/Soul sales instead of peeking
+- Fix-forward after 240471b: the shop judge's last illegal uses, and two comparisons that aren't choices (gap 32)
+- Gros Michel's break in the long run, and the Cavendish it lets into the shops: measured, nothing built
+- What's left of gap 10: Standard packs against the owner's, and one pack valuation
+- What's left of gap 32: a card you hold told from holding it, in the shop and at a blind select
+- Gap 39 (j): a skip with the ante nearly lost either way (it plays, keeping the shop)
+- Gap 30: the dollar's weight in Best play, measured
+- The Hook: one card order for every pair it could take
+- The long run's money split decided once per growers, whatever the option's edition (determinism)
+- What's left of gap 12: slots, vouchers to come, a tarot's targets in a bigger hand, Wasteful (measured, nothing built)
+- What's left of gap 6: the last hand's reach estimates at one resolution
+- The shop judge's new play checked with the game: the pack that "beat" the pair was buying the pair too
+- The analysis panics on the save between selecting the boss and its first hand (with its parked double)
+- What's left of gap 4: a held tarot kept for the best of several hands, and a use that doesn't turn on the seed: measured, the tip says a close call
+- Does keeping a slot open repay the survival it costs? The eternal slot's charge over whole runs (gap 27)
+- The history judge plays each pick's own consumable target
+- Rich, a tie goes to leaving the shop: played both ways it costs about a point in all, so it stays (measured, nothing built)
+- The bot leaves out the work it never acts on: the outlook, a blind select with nothing to decide, an open pack's background
+- A blind's quick pass works out the odds of planets you don't hold
+- Loyalty Card's turn in the rounds ahead: its ×4 counts where the blinds before leave it
+- A huge hand answered in time: a simpler simulated player past about a dozen cards
+- Gap 7's joker pool: a joker the shops may still show, read against your board on the same rounds
+- What's left of gap 17: the shop judge plays an option with the rest of its shop, and past the next ante's boss
+- Skip for money now, or live through this ante: is the $25 worth what the skip gives up? (gap 39 (k))
+- The simulated player at The Mouth: 25 points under Best play on one hand
+- The docs and this queue, much shorter, in ordinary words
+- Boards that meet a boss that doesn't suit them: how could the advice handle it better? (measured, left as it is; The Serpent's draw is a card)
+- Skipping blind after blind: does the advice count what the missed shops cost the build? (measured, nothing built)
+- Before the next LLM batch: the next ante's chance on the board as it is reads like a forecast
+- Skip both blinds to keep the Juggle Tags for the boss: the advice only counts them on the next blind (gap 39)
+- The bot's saves: bosses it has already met stay in the pool the next ante's boss is drawn from
+- The Serpent draws 3 cards after every play or discard: the advice plays it as if the hand refilled (gap 15)
+- The huge hands timed at the page's 30 s on a main PC
+- Fix-forward after 412d099: on a full row, a skip tag's joker counts the joker you'd keep (gap 21)
+- The bot's patched `buy` on the main PC: a Negative joker into full slots
+- Fix-forward after 4e40d92: a skip-or-play lead on exactly three wins reads as sure, and an LLM player is told a Boss Tag can't save the ante (gap 39)
+- Early edition tags: when the advice says close, does playing cost the run? (analysis, gaps 21 and 39)
+- Leaving a risky shop with cash: would one more reroll help? (analysis, gaps 7 and 17)
+- The next ante's boss is beaten far more often than shown: do the shops ahead find more than the advice expects? (analysis, gaps 17 and 39)
+
 ## The direction check of 2026-12-24
 
 Main PC, read at 602081d. 13 titles finished since 2026-12-23:
