@@ -250,6 +250,7 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
   - [H1](#h1) 2026-10-11 (gap 1): the search budget halves the moves instead of
     cutting to 48.
 - *Bosses and the round's start:*
+  - [H133](#h133) 2026-12-29 (gap 15): Cerulean Bell added a fifth card to four of nine plays in one run.
   - [H127](#h127) 2026-12-26 (gap 15): The Serpent's 3 cards after every play or discard are in the
     simulated round, and the player digs one card at a time there: with the game's draw the boards
     that met it win about twice as often as the old play did, about as often as the page showed.
@@ -5800,3 +5801,21 @@ a later tag.
 
 Raw rows, scripts, checks and simulation limits in the fixtures repo,
 `reviews/next-boss-2026-12-28/`.
+
+### H133
+
+**2026-12-29, Cerulean Bell (gap 15).** In the native Gold Stake deck check at 229b15d
+(Green, BAVDECK1-2), Best play named four cards on each of nine plays at this boss. On plays
+1, 2, 3 and 5 those four left out the card marked `ability.forced_selection` in the save.
+The next save's discard pile gained the four requested cards and the marked one, by card ID.
+Five cards miss Square Joker's four-card growth.
+
+`blind.lua` `Blind:drawn_to_hand` marks the card. `cardarea.lua` `CardArea:unhighlight_all`
+leaves it selected when BalatroBot's `play.lua` clears the selection. Replaying the four
+requested cards with Misprint rolling every integer from 0 to 23 never gave the game's score
+on those plays. Including the marked card reproduced 43,008, 44,160, 44,370 and 50,893
+with rolls of 4, 8, 12 and 15 respectively. This checks which cards scored. The effect on
+the chance to win is unmeasured.
+
+The nine saves and play requests are in the private fixtures repo,
+`reviews/cerulean-bell-229b15d/`.

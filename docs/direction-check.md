@@ -62,3 +62,5 @@ takes under an hour: no code, and no new card except for an open gap that has no
 ## Finished since the last direction check
 
 A chat adds its card's title here in the commit that finishes it.
+
+- Green Deck's no-interest rule read in the Lua

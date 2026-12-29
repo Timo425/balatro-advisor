@@ -272,6 +272,59 @@ check lines; where they don't settle it, `tools/botcheck.py --reanalyse bench-go
 last batch's kept moments analysed again, each seed stopping at its first changed choice, the shortest
 seeds first under a 50-minute cap.
 
+## Deck rules at Gold Stake
+
+The game applies the deck's starting effects once (`game.lua` `P_CENTERS` and `Game:start_run`, `back.lua`
+`Back:apply_to_run`). The advisor reads the result from the save (`save::from_value`). Applying
+the starting bonuses again would double them. Two decks also act during play through
+`Back:trigger_effect`. This is a source audit. A rule reaching the simulation says nothing about
+how often it changes a pick.
+
+| Deck | What the game changes | What the advice counts and where it falls short |
+|---|---|---|
+| Red | +1 discard each round (3 at Gold) | `round_discards` in fresh rounds and the Ante 8 projection, `discards_left` in play. |
+| Blue | +1 hand each round (5) | `round_hands` in both projections, `hands_left` in play. Spare hands pay at cash-out. |
+| Yellow | +$10 at the start ($14) | `dollars` in `RunState::can_pay` and the money available to `LongRun`. Later shops start from the balance then saved. |
+| Green | $2 per hand and $1 per discard left, no interest | `money_per_hand` and `money_per_discard` reach round goals and projected income. `RunState::interest` pays zero even with To the Moon. The spending threshold and page labels still assume interest. The simulated player can spend discards without deducting the lost payout (gap 36). |
+| Black | +1 Joker slot (6), −1 hand (3) | `Board::from_run` and `LongRun::fill_slots` use the slot limit. Hands as for Blue. The extra slot delays the penalty for keeping eternal Jokers by one Joker. |
+| Magic | Crystal Ball (+1 consumable slot) and two Fools | The save supplies three slots and both cards. `shop_options` and `tarot_long` value a copy of the last Tarot or Planet. They leave out chains with both Fools. Best play lacks a move to use The Fool in a blind. At full slots the shop can say to sell first even though a held Fool frees its own slot (`card.lua` `Card:can_use_consumeable`). |
+| Nebula | Telescope and −1 consumable slot (1) | `LongRun::consumable_slots` counts room for Blue Seal planets. `tarot_values` still takes the better of two planets for The High Priestess when only one fits (`card.lua` `Card:use_consumeable`). The save records Telescope. Its guarantee is missing from closed packs, Meteor Tag and projected purchases (below). |
+| Ghost | Hex and Spectral cards in shops (weight 2) | `tarot_values` simulates Hex's Polychrome and lost Jokers for current odds. `tarot_long` gives neither a direct By Ante 8 value (×1 before price). `spectral_rate` changes the chance of finding a Joker. Future Joker purchases leave out the Spectral cards themselves. |
+| Abandoned | Remove Jacks, Queens and Kings (40 cards) | Deals from the saved cards. `Board::from_run` also reads `starting_deck_size` for Erosion. Face cards added later can score. |
+| Checkered | Clubs become Spades, Diamonds become Hearts (26 each) | Keeps both copies of each rank in each suit. Future rounds draw from this deck, including any other suits added since. |
+| Zodiac | Tarot Merchant, Planet Merchant and Overstock | `Card:apply_to_run` changes the rates and adds a shop slot. `ShopRates::joker_share` and `money_walks` use the saved rates and row width. The projection buys Jokers with that money. It gives no direct value to the extra Tarots and keeps the same price per planet level. |
+| Painted | +2 hand size (10), −1 Joker slot (4) | Uses `hand_size` and `joker_slots` through the projection. Losing a slot leaves eternal prices unchanged. One Juggle Tag brings the starting hand to 13, past the 12 cards where Best play tries every move (`sim::ALL_MOVES_MAX`, gap 20). |
+| Anaglyph | Gain a Double Tag after beating each boss | Skip-or-play reads held copies from `tags`. It leaves out the copies from future bosses (`functions/state_events.lua` `G.FUNCS.evaluate_round`, gap 21). |
+| Plasma | Double blind targets and balance Chips and Mult before scoring | `ante_scaling` reaches the blind list and `next_boss_pool` (`blind.lua` `Blind:set_blind`). `MainRunner::run` sets both factors to the rounded-down average, including for projected Jokers. The typical find varies with the balance. |
+| Erratic | Random rank and suit for each of 52 cards | Keeps the actual multiplicities, including missing ranks and duplicate cards. Later deals shuffle those cards without rolling new ranks or suits. |
+
+**Which deck later rounds use.** `RunState::full_deck` joins the draw pile, hand and discard pile.
+`advise::fresh_deck_of` supplies `blind_from_start` and `LongRun::build`, with the saved hand size,
+hands and discards adjusted for the projected Jokers by `long_spec_for`. `shop_pool` checks
+enhancement requirements on the cards owned. A Standard Pack can still offer any of the 52 fronts
+(`card.lua` `Card:open`, `functions/common_events.lua` `create_card`, `advise::standard_pack_kinds`).
+Some changing targets, such as Castle's suit, stay fixed in projected rounds (gap 8).
+
+**Telescope.** Once a visible hand has been played, the first planet in a Celestial Pack is for
+the most played visible hand (`card.lua` `Card:open`). Open packs show the actual cards. For closed
+packs, `shop_options`, `pack_value` and Meteor Tag's `main_planet_share` miss the guarantee (gap 10).
+The pack note leaves this out. `Spending::new` samples even locked hands for future planets.
+
+**Which estimates need checking.** `LEVEL_ONCE` prices a main-hand level at $12 partly because a
+normal Celestial Pack offers its planet about one time in three. With Telescope, a $4 pack already
+contains it whenever the main hand is the most played visible hand with at least one play.
+How often that pack appears and whether another purchase is better still matter.
+
+`LongRun::slot_held` uses five prices (`ANTE8_SLOTS`, measured
+on boards with five or six slots). It subtracts slots above five after excluding Negative Jokers'
+own slots. On a four-slot board the fourth lasting eternal therefore costs the fourth price, even
+though it ties up the last slot.
+
+On Plasma, a final ×1.25 Mult from `stand_in` changes 200 Chips
+and 20 Mult from 110² to 112² (×1.037), but 100 and 400 from 250² to 300² (×1.44).
+Empty slots use a separate mix of Chips, +Mult and ×Mult (`fill_slots`). How far these estimates
+move a choice on these decks is unmeasured.
+
 ## Patterns
 
 - **One source of truth.** Each idea is defined once and reused: what a run gains (`Gain`), what it's
@@ -823,6 +876,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    each as likely, in every simulated round (`next_boss_pool`, `get_new_boss`; `pool_unmodelled` says which rules
    are missing).
 
+   **Cerulean Bell** can force a fifth card into a four-card play. Best play and the simulated
+   player leave out the selection ([H133](design-history.md#h133)).
+
    **The Hook** (`score::pressed`) takes 2 held cards before the hand scores. An estimate averages every pair it
    could take (D15), as each is as likely; what a play *surely* scores is the pair that costs most
    (`Play::sure`). Best play shows one card order for every pair ([H108](design-history.md#h108)). A held card's
@@ -1177,6 +1233,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    - *Double Tags* (tag.lua `Tag:apply_to_run`, `tag_add`): skipping takes a valued tag 1 + d times (`take`),
      each pack tag's copy its own pack; playing keeps the Doubles for the next tag you skip for (`TAG_SKIPS`,
      register "The tag a kept Double Tag copies"). Both are shown on the skip line and its tooltip.
+     The estimate leaves out the Double Tags Anaglyph Deck will gain at later bosses
+     (`back.lua` `Back:trigger_effect`, the queue's Anaglyph card, part (e)).
      Heuristic: on your board as it is, as if taken now; the chances are the owner's skips, not the advice's
      own verdicts ahead; the kept copies count in playing's By Ante 8 alone, while the skip side's money
      counts in the chances too (how much that leaves out isn't measured); a kept money tag is read with nothing spent in between. On 51 of the owner's
@@ -1473,8 +1531,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      money every ante aren't one budget, and an economy voucher's money every ante counts as money held (gap 16).
      Best play in a blind reads a long run with none of it (waits on `Spending` valued outside a shop). The second
      pass measures the first's money boards again (its cost).
-     On a Green Deck the discards left pay and no interest is read (`RunState::interest`; the key not checked
-     against the Lua again), but spare money still takes the line at the interest cap, which there earns nothing,
+     On Green Deck the discards left pay. `Back:apply_to_run` sets `modifiers.no_interest`, which
+     `G.FUNCS.evaluate_round` checks before applying the rate, as `RunState::interest` does.
+     Spare money still takes the line at the interest cap, which there earns nothing,
      and the page's interest labels read as on any deck ((m2), (n), (o)).
      Fixture `shop_mail_in_sold_rich`: keeping Mail-In ranks above selling it since gap 26's change, not by this
      gap's fix, cause not traced; the sale still leads on survival.

@@ -184,21 +184,20 @@ Worth: a lead and no more, two runs on one seed. BAVANG02, 5 Flash at high: with
 
 ## Every deck: the advice reads its rules, and the bot plays it
 
-Where: local (short bot runs on each deck; step 1 is the Lua and the code, and runs anywhere)
+Where: local (native bot runs on each deck)
 
 _Asked for by the owner 2026-12-23. On 2026-12-28: "this advisor should be for all decks at gold stake so it would make sense to focus just on that", and "yes, all decks ahead of the anaglyph cards", which replaces their earlier wish to finish Anaglyph Deck's own gaps first. A direction check may move it, but not behind a card that matters on Anaglyph Deck alone._
 
 _In play: on any of the game's 15 decks the advice counts what that deck does, or says what it leaves out._
 
-Worth: nothing on the runs saved so far, all on Anaglyph Deck. Which decks the advice reads right isn't known.
+Worth: the BAVANG benchmark measures Anaglyph Deck. Older runs include Red Deck (1904f2d). How often a deck rule changes a pick on the other decks is unmeasured.
 
-What there is: `tools/botrun.py --deck <NAME> --stake <NAME>` starts any deck; `--bench` is fixed to Anaglyph Deck at Gold Stake. What a deck changes at the start should come with the save: not checked. In the code already: Plasma Deck's balance and bigger blinds (`ante_scaling`), Green Deck's money (`no_interest`; its own card), Ghost Deck's Spectral cards in the shop (`spectral_rate`).
-
-Some of the long run's yardsticks were made on Anaglyph Deck (effect on a pick not measured). Plasma first: jokers on offer are compared with a typical find of ×1.25 Mult (`value.rs` `stand_in`), but Plasma averages chips and Mult first, so there it is about ×1.04 at 200 chips × 20 Mult and ×1.44 at 100 × 400. Then Black and Painted Deck's slots against `ANTE8_SLOTS` (from boards of 5-6 slots).
-
-1. A table in docs/design.md, a row per deck: what it does (game.lua `P_CENTERS` `b_*`, back.lua `Back:apply_to_run`, `Back:trigger_effect`, any other place that names a deck), whether and where the advice reads each rule, and which yardsticks don't fit it. Look past the start too: what the projected shops and later antes assume (no face cards, Checkered Deck's two suits, Erratic Deck's random ranks).
-2. One native bot run per deck at Gold Stake, the same seed: it starts, ends without an error, and its plays score what the advice showed. About 15 runs of 15-20 minutes, in parts of 50 minutes, or on Colab.
-3. Fix what steps 1 and 2 find, the largest first, by docs/workflow.md; what is left shows as `not modelled` in text and JSON.
+1. Done. [Source audit of all 15 decks](design.md#deck-rules-at-gold-stake) at 229b15d.
+2. One native bot run per deck at Gold Stake, the same seed. Check the first save, a clean finish and each play's score against the advice. Use `tools/botrun.py --game native --deck <NAME> --stake GOLD --seeds BAVDECK1` (`--bench` still fixes the deck to Anaglyph). About 15 runs of 15-20 minutes, in parts of 50 minutes, or on Colab.
+3. Fix what steps 1 and 2 find, the largest first, by docs/workflow.md. What is left shows as `not modelled` in text and JSON.
+   - Check Nebula's Telescope in closed packs and Meteor odds (the Coupon, Orbital and Top-up card, gap 10), Anaglyph's later Double Tags (Anaglyph card (e), gap 21) and Green's spending threshold and labels (What's left of gap 36 (a)). Keep those cards in sync.
+   - Check Magic's held Fools (copying twice, use in a blind and the full-slot warning), The High Priestess with Nebula's one slot, and what Ghost's Hex counts By Ante 8.
+   - Measure before changing estimates. Check Ghost's future Spectral purchases, Zodiac's extra Tarots, planet prices on Nebula and Zodiac, Plasma's typical find and the eternal Joker prices on Painted and Black. A Juggle Tag on Painted also reaches gap 20's big hand search.
 4. **The benchmark becomes all decks at Gold Stake** (the owner, 2026-12-28), once steps 1-3 are done, so a missing rule doesn't read as bad play:
    - 15 decks x 3 fixed seeds, BAVALL01-45 in the game's deck order (01-03 the first deck), the same 45 each batch. All of them are open to study;
      none is held back, as 15 sealed runs couldn't tell tuning to the seeds from luck.
@@ -572,6 +571,18 @@ Done = that works, `cargo test` and clippy clean, the owner has tried it in a ru
 ## Found along the way
 
 _Parked follow-ups ("Where it goes" above): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## Cerulean Bell: include the card it selects in plays and discards (gap 15)
+
+Where: any (the nine bot hands are in `reviews/cerulean-bell-229b15d/`)
+
+_In play: Best play can name four cards for Square Joker while the game plays five._
+
+Worth: in one Green Deck run, 4 of 9 plays at this boss left out the forced card ([H133](design-history.md#h133)). How far that moves win chance is unmeasured.
+
+Read the current selection from the save. Constrain Best play and the simulated player's plays and discards, including the next draw and a disabled boss. Check what the bot actually selects.
+
+Done = the advised cards match the played cards on the four cases, and tests cover later draws, discards and a disabled boss. Level 1 with the player and parity checks, level 2 if the bot changes.
 
 ## Mr. Bones at Ante 8: the shop works out his save, then drops it
 
@@ -1291,14 +1302,6 @@ Worth: not measured; the owner rated it low.
 
 Aura's random edition as a Best play move with weights, and DNA's race on the same rounds (gap 3). First check what still holds: Aura's outcomes reach a Standard Pack's cards with a held consumable (`consumable::card_outcomes`), not shown to reach Best play's moves. Step 4.
 
-## Green Deck's no-interest rule read in the Lua
-
-Where: any (Balatro.exe's Lua)
-
-Worth: none on the saved games (no Green Deck run); it settles whether the code reads the game's key.
-
-`RunState::no_interest` reads the save's `modifiers.no_interest` and pays no interest at any rate or cap, taken from a review, not read again. Read back.lua `Back:apply_to_run` (the key Green Deck sets) and state_events.lua `G.FUNCS.evaluate_round` (the skip covers To the Moon's raised `interest_amount`); fix `save.rs` and gap 36's line if either differs. `cargo test` if the key changes.
-
 ## Gap 27: a future partner bought once seen, in the long run of a joker on offer
 
 Where: any (bot runs: what it moves lies by Ante 8, past the next ante's boss the shop judge plays to)
@@ -1974,7 +1977,7 @@ There the long run is built a second time and counts what money past the cap buy
 - *Still read on the first long run,* so a money joker's income past the cap counts nothing and a rental's rent costs nothing: (a) the pool and what draws from it (the dig list, the reroll, Buffoon Packs, Judgement, Wraith, the tarot packs, The Fool, The Emperor) and what `Spending` is valued from; (b) the rescue list; (c) the joker a buy replaces.
 - *Counted differently:* (d) a sellable option's floor (`floor_for`) counts its rent and money as one-off; (e) a deck change's money (`deck_round`) isn't counted; (f) the rerolls' walk pays every round's whole cash-out on top of the money past the cap, so a dollar there is worth less; (g) the choice to keep or let a joker go weighs each on a board holding the others; (h) where the second long run keeps other jokers, (a)'s draws are measured against the first's board; (i) one-off money buys packs from the money held alone, and an economy voucher's counts as money held; (j) Best play in a blind reads a long run without it, so its goals can let go a joker the shop keeps; (n) a tarot that pays and changes the deck (Immolate) gets no factor for its money.
 - *Cost:* (k) the second long run measures the first's money boards again; (l) where it's counted, the quick first ranking isn't made.
-- *Green Deck* (no saved run): (m) the interest line is still the cap (`LongRun::line`), so money that earns nothing is held back; (m2) the page's "+ interest", the "interest cap" notes and Best play's money without the discards left; (o) discards the win doesn't need don't net the $1 each left pays there.
+- *Green Deck* (BAVDECK1-2): (m) the interest line is still the cap (`LongRun::line`), so money that earns nothing is held back; (m2) the page's "+ interest", the "interest cap" notes and Best play's money without the discards left; (o) discards the win doesn't need don't net the $1 each left pays there.
 
 1. On the rich shops: which moves a pick or a By Ante 8 past its noise, or costs time. Check "What's left of gap 17" for overlap.
 2. Fix what moves something: everything the shop values reads one long run once `Spending` is known (built once from a first `Spending`, not to a fixed point), inside tools/timing.py's limit.
