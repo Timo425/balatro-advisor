@@ -69,10 +69,12 @@ text for the examples and code places left out: `git show 2c16560:docs/queue.md`
 
 ### Writing a card
 
-A card is what the next chat needs to do the work: `Where:`, any `After:`, `_In play:_` (what the player would
+A card is what the next chat needs to do the work: `Where:`, `Kind:`, any `After:`, `_In play:_` (what the player would
 notice), `Worth:`, what's wrong, what to change, whether that is the advice, the bot or both, the test level
 (CLAUDE.md, "Test a card by what it changes") and when it's done.
 
+- `Kind:` is what the work is, for the owner's overview page: `change` (what the advice says), `tools` (the bot, the
+  page, checks, setup), `analysis` (the answer is the product, a fix may follow), `performance`, `benchmark` or `review`.
 - The evidence is a link to the report or H number. Who found or moved it, when and why goes in the
   commit message. A change rewrites the sentence it changes. The owner's own words on it stay, quoted.
 - `Worth:` says how often its situation comes up in the saved games it is about (states, of how many of
@@ -131,6 +133,7 @@ Of the cards already placed, Every deck and the shop's close calls (gap 7) moved
 ## Simulated rounds faster with the same answers: the December profile's plan
 
 Where: any (the timing set; the last timing on timo-PC)
+Kind: performance
 
 It changes `engine/score.rs` and `sim.rs` all through: start it when no claim touches them.
 
@@ -163,6 +166,7 @@ the newest profile says is left, when to profile again). If not, the commit says
 ## Every deck: the advice reads its rules, and the bot plays it
 
 Where: local (native bot runs on each deck)
+Kind: change
 
 _Asked for by the owner 2026-12-23. On 2026-12-28: "this advisor should be for all decks at gold stake so it would make sense to focus just on that", and "yes, all decks ahead of the anaglyph cards", which replaces their earlier wish to finish Anaglyph Deck's own gaps first. A direction check may move it, but not behind a card that matters on Anaglyph Deck alone._
 
@@ -198,8 +202,11 @@ Done = the table, a clean run on each deck, each missing rule fixed or shown as 
 ## Skip-or-play values the Coupon, Orbital and Top-up Tags, and the Meteor Tag's planet odds (gap 21)
 
 Where: any (the owner's saved blind selects)
+Kind: change
 
 Not beside the other skip cards.
+
+_In play: these three tags get an answer, skip or play, where the page now says "not modelled"._
 
 Worth: on offer at 52 of the owner's 451 saved blind selects with a choice (Coupon 19, Top-up 17, Orbital 16), skipped at 8; in the 412d099 batch 29 of 277, 22 of them with a Double Tag held. All read "not modelled", and the bot plays. The Meteor odds reach every Meteor verdict; Telescope was owned in 5 of the owner's 92 shops where they bought a Celestial Pack (all Ante 5+). How far a verdict moves: not measured.
 
@@ -219,6 +226,7 @@ Done = the owner's Coupon, Orbital and Top-up selects get a verdict, and the Met
 ## Skip-or-play values the Standard, D6, Boss, Voucher and Double Tags (gap 21)
 
 Where: any (tag.lua, the saved blind selects)
+Kind: change
 
 Not beside the other skip cards.
 
@@ -238,6 +246,7 @@ Test level 1: every moved verdict explained. Done = the 55 choices and the owner
 ## The shop check misses a moved choice behind an option the run can't pay for (gap 17)
 
 Where: any (`crates/core/tests/shop_picks.rs`, `shop_playon.rs`; not beside another card on them)
+Kind: tools
 
 _In play: nothing directly; which moved choices the shop check finds and judges._
 
@@ -255,6 +264,7 @@ Done = a moved pick is a move the player can make, and none is hidden.
 ## The shop judge's known misreadings: it leans to packs, and counts shops it never opened (gaps 17 and 23)
 
 Where: any (`crates/core/tests/shop_playon.rs`, `shop_picks.rs`; item 3 `whatif.rs` `chained`; the judge shops and the main PC's judge cache)
+Kind: tools
 
 Not beside the other shop judge cards.
 
@@ -277,6 +287,7 @@ The judge only. Change the cache's code string (`judge_code`) first, or old verd
 ## A pick from an open pack is valued with what the money and slots left buy in the shop behind it (gap 32)
 
 Where: any (the owner's and the bot's saved packs)
+Kind: change
 
 _In play: the advice doesn't take Wraith, and with it all your money, when the shop behind the pack sells what wins the run._
 
@@ -293,6 +304,7 @@ Done = that pack's first pick leaves the money for Director's Cut, and gap 32's 
 ## The bot and the LLM players reroll the boss where the advice says (gap 13)
 
 Where: any (native bot runs)
+Kind: tools
 
 _In play: nothing on the page; the bot uses the Director's Cut it bought._
 
@@ -305,6 +317,7 @@ Done = the bot rerolls the boss when the advice says to, and an LLM player can.
 ## The next ante's boss is beaten far more often than shown: test what hand levels can be gained before it (gaps 17 and 39)
 
 Where: any (saved runs, the shop check and judge)
+Kind: change
 
 _In play: before a shop or a skip, the chance at the next ante's boss allows for the levels the run can still add to the hands it plays._
 
@@ -317,6 +330,7 @@ Worth: [H132](design-history.md#h132). In hindsight, restoring hand levels adds 
 ## What's left of gap 7
 
 Where: any (the saved shops and packs)
+Kind: change
 
 _In play: which of two close options comes first, or whether to buy at all, sometimes hangs on the simulation's luck._
 
@@ -352,6 +366,7 @@ Done = one letter closed and proven, the rest left here.
 ## Spending at $10-19 or saving past $20: what the money left earns past the next ante's boss
 
 Where: any
+Kind: analysis
 
 _In play: with $10-19 the advice spends in 59 of the owner's 70 such shops at Antes 2-3, where the owner left with all the money in 29._
 
@@ -370,6 +385,7 @@ Done = the advice's spending at $10-19 shown right, or fixed; or what it would t
 ## Skip-or-play's kept Double Tags: the later tag valued at its ante, its chance from the advice's own verdicts (gap 21)
 
 Where: any (the owner's saved blind selects)
+Kind: change
 
 Not beside the other skip cards.
 
@@ -396,6 +412,7 @@ Changes valuation (`kept`): step 4, `skip_verdict` fixtures; only a judge of ski
 ## Anaglyph Deck: the rest of what its tags do (gap 21, gap 39 (a5))
 
 Where: any (tag.lua, the saved blind selects and shops)
+Kind: change
 
 Not beside the other skip cards.
 
@@ -414,6 +431,7 @@ Test level 1: every moved verdict explained. Done = (b) counted, (e) and (f) mea
 ## Crimson Heart: the joker it has disabled stays disabled for the whole simulated round (gap 15)
 
 Where: any
+Kind: change
 
 _In play: at Ante 8's Crimson Heart the page shows about 0% with a board that wins, and picks its plays from that._
 
@@ -431,6 +449,7 @@ Done = the rule simulated, or the cause found to be another and written in gap 1
 ## Skip a blind only on a 3% chance through the ante, on the page as the bot does; and the bot tools' faults from f95494f (gap 39)
 
 Where: any (`crates/core/src/advise.rs` `told` beside `skip_verdict`'s call, `SKIP_NOTE`; `tools/botrun.py` `on_more_rounds`, `by_own_line`; `tools/botcheck.py` `replay`, `reanalyse`)
+Kind: change
 
 Not beside the other skip cards.
 
@@ -448,6 +467,7 @@ Test level 1 (the snapshot; the three selects as cases, BAVANG12 a6-r12-072, BAV
 ## Your board's baseline on a full row holds a typical find past the slots (`l0`)
 
 Where: any (the code and the owner's saved games)
+Kind: change
 
 _In play: with every joker slot full, selling or letting a joker go is judged against a board with one joker too many._
 
@@ -467,6 +487,7 @@ Done = every reader compares like with like, or gap 17 records why it doesn't ma
 ## The money's walk on a board with rentals against a judge that spends for rent
 
 Where: any (the shop judge on saved shops)
+Kind: analysis
 
 Not beside the other shop judge cards.
 
@@ -485,6 +506,7 @@ Done = the walk on rental boards measured against a judge that spends for rent, 
 ## The money's finds combined on the hands they act on (gap 17)
 
 Where: any (saved shops; the patch is in the fixtures repo)
+Kind: change
 
 _In play: how much the shops ahead are expected to help, when the money buys more than one joker._
 
@@ -503,6 +525,7 @@ Done = the finds combined as the game combines them, measured and judged, or the
 ## An LLM choosing over the advice, as a way to play this repo supports: the setup and the README
 
 Where: local (bot runs natively; the agent runs through the owner's Mistral Vibe sign-in)
+Kind: tools
 
 _The owner asked for it ("get the llm + advisor more forefront in readme as an option this repo supports")._
 
@@ -516,6 +539,7 @@ What there is: `tools/botrun.py --strategy agent` with `tools/agent_play.py`: a 
 ## What the live page can't say yet: whether the hand wins the blind, that keeping every joker was tried
 
 Where: any (`tools/page_shot.py` on saved states: a headless Chrome)
+Kind: tools
 
 _In play: the page says whether Best play's hand beats the blind or is still short, and that keeping every joker was tried at Verdant Leaf._
 
@@ -531,6 +555,7 @@ Also open: the owner's look at one shop and one blind on the main PC after the t
 ## One click on the live page: "this advice looks wrong" saves a fixture
 
 Where: local (the live page)
+Kind: tools
 
 _Raised by the owner 2026-10-25._
 
