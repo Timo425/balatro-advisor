@@ -132,7 +132,8 @@ Google Drive: vault `Linux/Linux Mint/proton-drive-sync.md`.
    > `~/.local/share/balatro-advisor/reviews/`, with a line on what became of each point the owner raised. Then, without being asked, have it reviewed by the `fan-out-review`
    > skill: §0's author's chat, by the two model families that didn't write it. Correct what holds and record the scorecard as kind
    > `analysis`. If no outside reviewer can run, leave an owed file (CLAUDE.md, "Review the crucial steps").
-   > Then write the cards with the owner, by the queue's "Which follow-up gets a card".
+   > Then write the cards yourself, by the queue's "Which follow-up gets a card": add to the cards there are, park the
+   > new ones for the next direction check without asking which, and tell the owner in a line each what you parked and why.
 
    The analyst's counting and ranking procedure is “How a batch is read” in the vault's
    `Arvutimängud/Balatro/advisor-bot-benchmark.md`. Pass just that section for the first look, without batch commentary.
