@@ -1638,10 +1638,12 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    this policy through that boss. The small pilot cannot settle win rate or separate the
    joker's value from the shops and later choices. A general judge is still missing.
 
-   A skipped blind's shop is charged about 1% of playing's value and turns out to be worth more, but the
-   chance through the next boss reads low by about as much after a skip whose tag has paid, and the runs beat the number shown by the
-   same amount after either: no verdict is shown wrong. After three skips in a row the advice says skip more often, not less,
-   though skipping both blinds of a late ante seems to cost the board growth ([H125](design-history.md#h125)). The bot following the verdicts did no better or worse than playing every blind, as far as 25 seeds can
+   A skipped blind's shop is charged about 1% of playing's value and turns out to be worth more, but
+   whether playing or skipping is underpriced more isn't resolved by the saved runs (the paid-tag drift is
+   driven mostly by Buffoon Tags omitted from the next-ante chance and credited in By Ante 8, and the
+   outcome comparison is wide and sensitive to unvalued-tag plays): no verdict is shown wrong. After three
+   skips in a row the advice says skip more often, not less, though skipping both blinds of a late ante
+   seems to cost the board growth ([H125](design-history.md#h125)). The bot following the verdicts did no better or worse than playing every blind, as far as 25 seeds can
    tell. Fixtures: `skip_or_play_unvalued_tag`, `skip_or_play_weak_board_plays`, `skip_or_play_money_tag_skips`,
    `skip_or_play_next_ante_hopeless_plays`, `shop_rare_tags_free_jokers`,
    `skip_both_juggles_against_the_vessel`, `skip_both_juggles_ante3_pillar`, `skip_both_juggles_pillar_rare_next`, `skip_big_unvalued_tag_juggles_held`.
