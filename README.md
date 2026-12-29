@@ -4,7 +4,7 @@ A local advisor for **Balatro**. It reads your run from the game's own files and
 play, buy and skip. How far its advice gets:
 
 <!-- benchmark picture (tools/bench_image.py writes it) -->
-[![Benchmark on Anaglyph Deck at Gold Stake, runs won and runs that reached Ante 8: Advice only: 2 and 6 of 25; Claude Sonnet 5.5, high thinking: 4 and 5 of 25; Mistral 5 Nano, high thinking: 2 and 6 of 25](docs/images/benchmark.png)](#benchmark)
+[![Benchmark on Anaglyph Deck at Gold Stake, runs won and runs that reached Ante 8: Advice only: 2 and 6 of 25; Claude Opus 5.6, high thinking: 10 and 12 of 25; Claude Sonnet 5.5, high thinking: 4 and 5 of 25; Mistral 5 Nano, high thinking: 2 and 6 of 25](docs/images/benchmark.png)](#benchmark)
 <!-- /benchmark picture -->
 
 In a small window that updates as you play, it shows:
@@ -48,10 +48,11 @@ changing often.
 [bot](docs/development.md#the-bot) that follows the advisor. In the LLM rows a model picks the blinds,
 shops and packs instead, with the advice in front of it (experimental, not packaged yet).
 
-<!-- benchmark table: bench-gold-e5a7232 llm-gold-27ad520-claude-sonnet-5-5-high-claude llm-gold-cd39904-mistral-5-0-nano-high -->
+<!-- benchmark table: bench-gold-e5a7232 llm-gold-7f1ada3-claude-opus-5-6-high-claude llm-gold-27ad520-claude-sonnet-5-5-high-claude llm-gold-cd39904-mistral-5-0-nano-high -->
 | Who chooses | Won | Reached Ante 8 | Mean ante | Played |
 |---|---|---|---|---|
 | Advice only | 2 of 25 | 6 of 25 | 5.72 | 27 December 2026, `e5a7232` |
+| Claude Opus 5.6, high thinking | 10 of 25 | 12 of 25 | 7.00 | 29 December 2026, `7f1ada3` |
 | Claude Sonnet 5.5, high thinking | 4 of 25 | 5 of 25 | 5.80 | 25 December 2026, `27ad520` |
 | Mistral 5 Nano, high thinking | 2 of 25 | 6 of 25 | 5.36 | 24 December 2026, `cd39904` |
 <!-- /benchmark table -->

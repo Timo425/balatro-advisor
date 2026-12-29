@@ -157,31 +157,6 @@ whether the repo should look for speed by itself. Today a direction check reacts
 while answers stay under it. If this card shows there is more to gain, a `Standing:` card for speed does it (the last timings, what
 the newest profile says is left, when to profile again). If not, the commit says why.
 
-## An LLM choosing over the advice, as a way to play this repo supports: the comparisons, the 25 seeds, the README
-
-Where: local (bot runs on the benchmark seeds, natively; the agent runs through the owner's Mistral Vibe sign-in)
-
-_The owner asked for it ("for me its exciting high prio stuff"; "get the llm + advisor more forefront in readme as an option this repo supports"). On the batches: "i merely want to establish a baseline at this point that can be built on later, not some super strict bot vs llm thing": each model's batch plays the newest advice, none is replayed to match another, and step 1 doesn't hold a batch up._
-
-What there is: `tools/botrun.py --strategy agent` with `tools/agent_play.py`: a model decides the blinds, shops and packs, one session a run, and the advice plays every hand.
-- `--agent-view advisor` (default) shows it the advice's options and numbers and lets it run `whatif`; `game` only what the game shows. `--resume` goes on with a crashed run.
-- It runs through Mistral Vibe, Claude Code, Antigravity or Codex (`--agent-cli`), in a cloud session (Claude Code) and on Colab (`tools/colab_run.py`; `--models`, `--probe`). The Vibe runner (`vibe_run.py`, `BAV_VIBE_RUN`) and the list of paths hidden from the agent live in the owner's vault, so Vibe runs only on the main PC.
-- Runs: `bot/shops/` with `strategy: agent`, each decision in `bot/agent/<run>.jsonl`; every run so far in the vault's `Arvutimängud/Balatro/advisor-bot-benchmark.md`.
-
-Where it stands:
-- *5 Nano at high, 25 seeds, cd39904:* 2 won, mean ante 5.36, beside the bot's 4 and 5.76: no difference 25 seeds can tell. It skipped 41 of 122 blinds the advice called "close" or "not modelled", which the bot plays: a lead for step 1. No more of Nano.
-- *Sonnet 5.5 at high, 25 seeds, 27ad520:* 4 won, mean ante 5.80; in the vault note.
-- *Opus 5.6 at high, 7f1ada3, playing since 2026-12-27* on Colab alone (`--colab-only`), from a chat on the secondary account; its first seed, BAVANG09, ended at Ante 5.
-- *For a local chat to copy into the vault's LLM table:* BAVANG02, Haiku 5.5 at high, the advice's view, cloud session, lost at Ante 3 (The Needle), never ran `whatif`; its numbers: the fixtures' `bot-cloud/agent-haiku-high-cloud-17d6d15/runs.jsonl`.
-
-Worth: a lead and no more, two runs on one seed. BAVANG02, 5 Flash at high: with the advice's numbers Ante 6 (70 minutes, about EUR 0.65), in the game view Ante 3; the bot alone Ante 2-3 in all ten runs. A 25-seed batch at 5 Flash: about 25 hours of the main PC and EUR 16.
-
-1. **The comparisons**, one run each a seed, on BAVANG02 and 3-4 more seeds where the bot dies early, with `-v`: the advice's view against the game view; a session that starts afresh each ante with a summary (a flag, default off) against one per run. Pick by allowance, time and whether the play reads sound, not by one seed's ante. (The model playing the hands too is the owner's balatro-agent repo's.)
-2. **Freeze the agent's guide** (`agent_play.py` `GUIDE`, `GUIDE_GAME`) and the setup before a batch: one tuned on the 25 seeds' own runs reads better than it is. Step 1's seeds stay in the batch, their step 1 runs apart. Saved runs, the owner's history, the fixtures and this repo are hidden on every machine (`HIDE`, `tests/test_agent_hide.py`); the main PC's mirror only since 2026-12-21, so an earlier run there could have read it.
-3. **The batch playing now** (`tools/bench_split.py`; who reads what it teaches: docs/development.md, "What a full batch teaches") is Opus 5.6 at high, its row in the vault note saying that its text differs from Nano's and Sonnet's (d420633, 979899c: the next ante's boss without a win chance; the options' and skip-or-play's percentages named win chances, with what they count said in the guide): the owner says go before each, as it holds the main PC's heavy-job slot for about a day and uses the month's allowance; a new model only after a one-seed try in the vault note. On Colab the same command skips played seeds and resumes a cut batch on new machines (one left alone lived 117 minutes, longer untried). At most two machines, the high-RAM CPU one for an unattended batch (`--machine cpu`, the owner's word; 25 seeds about 10 units and 16-20 hours on two).
-4. **A way to play anyone can set up:** the Vibe runner in `tools/` with its sandbox (read-only, the agent's own copy of the state, no MCP servers, earlier data hidden), no vault path left in the code, the model and thinking settings, and in docs/development.md the setup: Mistral Vibe signed in on the person's own account (its own CLI, never its key handed to other software), the game native or with a window, one command. Other agents only if the owner asks.
-5. **The README:** the results are done (`tools/bench_image.py` adds a batch). Left, with step 4: the one command that plays this way and what it needs.
-
 ## Every deck: the advice reads its rules, and the bot plays it
 
 Where: local (native bot runs on each deck)
@@ -538,6 +513,19 @@ The walk (`money_value_with`, `Kept::Chances`) adds the gains of the jokers it f
 3. Fix what that shows; measure leaving's `survive` and `survive_next` less the board's chances (`analyze --json`, about 50 minutes for the 25) against the judge's last numbers if its leaving hasn't changed, else `money_finds` in full; then the 144 shop picks and the judge on every moved one.
 
 Done = the finds combined as the game combines them, measured and judged, or the numbers recorded in gap 17.
+
+## An LLM choosing over the advice, as a way to play this repo supports: the setup and the README
+
+Where: local (bot runs natively; the agent runs through the owner's Mistral Vibe sign-in)
+
+_The owner asked for it ("get the llm + advisor more forefront in readme as an option this repo supports")._
+
+What there is: `tools/botrun.py --strategy agent` with `tools/agent_play.py`: a model decides the blinds, shops and packs, one session a run, and the advice plays every hand.
+- It runs through Mistral Vibe, Claude Code, Antigravity or Codex (`--agent-cli`), in a cloud session (Claude Code) and on Colab (`tools/colab_run.py`; `--models`, `--probe`). The Vibe runner (`vibe_run.py`, `BAV_VIBE_RUN`) and the list of paths hidden from the agent live in the owner's vault, so Vibe runs only on the main PC.
+- Three models have played the 25 seeds; README has the results, the vault's `Arvutimängud/Balatro/advisor-bot-benchmark.md` the rest. Another batch only when the owner asks, a new model after a one-seed try: docs/development.md, "What a full batch teaches". The guide the model gets (`agent_play.py` `GUIDE`) isn't tuned on single runs of those seeds.
+
+1. **A way to play anyone can set up:** the Vibe runner in `tools/` with its sandbox (read-only, the agent's own copy of the state, no MCP servers, earlier data hidden), no vault path left in the code, the model and thinking settings, and in docs/development.md the setup: Mistral Vibe signed in on the person's own account (its own CLI, never its key handed to other software), the game native or with a window, one command. Other agents only if the owner asks.
+2. **The README:** the one command that plays this way and what it needs.
 
 ## What the live page can't say yet: whether the hand wins the blind, that keeping every joker was tried
 
