@@ -1068,7 +1068,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    errors; cached in `shop_judge_cache.tsv`; 20 s to 15 min an option at 12 trials (`BAV_PLAYON_TRIALS`).
    An option can be a sequence, `a+b+c`. What to know when reading it:
    - It stops at the next ante's boss, so what a deck change, a voucher or a pack is worth after that it
-     can't say; playing one or two antes further told fewer choices apart ([H121](design-history.md#h121)).
+     can't say; playing one or two antes further told fewer choices apart on a proxy sample, though the
+     archived patch also zeroed out round cash-out past the next boss ([H121](design-history.md#h121)).
    - Every option's branch then shops the rest of this shop by its policy, while leaving walks out. So an
      option is credited with what is bought after it; each is also read walking out after it, and a pack
      that beats a pair by buying the pair too shows there ([H111](design-history.md#h111)). It never opens a
@@ -1686,6 +1687,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    the economy"; the advice +0.042 over leaving, the judge a wash). Entering Ante 4 the bot holds $20 against the
    owner's $32 (most of it opened in Ante 2), mostly less income; the cause is open: Hermits it passed, rental boards,
    or spending at $10-19, where it spends twice as much though overall equal-money spending is not shown higher
-   ([H101](design-history.md#h101), `tools/money_ledger.py`). The judge's player that pays for no rerolls below the interest cap gets further
-   (+0.048 ± 0.017, looked for afterwards), but refusing small buys there too costs at the first boss and gains
-   nothing at the second (the queue's "Spending at $10-19 or saving past $20").
+   ([H101](design-history.md#h101), `tools/money_ledger.py`). The judge's player that pays for no rerolls below the interest cap got further on one option side
+   (+0.048 ± 0.017 at the next boss, looked for afterwards; +0.019 ± 0.017 on the tarot side and +0.027 ± 0.015
+   on leaving, under two errors by seed one ante further, and confounded by `spend` rerolling at sure wins and
+   by the patch's $0 round-money bug past the next boss), while adding the 5-point buy bar without those
+   rerolls cost at the first boss and was unresolved at the second (fourth factorial cell untested; [H121](design-history.md#h121),
+   the queue's "Spending at $10-19 or saving past $20").

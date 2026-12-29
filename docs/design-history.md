@@ -74,8 +74,11 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
   - [H116](#h116) 2026-12-25 (gaps 13, 17; D8): leaving first on a tie costs about 1
     point in all against a reroll, never paying for one 9; it stays first.
   - [H121](#h121) 2026-12-25 (gap 17): the shop judge played one and two antes further
-    tells fewer choices apart, so it stays at the next ante's boss. Its player gets further when it pays for no
-    rerolls below the interest cap (looked for afterwards). Nothing built.
+    tells fewer choices apart on a proxy sample, so it stays at the next ante's boss. Its player got
+    further without paid rerolls below the interest cap on one option side (looked for afterwards,
+    confounded). Nothing built. (Outside review 2026-12-29 caught a $0 round-money bug past the next
+    boss in the archived patches, the proxy/pack-lean mix, marginal-product wording, side/seed
+    sensitivity of the reroll lead, and patch reuse defects.)
   - [H113](#h113) 2026-12-25 (gap 27): the bot with and without the charge for an
     eternal's slot, from the same saves: further with it on 4 seeds, a win lost on 1, level on 1; stays.
   - [H111](#h111) 2026-12-25 (gaps 17, 23): the shop judge's pair, rest-of-shop and
@@ -4030,12 +4033,22 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   ante's boss. Nothing changed in the advice or the judge.
   *How.* Each branch goes on by its policy through the shops after the next ante's boss to the boss one ante
   on, and two. The rounds and shops before that boss are the same, so every horizon is read off the same
-  trials. The 17 moves of gap 17 were never saved as a list, so 17 choices were taken on the 144 judge shops, three
-  of gap 17's named shops first and the rest by a hash, a set number an ante:
+  trials. "Chance through" multiplies each boss's marginal win rate from `whatif::chained`'s loss-continuing
+  chains (inherited from the two-boss judge, omitting intervening Small/Big Blinds and cross-boss dependence),
+  not exact joint run survival. The 17 moves of gap 17 were never saved as a list (though gap 17's 2026-11-25
+  rerun of `51dbc73` vs `ff02159` reconstructed 16 tarot-related moves), so 17 proxy choices were taken on the
+  144 judge shops, three of gap 17's named shops first and the rest by a hash, a set number an ante:
   the best-ranked tarot, spectral, pack of them or voucher among the advice's top 3 (891e47f) against the
   best-ranked reroll, joker, Buffoon pack or leaving there, at most 2 a seed (12 seeds), Antes 1-5, 24 trials a
-  policy. Told apart: over two standard errors, the mean of the two policies. "Shopping on": the rest of the
-  shop is played after the option; the other reading walks out after it.
+  policy. That proxy mix shifts away from gap 17's 17 moves (12 of 17 reroll comparisons plus Seed Money):
+  it holds 9 Arcana packs, 5 Spectral packs, 1 Grabber voucher and 2 tarots (`c_judgement` and `c_hanged_man`,
+  only one deck-shaping tarot) against 10 jokers, 5 leaves, 1 Buffoon Pack and only 1 reroll (`8I93CDBG a4-r8`
+  became Judgement vs Drunkard instead of reroll), with 9 of 17 pairs hitting `Visit::Rest`'s pack lean below;
+  so gap 17's historical mix is only partially tested. Three early jobs (`00t`, `00r`, `05r`) also came from
+  an earlier patched build hash (`9d6153d9ca622c3c`) than the rest (`156c8bd96bd77587`, splitting `S1XKN84L
+  a2-r4` across builds, though all 48 leaving lines on `05`/`05r` match verbatim and dropping pairs 00 and 05
+  leaves 2/15, 1/15, 0/15). Told apart: over two standard errors, the mean of the two policies. "Shopping on":
+  the rest of the shop is played after the option; the other reading walks out after it.
 
   | chance through | shopping on: told apart | walking out: told apart | mean chance, tarot side / other side (shopping on) |
   |---|---|---|---|
@@ -4048,8 +4061,18 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   out doesn't.
   *Why it tells less.* The judge's player seldom gets that far, so there is little chance left to differ in; and on
   the 5 shops where a side still has over 0.05 one ante further, 3 are told apart at the next ante's boss and 2
-  after it (mean error 0.026 and 0.042). To the run's end it says nothing: in the 101 branches played toward Ante 8's
-  boss from 4 shops at Antes 1-2 (stopped early, all by the policy "spend"), all read 0.000 through the fifth boss.
+  after it (mean error 0.026 and 0.042). To the run's end it says nothing: in 92 distinct branches (101 logged,
+  with 9 leaving trials duplicated across jobs 22 and 23) played toward Ante 8's boss from 4 shops at Antes 1-2
+  (stopped early, all by the policy "spend"), every fifth-boss product is below 0.0001 (max 0.000048, printing
+  0.000). A bug in the horizon patch itself contributed directly to this drop-off (outside review 2026-12-29):
+  once `b.rest.past >= 1`, `Judge::round_money` calls `Session::plan_money` on `antes_on(&run, past)`, which
+  pairs the upgraded board against the starting shop's original jokers on the later ante's plain blinds; once
+  the starting board wins 0 (or ≤1) plain rounds there, both `won_mean` and `money_difference` return `$0.00`,
+  dropping all unused-hands and round cash-out (`$6–$12/ante`). In the saved logs, integer-only money deltas jump
+  from 3.8% at `past = 0` to 59.2% of all `past >= 1` steps in `out/` (4 of 17 shops 100% frozen at `past = 1`,
+  14 of 17 at 96–100% at `past = 2`) and 100% of all 606 `past >= 1` steps in `end/` (e.g. `8I93CDBG a1-r1`
+  `cap pack:2:4` trial 0 and `F9GB99B7 a2-r1` `cap arcana:3:4` trial 0 drop from `+$2.636/round` at `past = 0`
+  to `$0.000/round` at `past >= 1` despite 92–96% boss chances).
   *Not only that the player gives up.* After this ante's boss the player aims at the next boss's chance alone, so where no joker wins one
   of its 150 rounds it buys nothing (a board of two jokers walked past seven shops with $11-30). Played again on the 17,
   12 trials, shopping on, with how much of the target the board reaches counted too:
@@ -4059,13 +4082,16 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   | as it is: told apart, mean chance | 3 of 17, 0.404 | 3 of 17, 0.142 |
   | the aim changed in the shops past the next ante's boss | the same | 2 of 17, 0.143 |
   | the same, a third policy alone ("cap" without its 5-point bar) | 5 of 17, 0.437 | 3 of 17, 0.159 |
-  | the aim changed in every shop | 5 of 17, 0.423 | 2 of 17, 0.147 |
+  | the aim changed in every shop (`spend` and `cap` only) | 5 of 17, 0.423 | 2 of 17, 0.147 |
 
-  "cap" stayed mostly stuck behind its bar, so the third policy is the fairer test. The verdict holds for the aims tried.
-  Why the player falls off is still open: it buys for one boss at a time, keeps a melted joker, and its later shops
-  sell only jokers (no packs, planets, tarots or vouchers); none was tested. The changed aim does play today's judge
-  better (+0.019 ± 0.007 through the next ante's boss over the shops, clearly only for "cap"; ahead on 3 shops, behind on
-  none, no verdict turned round): the queue's "The shop judge's player buys nothing where no joker wins a round".
+  Past the next ante's boss (`g`), "cap" stayed mostly stuck behind its 5-point bar, so the third policy (`nobar`)
+  is the fairer test there (it was not run with the aim changed in every shop, nor on the tarot side under the old
+  aim). The verdict holds for the aims tried on this patched judge. Why the player falls off includes the `$0`
+  round-money patch bug above alongside buying for one boss at a time, keeping a melted joker, and joker-only later
+  shops (no packs, planets, tarots or vouchers); none was fixed and re-tested. In every shop (`a`), the changed aim
+  does play today's judge better (+0.019 ± 0.007 through the next ante's boss over the shops, driven by "cap" at
+  +0.027 ± 0.008 vs "spend" +0.011 ± 0.011 with "spend" behind on `BLZMQ7NJ-a3-r6` −0.060 ± 0.027; combined ahead on
+  3 shops, behind on none, no verdict turned round): the queue's "The shop judge's player buys nothing where no joker wins a round".
   *Time.* One ante further took 21% and 27% longer, two 32% and 40% (the options
   of 8I93CDBG a4-r9 and BLZMQ7NJ a3-r6, 6 trials, run side by side).
   *The shops that waited on this,* 24 trials, shopping on, to the next ante's boss and then one ante further:
@@ -4087,17 +4113,30 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   | no paid rerolls below the cap, less "spend" | +0.048 ± 0.017 | +0.028 ± 0.013 |
   | the 5-point bar on buys on top of that | -0.029 ± 0.010 | -0.002 ± 0.007 |
 
-  So it is the rerolls, not the buys: refusing small buys costs at the next ante's boss and has gained nothing one ante on.
-  The player's rule in every shop, not one reroll, and it rerolls even where nothing could help; later shops sell only
-  jokers, so money has fewer uses there. What it means for the advice's own rerolls at $10-19 isn't measured: the
-  queue's "Spending at $10-19 or saving past $20".
-  *Another reading of the same trials,* the bosses beaten on average instead of the chance to beat them all, tells 8 of 17 apart
+  So on that side and under those three policies, cutting below-cap rerolls helped while adding the 5-point buy bar
+  on top of no below-cap rerolls cost at the next ante's boss and was unresolved one ante on. Outside review
+  (2026-12-29) noted four limits that keep this a lead rather than a clean decomposition: (1) clustered by the 12
+  seeds, `nobar − spend` one ante further is +0.031 ± 0.016 (under two errors; +0.050 ± 0.020 at the next boss,
+  `cap − nobar` +0.001 ± 0.010 one further); (2) on the exact same 17 shops, `nobar − spend` at the next boss is
+  +0.019 ± 0.017 on the tarot side (+0.017 ± 0.014 by seed) and +0.027 ± 0.015 on leaving (+0.029 ± 0.019 by seed),
+  neither clearing two errors (and on the 21 shops `cap − spend` at the next boss is −0.013 ± 0.015 on the tarot
+  side and −0.015 ± 0.014 on leaving); (3) `Policy.reserve` gates both rerolls and buys, so the fourth factorial
+  cell (paid rerolls below the cap with the 5-point buy bar) wasn't tested; and (4) `spend` unconditionally pays up
+  to 3 rerolls a shop even when `max_a - now <= 0.005` (no buy possible), `reserve` is the interest cap ($25, not
+  $10-19 specifically), later shops sell only jokers, and at one ante further the `$0` round-money patch bug above
+  asymmetrically starved `spend` (e.g. `F9GB99B7 a2-r1`, 100% frozen at `past = 1`, contributes +0.160 other /
+  +0.221 tarot to H2). What it means for the advice's own rerolls at $10-19 isn't measured: the queue's "Spending
+  at $10-19 or saving past $20".
+  *Another reading of the same trials,* the bosses beaten on average instead of the marginal-product chance, tells 8 of 17 apart
   shopping on (14 walking out) at today's horizon. It asks something else: it pays for this boss where the next is lost
   anyway. Not taken up.
   The patch (`BAV_PLAYON_ANTES`, with its test), applying to 70f59f1: the fixtures repo's
   `patches/judge-antes-2026-12-25.patch`, with the changed aim and the third policy `judge-antes-aim-2026-12-25.patch`; without the
-  settings the judge read two options on two shops the same as before the first, 6 trials each. Logs, the choices and
-  the scripts: `reviews/judge-antes-2026-12-25/`.
+  settings the judge read two options on two shops the same as before the first, 6 trials each. Before reusing
+  either patch: fix `Judge::round_money` past `past >= 1` (above), separate reroll and buy reserves for a 2×2
+  policy test, and if calling `shop_judge` fix `kept` (`Trials` still stores 2 bosses only), add `BAV_PLAYON_REACH` /
+  `BAV_PLAYON_ONLY` / `BAV_PLAYON_NOWALK` to `judge_code()`, and widen `per_trial()` beyond `spend`/`cap`. Logs,
+  the choices and the scripts: `reviews/judge-antes-2026-12-25/`.
 
 ### H122
 
