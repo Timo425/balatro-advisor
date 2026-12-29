@@ -71,8 +71,7 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
     claim, probe/judge samples and horizon notes.)
   - [H122](#h122) 2026-12-25 (gap 39): an Investment Tag's $25 counts from the boss
     that pays it, and one you hold counts too: a second one is worth less than the first.
-  - [H116](#h116) 2026-12-25 (gaps 13, 17; D8): leaving first on a tie costs about 1
-    point in all against a reroll, never paying for one 9; it stays first.
+  - [H116](#h116) 2026-12-25 (gaps 13, 17; D8): fixed-budget shop-judge runs read one paid reroll at ~1 point on the marginal-boss product (never paying for one −9), so leaving stays first for now; repeated-tie leaving and above-cap spending weren't isolated. (Outside review 2026-12-29 invalidated the Bull/Bootstraps check, caught unguarded reserve:$0 pace burn and $70+ above-cap signal, wrong BAVANG15 saves, Ox bot/LLM and owner P4NKP4S7 errors, `celestial:4:4` pack size, and marginal-product/shared-RNG caveats.)
   - [H121](#h121) 2026-12-25 (gap 17): the shop judge played one and two antes further
     tells fewer choices apart on a proxy sample, so it stays at the next ante's boss. Its player got
     further without paid rerolls below the interest cap on one option side (looked for afterwards,
@@ -4794,53 +4793,88 @@ reopen it in design.md.
 
 ### H116
 
-- **Measured 2026-12-25, no rule built** (gaps 13, 17; D8): when an option ties with leaving the shop,
-  should leaving go first? Against a reroll it costs about 1 point of the chance through both bosses,
-  whether at one shop or at every shop up to this ante's boss; never paying for a reroll costs 9. It stays first.
+- **Measured 2026-12-25, no rule built** (gaps 13, 17; D8; corrected 2026-12-29 after outside review):
+  when an option ties with leaving the shop, should leaving go first? Under fixed-budget shop-judge policies,
+  one paid reroll reads about +1 point on the product of marginal boss win rates (`boss * next`), and never
+  paying for a reroll through the next ante reads −9; leaving stays first *for now*, but the repeated-tie and
+  above-cap rich-shop question remains open (parked card "Leaving first on a tie when rich: re-test repeated
+  ties and above-cap rerolling").
   The owner, 2026-12-25: "playing yourself into a tight spot by saving excess money seems like an obvious
   misplay. it makes me ask if the advisor truly thinks there is just an infinite "later" as if its a supermarket
   with infinite shelves"; "later in that sense can just mean never"; but "what if you rely on economy jokers?".
-  **How.** 29 shops past or near the interest cap where a reroll reads about as good as leaving: the queue
-  card's 12 of the bot's (Ante 7, 5 seeds; leaving came first there in the bot's runs), 4 of BAVANG15's, and
-  13 more of the owner's (Antes 3-7, 9 seeds), picked by today's advice on the last such screen of up to
-  4 visits a seed: of 87, 70 put spending first, 15 put leaving first with something above its rank in the
-  tie, 13 of them a reroll. So past the cap a tie doesn't usually decide. The shop judge played each on to the
-  next ante's boss (from Ante 7, the finishers), 24 trials an option and policy, with four policies more
-  (`BAV_PLAYON_PACE`): 0, 1 or 3 paid rerolls a shop before this ante's boss and up to 8 after it, or
-  never one. The mean of the 15 seeds and its standard error:
+  **How.** 29 shops past or near the interest cap: the queue card's 12 of the bot's (Ante 7, 5 seeds; leaving
+  came first there in the bot's runs), 4 screens of BAVANG15 (`a3-r6` at `$68`/`$61` and `a6-r11` at `$62`/`$51` —
+  *not* the card's motivating `$76` [`1796484626131`] and `$72` [`1796489464102`] saves, which weren't run), and
+  13 more of the owner's (Antes 3-7, 9 seeds), picked by today's advice (`82f7c1c`) on the last qualifying screen
+  of up to 4 visits a seed: of 87, 70 put a non-leave option first (69 spending, 1 using a held Fool at `$153`),
+  15 put leaving first with something above its rank in the tie, 13 of them a reroll. The shop judge (`82f7c1c`
+  with `BAV_PLAYON_PACE`) played each on to the next ante's boss (from Ante 7, the finishers), 24 trials an option
+  and policy, with four `reserve: $0` policies more: 0, 1 or 3 paid rerolls a shop before this ante's boss and up
+  to 8 after it, or never one. The judge records each boss's marginal win fraction over loss-continuing chained
+  runs and multiplies `boss * next` (not joint survival through intervening blinds; tracked in [H131](#h131) and
+  the shop judge card). The mean of the 15 seeds and its cross-seed standard error (noting all 29 shops share the
+  same 24-trial shop RNG streams, `(t << 20) | 0xffff`/`0xfffe`/`k`, which correlates draws across seeds and
+  understates Monte Carlo SE):
 
-  | chance through both bosses | all 15 seeds | bot's 5 | owner's 10 |
+  | marginal boss product (`boss * next`) | all 15 seeds | bot's 5 | owner's 10 |
   |---|---|---|---|
   | one reroll and what it shows, then out, less leaving (five policies after it) | +0.008 to +0.015, each ± 0.004 to 0.007 | +0.006 to +0.011 | +0.009 to +0.018 |
-  | a reroll and shopping on here by the policy, less leaving | +0.003 to +0.015, each ± 0.004 to 0.007 | +0.003 to +0.017 | +0.003 to +0.015 |
-  | every shop up to this ante's boss: 1 reroll, less none | +0.010 ± 0.006 | +0.006 | +0.011 |
-  | 3, less none | +0.008 ± 0.010 | +0.027 | -0.001 |
-  | 8, less none | -0.012 ± 0.012 | +0.018 | -0.027 |
+  | a reroll and shopping on here by the policy (adds `pol.before` more rerolls), less leaving | +0.003 to +0.015, each ± 0.004 to 0.007 | +0.003 to +0.017 | +0.003 to +0.015 |
+  | every shop up to this ante's boss (`reserve: $0`): 1 reroll, less none | +0.010 ± 0.006 | +0.006 | +0.011 |
+  | 3, less none (`reserve: $0`) | +0.008 ± 0.010 | +0.027 | -0.001 |
+  | 8, less none (`reserve: $0`) | -0.012 ± 0.012 | +0.018 | -0.027 |
   | never a paid reroll, less none till this ante's boss | -0.088 ± 0.020 | -0.086 | -0.089 |
 
-  **What it says.** Money kept through this ante and spent after its boss does nearly as well as money
-  spent now. The point a reroll gains is small but steady: +0.011 ± 0.0045 over the five policies (which share their
-  trials: one finding, not five), up on 9 seeds and down on 3 by over 0.002, and +0.007 ± 0.004 without the two
-  highest seeds. At Ante 7, where the judge plays to the run's end, +0.013 ± 0.005 (6 seeds). No rule is built on it:
-  it is a point in all, not a point each shop; 8 rerolls a shop read no better than none, and how many a rule would
-  buy wasn't measured; and how far the advice has the reroll ahead doesn't say where it pays (correlation -0.04 over the
-  25 shops with a ranking).
-  *What the judge leaves out, none of it sized:* packs, planets and tarots, both in the shops ahead and among
-  what a reroll shows here (either way); what money does after the next ante's boss, from Antes 3-6 (toward leaving);
-  The Ox (toward the reroll, below; without its 5 shops +0.012 ± 0.005).
-  *Not played:* leaving on every tie against rerolling on every tie (a fixed number of rerolls a shop, tie or
-  not, instead); BAVANG15's 4 shops weren't ranked again (the card's readings).
-  *Other options tied with leaving*, taken and then out, less leaving, on the four shops the card had one for: a held Mercury +0.15 to
-  +0.16 ± 0.01 (BAVANG17-6 a7-r14), a held Pluto +0.02 to +0.03, a Celestial Pack +0.01 to +0.02, a Wheel of
-  Fortune about 0. The Mercury costs nothing and ranks 23% above holding it, and is still called a tie
-  (the judge's leaving never uses it, so part of the +0.15 would come later). The card: "A planet you hold ties with holding it".
-  *By what the money was for:* boards that score by it (Bull, Bootstraps: 4 shops, 3 seeds) read 0.00 to
-  +0.01, as do the 2 that win anyway (0.95 or more) and the 1 that is lost. *The Ox* takes all your
-  money when you play your most played hand (blind.lua `Blind:debuff_hand`). The judge's rounds play that
-  rule but its money for the shops ahead doesn't lose by it, so the 5 shops with The Ox next (BAVANG23,
-  BAVANG24) read leaving too high. In the saved runs that met it holding over $10, the bot came out with $1-7 in
-  5 of 6 ($18 to $176 before), the owner with about what they had in 2 of 2. Its own card: "The Ox takes
-  the money the shops ahead count on".
+  **What it says (and its limits).** Under these fixed-budget policies, one paid reroll then walking out reads
+  +0.011 ± 0.0045 averaged over the five policies (which share their trials; up on 9 seeds and down on 3 by over
+  0.002; +0.007 ± 0.004 without the two highest seeds `2BTAA2XK`, `A7LD1T91`; +0.010 ± 0.005 without `BAVANG15`;
+  +0.013 ± 0.005 on the 6 Ante 7 seeds). Correlation between the advice's reroll lead and the judge gain over the
+  25 ranked shops is −0.04 for `reroll` (continued shopping) and +0.03 for `reroll+leave`. Four confounds keep
+  this from closing the card's repeated-tie and above-cap question:
+  - *Forced post-boss spending:* both comparison branches (`0then8`–`spend8`) allow up to 8 paid rerolls a shop
+    after this ante's boss, tie or not, so leaving again on ties after the boss cannot occur; `-0.088` withholds
+    paid rerolls through the next ante too.
+  - *Unguarded `reserve: $0` pace policies and sure-win reroll burn:* `0then8`, `1then8`, `3then8` and `spend8`
+    all set `reserve: $0`, and `shop_playon.rs` keeps calling `rerolls_again` even when `max_a - now <= 0.005`
+    (no buy possible: `19.A7LD1T91` `$70`, `28.N2ELPHBR` `$62`, `17.A2LFYPWG` `$58` buy 0 jokers in 24/24 trials
+    while `spend8` burns to `$3.5–$5.2`). That crashes `$31–$69` shops down to `$2–$7` on shop 1 (`spend8`:
+    −0.028 ± 0.016 at Antes 3–6, −0.019 ± 0.019 under `$70`), confounding `"8 rerolls no better than none"`.
+    Stratifying the logs on genuinely rich `$70+` shops (14 shops, 7 seeds): `money(3then8) − leave(0then8)` is
+    +0.023 ± 0.011, and `money(cap) − leave(cap)` (3 rerolls/shop keeping `>= $25`) is +0.033 ± 0.011 (14/14
+    positive, 6/7 seeds up >0.002, 0 down; `money(cap) − leave(0then8)` +0.034 ± 0.013; Ante 7 6 seeds
+    +0.027 ± 0.011, 6/6 up), vs +0.0005 ± 0.0045 under `$70` (shared trial RNG and smaller `reroll(cap) − leave(cap)`
+    leave the true above-cap gain unresolved).
+  - *Single-shop starts (`ahead == 0`):* 14 of 29 starts (5/12 bot, 9/17 owner) are right before this ante's boss,
+    so "every shop up to this ante's boss" is just 1 shop there, `0then8`/`1then8`/`3then8` give bit-for-bit
+    identical `reroll+leave` diffs on 15 of 29 shops (weighting one post-boss policy 3× in the 5-policy mean), and
+    taking only the earliest supplied shop per bot seed moves `1then8` from +0.006 to −0.002 ± 0.007.
+  - *Judge omissions (none sized):* packs, planets and tarots in the shops ahead and in a reroll here (either way);
+    future drawn jokers carry no Gold Stake stickers; value past the next ante's boss from Antes 3–6 (toward
+    leaving); The Ox (toward the reroll, below; without its 5 shops +0.012 ± 0.005); and boss-reroll/rent reserves
+    (all 4 `BAVANG15` saves hold Director's Cut and rentals, yet no reserve breakdown was reported).
+  *Not played:* leaving on every tie against rerolling on every tie; the two actual `$76`/`$72` `BAVANG15` saves;
+  playable tied owner alternatives (e.g. `2BTAA2XK`'s Jumbo Celestial Pack above reroll).
+  *Other options tied with leaving*, taken and then out, less leaving, on four bot shops: a held Mercury +0.15 to
+  +0.16 ± 0.01 (BAVANG17-6 a7-r14), a held Pluto +0.02 to +0.03, a Wheel of Fortune about 0, and a Celestial Pack
+  +0.01 to +0.02 — **invalid pack size**: `plan.py` passed `celestial:4:4` (4 planets) for BAVANG23-8 a7-r15-070's
+  normal 3-planet pack (`p_celestial_normal_4`). The Mercury costs nothing and ranks 23% above holding it, and is
+  still called a tie (the judge's leaving never uses it, so part of the +0.15 would come later). The card: "A
+  planet you hold ties with holding it".
+  *By what the money was for:* the 4 Bull/Bootstraps shops (3 seeds) **cannot answer the economy-joker question**:
+  `shop_playon.rs` (`Judge::bosses`, `run_for`) never passes `held_money` into `whatif::chained`, so Bull and
+  Bootstraps score at the starting save's dollars regardless of spending (e.g. `14.BAVANG15` trial 0 scores an
+  identical `0.637 × 0.242` at `$89.57`, `$35.57` and `$1.57`; tracked under "The shop judge's policy reads a held
+  joker as the rounds left it"). The 2 boards that win anyway (0.95 or more) and the 1 that is lost read 0.00 to
+  +0.01. *The Ox* takes all your money when you play your most played hand (blind.lua `Blind:debuff_hand`). The
+  judge's rounds play that rule but its money for the shops ahead doesn't lose by it, so the 5 shops with The Ox
+  next (BAVANG23, BAVANG24) read leaving too high. In the saved runs that met it holding over $10 (corrected
+  2026-12-29: `ox.py` pooled two Mistral 5 Nano LLM runs from `cd39904` with the bot and overwrote owner pre-boss
+  entry balances with mid-blind saves): **4 of 4** advisor-bot runs (3 seeds: `412d099/BAVANG24`, `bot/BAVANG19-6`,
+  `BAVANG23-8`, `BAVANG23-9`; `$18` to `$176` before) came out with `$1–$7`, **1 of 2** Mistral 5 Nano LLM runs did
+  (`cd39904/BAVANG19` `$78 -> $4`, while `cd39904/BAVANG23` went `$112 -> $141`), and the owner lost money in
+  **1 of 3** (`P4NKP4S7`, entered at `$27`, dropped to `$0` in-blind, `$12` next shop) while keeping it in 2 of 3
+  (`FIPKWV7K` `$56 -> $64` and `P6TPNC3T` `$26 -> $36` at next shop; `ox.txt` read `RoundEval` `$53` and `$26`). Its
+  own card: "The Ox takes the money the shops ahead count on".
   **The boards that carried $80-112 out of Ante 7 into a boss they couldn't beat.** BAVANG03's next boss reads
   0.72-0.84 in the advice and 0.64-0.87 in the judge: no mistake the judge can see. BAVANG24's and
   BAVANG07's read 0.88-0.89 and 0.65-0.79 in the saved advice (412d099), 0.07-0.13 and 0.05-0.15 in the judge. The advice counts
@@ -4852,13 +4886,17 @@ reopen it in design.md.
   blind odds, shop survival and outlook chained".
   **The run's last shop: a rule tried and dropped.** At the win ante with only its boss ahead, leaving keeps
   nothing for later, and it still wins ties there: in 18 of the 66 such screens with saved advice something
-  read above it. A rule put what raises the chance at that boss first. On 54 of the saved last shops (up to 3
-  screens a visit, picked by place, 4 more not run) it moved 5 first picks (4 seeds), none by more than 0.3 points. That sample missed the screen it
-  matters on: BAVANG02 a8-r17-100 ($71, a bot-colab-nano run), where leaving goes first at 0.890 and the rule takes Bull at 0.975;
-  its -101 and -102 don't move. One screen of one seed. Dropped as a second ordering beside the ranking for that reach: in the last shop the rank
-  should be the chance at the last boss alone, which is gap 13's, and its card has the case (Bull ranks 0.931 there, held down
-  by By Ante 8; the 3% tie margin does the rest).
-  The patch, logs and scripts: the fixtures repo's `reviews/rich-tie-2026-12-25/`.
+  read above it. A rule put what raises the chance at that boss first. On 54 of the saved last shops (50 direct
+  first-pick shop comparisons, 3 open packs, 1 without `leave`; up to 3 screens a visit, picked by place; 3 more
+  unique `P6TPNC3T` saves plus 1 duplicate `timing-states/` entry in `ls.txt` not run) it moved 5 first picks
+  (4 seeds), none by more than 0.3 points. That sample missed the screen it matters on: BAVANG02 a8-r17-100
+  ($71, a bot-colab-nano run), where leaving goes first at 0.890 and the rule takes Bull at 0.975 (priced at the
+  pre-purchase `$71` rather than `$65`, gap 36); its -101 and -102 don't move. One screen of one seed. Dropped as
+  a second ordering beside the ranking for that reach: in the last shop the rank should be the chance at the last
+  boss alone, which is gap 13's, and its card has the case (Bull ranks 0.931 there, held down by By Ante 8; the
+  3% tie margin does the rest).
+  The patch, logs and scripts: the fixtures repo's `reviews/rich-tie-2026-12-25/` (note: archived `pick.py`/`pick2.py`/
+  `ties.py` and `lslist.py` predate the reduced `owner.json` and subsampled `ls.txt` formats).
 
 ### H125
 
