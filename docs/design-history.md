@@ -21,9 +21,8 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
   - [H107](#h107) 2026-12-24 (gap 30): Best play seldom gives up win chance for money,
     and its trades aren't shown wrong; what $10 does in this ante's blinds ahead looks high on the
     raised blind, why is open. Nothing built.
-  - [H103](#h103) 2026-12-24 (gaps 16, 28): rentals that last are ranked first about
-    as often as the owner buys them; ones that fade far more often, and gap 28 accounts for few of
-    those, the rest open. Nothing built.
+  - [H103](#h103) 2026-12-24 (gaps 16, 28): the owner bought 2 of 15 fading rentals ranked
+    first and 19 of 27 others. What those choices cost a run is open. Nothing built.
   - [H81](#h81) 2026-12-12 (gaps 17, 39): your jokers to swap are read as a copy
     bought in their own place, and no row gets a slot it doesn't have; what the outside review
     found wrong since is the queue's money card.
@@ -2992,15 +2991,17 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
 
 ### H103
 
-- **Measured 2026-12-24, nothing built** (gap 16's rentals; on 6901547, a cloud VM): are the $1 rentals
-  the advice buys wrong ones? The ones that last: no, it puts them first about as often as the owner buys
-  them. The ones that fade: probably, going by the owner, who buys 2 of 37 where they buy 16 of 38 of
-  the same kinds without rent. Why the advice likes those is open; gap 28 accounts for a few.
-  **How:** every rental the owner's Gold Stake shops offered at Antes 1-3 that the money paid for (140,
-  48 seeds), each at the last save it was on offer in, analysed as the page does (300 simulations, seed
-  42): is it the first option the money pays for, and did the owner buy it? A random 120 of the 296
-  jokers without the sticker the same way, as a control (119 read). The `overrides` command wasn't used: the buys are read from the saves. "Fades": a perishable, Popcorn, Ice
-  Cream, Turtle Bean, Ramen, Seltzer.
+- **Measured 2026-12-24, nothing built** (gap 16, on 6901547, a cloud VM). The advice and the
+  owner disagree most often on fading rentals ranked first. Even for other rentals the similar
+  totals hide 8 first picks the owner passed and 5 buys ranked lower. Neither comparison settles
+  which buys help a run or how much the advice should charge for rent.
+  **How:** at Antes 1-3 in the owner's Gold Stake shops, compare the first affordable option at
+  the last save showing each offer (300 simulations, seed 42) with buys inferred from the saves.
+  The sample required cash at least equal to price (140 rentals on 48 seeds). It includes six
+  free rentals and excludes two free offers in debt on 35K1TYBU, even though payable. Of the 296
+  non-rentals passing that filter, 120 were sampled at random and 119 analysed (the missing
+  result was a bought Ice Cream on FHEJG3QR). The `overrides` command wasn't used.
+  "Fades" means perishable, Popcorn, Ice Cream, Turtle Bean, Ramen or Seltzer.
 
   | Antes 1-3 | on offer | advice first | owner bought | both |
   |---|---|---|---|---|
@@ -3009,32 +3010,46 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   | other jokers that last | 81 | 33 | 33 | 23 |
   | other jokers that fade | 38 | 23 | 16 | 11 |
 
-  *Rent on a short-lived joker is the suspect, not shown:* the owner refuses a fading rental more often
-  than a fading joker without rent (Fisher p 0.0003; where the advice has it first, 2 of 15 against 11
-  of 23, p 0.04), and buys lasting ones alike where first (19 of 27, 23 of 33). How far the option leads
-  leaving is part of it: at ×1 to ×1.5 they bought 0 of 18 fading rentals and 4 of 14 fading others.
+  At **$1 only**, the two rental rows read 98 / 24 / 19 / 16 and 36 / 15 / 2 / 2.
+  The owner bought fewer fading jokers with rent than without it (Fisher p 0.0003 across offers,
+  p 0.04 among first picks). These are exploratory comparisons. The 37 and 38 offers come from
+  26 and 24 seeds respectively, often several per run, with different jokers, prices and boards.
+  Checking cash when the offer first appeared would add 33 passed non-rentals and no rentals.
+  At the last save 26 of 140 rentals had $3 or less left, against none of the 119 controls.
+  With at least $4 left, the owner bought 2 of 12 fading rentals ranked first against 11 of
+  23 fading non-rentals (nominal p 0.14). The first choice before spending could be different.
   At Antes 4-8, a random part of the owner's shops with a rental on offer (47 offers, 22 seeds): 7 first,
   6 bought, 4 both; too few to split by fading.
   **The judge** (`shop_playon`, 12 trials a policy, to the next ante's boss, rent charged; both bosses
   against leaving, "spend" / "cap"): the 21 rentals first and bought +0.179 / +0.297, 2 clearly behind
   under one policy (628NURF2's Gros Michel, M9T2ND47's Gluttonous Joker); the 21 first and turned down
   +0.001 / +0.038: the 8 that last +0.025 / +0.094, none clearly behind; the 13 that fade -0.014 /
-  +0.004, 4 clearly behind. It doesn't count that a joker on offer perishes, so those read high. The
-  money at the next boss is $5 less in the mean under "cap", bought or turned down; what that is worth
-  later it can't see.
+  +0.004, 4 clearly behind. The original judge ignored the perishable sticker on offers but
+  counted down Popcorn. For Hanging Chad, Greedy Joker and Popcorn it chose its own sale for
+  room (`shop_playon.rs`, `with_if`). Whether it sold the joker the advice named is unknown.
+  Under "cap" both groups averaged about $5 less at the next ante's boss than leaving.
+  The judge cannot see what that costs later.
   **How much is gap 28** (the next ante's boss read on the jokers as they are now): a scratch build counted
-  Popcorn's lost Mult and a perishable's rounds at the bosses ahead, on the 36 states with one of those
+  Popcorn's lost Mult and a perishable's rounds at the bosses ahead, on 36 sampled states with one of those
   first. 5 of the 14 rentals and 5 of the 22 others lose the place. Of the 12 rentals turned down among
-  them that is 4: three for their own fading (Popcorn twice, a Scary Face), and a Joker Stencil because
-  the Faceless Joker already held runs out. The other 8 stay first, 6 of them perishables that outlast
-  the next ante's boss: why the owner leaves them the data doesn't say.
+  them, 4 lost first place. Two were Popcorn. On MXW8ATQD, Scary Face and the held Devious and
+  Droll Jokers all expire by the next ante's boss. On ARQU9E56, Joker Stencil lasts through that boss
+  but the held Faceless Joker expires. The patch changes several jokers together, leaving each
+  one's effect open. Of the 8 still first, 6 are perishables still active at the next ante's boss.
   The ten new picks against the old, the judge counting the bought perishable's rounds too: +1.00 ± 0.33
-  summed (unpaired errors), half of it one shop (GA74B7U3's Abstract Joker to a Jumbo Buffoon Pack,
-  +0.52 ± 0.09); one more clearly better (Popcorn to leaving, +0.06), none clearly worse, 2 the same
-  boards. Three of the ten leave a joker the owner bought.
-  **The bot today** (412d099's batch, 25 runs): 41 of 210 rentals offered in its shops came first, 20 of
-  them fading (8 are Popcorn or gone by the next ante's boss). At Antes 1-3, 10 of its 16 firsts fade and
-  it bought all 10; of the owner's 26 bought there, 2 do. Of the jokers bought in shops (packs left out)
+  summed over shops (mean of the two policies, rough unpaired errors against a shared baseline).
+  GA74B7U3's Abstract Joker to a Jumbo Buffoon Pack gave +0.52 ± 0.09. Leaving over Popcorn gave
+  +0.06 with the judge choosing the sale on Q84UC3NR. Two pairs had identical printed results.
+  Three changes passed a joker the owner bought. The judge scores the rounds in sequence but
+  shops between them on jokers as saved or bought (`Judge::aim`). How that affects the result
+  is unknown. The scratch change to the advice ages jokers at the bosses only. On MXW8ATQD a2-r3 even leaving
+  rose from 0.3886 to 0.5990 for the next ante's boss. The cause is open.
+  **The bot** (412d099's batch, 25 runs). Of 210 rentals, 41 came first at some point in the shop,
+  21 fading (including BAVANG16's Seltzer, `j_selzer`, missed by the scripts' `j_seltzer`).
+  A pair counts under its first joker, including Ice Cream with The Order on BAVANG08.
+  At Antes 1-3, 10 of 16 firsts fade and it bought all 10. At $1 only, 7 of 11 firsts fade.
+  The owner bought 2 fading rentals out of 26 rental buys on different runs.
+  Of the jokers bought in shops (packs left out)
   rentals are 20% at Antes 1-3 and 32% at 4-8, the owner's 17% and 19%. Held on entering a shop at Antes 2
   / 3 / 4 / 5: 0.43 / 0.62 / 0.82 / 0.95, the owner 0.26 / 0.51 / 0.72 / 0.87. Shops entered below $0: 6
   in 4 runs, against 16 in 9 (0e95d7f), 11 in 5 (8faf446) and 18 in 6 (56b00e3) on the same seeds; the

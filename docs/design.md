@@ -974,11 +974,15 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      three references, so an option can add levels past the cap. All three tried as local fixes and not
      kept: the spare difference on `spendable` moved prices the wrong way; (ii) moved nothing where it was
      written for; (iii) is sound but moved no state tried. Which of the two rates is right: not measured.
-   - *Are the advice's rental buys wrong?* ([H103](design-history.md#h103), the owner's shops at Antes 1-3.)
-     Rentals that last, no (27 of 103 first, the owner bought 24). Rentals that fade (perishables, Popcorn,
-     Ice Cream), probably (15 of 37 first, the owner bought 2; without rent 23 first, 16 bought of 38). The
-     cause is open: gap 28 accounts for a few; a perishable rental you hold that runs out before Ante 8 costs
-     the long run no rent (`owned_rent`, `lasts`), only the walk. The queue's parked card "What's left of gap 16:
+   - *Are the advice's rental buys wrong?* At Antes 1-3 the owner bought 2 of 15 fading rentals
+     ranked first, against 11 of 23 fading non-rentals and 19 of 27 other rentals
+     ([H103](design-history.md#h103)). Which buys help a run is open. For a perishable rental
+     that runs out before Ante 8, the projection charges a new buy rent for its remaining rounds
+     (`held_for`). Once owned, it drops out of recurring rent (`owned_rent`, `lasts`). The spending
+     walk charges rent, and selling now credits one round's rent less income (`sold_now`,
+     `round_flow`). A held Negative ordinarily frees no slot on sale, so the walk keeps charging
+     rent past expiry while it stays on the board (`board_rent`, `swap_yours`). The game also
+     charges rent after expiry (card.lua `Card:calculate_rental`). See the parked card "What's left of gap 16:
      rentals that fade, and small reads of rent and money cards".
    - *The money cards* (The Hermit, Temperance: `Pays`) are valued at their best moment: used now, or held
      to a richer shop ahead ("The Hermit · hold it", `hold_plan`, `ShopOption::hold`), its slot a fewer for Blue
@@ -1422,10 +1426,11 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      all shops, always toward the grower; of the six moved picks judged (ties too) 2 were better, 2 worse. The
      owner had wanted it "only if picks move"; as they move seldom and about even, it's parked on their word
      (2026-12-04; the queue's parked card).
-   - One slice since leans for it: counting Popcorn's Mult and a perishable's rounds at the bosses ahead changed
-     the first pick in 10 of the 36 of the owner's shops at Antes 1-3 that had such a joker first; the judge has the new
-     picks ahead by 1.00 ± 0.33 of a chance to get through, summed, half from one shop
-     ([H103](design-history.md#h103)). Not built.
+   - Counting Popcorn's Mult and perishables' rounds together changed the first pick in 10 of
+     36 sampled owner shops at Antes 1-3 with one first. The judge's two-boss chances rose by
+     1.00 summed across those shops (rough unpaired error ±0.33), half from one shop. The judge
+     chose its own sale for room and shopped without aging the jokers between rounds. That limits
+     what the result says about better picks ([H103](design-history.md#h103)). Not built.
    - The general fix: the rounds ahead chained, each from the board the simulated round before leaves (its jokers'
      state, the perishables' rounds, its money). It would replace the shop's separate reading of this ante's earlier blinds
      (`BEFORE_READ_FLOOR`, gap 7). Pillar antes would then read low: the simulated player spends the cards the owner
