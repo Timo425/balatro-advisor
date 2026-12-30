@@ -736,18 +736,19 @@ Start with (a1)-(a4) by their worth, then (b), (e), (f), (h), (d); (c) only on t
 
 Done = (a1)-(a4) done or parked, the Big Blind's lift sized for the Big, the play side carries what the Small leaves, both sides' walks start in the shop you're in, and (d) is judged.
 
-## What's left of gap 30: what $10 buys before this ante's boss, read high where you're poor
+## What's left of gap 30: is a dollar priced right in this ante's blinds ahead?
 
 Where: any (the owner's saved hands and shops)
 
 _In play: with little money and a blind still ahead, Best play's full answer can give up win chance now for a few dollars, counting on what they buy before the boss._
 
-Worth: small in count. On the raised blind (I6XKKH65 a5-r11, $7) it decides 2 of 6 positions, up to 4.5 points for $4; none of the other 76 hands with a blind ahead, of which 19 could have (H107). The shop ranking uses the same reading.
+Worth: not measured. On the raised blind (I6XKKH65 a5-r11, $7) it decides 2 of 6 positions, up to 4.5 points for $4. The 76 other hands sampled with a blind ahead can't say: none had a likelier move for over $0.11 less (H107). The shop ranking uses the same reading.
 
-(a) First: `value::Ahead::dollar` reads $10 there as +12% to +15% through the ante's blinds; the shop judge finds 0% to 4% at the boss from the shop after. Not traced; the setups differ (money held, shops before the boss, dollars taken away rather than added). Play leaving that shop on with $4 and $10 less, then with the walk's money and shops matched (`patches/gap30-dollar-weight-2026-12-24/`, `gap30_judge`), before changing anything.
-(b) Neither pass counts what money does at the next ante's boss, where the judge found most of its worth. If (a) comes down, this may have to go in with it: the two errors cancel on the raised blind.
-(c) The quick pass counts only the part by Ante 8. Don't give it the near part before (a): where compared, its pick was the likelier one.
+(a) First, is `value::Ahead::dollar` (+12% to +15% for $10 at those trades) right? Not shown either way: the judge's 0% to 4% is the boss's chance alone, from $28 and one shop; the near part's is through the Big Blind and the boss, from $7 and two (H107 lists the differences). Cheapest check: the ranking's own `leave` on the shop after that blind at $28 and $38 (`gap30_shop` in `patches/gap30-dollar-weight-2026-12-24/`, never run there), which parts the money's reading from the setup. Then play both moves of a trade on from the boards and money they leave, The Pillar's marks kept, through both shops, and count the runs that win both blinds. `gap30_judge` doesn't do that as it is: its `leave` buys nothing in the first shop, "spend" stops at 3 rerolls, and `whatif::chained` reads each blind apart. On four poor shops with one shop before the boss the reading agreed with "spend".
+(b) Neither pass counts what money does at the next ante's boss, where the judge found most of its worth. If (a) shows the near part high, this may have to go in with it.
+(c) The quick pass counts only the part by Ante 8. Give it the near part only after (a).
 (d) Moves beside the pick that were dropped early show their chance on fewer rounds, so a worse move can read 100% beside a 94% pick (GA74B7U3 a5-r12, quick pass): leave the number out, or play those moves on. The page's text only.
+(e) How often does the choice come up? Before changing the price, look through the owner's saved hands with a blind ahead for a likelier move that pays less: Lucky and Gold cards and money jokers (`tools/find_saves.py`), Gold Seals (a search of its own).
 
 (a)-(c) change Best play's goals. Test level 1.
 
@@ -808,7 +809,7 @@ Worth: not measured. A question from one seed, not a shown mistake. Saved shops 
 
 The example, BAVANG17's Ante 4 The Manacle, same jokers, Green Joker at +24 Mult and $1, every hand the advice's at a 1.0 chance: Sonnet's run (27ad520, `BAVANG17-8`) left 0 hands over (+34, $3 after), the bot's (412d099, `BAVANG17-6`) 5 (+29, $8). Sonnet's was in debt from Ante 6 and lost at Ante 8's boss, the bot's won. That isn't shown to come from the hands: the decks and buys differed, and Nano's run left 1 hand and won.
 
-A won round's value weighs the two (`RoundGoals::value`: `per_hand` times the dollar's weight, against `grown.long` and `grown.ahead`). "What's left of gap 30" (a) doubts the same dollar the other way (too *high* where you're poor, so finishing too early): read it first, and don't change the dollar in both.
+A won round's value weighs the two (`RoundGoals::value`: `per_hand` times the dollar's weight, against `grown.long` and `grown.ahead`). "What's left of gap 30" (a) asks whether the same dollar is priced right in this ante's blinds ahead: read it first, and don't change the dollar in both.
 
 1. Is it a choice? Play such blinds on from their blind selects and count how often Best play passes up a hand that wins sooner at the same chance.
 2. Is it the right one? From the shop after, play on with the same rounds twice: as saved, and with k dollars more and Green Joker k Mult smaller (`gap30_judge` in `patches/gap30-dollar-weight-2026-12-24/` adds money; the Mult is new). Growth pays late, so read past the next ante's boss (`patches/judge-antes-2026-12-25.patch`, `BAV_PLAYON_ANTES=2`; fix its `$0` `Judge::round_money` bug past `past >= 1` first, H121); its error on a single buy was 0.017 to 0.042 (H121), so size the difference first.

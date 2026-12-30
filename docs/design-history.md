@@ -18,9 +18,8 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
   - [H120](#h120) 2026-12-24 (gap 7): a joker the shops may still show is read
     against your board on the same rounds, and on 60 at the next ante's boss, not 20: ranks
     nearer a deep reference's for about 7% of a shop's time.
-  - [H107](#h107) 2026-12-24 (gap 30): Best play seldom gives up win chance for money,
-    and its trades aren't shown wrong; what $10 does in this ante's blinds ahead looks high on the
-    raised blind, why is open. Nothing built.
+  - [H107](#h107) 2026-12-24 (gap 30): Best play seldom has win chance to give up for money. On the
+    raised blind it does; whether it pays the right price is open. Nothing built.
   - [H103](#h103) 2026-12-24 (gaps 16, 28): the owner bought 2 of 15 fading rentals ranked
     first and 19 of 27 others. What those choices cost a run is open. Nothing built.
   - [H81](#h81) 2026-12-12 (gaps 17, 39): your jokers to swap are read as a copy
@@ -3196,8 +3195,8 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
 ### H107
 
 - **Measured 2026-12-24, nothing built** (gap 30; on 92ab324, a cloud VM): does Best play sell win chance
-  too cheaply for money? It seldom gets the chance, and the trades it makes aren't shown wrong. One
-  part of the price reads several times what the judge finds on the blind the gap was raised on; why is open.
+  too cheaply for money? It seldom gets the chance. On the blind the gap was raised on it makes such
+  trades, and whether their price is right is open: the check of it below compares two different chances.
   **Two dollar terms.** Money counts by Ante 8 (`dollar_gain`) and, in the full pass, in this ante's
   blinds still ahead (`value::Ahead::dollar`; none in the quick pass, which knows no shop). The next
   ante's boss is in neither; the shop ranking counts it.
@@ -3208,15 +3207,22 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
 
   | | hands | a dollar, middle hand | trades |
   |---|---|---|---|
-  | the sample (35 seeds), without the raised blind's one | 76 | 0.9% of a won round (the 61 with round money; 90th percentile 2.1%) | 1, for growth (4.9 points) |
-  | the raised blind (I6XKKH65 a5-r11, $7) | 7 saves, 6 positions | 2.3% | 2 for money, 1 more inside the tie margin, 1 for the cards The Pillar would debuff |
+  | the sample (35 seeds), without the raised blind's one | 76 | 0.9% of a won round (the 61 whose pick makes over $0.30; 90th percentile 2.0%) | 1, for growth (4.9 points) |
+  | the raised blind (I6XKKH65 a5-r11, $7, the last position $16) | 7 saves, 6 positions | 2.2%, averaged over the round's money; the last dollar 1.3% to 2.0% | 2 for money, 1 more inside the tie margin, 1 for the cards The Pillar would debuff |
 
   Few of the 76 could trade: in 57 the pick wins at least 99.5%, so nothing can be 0.5 points likelier;
-  of the other 19 (15 seeds) 7 have round money and a part in the ante's blinds ahead.
-  The two: 4.5 points for $3.98 and 1.6 for $1.97; the third 1.5 for $1.08 (another move there is 2.3
-  points likelier for $2.07, and money alone doesn't decide against it). That's 0.8% to 1.4% of the
-  chance a dollar. All three turn on the near part: at nothing it leaves the likelier move ahead,
-  the far part doesn't. Where the quick pass's pick was compared (3 positions), it is the likelier move.
+  of the other 19 (15 seeds) 12 have round money and a part in the ante's blinds ahead, 7 of them over
+  $0.30. In none of the 19 did a likelier move cost over $0.11, so the sample says how seldom the choice
+  comes up, not what Best play does with it. The owner's other saved hands (2,423 on 53 seeds) weren't
+  searched for one.
+  The two: 4.5 points for $3.98 and 1.6 for $1.97; the third 1.5 for $1.08. Those dollars are averaged
+  over the lost rounds too; on a win they are $5.20, $2.38 and $1.45, so the trades pay 0.7% to 1.1% of
+  the chance a dollar. All three lean on the near part: without it the likelier move leads by 0.7% to
+  0.9%, inside the 1% tie margin and past 2 standard errors on one (the same rounds valued again, not a
+  new search); without the far part it doesn't lead. At the third's position two more moves are likelier:
+  the quick pass's own pick by 2.1 points for $0.66 (the money or The Pillar's cards left out puts it
+  ahead) and one by 2.3 for $2.07 (neither alone does). Where the quick pass picks another move that was
+  compared (3 positions, one of them no money trade), its move is the likelier one.
   **Is that price right?** From the shop after that blind, `shop_playon`'s `leave` with more money (48
   trials, the chance through this boss and the next ante's, 0.33 to 0.40 as it was):
 
@@ -3226,12 +3232,22 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   | "spend8" | +0.027 ± 0.015 | +0.023 ± 0.012 | 1.6%, 0.7% |
   | "cap" (keeps its interest) | +0.030 ± 0.014 | +0.043 ± 0.013 | 1.5%, 1.1% |
 
-  The trades cost about that, so they aren't shown wrong; it is one shop, and the errors are a
+  The trades pay no more than that, so they aren't shown wrong; it is one shop, and the errors are a
   quarter to a half of each figure. But the gain is nearly all at the *next* ante's boss, which Best
   play doesn't count. At this ante's boss the judge finds $10 worth 0% ("spend"), 1.5% ("spend8") and
-  3.8% ("cap") of the chance; Best play's near part reads +12% to +15% through this ante's blinds. Too
-  high there, or the setups differ: open. The shop was entered with $28 and the hands played at $7;
-  the judge has one shop before the boss, the near part two; and the dollars given up lie below $28, not above.
+  3.8% ("cap") of the chance (printed means set apart, with no paired error); Best play's near part reads
+  +10% to +19% over the six positions, +12% to +15% at the three trades. **That doesn't show the near part
+  too high** (this entry said it looked so until the outside review of 2026-12-30). The two differ in:
+  - *The chance:* the near part's is through the Big Blind and the boss, a lost Big Blind ending the run,
+    with the money helping in both (`sim::chained_runs`); the judge's is the boss's alone, played whether
+    or not the Big Blind was won (`whatif::chained`). From that shop the Big Blind is won 81% of the time
+    (`whatif` on 827ea65, 4,000 rounds).
+  - *The money and the shops:* $7 against $28, two shops before the boss against one, dollars given up
+    below $28 against dollars added above it. "spend" reads the same at $28, $33 and $38: with 3
+    rerolls in its one shop it may have nothing left to buy.
+  - *The Pillar's cards:* the judge starts with the 15 the shop's save marks as played and leaves out what
+    its Big Blind plays; the trades' hands have 0 to 9 marked, and the near part's runs add the Big Blind's.
+
   On 10 other shops of the owner's (Antes 1-7, 24 trials, 48 on two), $10 more:
 
   | | this ante's boss, summed over the 10 | both bosses, a shop |
@@ -3243,22 +3259,32 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   ("spend8": +0.35 and +0.068 ± 0.011.) The ± is the trials' noise; shop to shop "spend" runs from
   0.00 to +0.19, and one shop (Z1I5TR1A a2-r4) is 0.21 of its 0.36. The ranking had read 13 shops; the
   judge played the first 10, and the 3 left out gained less. What money does past the next ante's boss can't be played on.
+  Four of the ten have no shop left before this ante's boss, so they read nothing there on either side.
+  The ranking's chance there includes the blinds before the boss and the judge's doesn't, so read the
+  shares: this ante's boss +4% ("spend", "spend8"), +1% ("cap") and +3% (the ranking); both bosses +30%,
+  +24%, +18% and +17%. On the four with little money and one shop before the boss ($5, $6, $6, $12) the
+  ranking reads $10 as +33%, +6%, +6% and +4% of the boss's chance, "spend" as +33%, +8%, +4% and +2%
+  ("cap", which spends only past $25, as nothing). The near part is built from that reading. With the
+  money and the shops alike it doesn't look high; the second shop and the Big Blind it adds are unchecked.
   **By Ante 8's part** (quick pass, 129 hands, 40 seeds): $1 is 0.7% of a won round in the middle, 0.1% to 2.4%
   from the 10th to the 90th percentile; 1.8% at Ante 1, 0.3-0.8% after. Linear in the middle: +$1,
   +$2, +$5 and +$20 at 1.15, 1.13, 1.08 and 0.83 times +$10's rate (+$1's 10th to 90th percentile: 0.3 to 2.7).
   The full pass reads it apart by over 5% on 30 of the 76 hands: lower on 22 (0.9% at Ante 1), higher on 8, most of them at $49 or more.
   **The quick pass's trades**, the 40 of the 129 hands at risk, 4,096 rounds: 5; one for money (BLZMQ7NJ a6-r17, a boss: 1.4
-  points for $1.37), 2 for growth (GA74B7U3 a6-r16, 4.5 points; Q84UC3NR a3-r7, 3.9), 2 under a point
-  for neither alone. The money one is the far part's alone, and the full pass makes the same pick at the
-  same weight. The other boss hands weren't compared on the full pass, but for two whose pick was read.
+  points for $1.37), 2 for growth (GA74B7U3 a6-r16, 4.5 points; Q84UC3NR a3-r7, 3.9), 2 under a point:
+  BLZMQ7NJ a8-r20 for neither alone, and LVZ4W3KB a3-r9 no trade but a miss of the search (gap 1), the
+  likelier move worth more by Best play's own value too (+0.007 ± 0.002). The money one is the far
+  part's alone, and the full pass makes the same pick at the same weight. The other boss hands weren't compared on the full pass, but for two whose pick was read.
   **Bot runs** (398 on Gold Stake, 25 seeds, some of them repeats): $10 more in the last shop before a Small Blind goes with
   +0.05 ± 0.12 in the log-odds of getting through this ante and the next, the advice's own two chances
-  held fixed: too wide to say more. `calibration.jsonl`, which the card named, has the shops' money
-  but 24 lost blinds: not used.
+  held fixed: too wide to say more. Its output wasn't kept. Run again on 2026-12-30 on the 362 such runs
+  this laptop has from before the commit, 102 of them with the lines it reads: +0.05 ± 0.14 for this ante
+  and +0.14 ± 0.14 for both, so the first figure may be this ante's alone.
+  `calibration.jsonl`, which the card named, has the shops' money but 24 lost blinds: not used.
   **A trap:** the chances shown beside the pick rest on fewer rounds where a move was dropped early. As
   shown, GA74B7U3 a5-r12's pick gave up 5.8 points; on the same rounds, none.
   **First measured on the quick pass alone**, which has only one of the two terms and read "no trade" on
-  the raised blind; the review caught it, and a second one the near part's excess there. Scripts, the scratch build and raw outputs: the fixtures repo's
+  the raised blind; the review caught it. Scripts, the scratch build and raw outputs: the fixtures repo's
   `patches/gap30-dollar-weight-2026-12-24/`.
 
 ### H108
