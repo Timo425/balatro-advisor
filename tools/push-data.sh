@@ -19,12 +19,12 @@
 #
 # Runs every 10 minutes on the main PC, by the systemd user timer balatro-push-data.timer (made by
 # `tools/push-data.sh --install`); by hand: `tools/push-data.sh`. Its log is the mirror's
-# .git/last-push.log, which tools/pull-fixtures.sh checks at a chat's start.
+# .git/last-push.log (written when the push has ended), which tools/pull-fixtures.sh checks at a chat's start.
 set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [ "${1:-}" = --install ]; then
   u="$HOME/.config/systemd/user"; mkdir -p "$u"
-  printf '[Unit]\nDescription=Mirror balatro-advisor run data and refresh the vault queue copy\n\n[Service]\nType=oneshot\nNice=19\nExecStart=/bin/bash -c '"'"'"%s/tools/push-data.sh" > "%%h/.local/share/balatro-advisor-mirror/.git/last-push.log" 2>&1'"'"'\n' "$repo" > "$u/balatro-push-data.service"
+  printf '[Unit]\nDescription=Mirror balatro-advisor run data and refresh the vault queue copy\n\n[Service]\nType=oneshot\nNice=19\nExecStart=/bin/bash -c '"'"'l="%%h/.local/share/balatro-advisor-mirror/.git/last-push.log"; "%s/tools/push-data.sh" > "$l.new" 2>&1; r=$?; mv "$l.new" "$l"; exit $r'"'"'\n' "$repo" > "$u/balatro-push-data.service"
   printf '[Unit]\nDescription=Mirror balatro-advisor run data every 10 minutes\n\n[Timer]\nOnBootSec=2min\nOnUnitActiveSec=10min\n\n[Install]\nWantedBy=timers.target\n' > "$u/balatro-push-data.timer"
   systemctl --user daemon-reload && systemctl --user enable --now balatro-push-data.timer
   exit
