@@ -1403,12 +1403,11 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    - **An eternal's slot** is held for good: its By Ante 8 is read against what a strong Ante 8 board holds in
      that slot (`LongRun::slot_held`, `ANTE8_SLOTS`; heuristic, H80), your first eternal free of it. Whether it pays
      is open, and it stays: with it the bot got further on 4 of 6 seeds, as far on one, less far on one
-     ([H113](design-history.md#h113)); the shop judge reads 2 of 7 moves worse, none better, and it stops the
-     advice taking The Tribe after Green Joker on RB51DNGQ a3-r6. Fixture `shop_mail_in_eternal_full_board`.
-     Left (the queue's "What's left of gap 27's eternal slot"): the second slot's number is the unsure one (1.31
-     or 1.51); a strong eternal you hold counts as filling a weak slot; at the last shop half an ante still
-     counts (gap 13); Buffoon packs, rerolls and the walk's finds carry no eternal share; a copy of an eternal
-     isn't charged.
+     ([H113](design-history.md#h113)); the shop judge reads 2 of 7 moves worse, none better. Fixture
+     `shop_mail_in_eternal_full_board`. Left (the queue's "What's left of gap 27's eternal slot"): the five
+     numbers rest on 13 of the owner's runs, read by what a sale leaves; a strong eternal you hold counts as
+     filling a weak slot; at the last shop half an ante still counts (gap 13); Buffoon packs, rerolls and the
+     walk's finds carry no eternal share; a copy of an eternal isn't charged.
    - To the Moon reads high the same way: its interest is bought as main-hand levels, while keeping the
      money never competes with buying the jokers the board lacks (one point: 1.45 against Golden Joker's 1.35).
 28. **Every blind ahead starts from your board as it is now, not the one the blinds before it

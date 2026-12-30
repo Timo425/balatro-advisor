@@ -430,9 +430,9 @@ fn find_price(pool: &[String], data: &GameData) -> f64 {
 /// run with it against the run with it let go its better way, what it sells for and the room it
 /// leaves counted), weakest first. Medians on the boards of 5-6 slots with at most one eternal 1.0,
 /// 1.31, 1.79, 2.18 (5 runs; on the others the eternals sit in the weak slots and only the stronger
-/// jokers are measured); the fifth rests on 2 boards. On those runs' last shop instead (2026-12-24) 1.01,
-/// 1.51, 1.76, 2.29: the second is the unsure one, and read low here if anything. A heuristic, a
-/// fixed table from boards that got that far (docs/design.md gap 27).
+/// jokers are measured); the fifth rests on 2 boards. On those runs' last shop instead 1.00, 1.28, 1.66,
+/// 2.28, an empty slot taken as a typical find. A heuristic, a fixed table from boards that got that
+/// far (docs/design.md gap 27, H113).
 pub(super) const ANTE8_SLOTS: [f64; 5] = [1.0, 1.3, 1.8, 2.2, 2.7];
 /// Antes left (`antes_left`) from which a slot held for good gives up all of `ANTE8_SLOTS`'
 /// worth: a joker bought at Ante 3 or before; later, the share of the run's finds still ahead

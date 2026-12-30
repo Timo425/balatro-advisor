@@ -1468,7 +1468,7 @@ section with the next number.
 
   As gap 27 told it until 2026-12-25 (moved here word for word; corrected by H113: the shops were each
   run's first at its last ante, not its last; a pair isn't promised to read at least as high as the
-  two bought apart; what the advice takes after Green Joker on RB51DNGQ):
+  two bought apart; what the advice takes next after Green Joker on RB51DNGQ, a pack first):
 
   Done 2026-12-11 for an eternal on offer (the slot it holds, not a partner): `LongRun::slot_held`
   reads its By Ante 8 against what a strong Ante 8 board holds in the slot it takes for good,
@@ -2545,8 +2545,8 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   it now leads by more than the tie's margin (0.543 against 0.398): the Invisible Joker kept for its
   copy raises the buy, sold for Mail-In Rebate instead, more than leaving (By Ante 8 ×0.47 -> ×0.54;
   the lead 0.110 against a bar of 0.128, now 0.145 against 0.134). Why the ranking reads this buy
-  above leaving on both, where the judge reads it below, isn't found (the queue's "Does keeping a
-  slot open repay the survival it costs?" has it).
+  above leaving on both, where the judge reads it below, isn't found (the queue's "What's left of
+  gap 27's eternal slot" has it).
   The judge now sells a charged Invisible Joker for its copy where the option does (`Judge::sell`),
   but doesn't charge one as it plays on: what holding one is worth it can't say.
   *Tried first and dropped* (F67C37FV a3-r6 at $60, `shop_mail_in_sold_rich`, on 8831a43): the walk
@@ -3616,12 +3616,16 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   have an eternal on offer it can charge. Undoing the charge lifts such an option's rank by √W at
   most, so the saved advice rules most of them out; the 49 left on 15 seeds, and 16 of 56b00e3's on
   the seeds named in the card, were analysed again both ways. The bot acts differently on 24 of the
-  65, on 11 seeds.
+  65, on 11 seeds (one BAVANG11 pack is in both batches: 23 of 64 different moments).
   **Pairs.** The bot plays on from the same save, natively, to the win or the loss, once with the
   charge and once without, everything else the same (its first difference on each seed; for one in
   an open pack, which the game can't load, the save just before it). The charge is on or off for the
   whole run, so this tests the rule, not the one purchase. On BAVANG04 both bought the same two
-  jokers in the other order: no difference, left out.
+  jokers in the other order: no difference, left out. The bot that played was 602081d's; the screen
+  replayed a later one, which buys both jokers of a pair and a Negative into a full row (c7f1301).
+  So BAVANG24's run without the charge, advised Baron and Abstract Joker, bought Baron alone, and
+  BAVANG11's with it failed three times to buy a Negative Swashbuckler ranked first: the one win
+  isn't the advised purchase's, and the one level pair may not be level.
 
   | Seed, from | without the charge it buys | with the charge | without |
   |---|---|---|---|
@@ -3636,35 +3640,46 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   a sign test. BAVANG08's lead is one more blind skipped, not one more played. BAVANG22, 05, 13 and
   10, which also split, weren't played (over 8 hours more): it stopped once BAVANG24 had gone the other
   way, as meant from before that run though not written down then. All four for the charge would have
-  given p = 0.04, anything less no verdict.
+  given p = 0.04, anything less no verdict. As the stop hung on a result, p only describes the six.
   *What it says:* the cost the shop judge reads at the next boss (0 better, 5 within, 2 worse, by 0.09
   and 0.18 of a chance) is too small for six pairs to see, and only one of those two moves is among
   them. By the end of the next ante one of the twelve runs had died, BAVANG16's without the charge;
   and on BAVANG17, a move the judge read as worse (−0.090 ± 0.022), the run that bought the Stencil
   died an ante later, the other at Ante 8. *What it doesn't:* that the free slot is why. One choice
-  changes every shop after it (BAVANG17's run found a Blueprint; BAVANG18's bought the Swashbuckler
-  a round later anyway), and each pair is one draw of that luck.
+  changes every shop after it (BAVANG17's run found a Blueprint; BAVANG18's took a Swashbuckler it
+  could sell a round later), and each pair is one draw of that luck.
   **The table's sample** (`ANTE8_SLOTS`): its 13 shops were each run's first at its last ante, not the
   last as written. Read again on today's code, medians on the 5-6 slot boards with at most one eternal:
 
-  | Weakest to strongest | 1st | 2nd | 3rd | 4th | 5th (2 boards) |
+  | Weakest to strongest | 1st | 2nd | 3rd | 4th | 5th (2-3 boards) |
   |---|---|---|---|---|---|
   | in use | 1.0 | 1.3 | 1.8 | 2.2 | 2.7 |
   | first shop | 1.00 | 1.31 | 1.79 | 2.18 | 2.92 |
-  | last shop | 1.01 | 1.51 | 1.76 | 2.29 | 3.16 |
-  | last shop, all 8 boards with at most one, no Negatives | 1.07 | 1.46 | 1.71 | 2.31 | 3.03 |
+  | last shop, an empty slot as a typical find | 1.00 | 1.28 | 1.66 | 2.28 | 3.16 |
+  | last shop, all 8 boards with at most one, no Negatives, the same | 1.00 | 1.34 | 1.61 | 2.29 | 3.03 |
 
-  So the second slot's 1.3 is, if anything, low.
-  **On the owner's play it moves nothing seen.** Their history has 545 shops and packs (39 seeds) where
-  the charge can act, 60 of them (25 seeds) only as a pair bought with no eternal held, which the
-  first measurement missed. All 29 visits of those and 20 of the 38 with a Negative joker held: no
-  first option moves.
+  So nothing here says 1.3 is wrong for the second slot. (Corrected 2026-12-30: this read 1.51 and 1.46,
+  "if anything, low". P4NKP4S7 had sold a perished Cavendish by its last shop, and the script left the
+  empty slot out, so its third weakest counted as its second; without that board, 1.41.) Few boards, from
+  1.02 to 1.60, and read by what a sale leaves, money too: 2BTAA2XK's same five jokers give 1.18 at $18
+  and 1.55 at $2.
+  What they'd read without the sale wasn't measured.
+  **On the owner's play.** Their history has 545 shops and packs (39
+  seeds) where the charge can act, 60 of them (25 seeds) with two eternals on offer and none held, which
+  the first measurement missed; 25 of the 60 are open packs, where no pair is offered. Read: 29 visits
+  of those (15 with such a pair to buy) and 20 of the 38 with a Negative joker held: 18 of the 49 both
+  ways, the rest ruled out from the charged side alone (no charge, or its eternals over 5% behind even
+  without it). No first option moves on those 49. On two of the shops not among them one does: 892GTHNB
+  a4-r9, with a Negative held (H80), and RB51DNGQ a3-r6 (below).
   **A pair on one board.** 20 real pairs of eternals: charged by what each adds beside the other, not by
   its own worth, 3 keep over 10% less and 1 over 10% more; the first option changes on none.
   **RB51DNGQ a3-r6**, the pair the judge scored −0.175 ± 0.060: after Green Joker, with Half Joker
   kept (the state built from the save, which the bot's game won't load), the advice goes to the
   Spectral Pack (0.845; The Tribe 0.675); without the charge The Tribe for Half Joker comes first
-  (0.846, tied). The owner bought both.
+  (0.846, tied). What it buys after that pack wasn't read. The owner never had this board: they sold
+  Half Joker first, then bought Green Joker, the Spectral Pack, a Celestial Pack and The Tribe. On
+  their own saves the advice (94b28fd, read 2026-12-30, the charge on) says Green Joker, then the
+  Spectral Pack, then The Tribe (1.059, next the Celestial Pack 0.906): there the charge doesn't stop it.
   Raw runs, screens and scripts: the fixtures repo's `patches/gap27-slot-charge-runs-2026-12-24/`.
 
 ### H115
