@@ -149,7 +149,7 @@ verdict on the advice. As of 2026-10-24 the bot:
   waits for the shop until the RPC times out; and its `buy` letting a Negative joker into full slots
   too (buy.lua; button_callbacks.lua `check_for_buy_space`; patched 2026-12-24 in balatro-game's archive, the original in
   the archive before it), or the advisor's top
-  option is refused as "joker slots are full" (4 jokers in 3 of the 412d099 batch's 25 runs); and its `save` writing once no blocking event is
+  option is refused as "joker slots are full" (5 jokers in 3 of the 412d099 batch's 25 runs); and its `save` writing once no blocking event is
   queued (at most 5 s, answered `settled`), as the live mod's file waits (save.lua, save.lua.bak; game.lua `Game:update_shop`;
   patched 2026-10-31), or a shop entered with a Rare Tag is saved before the tag makes its
   joker free (tag.lua `Tag:yep`) and the advisor reads the joker at full price; botrun also

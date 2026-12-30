@@ -212,13 +212,15 @@ class Machines(unittest.TestCase):
         self.assertEqual([t["seed"] for t in self.sp.s["tasks"]], ["BAVANG01", "BAVANG02", "BAVANG04"])
 
     def test_a_resume_doesnt_play_over_a_waiting_or_failed_seed_replayed_outside_the_split(self):
-        self.sp.s["tasks"].append({"seed": "BAVANG03", "slot": None, "state": "done", "tries": 1})
+        self.sp.s["tasks"] += [{"seed": "BAVANG03", "slot": None, "state": "done", "tries": 1},
+                               {"seed": "BAVANG04", "slot": "a", "state": "waiting", "tries": 0}]  # dealt for the night, its saves still there
         self.sp.s["tasks"][0]["state"] = "failed"
         (bs.DATA / "bot").mkdir()
         (bs.DATA / "bot/runs.jsonl").write_text("".join(json.dumps({"seed": s, "label": "t"} | more) + "\n" for s, more in
-                                                        (("BAVANG01", {}), ("BAVANG02", {"void": "cut"}), ("BAVANG03", {}))))
-        self.sp.again(["BAVANG01", "BAVANG02", "BAVANG03"], self.sp.s["colab"])
-        self.assertEqual([(t["seed"], t["state"]) for t in self.sp.s["tasks"]], [("BAVANG02", "waiting"), ("BAVANG03", "done")])
+                                                        (("BAVANG01", {}), ("BAVANG02", {"void": "cut"}), ("BAVANG03", {}), ("BAVANG04", {}))))
+        self.sp.again(["BAVANG01", "BAVANG02", "BAVANG03", "BAVANG04"], self.sp.s["colab"])
+        self.assertEqual([t["state"] for t in self.sp.s["tasks"]], ["elsewhere", "waiting", "done", "waiting"])
+        self.assertEqual(self.sp.waiting("pc")["seed"], "BAVANG02")
 
     def test_a_batch_begun_on_this_pc_alone_takes_colabs_machines_when_resumed(self):
         self.sp.s["colab"] = {"a": "none", "b": "none"}

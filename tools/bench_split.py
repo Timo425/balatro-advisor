@@ -461,8 +461,11 @@ class Split:
             if t["state"] == "failed" and not self.s["since"].get(f"refused {t['slot']}"):
                 t["state"] = "waiting"
         if not self.s["pilot"]:
-            played = logged(self.s["label"])  # outside the split too (a failed seed's replay on this PC): not played over
-            self.s["tasks"] = [t for t in self.s["tasks"] if t["state"] in ("playing", "done") or t["seed"] not in played]
+            played = logged(self.s["label"])
+            for t in self.s["tasks"]:  # replayed outside the split (a failed seed, on this PC): not played over
+                # one dealt for the night is logged as soon as its machine's first run is home, its own saves still there
+                if t["state"] == "waiting" and not t["slot"] and t["seed"] in played:
+                    t["state"] = "elsewhere"
             has = {t["seed"] for t in self.s["tasks"]} | played
             self.s["tasks"] += [{"seed": s, "slot": None, "state": "waiting", "tries": 0} for s in seeds if s not in has]
         self.save()
