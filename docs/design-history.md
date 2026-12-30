@@ -115,8 +115,8 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
     spectral picks counted against the advice's: it agrees less often there, part of it luck in
     the odds; through the next boss its leaders mostly do better; nothing built (Ante 8: H98).
   - [H109](#h109) 2026-12-25 (gap 12): Crystal Ball's slot is hardly used; a grower's
-    extra hands from a voucher count for up to ×1.24 By Ante 8 and change no first pick on the shops
-    read; nothing built. Antimatter and vouchers to come: open.
+    extra hands from a voucher count for up to ×1.18 By Ante 8 and change no first pick on the shops
+    read; nothing built. Open: Antimatter, vouchers to come, a tarot's targets beside Paint Brush, Wasteful.
   - [H84](#h84) 2026-12-21 (gap 12): Paint Brush's extra card is counted, and
     its price takes most of it back; the picks there judged mixed (2 better, 2 worse, 6 within).
   - [H80](#h80) 2026-12-11 (gap 27): from the second one on, an eternal on offer
@@ -3325,53 +3325,78 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
 
 ### H109
 
-- **Measured 2026-12-25, nothing built** (gap 12; 008f9a7, a cloud VM, 100 simulations, seed 42 but
-  where it says so): what the things the vouchers leave out could be worth. None of those ranked is shown to
-  change a first pick on the shops read. "Must be worth" is on the ranking's own number (its rank over
+- **Measured 2026-12-25, nothing built; corrected 2026-12-30 after the outside review of 98169fd** (gap 12;
+  008f9a7, a cloud VM, 100 simulations, seed 42 but where it says so): what the things the vouchers leave out
+  could be worth. No first pick changes on the shops read, at that commit's prices (what a $10 price costs is
+  itself open: the queue's "A price's interest read along the money's path"). A tarot's targets, Wasteful's
+  missing part and Antimatter stay unmeasured. "Must be worth" is on the ranking's own number (its rank over
   the voucher's); By Ante 8 enters it as a square root.
-  **A consumable slot more (Crystal Ball): hardly used, except perhaps where the deck or a joker makes cards.** The owner had it in 7
-  runs, 76 rounds, and no saved state holds a third card; the one bot run that had it held a third in 1 of
-  its 2 rounds (BAVANG19 a7, four Blue Seals). Without it both slots are full at some save in 58 of the
-  owner's 766 rounds and 28 of 343 in the bot's 30 runs since d816bc2. In a shop a full row costs a
-  tarot that needs cards picked, The Fool or The Emperor (planets, The Hermit and the like can be bought and
-  used, card.lua `Card:can_use_consumeable`); in a blind, the card of a Purple or Blue Seal or of a joker that makes one. A
-  shop tarot was turned away in 5 of the owner's 842 rounds (2 runs) and 8 of the bot's 343 (3 runs), 6
-  of those 8 with a planet held that could have been used first. A shop tarot ranks 5.5% over leaving on
-  average (12 on offer in the shops read, 0 where it's under; two of them carry most of it). At those rates the slot is worth ×1.00-1.03
-  over the rounds left. On 25 shops where it could be paid for (11 the owner's, 10 the bot's, 4 from LLM
-  runs) it's over leaving in one already; in the other 24 it must be worth ×1.02-2.89 to get there, and
-  in all 25 ×1.12 or more to be first: it gets to neither in any. Had every round with a full row lost a card,
-  it would pass leaving in one, BAVANG22 a4 with a Purple Seal, and lead there too (×1.19 against ×1.16); two more miss leaving
-  by about 0.1%.
-  Against that: the owner bought it in 5 of their 11, and the advice has leaving over it in all 5
-  (×1.05-1.44). And the rates are how the slots were used, not how a player planning for three would: this can't show
-  that use. With a card maker (Cartomancer, a Purple Seal) the row is full in 21 of the owner's 134 rounds and 6 of the
-  bot's 26; only 2 of the 25 shops had one.
+  **A consumable slot more (Crystal Ball): hardly used, except perhaps where the deck or a joker makes cards.**
+  The owner had it in 7 runs, 58 rounds, and no saved state holds a third card; the one bot run that had it held
+  a third in 1 of its 2 rounds (BAVANG19 a7, four Blue Seals). Without it both slots are full at some save in 55
+  of the owner's 541 rounds; in the bot's 30 runs since d816bc2 in 28 of 313 (its 2 rounds with it among them).
+  In a shop a full row costs a tarot that needs cards picked, The Fool, The Emperor or The High Priestess
+  (planets, The Hermit and the like can be bought and used, card.lua `Card:can_use_consumeable`); in a blind, the
+  card of a Purple or Blue Seal or of a joker that makes one. A shop tarot was turned away in 4 of the owner's
+  599 rounds (2 runs; a fifth, 7JR7ZTZ6's Star, was on sale with the row empty before and after) and 8 of the
+  bot's 313 (3 runs), 6 of those 8 with a planet held that could have been used first. A shop tarot ranks 5.5% over leaving on average (12 on offer in the shops read, 0 where it's under; two
+  of them carry most of it), 3.8% without Judgement, which needs no slot while a joker slot is free. At those
+  rates the slot is worth at most ×1.04 over the rounds left. On 25 shops where it could be paid for (11 the
+  owner's, 10 the bot's, 4 from LLM runs) it's over leaving in one already; in the other 24 it must be worth
+  ×1.02-2.89 to get there, and in all 25 ×1.12 or more to be first: it gets to neither in any. Had every round
+  with a full row lost a card, it would pass leaving in four and lead in one (BAVANG22 a4 with a Purple Seal) at
+  5.5% a card, or pass leaving in that one and lead in none at 3.8%.
+  *The 25 miss the one shop where it led.* They hold one shop a seed and ante for the bots, so BAVANG19's Ante 6
+  is an LLM run's and not BAVANG19-6's a6-r15: four Blue Seals, Crystal Ball first (×1.02 over the next option,
+  ×1.27 over leaving, on 412d099), bought, and a third card held a round later. The Blue Seal planets the advice
+  counts already do that. Of the 166 bot and LLM saves on the Windows laptop with a rank for it, it leads in that one.
+  Against the verdict: the owner bought it in 5 of their 11, and the advice has leaving over it in all 5
+  (×1.05-1.44). And the rates are how the slots were used, not how a player planning for three would: this can't
+  show that use. With a card maker (Cartomancer, a Purple Seal) the row is full in 20 of the owner's 102 rounds
+  and 6 of the bot's 26; only 2 of the 25 shops had one. Not looked at: it also opens the way to Omen Globe
+  (Spectral cards in Arcana Packs; on sale in no save), and a slot for a card held only to keep it out of the
+  shops (gap 10).
   **Antimatter: not measured.** It comes only after Blank, and once the profile has redeemed 10 (game.lua
   `v_antimatter`). The bot and the LLM runs never bought Blank (they could pay for it at 46 antes); the owner did in
   10 runs and no Antimatter was on sale after.
-  **Vouchers to come: not settled.** On H101's readings a voucher the money pays for is over leaving in 4 of 74, worth
-  0.5% on average counting the others as 0, in shops mostly entered with $10-19; where the owner bought one, in 15 of 34, worth 5.7%,
-  about a shop tarot's. What expecting them does to a pick wasn't run. Entering a shop with $20 or more the
-  owner buys one in 30 of 62, the bot in 4 of 31, and which is right is open (H101).
-  **A tarot's targets with Paint Brush bought in the same shop: small.** On 10 shops with both, the save edited to
-  one card more in hand: the 11 tarots and packs moved −0.024 to +0.036 By Ante 8, median +0.005. Paint
-  Brush is first in 2 and must be worth ×1.03-4.82 in the others.
-  **Wasteful:** first in 1 of 10 shops, must be worth ×1.09 or more in the others; a discard more is
-  ×1.043 at the next ante's boss (H84).
-  **A held card's Blue Seal planets: small.** About 13 planets over the owner's 842 rounds and 9 over the 3,086 of the other
-  runs; 30 and 18 had every Blue Seal been drawn.
-  **A growing joker with the voucher's hand, discard or card: real.** Its growth is measured on
-  today's round. One of the six round vouchers is on sale beside such a joker in 30 of the owner's 68
-  shops with one (16 seeds) and 196 of 494 in the other runs. Measured on the voucher's round instead (23
-  shops, one a seed, three seeds of 16 runs), your board by Ante 8 moves over 3% in 9: Grabber with Green
-  Joker ×1.24 (3L1TV9BZ), Nacho Tong ×1.17 (BAVANG15), Wasteful ×0.87 (BLZMQ7NJ, Green Joker) and ×0.90
-  (BAVANG04, Ramen). With the voucher's rank scaled by that (15 shops; the other 8 read ×1.000; no shop
-  rerun) no first pick changes on the mean: where it gains most it's first already. BAVANG02's Grabber would
-  lead at one of the three seeds, BAVANG09's keeps first by about 1%. Whether the
-  next ante's strength misses the growth too wasn't looked at. No save has DNA beside Paint Brush or Palette.
-  Scripts, probes and outputs: the fixtures repo's `patches/gap12-slots-2026-12-25/`; the review that
-  corrected the first draft: `reviews/2026-12-25-0015-what-s-left-of-gap-12-*.md`.
+  **Vouchers to come: not settled.** On H101's readings (69fb3b5) a voucher the money pays for is over leaving in
+  4 of 74, worth 0.5% on average counting the others as 0, in shops mostly entered with $10-19; where the owner
+  bought one, in 15 of 34, worth 5.7%, about a shop tarot's. What expecting them does to a pick wasn't run.
+  Entering a shop with $20 or more the owner buys one in 30 of 62, the bot in 4 of 31, and which is right is open
+  (H101).
+  **A tarot's targets with Paint Brush bought in the same shop: not isolated.** On 10 shops with both, the save
+  edited to one card more in hand: the 10 tarots and packs that pick cards from a hand moved −0.024 to +0.036 By
+  Ante 8, median +0.005. The edit moves everything that reads the hand size, though (A7LD1T91's main hand goes
+  from Pair to Two Pair), and the 87 options that pick no cards moved as much (0.017 on average against 0.012;
+  where The World fell by 0.024 a Celestial Pack fell by 0.022, and where an Arcana Pack rose by 0.036 one rose
+  by 0.029). So nothing large shows, and what the
+  targets alone are worth isn't read. Paint Brush is first in 2 and must be worth ×1.03-4.82 in the others.
+  **Wasteful: what's left out of it not measured.** It is first in 1 of 10 shops, over leaving in 4, and must be
+  worth ×1.09 or more to be first in the others. The ×1.043 a discard more gives at the next ante's boss (H84, on
+  Paint Brush's shops) is in that rank already; a target in the projected rounds, which is what's missing, wasn't
+  tried.
+  **A held card's Blue Seal planets: small.** About 4 over the owner's 598 played rounds, 8 had every Blue Seal
+  been drawn: a card was held at the blind's last save in 10 of the 102 rounds with a Blue Seal. (First given as
+  13 and 30, read after the next shop.) In the other runs, saved in shops and at blind selects only, what was held
+  going into the next blind gives about 9, and 18 had every seal been drawn, over 3,086 ante-rounds. A money card held to a shop ahead is
+  charged for its slot already (`Gain::slot_rounds`); other held cards aren't.
+  **A growing joker with the voucher's hand, discard or card: real.** Its growth is measured on today's round.
+  One of the six round vouchers is on sale beside such a joker in 29 of the owner's 68 shops with one (15 seeds)
+  and 196 of 494 in the other runs (about an eighth more with Seltzer and Supernova, which weren't looked for). Measured on the
+  voucher's round instead (22 shops, the one with the most money a seed, three seeds of 16 runs; a 23rd had only
+  Vampire, whose growth isn't measured in rounds), your board by
+  Ante 8 moves over 3% in 9: Grabber with Green Joker ×1.18 (3L1TV9BZ), Nacho Tong ×1.17 (BAVANG15, ×1.09-1.32 by
+  seed), Wasteful ×0.87 (BLZMQ7NJ, Green Joker) and ×0.90 (BAVANG04, Ramen). (3L1TV9BZ first read ×1.24: the probe
+  moved the hand the planets go to as well, and at one seed that changed from Full House to Two Pair. Run again
+  with that hand held still, the other eight over 3% read the same.) With the voucher's rank scaled by that (15 shops;
+  the other 7 read ×1.000, a food joker used up either way in most; no shop rerun) no first pick changes on
+  the mean: where it gains most it's first already. BAVANG02's Grabber would lead at one of the three seeds
+  (×0.92-1.19 by seed), BAVANG09's keeps first by about 1%. The next ante's strength reads your jokers at
+  today's size, whatever the option (gap 28). No save has DNA beside Paint Brush or Palette.
+  Scripts, probes and outputs: the fixtures repo's `patches/gap12-slots-2026-12-25/`, and for the corrections
+  `reviews/98169fd-outside-review-evidence/` (the owner's rounds were first counted by ante and round, which
+  counts a boss's round twice: 842 for 599). The review that corrected the first draft:
+  `reviews/2026-12-25-0015-what-s-left-of-gap-12-*.md`.
 
 ### H110
 

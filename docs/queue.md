@@ -2007,13 +2007,13 @@ After: A price's interest read along the money's path (`LongRun::once`)
 
 _In play: Grabber beside Green Joker is worth more by Ante 8 than the page says, Wasteful beside it less; and Paint Brush may be worth its price only after the next boss._
 
-Worth: the owner rated gap 12 high. (a) entering a shop with $20 or more, the owner buys a voucher in 30 of 62, the bot in 4 of 31 (H101); what that costs isn't measured. (b) in 30 of the owner's 68 shops with a hand, discard or hand-size voucher there's a joker that grows with play; its By Ante 8 moves over 3% in 9 of 23 (×0.87-1.24), no first pick (H109).
+Worth: the owner rated gap 12 high. (a) entering a shop with $20 or more, the owner buys a voucher in 30 of 62, the bot in 4 of 31 (H101); what that costs isn't measured. (b) in 29 of the owner's 68 shops with a hand, discard or hand-size voucher there's a joker that grows with play; its By Ante 8 moves over 3% in 9 of 22 (×0.87-1.18), no first pick (H109).
 
 - (a) Whether Paint Brush, and vouchers as a whole, pay past the next ante's boss, where the shop judge stops: once the price card is done, read Paint Brush again (H84), then decide on whole runs (test level 3).
-- (b) `value::Growths` measures growth on today's round, not the one the voucher leaves (`patches/gap12-slots-2026-12-25/growth-value-probe.patch` measures it again). Build it if a check finds a voucher picked or lost by a little beside such a joker.
-- (c) Not measured: Crystal Ball where a joker or seal makes cards (the owner bought it in 5 of 11 where the advice has leaving over it); Antimatter's slot, and Blank as the way to it; projected rounds with no target, so a discard more is worth about nothing and Blue Seals are never kept in hand; the economy vouchers, valued by their own blocks; sampled hands at a blind select without the next round's own size (Juggle Tags held, The Manacle coming).
+- (b) `value::Growths` measures growth on today's round, not the one the voucher leaves (the fixtures repo's `reviews/98169fd-outside-review-evidence/growth-only-probe.patch` measures it again with the hand the planets go to held still, which the first probe also moved). Look once more at the prices the card above leaves; build it if a check finds a voucher picked or lost by a little beside such a joker.
+- (c) Not measured: Crystal Ball where a joker or seal makes cards (the owner bought it in 5 of 11 where the advice has leaving over it); Antimatter's slot, and Blank as the way to it; projected rounds with no target, so a discard more is worth about nothing and Blue Seals are never kept in hand; the economy vouchers, valued by their own blocks; sampled hands at a blind select without the next round's own size (Juggle Tags held, The Manacle coming); a tarot's targets with Paint Brush bought in the same shop (H109's hand-size edit moved the options that pick no cards as much: compare the same dealt hands with one card more, the rest held still).
 
-Done = (a) answered on whole runs, (b) built or left with its reason.
+Done = (a) answered on whole runs, (b) built or left with its reason, each part of (c) measured, given its own card or closed in gap 12 with the reason.
 
 ## What's left of gap 36 (a): money past the cap for the pool, the race, the floor and one-off money
 

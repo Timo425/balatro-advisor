@@ -817,16 +817,18 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    with its own hand, discard or card. A planet's chance there is still read off its scores, a tarot's off its
    reach.
    - *Worth* ([H109](design-history.md#h109)): a slot more is hardly used; a growing joker's growth on the
-     voucher's round moves By Ante 8 by ×0.87-1.24 (Grabber beside Green Joker reads low, Wasteful high) and
+     voucher's round moves By Ante 8 by ×0.87-1.18 (Grabber beside Green Joker reads low, Wasteful high) and
      no first pick. Not measured: Antimatter (not valued by Ante 8: a joker slot is worth what the shops
-     ahead put in it) and what vouchers to come do to a pick.
+     ahead put in it), what vouchers to come do to a pick, and a tarot's targets in the hand of a Paint Brush
+     bought in the same shop.
    - *Paint Brush,* which the owner bought in all 10 run-antes they could, ranks 1st to 9th, under leaving on
      6 of the 10; the judge reads it 2 better, 2 worse, 6 within ([H84](design-history.md#h84)). Its price
      takes most of the card's worth back. Open: whether the price is read right (×0.68 by Ante 8 on $10 with
      $22 held, ×0.98 with $60; the queue's "A price's interest read along the money's path"), and whether the
      card pays past that boss.
-   - *Left:* what a slot does besides Blue Seals (a tarot kept for its target, Observatory, Perkeo); holding
-     a consumable costs no Blue Seal planets; Blue Seal cards aren't kept in hand in projected rounds, which
+   - *Left:* what a slot does besides Blue Seals (a tarot kept for its target, Observatory, Perkeo); a held
+     consumable isn't charged the Blue Seal planets it keeps out (few, H109), but for a money card held to a shop
+     ahead; Blue Seal cards aren't kept in hand in projected rounds, which
      play to an unbounded target, so a discard more is worth about nothing there (×0.99-1.03); growth, DNA's
      opening hand and the choice of which joker a find replaces read today's round; the economy, Hone / Glow Up
      and Planet Merchant vouchers have their own blocks.
