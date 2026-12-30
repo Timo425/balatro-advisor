@@ -191,6 +191,7 @@ Worth: the BAVANG benchmark measures Anaglyph Deck. Older runs include Red Deck 
      seed's better or worse end is no evidence.
    - The first batch is the new baseline: about 23 Colab units (from 13 for 25 runs). The owner says go. BAVANG01-25 on Anaglyph Deck
      then retires without a last batch: 14 other decks change too much for it to say what the new seeds changed. Its rows stay.
+   - On its first Colab machine, `ls -ld /root/check` should say `drwx------`: 1ab59da closed those old saves to an LLM playing there, not yet seen on a rented one. Then drop this line.
 5. **README shows the progress over time** (the owner, 2026-12-28: "not just latest benchmark but some kind of longer visualization, in a visually nice way"),
    in the same commit as the first BAVALL batch's results: a panel in `tools/bench_image.py`'s picture, in its look, drawn from every full bot batch
    (`tools/status.py --bench` reads them). Mean ante by date with its uncertainty, wins in gold, one line per seed set with a gap between sets, never joined. The BAVANG

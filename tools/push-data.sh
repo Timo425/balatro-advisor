@@ -3,7 +3,8 @@
 # the timing states) to the private repo Timo425/balatro-advisor-data, which cloud sessions clone
 # (tools/cloud-setup.sh; CLAUDE.md, "Cloud sessions"). One way: nothing reads the repo back here.
 # The local machines keep getting the data by Syncthing, which is faster and carries their bot
-# runs back; this copy exists only because a cloud session can't reach Syncthing.
+# runs back; this copy exists because a cloud session can't reach Syncthing. The laptops read
+# Colab's runs here too: Syncthing leaves out /bot-* (vault advisor-second-machine.md, section 3).
 #
 # The repo holds one commit, amended and force-pushed each time: the saved games and bot runs come
 # and go (the live page prunes the history at 500 MB), so old commits would only grow every clone.
@@ -32,10 +33,14 @@ data="$HOME/.local/share/balatro-advisor"
 mirror="$HOME/.local/share/balatro-advisor-mirror"   # outside the Syncthing folder
 remote="https://github.com/Timo425/balatro-advisor-data.git"
 
+# A push cut off by the PC's sleep never ends by itself, and the timer starts no other while it hangs (16
+# hours on 2026-12-30). 15 minutes awake is ample: 396 MB in all, a day's change goes in 2.
+net() { timeout 15m git "$@" || { r=$?; [ $r -ne 124 ] || echo "push-data: git $1 took over 15 minutes, stopped; the timer tries again" >&2; return $r; }; }
+
 bash "$repo/tools/queue-copy.sh"
 
 if [ ! -d "$mirror/.git" ]; then
-  git clone -q "$remote" "$mirror" 2>/dev/null || { mkdir -p "$mirror" && git -C "$mirror" init -q -b main && git -C "$mirror" remote add origin "$remote"; }
+  net clone -q "$remote" "$mirror" 2>/dev/null || { mkdir -p "$mirror" && git -C "$mirror" init -q -b main && git -C "$mirror" remote add origin "$remote"; }
 fi
 
 # Exclude superseded `bench-gold-*` shop folders from the mirror (local data stays untouched),
@@ -125,15 +130,15 @@ git add -A
 if git rev-parse -q --verify HEAD >/dev/null; then
   if git diff --cached --quiet; then
     # nothing new here, but a push that failed before (its amend made, not sent) is sent now
-    [ "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)" ] && { echo "push-data: nothing new"; exit 0; }
-    git push -q -f origin main
+    [ "$(git rev-parse HEAD)" = "$(net ls-remote origin refs/heads/main | cut -f1)" ] && { echo "push-data: nothing new"; exit 0; }
+    net push -q -f origin main
     echo "push-data: pushed (an earlier commit not sent before)"; exit 0
   fi
   git commit -q --amend -m "Run data as of $(date '+%Y-%m-%d %H:%M %Z')"
 else
   git commit -q -m "Run data as of $(date '+%Y-%m-%d %H:%M %Z')"
 fi
-git push -q -f origin main
+net push -q -f origin main
 size=$(( $(git rev-list --objects --disk-usage HEAD) / 1000000 ))
 echo "push-data: pushed ${size} MB"
 [ "$size" -lt 900 ] || echo "push-data: WARNING: ${size} MB, near the 1 GB GitHub asks to stay under: leave old batches out of the mirror" >&2
