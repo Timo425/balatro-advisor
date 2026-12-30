@@ -461,7 +461,9 @@ class Split:
             if t["state"] == "failed" and not self.s["since"].get(f"refused {t['slot']}"):
                 t["state"] = "waiting"
         if not self.s["pilot"]:
-            has = {t["seed"] for t in self.s["tasks"]} | logged(self.s["label"])
+            played = logged(self.s["label"])  # outside the split too (a failed seed's replay on this PC): not played over
+            self.s["tasks"] = [t for t in self.s["tasks"] if t["state"] in ("playing", "done") or t["seed"] not in played]
+            has = {t["seed"] for t in self.s["tasks"]} | played
             self.s["tasks"] += [{"seed": s, "slot": None, "state": "waiting", "tries": 0} for s in seeds if s not in has]
         self.save()
 
@@ -994,7 +996,8 @@ def prepare(sp):
     (root / "lifeline.py").write_text(LIFELINE)
     short = f"git -C /root/balatro-advisor config core.abbrev {len(s['short'])}\n"
     (root / "setup.sh").write_text(cr.setup_script(s["commit"], clis).replace(
-        "echo SETUP-DONE", short + "BALATRO_EXE=/root/game/Balatro.exe python3 /root/check.py /root/.cargo/bin/balatro-advisor /root/check || fail\necho SETUP-DONE"))
+        "echo SETUP-DONE", short + "BALATRO_EXE=/root/game/Balatro.exe python3 /root/check.py /root/.cargo/bin/balatro-advisor /root/check || fail\n"
+        "chmod -R go-rwx /root/check || fail  # saves of the benchmark's own seeds: not for an agent's user\necho SETUP-DONE"))
     (root / "play.sh").write_text(PLAY.replace("{split}", "/root/split").replace("{repo}", "/root/balatro-advisor").replace("{nice}", "")
                                   .replace("{before}", "chmod 700 /root/split; " + cr.BETWEEN.replace("{cli}", clis[0]).replace("{history}", cr.HISTORY[clis[0]] or "/nonexistent-none")
                                            + ("\n" + cr.TOKEN_ENV if clis[0] == "claude" else "") if clis else "")
