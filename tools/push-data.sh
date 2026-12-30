@@ -90,13 +90,15 @@ for folder, base in sorted(folder_base.items()):
 PY
 
 # What the checks and tools read; not the parity scratch (it holds code the parity harness built
-# from the game's), patches (in the fixtures repo), backups, logs or the live page's own state
+# from the game's), patches (in the fixtures repo), backups, logs or the live page's own state. Of an LLM's
+# runs only the decision logs (agent/<run>.jsonl): the folder beside each can hold the CLI's key
 rsync -a --delete --prune-empty-dirs \
   --exclude '.git/' --exclude '.st*' --exclude '*.bak*' --exclude 'console.log' --exclude 'state.jkr' \
   --exclude-from="$bench_excludes" \
   --include '/history/***' \
   --include '/bot/' --include '/bot/runs.jsonl' --include '/bot/shops/***' \
   --include '/bot-*/' --include '/bot-*/runs.jsonl' --include '/bot-*/shops/***' \
+  --include '/bot/agent/' --include '/bot/agent/*.jsonl' --include '/bot-*/agent/' --include '/bot-*/agent/*.jsonl' \
   --include '/timing-states/***' \
   --include '/calibration.jsonl' --include '/hands.jsonl' --include '/shop_judge_cache.tsv' \
   --exclude '*' \
