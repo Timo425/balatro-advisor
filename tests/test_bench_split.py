@@ -55,6 +55,14 @@ class Folders(unittest.TestCase):
             (Path(d) / "bot-colab-x/runs.jsonl").write_text(json.dumps({"seed": "BAVANG02", "states": "/root/bot-colab/shops/BAVANG02-2"}) + "\n")
             self.assertEqual([r["states"] for r in bs.all_runs()], [f"{d}/bot-colab-x/shops/BAVANG02-2"])
 
+    def test_a_run_in_two_folders_is_one_and_the_one_with_its_saved_moments(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(bs, "DATA", Path(d)):
+            for folder in ("bot", "bot-windows"):
+                (Path(d) / folder).mkdir()
+                (Path(d) / folder / "runs.jsonl").write_text(json.dumps({"seed": "BAVANG02", "label": "x", "time": 5, "states": "/home/a/BAVANG02"}) + "\n")
+            (Path(d) / "bot-windows/shops/BAVANG02").mkdir(parents=True)
+            self.assertEqual([r["states"] for r in bs.all_runs()], [f"{d}/bot-windows/shops/BAVANG02"])
+
 
 class Busy(unittest.TestCase):
     def test_another_chats_heavy_work_is_seen_and_the_rest_is_not(self):

@@ -54,6 +54,8 @@ beside one, 74% beside two. In a window's last hour that room shrinks to what th
 room before 97% for it and all in play (Sonnet, this PC alone: up to 95%; in the week's last hour less room, the same way),
 and with room for none the batch stops, for the same command to go on later.
 
+Run from a WSL, a new batch first takes this PC's Windows side's mods, unlocks and old runs (`windows_side.py`), or stops.
+
 This PC plays one thing at a time: a seed starts here only while no other chat plays or tests (`busy`); until
 then the machines go on alone.
 
@@ -87,6 +89,7 @@ import agent_play  # noqa: E402
 import bench_data  # noqa: E402
 import cli_session  # noqa: E402
 import colab_run as cr  # noqa: E402
+import windows_side  # noqa: E402
 
 REPO, DATA = cr.REPO, cr.DATA
 WORKTREE = REPO.parent / "balatro-advisor-bench"
@@ -199,9 +202,16 @@ def read_runs(path):
 
 
 def all_runs():
-    """Every machine's runs, each `states` the folder here (a Colab run's record names its path there)."""
-    return [{**r, "states": str(f.parent / "shops" / pathlib.PurePosixPath(r.get("states") or "none").name)}
-            for f in [DATA / "bot/runs.jsonl", *sorted(DATA.glob("bot-*/runs.jsonl"))] for r in read_runs(f)]
+    """Every machine's runs, each `states` the folder here (a Colab run's record names its path there); one in two
+    folders (a copy of another machine's) once, by the one that has its saved moments."""
+    once = {}
+    for f in [DATA / "bot/runs.jsonl", *sorted(DATA.glob("bot-*/runs.jsonl"))]:
+        for r in read_runs(f):
+            r = {**r, "states": str(f.parent / "shops" / pathlib.PurePosixPath(r.get("states") or "none").name)}
+            key = (r.get("seed"), r.get("label"), r["time"]) if r.get("time") else r["states"]
+            if key not in once or not os.path.isdir(once[key]["states"]) and os.path.isdir(r["states"]):
+                once[key] = r
+    return list(once.values())
 
 
 def logged(label):
@@ -982,6 +992,15 @@ def claude_env(s):
 
 def prepare(sp):
     """This PC's side, the pack every machine gets and this PC's answers to the checks."""
+    if windows_side.side(cr.NATIVE):
+        if not sp.s.get("mods"):  # a new batch takes them as they are now and keeps them to its end
+            if not any(t["tries"] for t in sp.s["tasks"]):
+                wait_quiet(sp, "the bot's mods")
+                windows_side.refresh(DATA, cr.NATIVE, cr.SAVE, sp.say)
+            sp.s["mods"] = windows_side.mods_print(cr.NATIVE / "BotMods")
+            sp.save()
+        elif sp.s["mods"] != (now := windows_side.mods_print(cr.NATIVE / "BotMods")):
+            sys.exit(f"the bot's mods here ({now}) aren't those this batch began with ({sp.s['mods']}): put them back, or start a new batch")
     Pc(sp).build()
     s, stage, clis = sp.s, STAGE / sp.s["label"], (sp.s.get("cli", "vibe"),) if sp.s.get("agent") else ()
     s["short"] = git("rev-parse", "--short", "HEAD", cwd=WORKTREE)
@@ -1181,6 +1200,8 @@ def main():
            and any(t["state"] in ("waiting", "playing") + (("failed",) if agent else ()) for t in sp.s["tasks"])]
     if cut and not a.commit:  # main may have moved since: a cut split goes on at its own commit
         a.commit = cut[-1].s["commit"]
+    if not cut:
+        windows_side.tools(REPO, cr.NATIVE, sys.argv)
     commit = git("rev-parse", (a.commit or "origin/main") + "^{commit}")
     if not git("branch", "-r", "--contains", commit):
         sys.exit(f"{commit[:7]} isn't on GitHub: the machines clone it, so push it first")
