@@ -24,6 +24,10 @@
   })[character]);
   const naturalCompare = (left, right) => String(left).localeCompare(String(right), undefined, { numeric: true });
   const shortSeed = seed => String(seed).match(/(\d+)$/)?.[1] || String(seed).slice(0, 4);
+  // A batch over several decks says each seed's deck wherever it names the seed; one over a single deck says it once, on top.
+  const deckName = cell => cell.deck ? String(cell.deck).charAt(0).toUpperCase() + String(cell.deck).slice(1).toLowerCase() : "";
+  const severalDecks = data => new Set(data.cells.map(deckName)).size > 1;
+  const seedName = (cell, data = state.data) => cell.seed + (data && deckName(cell) && severalDecks(data) ? ` · ${deckName(cell)}` : "");
   const isLive = cell => cell.state === "live";
   // A live seed that isn't moving: waiting for the plan's limit, or silent for longer than a move takes.
   const heldUp = cell => !isLive(cell) ? "" : cell.paused_until ? `Paused until ${cell.paused_until}`
@@ -164,7 +168,7 @@
     const run = comparedRun(data);
     byId("board-note").textContent = `${data.cells.length} seeds`;
     byId("seed-legend").textContent = run
-      ? `Blue live · green ${currentName(data)} did better · red ${run.name} did better · amber tie` : "Blue live";
+      ? `blue outline: live · green ${currentName(data)} did better · red ${run.name} did better · amber tie` : "blue outline: live";
   }
 
   function renderCompare(data) {
@@ -229,7 +233,7 @@
     const remoteWorker = worker?.kind === "remote";
     const action = !cell.worker ? "" : isFinished(cell) ? "Click to inspect finished run" :
       isLive(cell) ? (remoteWorker ? "Click for Auto · latest finished" : "Click for live view") : "";
-    return [`${cell.seed}${cell.deck ? ` · ${cell.deck}` : ""}`, `${currentName(data)}: ${ownDetail}`,
+    return [`${cell.seed}${cell.deck ? ` · ${deckName(cell)} Deck` : ""}`, `${currentName(data)}: ${ownDetail}`,
       ...data.runs.map(item => {
         const other = savedCell(cell, item);
         return `${item.name}: ${runResult(other)}${other?.minutes ? ` · ${other.minutes} min` : ""}`;
@@ -242,7 +246,7 @@
     const strip = byId("seed-strip");
     const cells = data.cells.slice().sort((left, right) =>
       naturalCompare(left.seed, right.seed) || naturalCompare(left.worker || "", right.worker || "") || naturalCompare(left.key, right.key));
-    strip.innerHTML = cells.map(cell => {
+    const tile = cell => {
       let status = "·";
       if (cell.state === "won") status = "W";
       else if (cell.state === "lost") status = `L${cell.ante ?? ""}`;
@@ -258,7 +262,13 @@
         <span class="tile-number">${esc(shortSeed(cell.seed))}</span>
         <span class="tile-status">${esc(status)}</span>
       </div>`;
-    }).join("");
+    };
+    const decks = severalDecks(data) ? [...new Set(cells.map(deckName))] : [];
+    strip.classList.toggle("by-deck", decks.length > 0);
+    strip.innerHTML = decks.length ? decks.map(deck => `<div class="deck-group">
+        <span class="deck-name">${esc(deck || "?")}</span>
+        <div class="deck-tiles">${cells.filter(cell => deckName(cell) === deck).map(tile).join("")}</div>
+      </div>`).join("") : cells.map(tile).join("");
     strip.querySelectorAll(".seed-tile.clickable").forEach(tile => {
       const activate = () => {
         const cell = data.cells.find(candidate => candidate.key === tile.dataset.key);
@@ -301,7 +311,7 @@
     const saved = data.runs.map(run => `${run.name} ${runResult(savedCell(cell, run))}`).join(" · ");
     const title = `${cell.seed}${saved ? ` · ${saved}` : ""}\nActive log content is remote; finished charts use local runs.`;
     return `<div class="remote-badge" title="${esc(title)}">
-      <strong>${esc(cell.seed)} · remote live</strong>
+      <strong>${esc(seedName(cell))} · remote live</strong>
       <span>${esc(heartbeat)}</span>
       <span>${esc(formatBytes(cell.remote_mark))}</span>
     </div>`;
@@ -540,9 +550,9 @@
       const remoteWorker = worker.kind === "remote";
       const autoAvailable = remoteWorker && (live.length > 0 || finished.length > 0);
       const options = [
-        ...(autoAvailable ? [{ id: AUTO, label: finished.length ? `Auto · latest (${finished[0].seed}${finishedWhen(finished[0])})` : "Auto · latest finished" }] : []),
-        ...(!remoteWorker ? localLive.map(cell => ({ id: cell.key, label: `${cell.seed} · live` })) : []),
-        ...finished.map(cell => ({ id: cell.key, label: `${cell.seed}${finishedWhen(cell)}`, cell }))
+        ...(autoAvailable ? [{ id: AUTO, label: finished.length ? `Auto · latest (${seedName(finished[0], data)}${finishedWhen(finished[0])})` : "Auto · latest finished" }] : []),
+        ...(!remoteWorker ? localLive.map(cell => ({ id: cell.key, label: `${seedName(cell, data)} · live` })) : []),
+        ...finished.map(cell => ({ id: cell.key, label: `${seedName(cell, data)}${finishedWhen(cell)}`, cell }))
       ];
       let selected = state.selections.get(worker.id);
       const fallback = remoteWorker ? (autoAvailable ? AUTO : null) :
@@ -557,10 +567,10 @@
       const unseen = finished.filter(cell => cell !== chosen && !picks.seen.includes(runId(cell)));
       let label = null;
       if (chosen) {
-        if (autoSelected) label = `Showing last finished: ${chosen.seed}`;
-        else if (liveSelected) label = `${heldUp(chosen) || "Live"} · ${chosen.seed}`;
-        else if (remoteWorker) label = `Pinned finished: ${chosen.seed}`;
-        else label = `Showing finished: ${chosen.seed}`;
+        if (autoSelected) label = `Showing last finished: ${seedName(chosen, data)}`;
+        else if (liveSelected) label = `${heldUp(chosen) || "Live"} · ${seedName(chosen, data)}`;
+        else if (remoteWorker) label = `Pinned finished: ${seedName(chosen, data)}`;
+        else label = `Showing finished: ${seedName(chosen, data)}`;
       }
       const picker = options.length > 1 ? `<select class="seed-picker" data-worker="${esc(worker.id)}" aria-label="${esc(worker.name)} seed">
         ${options.map(option => `<option value="${esc(option.id)}" ${selected === option.id ? "selected" : ""}>${option.cell && unseen.includes(option.cell) ? "● " : ""}${esc(option.label)}</option>`).join("")}
@@ -569,7 +579,7 @@
       const news = next ? `<button type="button" class="new-seeds" data-worker="${esc(worker.id)}" data-key="${esc(next.key)}"
         title="${esc(`Finished, not opened yet: ${unseen.map(cell => cell.seed).reverse().join(", ")}\nClick to open ${next.seed}`)}">${unseen.length} new</button>` : "";
       const badge = chosen && !picker
-        ? `<span class="seed-badge ${isLive(chosen) ? "live" : ""}">${esc(chosen.seed)} · ${isLive(chosen) ? "live" : `finished${finishedWhen(chosen)}`}</span>` : "";
+        ? `<span class="seed-badge ${isLive(chosen) ? "live" : ""}">${esc(seedName(chosen, data))} · ${isLive(chosen) ? "live" : `finished${finishedWhen(chosen)}`}</span>` : "";
       const legend = chosen ? `<div class="legend">
         <span><i class="legend-line"></i>${esc(currentName(data))}</span>
         ${ghostToggles(chosen, data, worker.id)}
