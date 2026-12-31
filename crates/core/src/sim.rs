@@ -263,8 +263,9 @@ fn plays_of(n: usize) -> usize {
 /// at 32) and its kind the hand most of them make, so no move reads a face-down card's stand-in,
 /// a play isn't listed for what a few draws happened to make it, and a hand of only them is one
 /// more case (gap 25 (c)). The cards' order is the first draw's (`arrange`; the engine orders
-/// them anyway, by what each round dealt: gap 25).
-pub fn big_hand_moves(b: &Board, draws: &[Vec<Card>], deck: &[Card], discards: i64) -> Vec<Move> {
+/// them anyway, by what each round dealt: gap 25). `forced`: the cards the boss keeps selected
+/// (`RunState::forced_cards`), in every move: the plays are ranked and cut with them in.
+pub fn big_hand_moves(b: &Board, draws: &[Vec<Card>], deck: &[Card], discards: i64, forced: &[usize]) -> Vec<Move> {
     // a play scored on the draws it's ranked on: its mean score, mask, the hand most of them make
     // (the first draw's on a tie), its score on each of the structure's draws
     type Scored = (f64, u64, HandType, [f64; BIG_HAND_DRAWS]);
@@ -300,6 +301,12 @@ pub fn big_hand_moves(b: &Board, draws: &[Vec<Card>], deck: &[Card], discards: i
             }
         }
         grow(n, 0, 0, down, &mut masks);
+    }
+    if !forced.is_empty() {
+        let with = forced.iter().filter(|&&i| i < n).fold(0, |m, &i| m | 1 << i);
+        masks.push(with);
+        masks.iter_mut().for_each(|m| *m |= with);
+        masks.retain(|m| m.count_ones() <= 5);
     }
     masks.sort_unstable();
     masks.dedup();
@@ -363,8 +370,8 @@ pub fn big_hand_moves(b: &Board, draws: &[Vec<Card>], deck: &[Card], discards: i
         }) else {
             break;
         };
-        for m in structure_discards(b, h, deck, discards, ordered(best.1)) {
-            if d == 0 || !out[plays..].iter().any(|x| same(x, &m)) {
+        for m in structure_discards(b, h, deck, discards, ordered(best.1), forced) {
+            if d == 0 && forced.is_empty() || !out[plays..].iter().any(|x| same(x, &m)) {
                 out.push(m);
             }
         }
@@ -375,6 +382,9 @@ pub fn big_hand_moves(b: &Board, draws: &[Vec<Card>], deck: &[Card], discards: i
         let thrown = one.clone().map(Move::Discard).filter(|_| discards > 0 && !deck.is_empty());
         let more: Vec<Move> = one.map(Move::Play).chain(thrown).filter(|m| !out.contains(m)).collect();
         out.extend(more);
+    }
+    if !forced.is_empty() {
+        out.retain(|m| matches!(m, Move::Play(v) | Move::Discard(v) if forced.iter().all(|i| v.contains(i))));
     }
     out
 }
@@ -3816,7 +3826,7 @@ fn oracle_moves(b: &Board, hand: &[Card], deck: &[Card], discards: i64) -> Vec<M
     let mut out = vec![];
     let Some(best) = best_play(b, hand) else { return out };
     out.push(Move::Play(with_fillers(b, hand, &best.cards)));
-    let thrown = structure_discards(b, hand, deck, discards, best.cards.clone());
+    let thrown = structure_discards(b, hand, deck, discards, best.cards.clone(), &[]);
     if dig_most(b) == 1 {
         // where one card draws as many as five (`score::fixed_draw`): the lowest card outside the best
         // hand played alone, and the lowest of each discard alone
@@ -3845,8 +3855,8 @@ fn lowest(a: &Card, c: &Card) -> std::cmp::Ordering {
 /// lowest cards outside each set worth keeping (each suit you hold 2+ of, each straight's run
 /// you hold all but 1 or 2 of, the cards that pair, the biggest rank group, the best play
 /// `best`), each also with the cards that pay at round end kept. None without a discard or a
-/// card to draw.
-fn structure_discards(b: &Board, hand: &[Card], deck: &[Card], discards: i64, best: Vec<usize>) -> Vec<Move> {
+/// card to draw. The cards the boss keeps selected (`forced`) go first in each.
+fn structure_discards(b: &Board, hand: &[Card], deck: &[Card], discards: i64, best: Vec<usize>, forced: &[usize]) -> Vec<Move> {
     let mut out = vec![];
     if discards <= 0 || deck.is_empty() {
         return out;
@@ -3880,8 +3890,8 @@ fn structure_discards(b: &Board, hand: &[Card], deck: &[Card], discards: i64, be
             if with_pay && pay.is_empty() {
                 continue;
             }
-            let mut toss: Vec<usize> = (0..hand.len()).filter(|i| !keep.contains(i) && !(with_pay && pay.contains(i))).collect();
-            toss.sort_by(|&a, &c| hand[a].own_chips().total_cmp(&hand[c].own_chips()).then(a.cmp(&c)));
+            let mut toss: Vec<usize> = (0..hand.len()).filter(|i| forced.contains(i) || !keep.contains(i) && !(with_pay && pay.contains(i))).collect();
+            toss.sort_by(|&a, &c| forced.contains(&c).cmp(&forced.contains(&a)).then(hand[a].own_chips().total_cmp(&hand[c].own_chips())).then(a.cmp(&c)));
             toss.truncate(5);
             if !toss.is_empty() {
                 out.push(Move::Discard(toss));
@@ -5032,13 +5042,23 @@ fn find_card(hand: &[Card], c: &Card, taken: &[bool]) -> Option<usize> {
         .or_else(|| (0..hand.len()).find(|&i| !taken[i] && !hand[i].face_down && hand[i].same_kind(c)))
 }
 
-/// Where each of `cards` is in `hand` (`find_card`, each place once); none: one isn't there
-fn find_cards(hand: &[Card], cards: &[Card]) -> Option<Vec<usize>> {
+/// `find_card`, among the places `on` first (none: anywhere), so of two cards alike it's the one
+/// there
+fn find_card_on(hand: &[Card], c: &Card, taken: &[bool], on: &[usize]) -> Option<usize> {
+    if on.is_empty() {
+        return find_card(hand, c, taken);
+    }
+    let elsewhere: Vec<bool> = (0..hand.len()).map(|i| taken[i] || !on.contains(&i)).collect();
+    find_card(hand, c, &elsewhere).or_else(|| find_card(hand, c, taken))
+}
+
+/// Where each of `cards` is in `hand` (`find_card_on`, each place once); none: one isn't there
+fn find_cards(hand: &[Card], cards: &[Card], on: &[usize]) -> Option<Vec<usize>> {
     let mut taken = vec![false; hand.len()];
     cards
         .iter()
         .map(|c| {
-            let i = find_card(hand, c, &taken)?;
+            let i = find_card_on(hand, c, &taken, on)?;
             taken[i] = true;
             Some(i)
         })
@@ -5046,24 +5066,34 @@ fn find_cards(hand: &[Card], cards: &[Card]) -> Option<Vec<usize>> {
 }
 
 impl Use {
-    /// The places in `hand` of the cards it destroys (`remove`); none where one isn't there
-    pub fn removed_from(&self, hand: &[Card]) -> Vec<usize> {
-        find_cards(hand, &self.remove).unwrap_or_default()
+    /// The places in `hand` of the cards it destroys (`remove`) when it goes on the cards at `on`
+    /// (`apply_on`); none where one isn't there
+    pub fn removed_from(&self, hand: &[Card], on: &[usize]) -> Vec<usize> {
+        find_cards(hand, &self.remove, on).unwrap_or_default()
     }
 
+    /// The board and hand it leaves, its cards found by what they are (a later hand of a simulated
+    /// round, where two alike are the same to it); none where one isn't in `hand`
     pub fn apply(&self, b: &Board, hand: &[Card]) -> Option<(Board, Vec<Card>)> {
+        self.apply_on(b, hand, &[])
+    }
+
+    /// `apply` on the cards at the places `on` in `hand`: a consumable used first changes the
+    /// cards it names, not others like them (which of two alike is changed matters to the move
+    /// after it: one the boss keeps selected is played, one named is kept)
+    pub fn apply_on(&self, b: &Board, hand: &[Card], on: &[usize]) -> Option<(Board, Vec<Card>)> {
         // every card a place effect reads still in hand, the one it leaves as it is too (Death's
         // right card, Cryptid's original): the game uses it only on cards selected in hand
         // (card.lua `Card:can_use_consumeable`); an effect on each card alone (The World's suit)
         // needs only the cards it changes, which `swap` finds
         let reads = |p: &Placed| matches!(p.effect, CardEffect::CopyLeftToRight | CardEffect::Copies(_));
-        if self.placed.iter().any(|p| reads(p) && find_cards(hand, &p.cards).is_none()) {
+        if self.placed.iter().any(|p| reads(p) && find_cards(hand, &p.cards, on).is_none()) {
             return None;
         }
         let mut h = hand.to_vec();
         let mut done = vec![false; h.len()];
         for (from, to) in self.swap.iter().chain(self.placed.iter().flat_map(|p| &p.swap)) {
-            let i = find_card(&h, from, &done)?;
+            let i = find_card_on(&h, from, &done, on)?;
             // a card a consumable changed is seen (the game flips it face up and back, card.lua
             // `Card:use_consumeable`, which clears the mark of one drawn flipped: gap 25), its
             // debuff what it is after (`debuff_after`)
@@ -5077,7 +5107,7 @@ impl Use {
             h = effect_on(b, &h, *effect, places);
         }
         if !self.remove.is_empty() {
-            let gone = find_cards(&h, &self.remove)?;
+            let gone = find_cards(&h, &self.remove, on)?;
             h = (0..h.len()).filter(|i| !gone.contains(i)).map(|i| h[i]).collect();
         }
         h.extend(self.add.iter().chain(self.placed.iter().flat_map(|p| &p.add)).copied());
@@ -5113,7 +5143,7 @@ impl Use {
         let mut kept = vec![];
         for p in std::mem::take(&mut u.placed) {
             // where each of its cards is now, as `apply` finds them
-            match find_cards(hand, &p.cards).filter(|at| !p.cards.is_empty() && at.iter().any(|&i| hand[i].face_down)) {
+            match find_cards(hand, &p.cards, &[]).filter(|at| !p.cards.is_empty() && at.iter().any(|&i| hand[i].face_down)) {
                 Some(at) => u.at.push((p.effect, at)),
                 None => kept.push(p),
             }
@@ -7111,7 +7141,7 @@ mod tests {
             }).sum::<f64>() / judge.len() as f64
         };
         let best = (0u32..1 << 16).filter(|m| m.count_ones() == 5).map(|m| value(&(0..16).filter(|i| m & (1 << i) != 0).collect::<Vec<_>>())).fold(0.0, f64::max);
-        let passed = |draws: &[Vec<Card>]| big_hand_moves(&b, draws, &s.deck, 0).iter().filter_map(|m| if let Move::Play(v) = m { Some(value(v)) } else { None }).fold(0.0, f64::max);
+        let passed = |draws: &[Vec<Card>]| big_hand_moves(&b, draws, &s.deck, 0, &[]).iter().filter_map(|m| if let Move::Play(v) = m { Some(value(v)) } else { None }).fold(0.0, f64::max);
         let draws = hidden_hands_par(&b, &s, 77 + 1_000_000, BIG_HAND_RANK_DRAWS);
         assert_eq!(draws, hidden_hands(&b, &s, 77 + 1_000_000, BIG_HAND_RANK_DRAWS), "drawn on every core, the same hands");
         let (deep, shallow) = (passed(&draws), passed(&draws[..BIG_HAND_DRAWS]));
@@ -8270,7 +8300,7 @@ mod tests {
         let hand = Card::parse_list(&text.join(" ")).unwrap();
         assert_eq!(hand.len(), 40);
         let b = sample_board(&["j_joker"]);
-        let moves = big_hand_moves(&b, std::slice::from_ref(&hand), &standard_deck(), 3);
+        let moves = big_hand_moves(&b, std::slice::from_ref(&hand), &standard_deck(), 3, &[]);
         let plays: Vec<&Vec<usize>> = moves.iter().filter_map(|m| if let Move::Play(v) = m { Some(v) } else { None }).collect();
         assert!(plays.len() <= BIG_HAND_PLAYS);
         let mut eights: Vec<usize> = (0..hand.len()).filter(|&i| hand[i].rank.0 == 8).collect();
@@ -8303,14 +8333,14 @@ mod tests {
         };
         let moves = |hand: &[Card], slots: &[usize]| {
             let s = start(hand, slots);
-            big_hand_moves(&b, &hidden_hands(&b, &s, 42, BIG_HAND_RANK_DRAWS), &s.deck, s.discards)
+            big_hand_moves(&b, &hidden_hands(&b, &s, 42, BIG_HAND_RANK_DRAWS), &s.deck, s.discards, &[])
         };
         let (x, y) = (moves(&nine, &[2]), moves(&eight, &[2]));
         assert_eq!(x, y);
         assert!(x.iter().any(|m| matches!(m, Move::Play(v) if v.contains(&2))));
         assert!(x.iter().any(|m| matches!(m, Move::Discard(v) if v.contains(&2))));
         // reading the cards as they are (the old way, a stand-in read as real) told them apart
-        assert_ne!(big_hand_moves(&b, std::slice::from_ref(&nine), &[], 3), big_hand_moves(&b, std::slice::from_ref(&eight), &[], 3));
+        assert_ne!(big_hand_moves(&b, std::slice::from_ref(&nine), &[], 3, &[]), big_hand_moves(&b, std::slice::from_ref(&eight), &[], 3, &[]));
         // The House with 14 cards, all face down: moves from the draws over every card, the two
         // lowest by the rank sort too (no cut to the 12 highest), plays and discards
         let mut all = nine.clone();
@@ -10321,7 +10351,7 @@ mod tests {
         assert!(hand.len() > ALL_MOVES_MAX);
         let mut b = sample_board(&["j_joker"]);
         let singles = |b: &Board| {
-            let m = big_hand_moves(b, std::slice::from_ref(&hand), &standard_deck(), 3);
+            let m = big_hand_moves(b, std::slice::from_ref(&hand), &standard_deck(), 3, &[]);
             (0..hand.len()).filter(|&i| m.contains(&Move::Discard(vec![i])) && m.contains(&Move::Play(vec![i]))).count()
         };
         assert_eq!(singles(&b), 0);
@@ -10409,7 +10439,7 @@ mod tests {
         b.playing_cards = 52;
         let hand = Card::parse_list("AS 2C KD 4D 9H").unwrap();
         let hang = Use { key: "c_hanged_man".into(), remove: vec![hand[1], hand[3]], ..Default::default() };
-        assert_eq!(hang.removed_from(&hand), vec![1, 3]);
+        assert_eq!(hang.removed_from(&hand, &[]), vec![1, 3]);
         let (after, h) = hang.apply(&b, &hand).unwrap();
         assert_eq!((h, after.playing_cards), (vec![hand[0], hand[2], hand[4]], 50));
         assert!(hang.apply(&b, &hand[2..]).is_none());

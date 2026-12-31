@@ -52,6 +52,8 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
   - [H16](#h16) 2026-10-24 (gap 17): over-buying on the owner's runs: not shown,
     and reopened when the bot's rent turned up (H26).
 - *Shop ranking, skip-or-play and packs:*
+  - [H134](#h134) 2026-12-30 (gaps 10, 15, 16, 36): one Gold Stake run on each of the 15 decks. A Celestial
+    Pack with Telescope holds your most played hand's planet; what the advice leaves out of a deck is said.
   - [H132](#h132) 2026-12-29 (gaps 17, 39): the next boss still reads low. Buffoon Packs
     help the finds catch up to the forecast. Hand levels stand out in both batches in hindsight.
   - [H131](#h131) 2026-12-28 (gaps 7, 17): one paid reroll on risky ties gained about two
@@ -251,7 +253,8 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
   - [H1](#h1) 2026-10-11 (gap 1): the search budget halves the moves instead of
     cutting to 48.
 - *Bosses and the round's start:*
-  - [H133](#h133) 2026-12-29 (gap 15): Cerulean Bell added a fifth card to four of nine plays in one run.
+  - [H133](#h133) 2026-12-29 (gap 15): Best play left out the card Cerulean Bell keeps selected. In the
+    15 deck runs that changed 10 plays' scores, one of them the last hand of a run it lost; fixed 2026-12-30.
   - [H127](#h127) 2026-12-26 (gap 15): The Serpent's 3 cards after every play or discard are in the
     simulated round, and the player digs one card at a time there: with the game's draw the boards
     that met it win about twice as often as the old play did, about as often as the page showed.
@@ -5986,5 +5989,78 @@ on those plays. Including the marked card reproduced 43,008, 44,160, 44,370 and 
 with rolls of 4, 8, 12 and 15 respectively. This checks which cards scored. The effect on
 the chance to win is unmeasured.
 
+**2026-12-30, all 15 decks, and the fix.** Over the series in [H134](#h134) Best play left the marked card
+out of 13 plays at this boss, on 5 of the 15 decks. Three scored the same without it (Magic 1, Blue 2). The
+other 10 (Green 4, Abandoned 4, Magic 1, Anaglyph 1) scored what the engine gives with the card added. The
+costliest was Magic's last hand at the final boss: Q♠ J♣ 10♣ 4♠ 4♥, shown as a sure win at 46,687 of the
+44,977 needed, scored 1,788 with the marked 9♦ added, and the run ended there. Of the 99 plays that hold the 9♦, 16
+would have won. Now every move Best play lists for the hand on screen holds the marked cards. What the
+boss costs in the simulated hands after it, and so in the blind's chance, is still left out (gap 15). The runs
+also made 6 discards at this boss; the bot keeps no save at a discard, so whether they held the card isn't known.
+
 The nine saves and play requests are in the private fixtures repo,
 `reviews/cerulean-bell-229b15d/`.
+
+### H134
+
+**2026-12-30, every deck once at Gold Stake, and what the advice leaves out of each (gaps 10, 15, 16, 36).**
+One native run on each of the game's 15 decks, seed BAVDECK1, the bot on the advice at 229b15d. No run
+ended on a bot error. One run a deck says nothing about how strong the advice is on it.
+
+| Deck | Ended |
+| --- | --- |
+| Green, Abandoned, Blue, Anaglyph | won |
+| Magic | Ante 8, at the final boss |
+| Checkered, Yellow | Ante 7 |
+| Red, Plasma, Nebula, Zodiac | Ante 6 |
+| Painted, Ghost | Ante 5 |
+| Black, Erratic | Ante 3 |
+
+*The scores.* 1,010 plays, each scored again by the engine from its save. All but 10 gave what the advice
+showed, or what a legal roll of the random jokers and cards on the board gives. The 10 were all at Cerulean
+Bell ([H133](#h133)).
+
+*How the 11 lost runs ended.* 9 went into their last blind with under a 15% chance shown, Black with 49%, Magic
+with 100% (its Bell hand). Over all 241 blinds played, the 220 shown at 95% or more at their first hand were beaten
+99.5% of the time, the 11 under 50% once. So the chance shown inside a blind held, and most of the runs were behind
+before their last blind began. What put them behind (the shops, the board, the deck's rules, luck) is open.
+
+*How often the estimated rules came up,* one run each, so an order of size only: Ghost, 1 Spectral card
+in 12 shops; Zodiac, 9 Tarots and 14 planets of 45 shop cards (Nebula and Plasma, whose shops add none, 14 and
+13 of 69 together); eternal jokers offered, Painted 4 and Black 3 (3 to 16 on the others); a Juggle Tag at one
+blind select on most decks, none on Painted. What they cost isn't measured. `deck_notes` says which are
+estimates and which are left out.
+
+*What changed with it.*
+- Telescope: a closed Celestial Pack always holds your most played hand's planet (`Card:open`). It was
+  counted as drawn at random, in the shop, for a Meteor Tag and in what money buys later.
+- The High Priestess makes the planets there is room for, as The Emperor already did. One on offer and one you
+  hold can differ, since yours leaves its own slot (`cards_made`). Her planets By Ante 8 stay unvalued (gap 16).
+- A held Fool no longer says to sell a consumable first at full slots.
+- Of two cards alike but for bonus chips or for having been played this ante, a consumable is valued on the one it
+  names and changes that one, in every blind. It was matched to the deck by kind, so it could name one and change the
+  other, and at Cerulean Bell the move after it could play the unchanged one of two identical cards.
+
+*What the checks showed,* the change on 94b28fd against 94b28fd.
+- The 111 saved states of the snapshot: no pick moved. What did: the notes, The High Priestess's chance where
+  fewer than two slots are free (her note on 25 states, her chance on 16), and on two states the By Ante 8 of cards
+  with random effects, as noise does (Familiar 1.28 to 1.46 on one; 1.07 to 1.46 over four seeds of the new code).
+- The owner's 16 hands at Cerulean Bell: 15 picks moved. You can't make 14 of the old ones: 12 are five cards
+  without the kept one (five is the most the game selects) and 2 use a tarot on other cards. The 15th was a tie.
+  The bot's game plays such a five as its first four and the kept card. Judged as that, in the 5 picks where it's
+  one known move, the new pick is better in 4 (in 2 the old move was worth next to nothing) and 0.7 to 1.2% up in
+  the fifth. The full history check's other 4 moves are the base's own.
+- The 90 hands and 36 packs whose advice names one of two alike cards: 14 hands' picks moved, 7 of them at Cerulean
+  Bell. Of the other 7, judged at six seeds, 1 is better (+14 to +20%), 1 a tie and 5 unclear, the seeds not
+  agreeing (up on the mean in all 5, in one only by a single seed), 0 worse. 5 packs' top picks
+  moved: 4 better, 1 within the error, 0 worse, summing +0.060.
+- 52 shops and packs (20 with Telescope, 19 with The High Priestess, 13 Arcana Packs): 5 top picks moved, all with
+  Telescope, all to a Celestial Pack or between two of them. The shop judge, which now deals Telescope's planet
+  first (it dealt them all at random, which hid the gain: 1 better): 3 better, 2 within its error, 0 worse, summing
+  +0.117.
+- The Meteor Tag with Telescope: one saved blind select offers it, and skipping for it went from "play" to a close
+  call. Not judged.
+- Best play's search at Cerulean Bell, against a reference that plays every legal move on up to 3,200 rounds (6
+  saves, 2 seeds): every pick within 0.13% of the best. On the two where a tarot goes first the pick was the best.
+
+Runs, scripts and outputs in the fixtures repo, `reviews/decks-229b15d/`.

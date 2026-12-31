@@ -60,6 +60,10 @@ shops and packs instead, with the advice in front of it (experimental, not packa
 With 25 seeds a few runs either way can be luck. The author wins about 1 in 7 on this deck and stake
 with the advisor's help.
 
+The rules of all 15 decks are checked against the game's source, and the bot has played one Gold Stake run
+on each ([results](docs/design-history.md#h134)). What the advice leaves out or only estimates on
+your deck shows beside the deck's name in the window.
+
 **Speed** on a 6-core AMD Ryzen 5 5600: a first answer for a hand appears in ~5 s (full analysis
 in ~30 s), and a shop takes ~35 s. The advisor window updates live with its best answer so far.
 

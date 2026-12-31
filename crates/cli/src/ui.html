@@ -102,6 +102,7 @@
 <header>
   <span class="title">BALATRO ADVISOR</span>
   <span class="chip" id="h-deck"></span>
+  <span class="tag" id="h-limits" hidden></span>
   <span class="chip" id="h-ante"></span>
   <span class="chip" id="h-money"></span>
   <span class="status"><span class="dot" id="dot"></span><span id="status">connecting…</span></span>
@@ -339,7 +340,14 @@ function render(d) {
   if (d.status !== "ok") return;
   const a = d.analysis;
   const noGold = new Set(((d.gold && d.gold.missing) || []).map((j) => j.key));
+  const deckNotes = a.deck_notes || [];
+  const limits = deckNotes.some(n => n.includes("not modelled")) ? "Some rules not modelled" : "Estimates";
   $("#h-deck").innerHTML = `<b>${esc(a.deck)}</b>`;
+  // (its own tag: a voucher or a Fool brings some of these to any deck)
+  Object.assign($("#h-limits"), { hidden: !deckNotes.length, title: deckNotes.join("\n"), textContent: limits });
+  const cash = a.shop_odds;
+  const paid = [`$${cash.money_per_hand} per hand left`, cash.money_per_discard && `$${cash.money_per_discard} per discard left`, !cash.no_interest && "interest"].filter(Boolean);
+  const payout = `Plus ${paid.join(" and ")}${cash.no_interest ? ". No interest on this deck." : ""}`;
   $("#h-ante").innerHTML = `Ante <b>${a.ante}</b> · <b>${STAKES[a.stake] || a.stake} Stake</b>`;
   $("#h-money").innerHTML = `<b>$${a.dollars}</b>`;
   stale = !a.live;
@@ -366,7 +374,7 @@ function render(d) {
       <div class="pct" style="color:${done ? "var(--muted)" : color(p)}">${done ? (bl.state === "Skipped" ? '<span class="skipped">Skipped</span>' : "✓") : (round && round.unmodelled || rough ? "~" : "") + pct(p)}</div>
       <div class="name">${esc(bl.slot)}${bl.slot === "Boss" ? " · " + esc(bl.name) : ""}${bl.effect ? `<div class="effect">${esc(bl.effect)}</div>` : bl.slot === "Boss" && bl.state === "Current" ? `<div class="sub">its rule is off now</div>` : ""}</div>
       ${!done && bl.p_with_bones != null && bl.p_with_bones - p > 0.005 ? `<div class="sub" >${pct(bl.p_with_bones)} with Mr. Bones</div>` : ""}
-      ${done ? "" : `<div class="sub" title="Plus $${a.shop_odds.money_per_hand} per hand left and interest">${num(bl.target)} chips · ${bl.reward ? "$" + bl.reward : "no reward"}</div>`}
+      ${done ? "" : `<div class="sub" title="${esc(payout)}">${num(bl.target)} chips · ${bl.reward ? "$" + bl.reward : "no reward"}</div>`}
       ${tag && !done && bl.state !== "Current" ? skipBox(bl, tag, a, d, bl === onOffer) : ""}
       ${bl.reroll ? rerollBox(bl, hz) : ""}
       ${!done ? `<div class="bar"><i style="width:${p * 100}%;background:${color(p)}"></i></div>` : ""}

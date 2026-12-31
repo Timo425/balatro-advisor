@@ -119,8 +119,8 @@ Seven moved up. The shop check and judge come before the open pack change. Hand 
 next boss, the four owed reviews, spending at $10–19, Crimson Heart and the 3% skip rule also moved up.
 Of the cards already placed, Every deck and the shop's close calls (gap 7) moved earlier.
 
-- **Next free on the main PC is Every deck.** The next bot benchmark should
-  cover all 15 decks once their rules have been checked. The owner starts a batch by asking for it.
+- **Every deck** has its rules checked and waits for the owner's go: the next bot benchmark covers all 15
+  decks, and the owner starts a batch by asking for it.
 - **Tags** still lead the work on skip decisions. At e5a7232 the bot got no verdict on 84 of 277
   choices. Start with Coupon. Run the skip cards one at a time, and likewise the shop judge cards.
 - Advice changes land on each other often: rebase before the final checks and run the before side on that
@@ -167,22 +167,21 @@ the newest profile says is left, when to profile again). If not, the commit says
 
 ## Every deck: the advice reads its rules, and the bot plays it
 
-Where: local (native bot runs on each deck)
+Where: local (Colab, the owner's units)
 Kind: change
+
+**Waits for the owner's word on the first batch (step 4): don't take it before.**
 
 _Asked for by the owner 2026-12-23. On 2026-12-28: "this advisor should be for all decks at gold stake so it would make sense to focus just on that", and "yes, all decks ahead of the anaglyph cards", which replaces their earlier wish to finish Anaglyph Deck's own gaps first. A direction check may move it, but not behind a card that matters on Anaglyph Deck alone._
 
 _In play: on any of the game's 15 decks the advice counts what that deck does, or says what it leaves out._
 
-Worth: the BAVANG benchmark measures Anaglyph Deck. Older runs include Red Deck (1904f2d). How often a deck rule changes a pick on the other decks is unmeasured.
+Worth: the BAVANG benchmark measures Anaglyph Deck alone. One run on each of the 15 decks (seed BAVDECK1, 229b15d) won 4, which says nothing about one deck.
 
-1. Done. [Source audit of all 15 decks](design.md#deck-rules-at-gold-stake) at 229b15d.
-2. One native bot run per deck at Gold Stake, the same seed. Check the first save, a clean finish and each play's score against the advice. Use `tools/botrun.py --game native --deck <NAME> --stake GOLD --seeds BAVDECK1` (`--bench` still fixes the deck to Anaglyph). About 15 runs of 15-20 minutes, in parts of 50 minutes, or on Colab.
-3. Fix what steps 1 and 2 find, the largest first, by docs/workflow.md. What is left shows as `not modelled` in text and JSON.
-   - Check Nebula's Telescope in closed packs and Meteor odds (the Coupon, Orbital and Top-up card, gap 10), Anaglyph's later Double Tags (Anaglyph card (e), gap 21) and Green's spending threshold and labels (What's left of gap 36 (a)). Keep those cards in sync.
-   - Check Magic's held Fools (copying twice, use in a blind and the full-slot warning), The High Priestess with Nebula's one slot, and what Ghost's Hex counts By Ante 8.
-   - Measure before changing estimates. Check Ghost's future Spectral purchases, Zodiac's extra Tarots, planet prices on Nebula and Zodiac, Plasma's typical find and the eternal Joker prices on Painted and Black. A Juggle Tag on Painted also reaches gap 20's big hand search.
-4. **The benchmark becomes all decks at Gold Stake** (the owner, 2026-12-28), once steps 1-3 are done, so a missing rule doesn't read as bad play:
+1. Done 2026-12-30 (steps 1-3): [the rules of all 15 decks](design.md#deck-rules-at-gold-stake) read in the source, one clean native run on each
+   ([H134](design-history.md#h134)), and what the advice still leaves out of a deck said on the page and in the JSON (`deck_notes`).
+
+4. **The benchmark becomes all decks at Gold Stake** (the owner, 2026-12-28):
    - 15 decks x 3 fixed seeds, BAVALL01-45 in the game's deck order (01-03 the first deck), the same 45 each batch. All of them are open to study;
      none is held back, as 15 sealed runs couldn't tell tuning to the seeds from luck.
    - The deck comes from the seed in `--bench`, `tools/bench_split.py`, `tools/bench_data.py`, `tools/status.py --bench`, `tools/botcheck.py --reanalyse`, the dashboard and
@@ -200,7 +199,7 @@ Worth: the BAVANG benchmark measures Anaglyph Deck. Older runs include Red Deck 
 
 Not in this card: the Challenge Decks, and other stakes ("The bot at Red Deck White Stake, against balatro-engine-sim").
 
-Done = the table, a clean run on each deck, each missing rule fixed or shown as `not modelled`, README saying which decks were checked, the first BAVALL batch played, and its results and the progress panel in README. If the batch still waits for the owner's go, steps 4 and 5 stay here as the card.
+Done = the first BAVALL batch played, and its results and the progress panel in README.
 
 ## Skip-or-play values the Coupon, Orbital and Top-up Tags, and the Meteor Tag's planet odds (gap 21)
 
@@ -211,13 +210,13 @@ Not beside the other skip cards.
 
 _In play: these three tags get an answer, skip or play, where the page now says "not modelled"._
 
-Worth: on offer at 52 of the owner's 451 saved blind selects with a choice (Coupon 19, Top-up 17, Orbital 16), skipped at 8; in the 412d099 batch 29 of 277, 22 of them with a Double Tag held. All read "not modelled", and the bot plays. The Meteor odds reach every Meteor verdict; Telescope was owned in 5 of the owner's 92 shops where they bought a Celestial Pack (all Ante 5+). How far a verdict moves: not measured.
+Worth: on offer at 52 of the owner's 451 saved blind selects with a choice (Coupon 19, Top-up 17, Orbital 16), skipped at 8; in the 412d099 batch 29 of 277, 22 of them with a Double Tag held. All read "not modelled", and the bot plays. The Meteor odds reach every Meteor verdict. How far a verdict moves: not measured.
 
 What to value, each on a measure the advice already has, each its own step (tag.lua `Tag:apply_to_run`):
 - **Coupon:** the next shop's first cards (planets and tarots too) and packs free ('shop_final_pass'), through the money's walk (`money_value_with`). Copies act one a shop, so Doubles spread them over the shops that follow. Example: BAVANG22 in Sonnet's batch (27ad520), Ante 5 Small, $7: "not modelled", the advice plays; Sonnet skipped with two Doubles held, and the first cards and packs of the next three shops were free (`bot/shops/BAVANG22-7`, from `a5-r8-048-blind`). One of the packs gave Temperance (+$11). What that did for the run isn't measured: it ended at The Wall. Opus 7f1ada3 skipped for Coupon on 6 of 17 offers (6 of 11 seeds).
 - **Orbital:** +3 levels at once ('immediate'), beside the Meteor Tag's planets (`value::add_levels`), on the hand the tag names: the game sets it per ante and blind and the save has it (`Tag:set_ability`, `G.GAME.orbital_choices[ante][blind]`). The owner won BAVANG15 on one tripled by two Double Tags.
 - **Top-up:** up to 2 Common jokers into empty slots at once.
-- **Meteor's odds** read the pool the game offers, 5 in 9 until a secret hand is played (`advise::main_planet_share`). Left: a planet you hold or that is for sale is out of the pool unless you own Showman (card.lua `Card:set_ability`, common_events.lua `get_current_pool`), and Telescope puts the main hand's planet first (card.lua, `v_telescope`), for the shop's Celestial Pack too (gap 10). So Meteor is undervalued, toward play.
+- **Meteor's odds** read the pool the game offers, 5 in 9 until a secret hand is played (`advise::main_planet_share`). Telescope's first planet is counted (`celestial_share`). Left: a planet you hold or that is for sale is out of the pool unless you own Showman (card.lua `Card:set_ability`, common_events.lua `get_current_pool`).
 
 The other five are the next card.
 
@@ -616,17 +615,47 @@ Worth: held at 15 of 348 played blinds in two of Opus's 25 runs (7f1ada3). On BA
 
 Level 1, including a hand where only one choice reaches a quarter, one where a full win is possible, and a disabled Joker. Check the likely saves on Sonnet 27ad520 BAVANG20 at The Eye and bot e5a7232 BAVANG13 at Ante 4 Big. Done when Best play can choose the save on the last hand and on earlier draws, and the shown chances say which result they count.
 
-## Cerulean Bell: include the card it selects in plays and discards (gap 15)
+## Cerulean Bell: the simulated player plays without the card it selects (gap 15)
 
-Where: any (the nine bot hands are in `reviews/cerulean-bell-229b15d/`)
+Where: any (the owner's Bell hands; `reviews/decks-229b15d/bell-states/` in the fixtures repo)
 
-_In play: Best play can name four cards for Square Joker while the game plays five._
+_In play: the chance shown at Cerulean Bell, and before it, doesn't count what the forced card costs._
 
-Worth: in one Green Deck run, 4 of 9 plays at this boss left out the forced card ([H133](design-history.md#h133)). How far that moves win chance is unmeasured.
+Worth: the owner's saves hold 16 hands at this boss on 4 seeds; the bot met it on 5 of 15 decks' runs ([H134](design-history.md#h134)). Best play's moves for the hand on screen hold the card since 2026-12-30 ([H133](design-history.md#h133)). How far the chance reads high is unmeasured.
 
-Read the current selection from the save. Constrain Best play and the simulated player's plays and discards, including the next draw and a disabled boss. Check what the bot actually selects.
+After each draw the game picks one card of the hand at random, unless one still there is marked (blind.lua `Blind:drawn_to_hand`), and every play and discard takes it. Best play's quick choice of which held tarot to use first (`USE_SCREEN_MAX`, play.rs) plays the hand on screen by that player too, so it can drop a use the kept card makes good; it lost nothing on the two saves where a tarot goes first, against the reference, which tries them all. In a simulated round: mark one after each draw while the boss isn't disabled, and have the player's plays, discards and Death hold it (`oracle_moves` too, so the judge plays by the rule). Then `round_unmodelled`'s line goes.
 
-Done = the advised cards match the played cards on the four cases, and tests cover later draws, discards and a disabled boss. Level 1 with the player and parity checks, level 2 if the bot changes.
+Done = the simulated hands at this boss play the marked card, with tests for a later draw, a discard and a disabled boss. Test level 1, with the player check and the parity tier.
+
+## The High Priestess, Hex and Ankh have no worth By Ante 8 (gap 16)
+
+Where: any (saved shops and packs)
+
+_In play: The High Priestess, Hex and Ankh rank by this ante alone, and say `By Ante 8 not modelled`._
+
+Worth: The High Priestess is held or on offer in 65 of the owner's 6,533 saved states (20 of 53 runs) and 122 of the bot's 11,270; Hex in 6 and 17, Ankh in 12 and 2. By Ante 8 each counts ×1.00. How far a pick moves: not measured. A person reads the label; the bot takes the top option, so it can only rank them too low.
+
+1. The High Priestess: the average of `LongRun::planet` over the planets offered, raised to how many there is room for (`cards_made`), as The Emperor's in `tarot_long`. Read what it moves first.
+2. Hex and Ankh: the run on the jokers they leave (a random one made Polychrome or doubled, the others gone), averaged over which one, eternals kept (card.lua `Card:use_consumeable`). `LongRun` already values a row without some jokers; if the average costs too much time, stop at 1 and keep the label.
+
+Done = 1 valued, 2 valued or its cost written in gap 16. Test level 1.
+
+## What the advice only estimates of a deck's rules (gaps 27 and 36)
+
+Where: any (saved shops of the 15 deck runs, `reviews/decks-229b15d/`)
+
+_In play: on Ghost, Zodiac, Nebula, Plasma and Painted Deck some prices come from runs on other decks. The page says which._
+
+Worth: the 15 runs show how often each came up, one run each ([H134](design-history.md#h134)): Ghost 1 Spectral card in 12 shops, Zodiac 23 Tarots and planets of 45 shop cards (27 of 69 on Nebula and Plasma, which add none), eternal jokers offered 4 on Painted. What they cost a pick: not measured. The first all-decks batch gives more runs to count.
+
+- Ghost: a Spectral card bought in a later shop counts nothing (`spectral_rate` only makes jokers rarer).
+- Zodiac (Tarot and Planet Merchant): the extra Tarots and planets in later shops, the same.
+- Nebula and Zodiac: what a planet level costs (`LEVEL_ONCE`, `LEVEL_BELOW_LINE`) comes from runs without Telescope or Planet Merchant.
+- Plasma: the typical find By Ante 8 compares with comes from decks that don't balance chips and mult.
+- Painted (4 joker slots): an eternal joker is priced as on 5 (`LongRun::slot_held`'s `past` stops at 0), so your first costs no slot and your fourth reads as the fourth of five.
+- Painted with a Juggle Tag, and any deck's hand past 12 cards: the big hand's shorter move list (gap 20).
+
+After the batch, take the one that came up most, and see on its saved shops whether a better number moves a pick. Leave the rest labelled.
 
 ## Mr. Bones at Ante 8: the shop works out his save, then drops it
 
@@ -963,7 +992,7 @@ Worth: small. In the 412d099 batch (e) and (f) came to 3 refusals in 2 of 25 run
 
 - (b) When the game refuses a use Best play names, the bot plays the best of its 4 listed moves without a use; in 8 of the owner's 26 such states all 4 use it. Give it a move without the use (the list, or a second analysis).
 - (c) A held Aura can't be given its card through BalatroBot's `use` (use.lua). None in 130 of the owner's blind states. Only if it needs no fork.
-- (d) A card in hand is matched to the deck ignoring a perma bonus and whether it was played this ante, so of two alike "use X first" can name the wrong one (9 of 275 states). `HandInDeck::new` (advise.rs): match on what `sim::find_card` compares first, then by kind.
+- (d) Done for the cards in hand ([H134](design-history.md#h134)). Left: a card worth drawing (advise/play.rs, `same_kind`) and what a face-down card could be (`HandInDeck::new`'s `down_draws`) are still matched to the deck by kind alone, so one with bonus chips or played this ante can be valued as its twin. How often: not counted. One helper for the three: the card itself first, then one of its kind.
 - (e) With the consumable slots full the bot can't buy a planet or tarot it would use at once, where the game's "buy and use" needs no slot (button_callbacks.lua `can_buy_and_use`; BalatroBot's buy.lua refuses).
 - (f) A held tarot the advice would use on the hand a tag's open pack deals stays held: BalatroBot's `use` works only in a blind or a shop (use.lua `requires_state`).
 - (g) Check e5a7232 BAVANG21 a6-r13-073: The Devil has no good target and none named, but edges skipping by rounding and the bot reports a missed pick. One such warning in 25 runs. Check how a pick without a legal target gets above skipping.
@@ -2027,7 +2056,7 @@ There the long run is built a second time and counts what money past the cap buy
 - *Still read on the first long run,* so a money joker's income past the cap counts nothing and a rental's rent costs nothing: (a) the pool and what draws from it (the dig list, the reroll, Buffoon Packs, Judgement, Wraith, the tarot packs, The Fool, The Emperor) and what `Spending` is valued from; (b) the rescue list; (c) the joker a buy replaces.
 - *Counted differently:* (d) a sellable option's floor (`floor_for`) counts its rent and money as one-off; (e) a deck change's money (`deck_round`) isn't counted; (f) the rerolls' walk pays every round's whole cash-out on top of the money past the cap, so a dollar there is worth less; (g) the choice to keep or let a joker go weighs each on a board holding the others; (h) where the second long run keeps other jokers, (a)'s draws are measured against the first's board; (i) one-off money buys packs from the money held alone, and an economy voucher's counts as money held; (j) Best play in a blind reads a long run without it, so its goals can let go a joker the shop keeps; (n) a tarot that pays and changes the deck (Immolate) gets no factor for its money.
 - *Cost:* (k) the second long run measures the first's money boards again; (l) where it's counted, the quick first ranking isn't made.
-- *Green Deck* (BAVDECK1-2): (m) the interest line is still the cap (`LongRun::line`), so money that earns nothing is held back; (m2) the page's "+ interest", the "interest cap" notes and Best play's money without the discards left; (o) discards the win doesn't need don't net the $1 each left pays there.
+- *Green Deck* (BAVDECK1-2): (m) the interest line is still the cap (`LongRun::line`), so money that earns nothing is held back; (m2) the money beside Best play's moves leaves out the discards left; (o) discards the win doesn't need don't net the $1 each left pays there.
 
 1. On the rich shops: which moves a pick or a By Ante 8 past its noise, or costs time. Check "What's left of gap 17" for overlap.
 2. Fix what moves something: everything the shop values reads one long run once `Spending` is known (built once from a first `Spending`, not to a fixed point), inside tools/timing.py's limit.

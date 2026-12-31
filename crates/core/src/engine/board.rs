@@ -107,6 +107,24 @@ impl RunState {
         self.current_blind.as_ref().filter(|_| self.screen.in_blind())
     }
 
+    /// The places in your hand of the cards Cerulean Bell keeps selected (`RunState::forced_selection`):
+    /// every play, discard and use on cards takes them too, whatever else is picked (blind.lua
+    /// `Blind:drawn_to_hand`, cardarea.lua `CardArea:remove_from_highlighted`), until the boss is
+    /// disabled. One card. A copy takes its mark (common_events.lua `copy_card`), and the save
+    /// doesn't say which marked cards are selected: Death's copy was, so of two marked both are
+    /// kept; Cryptid's two weren't and come after the card itself, which the game keeps (with
+    /// nothing selected it selects the first marked, `CardArea:update`), so of three or more only
+    /// the first is. Not so after Death on the kept card and the run loaded again (its copy free),
+    /// after The Hanged Man on the card itself (Cryptid's copies left, one of them kept), or with
+    /// both used, Cryptid then Death (its copy kept too): gap 15
+    pub fn forced_cards(&self) -> Vec<usize> {
+        if self.blind_in_play().is_none_or(|b| b.disabled) {
+            return vec![];
+        }
+        let marked: Vec<usize> = self.forced_selection.iter().copied().filter(|&i| i < self.hand.len()).collect();
+        if marked.len() > 2 { marked[..1].to_vec() } else { marked }
+    }
+
     /// Whether your jokers can be arranged now: not in a blind Amber Acorn turned them face down
     /// and shuffled (blind.lua `Blind:set_blind`), where you can't tell which is which
     pub fn jokers_seen(&self) -> bool {

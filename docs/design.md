@@ -285,10 +285,10 @@ how often it changes a pick.
 | Red | +1 discard each round (3 at Gold) | `round_discards` in fresh rounds and the Ante 8 projection, `discards_left` in play. |
 | Blue | +1 hand each round (5) | `round_hands` in both projections, `hands_left` in play. Spare hands pay at cash-out. |
 | Yellow | +$10 at the start ($14) | `dollars` in `RunState::can_pay` and the money available to `LongRun`. Later shops start from the balance then saved. |
-| Green | $2 per hand and $1 per discard left, no interest | `money_per_hand` and `money_per_discard` reach round goals and projected income. `RunState::interest` pays zero even with To the Moon. The spending threshold and page labels still assume interest. The simulated player can spend discards without deducting the lost payout (gap 36). |
+| Green | $2 per hand and $1 per discard left, no interest | `money_per_hand` and `money_per_discard` reach round goals and projected income. `RunState::interest` pays zero even with To the Moon, and the page says so. The spending threshold is still the interest cap, and the simulated player can spend discards without deducting the lost payout (gap 36). |
 | Black | +1 Joker slot (6), −1 hand (3) | `Board::from_run` and `LongRun::fill_slots` use the slot limit. Hands as for Blue. The extra slot delays the penalty for keeping eternal Jokers by one Joker. |
-| Magic | Crystal Ball (+1 consumable slot) and two Fools | The save supplies three slots and both cards. `shop_options` and `tarot_long` value a copy of the last Tarot or Planet. They leave out chains with both Fools. Best play lacks a move to use The Fool in a blind. At full slots the shop can say to sell first even though a held Fool frees its own slot (`card.lua` `Card:can_use_consumeable`). |
-| Nebula | Telescope and −1 consumable slot (1) | `LongRun::consumable_slots` counts room for Blue Seal planets. `tarot_values` still takes the better of two planets for The High Priestess when only one fits (`card.lua` `Card:use_consumeable`). The save records Telescope. Its guarantee is missing from closed packs, Meteor Tag and projected purchases (below). |
+| Magic | Crystal Ball (+1 consumable slot) and two Fools | The save supplies three slots and both cards. `shop_options` and `tarot_long` value a copy of the last Tarot or Planet. They leave out chains with both Fools, and Best play has no move to use The Fool in a blind. |
+| Nebula | Telescope and −1 consumable slot (1) | `LongRun::consumable_slots` counts room for Blue Seal planets, `cards_made` the one planet The High Priestess has room for (`card.lua` `Card:use_consumeable`). Telescope's planet is counted in closed packs, Meteor Tag and the packs money buys later (below). |
 | Ghost | Hex and Spectral cards in shops (weight 2) | `tarot_values` simulates Hex's Polychrome and lost Jokers for current odds. `tarot_long` gives neither a direct By Ante 8 value (×1 before price). `spectral_rate` changes the chance of finding a Joker. Future Joker purchases leave out the Spectral cards themselves. |
 | Abandoned | Remove Jacks, Queens and Kings (40 cards) | Deals from the saved cards. `Board::from_run` also reads `starting_deck_size` for Erosion. Face cards added later can score. |
 | Checkered | Clubs become Spades, Diamonds become Hearts (26 each) | Keeps both copies of each rank in each suit. Future rounds draw from this deck, including any other suits added since. |
@@ -305,10 +305,15 @@ enhancement requirements on the cards owned. A Standard Pack can still offer any
 (`card.lua` `Card:open`, `functions/common_events.lua` `create_card`, `advise::standard_pack_kinds`).
 Some changing targets, such as Castle's suit, stay fixed in projected rounds (gap 8).
 
+**What the page says.** `deck_notes` names what the advice leaves out (`not modelled`) or only estimates
+of the rules above, in a tag beside the deck in the page's header and in the JSON. It goes by the rule, so a
+voucher bought or a Fool held brings its note to any deck.
+
 **Telescope.** Once a visible hand has been played, the first planet in a Celestial Pack is for
-the most played visible hand (`card.lua` `Card:open`). Open packs show the actual cards. For closed
-packs, `shop_options`, `pack_value` and Meteor Tag's `main_planet_share` miss the guarantee (gap 10).
-The pack note leaves this out. `Spending::new` samples even locked hands for future planets.
+the most played visible hand, of those as often the first in `G.handlist` (`card.lua` `Card:open`,
+`telescope_hand`). A closed pack in the shop, Meteor Tag (`celestial_share`) and the typical pack
+`Spending::new` prices count it, by the hand you played most so far. Open packs show the actual cards.
+`Spending::new` samples even locked hands for the other planets.
 
 **Which estimates need checking.** `LEVEL_ONCE` prices a main-hand level at $12 partly because a
 normal Celestial Pack offers its planet about one time in three. With Telescope, a $4 pack already
@@ -449,7 +454,7 @@ and every shop seen). "At half" or "kept" with no other source is H89/H97: each 
 | Deck changes (tarots, pack cards): 300 rounds against your deck (100 for a tarot no option takes); the odds of one on offer, this ante and the next, on half `Options::sims`; a board without a chips joker (`CHIP_JOKERS`) gets a +60 Chips find | `value.rs` `deck_stats`, `TAROT_ROUNDS` | deck changes are small; a chips gap closes by Ante 8 | at half: no top option of 48 shops moved, 10 of 129 hands' picks with a held tarot did, not settled |
 | A shop's Standard Pack: the expected best of its cards, each drawn as the game rolls it (card.lua `Card:open`), by kinds, each half of the rounds 75 (`ADDED_CARD_ROUNDS`): a plain card by rank; each enhancement, edition and seal alone; a card with two or three as the best of them; a Mega's second pick not counted. Each kind played on 150 rounds at this ante's hardest round (not where your board passes it 97% of the time, `STANDARD_SURE`) and the next ante's boss; at this ante's other blinds your board's chance | `advise.rs` `standard_odds`, `standard_pack_kinds`, `standard_pack_draws`, `added_card_rounds` | the gains of two modifiers together and the suit or rank you'd want aren't counted (reads low); 0-5% high By Ante 8 against rolled cards on six shops (H119) | each kind's best front, or the modifiers' pairs, where a fixture shows it matters |
 | Vouchers: Overstock half a reroll a shop, Reroll Surplus $2 a shop, Clearance 25% of ~$8, Hone one buy an ante, a voucher shows 1 in 16, Planet Merchant one in as many planets as the game offers on your main hand (`main_planet_share`). One that changes slots, hands, discards or hand size by what it changes in the run (`plan::apply_voucher`); a slot only by its Blue Seal planets, and says so. Hieroglyph and Petroglyph are not valued, and say so | `advise.rs` economy and voucher values, `voucher_gain` | what each voucher saves | logged shops |
-| Tags, packs and made jokers. **Planets:** Meteor's planet for the wanted hand 5 in as many as the game offers, read on two hands, the one this ante's boss is won with and the run's main one (its two picks can be both). **Investment Tag:** $25 at the next boss's cash-out, held or skipped for; nothing at the last boss; not discounted for losing first. **Tarots made:** Emperor the average tarot raised to the slots free when used; High Priestess assumes 2 planets. **Packs:** a Mega Buffoon's second pick $2.50; Spectral cards from the 16 in the game's pool, The Soul and Black Hole counted as never (0.3%); any pack at least its skip. **Money tags** (Handy, Garbage) pay now from the save's counts. **When:** a tag that acts at once lifts the Big Blind, Juggle gives it the hand size, or the boss where skipping the Big Blind too is better (gap 39; one copy of the Big's own tag counted there only if it's a Juggle), the others count from the shop after. **Double Tag:** copies the tag a skip takes, a pack or joker tag's each the same again (gap 21). **Joker tags** (Rare, Uncommon, Buffoon, edition): the pool's jokers of that rarity, with the stake's stickers (`sticker_mix`), at shop price though free; an edition as one multiplier measured on a typical find (Foil and Holographic read high beside a joker that adds the same); in a free slot, sold on the walk for what its rarity does on average, read at 1 at the next ante's boss; on a full row over keeping the joker it replaces: your weakest, but each of the 12 simulated in full its own best sale (the edition and the rent still measured in the weakest's place); the best of those made in one shop at this ante's boss. **Skipped blind's growth** (Throwback) counted by Ante 8 and at both bosses (at the next ante's, one skip too few when both blinds are skipped: gap 39) | `advise.rs` skip-or-play, packs, tarots, `pack_value`, `take`, `tag_joker`, `sticker_mix`, `made`; `value.rs` `TagFinds`, `finds_score`, `over_kept`, `at_boss` | — | logged tags and packs; the tag joker's strength at the next ante, the pack's rarity odds |
+| Tags, packs and made jokers. **Planets:** Meteor's planet for the wanted hand 5 in as many as the game offers (Telescope's always there), read on two hands, the one this ante's boss is won with and the run's main one (its two picks can be both). **Investment Tag:** $25 at the next boss's cash-out, held or skipped for; nothing at the last boss; not discounted for losing first. **Tarots made:** Emperor the average tarot raised to the slots free when used; High Priestess's planets by the slots free too, now (nothing By Ante 8). **Packs:** a Mega Buffoon's second pick $2.50; Spectral cards from the 16 in the game's pool, The Soul and Black Hole counted as never (0.3%); any pack at least its skip. **Money tags** (Handy, Garbage) pay now from the save's counts. **When:** a tag that acts at once lifts the Big Blind, Juggle gives it the hand size, or the boss where skipping the Big Blind too is better (gap 39; one copy of the Big's own tag counted there only if it's a Juggle), the others count from the shop after. **Double Tag:** copies the tag a skip takes, a pack or joker tag's each the same again (gap 21). **Joker tags** (Rare, Uncommon, Buffoon, edition): the pool's jokers of that rarity, with the stake's stickers (`sticker_mix`), at shop price though free; an edition as one multiplier measured on a typical find (Foil and Holographic read high beside a joker that adds the same); in a free slot, sold on the walk for what its rarity does on average, read at 1 at the next ante's boss; on a full row over keeping the joker it replaces: your weakest, but each of the 12 simulated in full its own best sale (the edition and the rent still measured in the weakest's place); the best of those made in one shop at this ante's boss. **Skipped blind's growth** (Throwback) counted by Ante 8 and at both bosses (at the next ante's, one skip too few when both blinds are skipped: gap 39) | `advise.rs` skip-or-play, packs, tarots, `pack_value`, `take`, `tag_joker`, `sticker_mix`, `made`; `value.rs` `TagFinds`, `finds_score`, `over_kept`, `at_boss` | — | logged tags and packs; the tag joker's strength at the next ante, the pack's rarity odds |
 | The tag a kept Double Tag copies: playing keeps the Doubles for the next tag you skip for, worth what their copies add to that tag, each blind ahead skipped as often as the owner skipped for it (`TAG_SKIPS`: 62 of 421 blinds). In playing's long run only; an unvalued tag's copy as the mean of those valued; as if taken now | `advise.rs` `TAG_SKIPS`, skip-or-play's `kept` | what the Doubles bring a later skip | the tags taken with Doubles held; the advice's own verdicts at the blinds ahead |
 | Skip-or-play "close": tied as two shop options are (2 standard errors and the 3% margin), each side on the ranking's measure; not in the error: the long run's rounds, the pool screen, a tag's own estimate, the Big Blind's chained runs. This ante and the next ante's boss each count at least three wins in their rounds on both sides; a skip is better only where its own chance through this ante is that high; where it isn't, "play", whatever the tag gives (with neither side's that high the owner's call, 2026-12-07, not measured), with only skipping's that high, a skip or close, never play. Where playing's isn't the bot reads the select once more on 300 rounds, and skips only on 3% there (`botrun.py` `on_more_rounds`; heuristic). How far the two sides share their luck is told by their falls before that floor cuts them (`Noise::add_cut`). A tag's pack or joker isn't counted at the next ante's boss. A tag not valued gives no verdict, but skip at the Big Blind where the Juggle Tags held put it clearly ahead without the tag, over playing and over the same skip without them, the rest of its value counted at most as playing's (not for a Boss Tag). A boss reroll is still close within 3% | `advise.rs` `skip_verdict`, `juggles_decide`, `SkipCompare::lost`, `BossReroll` | noise | (should become `compare.rs`) |
 | Shop ranking: an option is above another when its rank is higher by more than 2 standard errors (`SHOP_ERRORS`): what the paired rounds and walks show, and a margin for what no round shows, 3% of the higher rank (`SHOP_TIE`; 1% for a held planet), for the long run's own luck, a pack's unseen cards and what the estimates leave out. Order: the options better than the status quo (leaving, skipping the pack, holding the card), then it with what it isn't clearly better than, then the rest; within each, ties by value. In its own tie leaving and holding come first (D8), a pack's skip after the picks worth more. In a shop a card you hold is told from holding it: found better used it goes among the options above leaving, even if worth less than leaving; else after holding, below the shop's options, one that can't be used on that screen last (`waits`). With a pack open, its picks, your cards and the shop behind it are three lists (`rank_on_screen`). A chance is told from none at 3 wins in its rounds (`three_wins`), so a round hopeless whatever you pick is the same factor for all; a joker the shops may show counts only from 3 wins (`measured_p`) | `advise.rs` `rank_options`, `clearly_better`, `tie_margin`, `slope_at`, `three_wins`; `compare.rs` `Noise`, `over` | noise and hopeless rounds | the 3% covers the long run's luck at the median and 75th percentile (0.3%, 1.1%), not one option in ten (2-3%); 1% made wrong sales findings. Its luck by pairing the long run too; its left-out worth by closing gaps 33, 36 (a) (gap 7) |
@@ -805,7 +810,7 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      an Arcana, Spectral or Celestial Pack's chance at that boss is read off its scores (for one playing
      card at this ante's hardest round that read 0.3 to 4.5 times its size), its best card picked and valued on the same rounds.
    - Planets are drawn from those the game offers (`offered_planets`). Not counted: the game leaves out a
-     planet you hold or the shop shows (unless Showman), and Telescope's first card, your most played hand's.
+     planet you hold or the shop shows (unless Showman).
 11. **`advise.rs` still holds the shop options, tarot valuation and outlook inline,** and the outlook's
    heuristics note says growth isn't projected, which is out of date (`value::Growths`, `grow_antes`).
 12. **Consumable slots, hands, discards and hand size grow only by a voucher bought now, and a
@@ -878,8 +883,16 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    each as likely, in every simulated round (`next_boss_pool`, `get_new_boss`; `pool_unmodelled` says which rules
    are missing).
 
-   **Cerulean Bell** can force a fifth card into a four-card play. Best play and the simulated
-   player leave out the selection ([H133](design-history.md#h133)).
+   **Cerulean Bell** keeps one card of each hand selected, in whatever you play, discard or use a card
+   on. Best play's moves for the hand on screen all hold it (`RunState::forced_cards`, `play.rs` `moves_of`),
+   and so do the cards a tarot goes on; a copy Death makes of it is kept too (`forced_after`)
+   ([H133](design-history.md#h133)). Left: the simulated player plays without one, in this blind and before it,
+   so the blind's chance, the hand mix, the tarots' chances and the choice of a tarot to use first leave out what
+   it costs. A tarot isn't valued
+   where the card it keeps is one the tarot's effect can't be told on (a Stone card). The save marks a copy
+   made of the card too, but not which marked cards are selected (`forced_cards`): of two marked both are held,
+   though the second may be free; of three or more only the first, as Cryptid's copies are free. Cryptid and then
+   Death on the same card leave four with two of them selected, and the moves then hold only the first.
 
    **The Hook** (`score::pressed`) takes 2 held cards before the hand scores. An estimate averages every pair it
    could take (D15), as each is as likely; what a play *surely* scores is the pair that costs most
@@ -947,8 +960,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    value. The parity tier's known differences here are Amber Acorn and Crimson Heart, and one Pillar setup (D17). On `boss_hook_ante1`
    Best play's early cuts were the weak spot; since gap 1's halving every seed picks within 1% of the best.
 16. **What isn't valued ranks as worth nothing, and rent cost a full board only planets (until 2026-11-18).**
-   Effects the valuation doesn't cover (Ectoplasm, room in the consumable slots, some tags and vouchers) say
-   "not valued" and add nothing to the ranking: a person reads the label, a player that takes the top option
+   Effects the valuation doesn't cover (Ectoplasm, room in the consumable slots, some tags and vouchers; By
+   Ante 8 also The High Priestess's planets, and what Hex or Ankh leaves of your jokers) say
+   "not valued" or "not modelled" and add nothing to the ranking: a person reads the label, a player that takes the top option
    never picks them. Empty joker slots are filled with stand-ins for what the shops ahead would sell, even
    when no shop is left before the boss. What a reroll may find is the pool's jokers without editions: a
    Negative (0.3% a card) is a joker and a slot. Gift Card and Credit Card still say "not modelled" when
@@ -1459,8 +1473,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    valued on the hand on screen reports the cards its target race chose (`TarotValue::targets`), and Best play
    says "Use Death: 6♦ becomes 2♠ [steel], then …". One valued on hands you'd hold is marked `targets_later`.
    The bot picks pack tarots on those cards, buys them in the shop, and uses a held one when Best play says so.
-   Not fixed, as small: a card is matched by `Card::same_kind`, which ignores Hiker's bonus and The Pillar's
-   mark, so with two cards alike but for that the named place can be the twin's.
+   With two cards alike but for Hiker's bonus or The Pillar's mark, the one named is the one it was valued on and
+   the one it changes ([H134](design-history.md#h134)). Left, as small: a card worth drawing, and what a
+   face-down card could be, are still matched by `Card::same_kind`, which ignores both.
 32. **An open pack's "skip" wins ties, even when skipping keeps nothing.** Fixed: in the skip's tie the picks
    worth more by value go above it (D8), but not one that leaves less money (Wraith) or is worth less, and a
    tarot only the pack offers takes its best target even on a tie. What isn't a pick is ranked in its own list
@@ -1541,8 +1556,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      pass measures the first's money boards again (its cost).
      On Green Deck the discards left pay. `Back:apply_to_run` sets `modifiers.no_interest`, which
      `G.FUNCS.evaluate_round` checks before applying the rate, as `RunState::interest` does.
-     Spare money still takes the line at the interest cap, which there earns nothing,
-     and the page's interest labels read as on any deck ((m2), (n), (o)).
+     Spare money still takes the line at the interest cap, which there earns nothing, and the
+     difference in dollars the page gives beside Best play's moves leaves out the discards left ((m), (m2), (o)).
      Fixture `shop_mail_in_sold_rich`: keeping Mail-In ranks above selling it since gap 26's change, not by this
      gap's fix, cause not traced; the sale still leads on survival.
    - **(b) The money is this ante's rate on your board as it is:** Satellite's planets and Cloud 9's 9s as now.

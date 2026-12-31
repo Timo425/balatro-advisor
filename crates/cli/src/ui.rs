@@ -460,7 +460,11 @@ fn fingerprint(r: &save::RunState) -> String {
     // (as the advice reads it: two Stone cards that look the same are the same)
     let mut same = r.fronts_hidden().into_owned();
     if !same.hand.iter().any(|c| c.face_down) {
-        same.hand.sort_by_key(|c| c.label());
+        // (the cards Cerulean Bell keeps selected by what they are: their places move with the order)
+        let mut hand: Vec<_> = same.hand.iter().enumerate().map(|(i, c)| (c.label(), !same.forced_selection.contains(&i), *c)).collect();
+        hand.sort_by_key(|(label, free, _)| (label.clone(), *free));
+        same.forced_selection = (0..hand.len()).filter(|&i| !hand[i].1).collect();
+        same.hand = hand.into_iter().map(|x| x.2).collect();
     }
     same.snapshot.age_secs = None;
     same.snapshot.live = false;
@@ -507,4 +511,39 @@ fn open_window(url: &str) {
 
 fn header(k: &str, v: &str) -> tiny_http::Header {
     tiny_http::Header::from_bytes(k.as_bytes(), v.as_bytes()).expect("static header")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Reordering your hand is no news to the advice, and the card Cerulean Bell keeps selected
+    /// moves with it; another card selected is news
+    #[test]
+    fn reordering_the_hand_keeps_the_fingerprint() {
+        let run = |hand: &str, forced: &[usize]| -> save::RunState {
+            let mut r: save::RunState = serde_json::from_str(r#"{
+                "seed": "T", "won": false, "game_version": "", "screen": "shop", "stake": 1, "deck": "Red Deck",
+                "ante": 8, "win_ante": 8, "blind_scaling": 1, "ante_scaling": 1.0, "round": 24, "dollars": 30.0,
+                "interest_amount": 1, "interest_cap": 25, "money_per_hand": 1.0, "base_reroll_cost": 5, "skips": 0, "hands_played": 0,
+                "tarots_used": 0, "starting_deck_size": 52, "most_played_hand": "", "hands_left": 4, "discards_left": 3,
+                "round_hands": 4, "round_discards": 3, "hand_size": 8, "joker_slots": 5, "consumable_slots": 2, "probability_normal": 1.0,
+                "jokers": [], "consumables": [], "hand": [], "draw_pile": [], "discard_pile": [], "hand_levels": {}, "blinds": [],
+                "current_blind": null, "shop": null, "open_pack": [], "vouchers": [], "tags": [],
+                "round_targets": {"ancient_suit": null, "castle_suit": null, "idol": null, "mail_rank": null},
+                "used_jokers": [], "pool_flags": [], "banned_keys": [],
+                "shop_rates": {"joker": 20.0, "tarot": 4.0, "planet": 4.0, "spectral": 0.0, "playing_card": 0.0, "slots": 2},
+                "snapshot": {"path": "x", "live": false, "age_secs": null, "caveats": []}
+            }"#)
+            .unwrap();
+            r.hand = balatro_advisor::model::Card::parse_list(hand).unwrap();
+            r.forced_selection = forced.to_vec();
+            r
+        };
+        let kept = fingerprint(&run("AS KH 2C 2C", &[2]));
+        assert_eq!(kept, fingerprint(&run("2C AS 2C KH", &[2])));
+        assert_eq!(kept, fingerprint(&run("2C AS 2C KH", &[0])), "the other of two alike");
+        assert_ne!(kept, fingerprint(&run("2C AS 2C KH", &[1])));
+        assert_ne!(kept, fingerprint(&run("2C AS 2C KH", &[])));
+    }
 }

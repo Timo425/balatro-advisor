@@ -481,6 +481,9 @@ impl PlayAdvice {
 pub struct Analysis {
     pub schema_version: u32,
     pub deck: String,
+    /// Deck rules and estimates left out of the advice, also shown on the deck in the live page.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub deck_notes: Vec<&'static str>,
     pub stake: u8,
     pub ante: i64,
     pub screen: String,
@@ -914,6 +917,10 @@ pub struct TarotValue {
     /// What it does to the round being played, for the Best play look-ahead
     #[serde(skip)]
     pub use_effect: Option<sim::Use>,
+    /// The chance and the note of one from the shop or a pack, where the one you hold differs: its
+    /// own slot is free for what it makes (`cards_made`; read through `on_offer`)
+    #[serde(skip)]
+    pub offered: Option<(f64, String)>,
     /// Hand size, hands and discards a round it changes for the rest of the run, with its deck
     /// change (Ouija's −1 hand size), for By Ante 8
     #[serde(skip)]
@@ -949,6 +956,13 @@ pub struct Targets {
     /// to the right of the first)
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub ordered: bool,
+}
+
+impl TarotValue {
+    /// The chance and the note of one from the shop or a pack (`offered`)
+    fn on_offer(&self) -> (f64, &str) {
+        self.offered.as_ref().map_or((self.p_win, &self.note), |(p, note)| (*p, note))
+    }
 }
 
 impl ShopOption {
@@ -1163,6 +1177,8 @@ pub struct ShopOdds {
     pub pool_by_rarity: [usize; 4],
     pub rarity_weight: [f64; 4],
     pub money_per_hand: f64,
+    pub money_per_discard: f64,
+    pub no_interest: bool,
     pub interest_amount: i64,
     pub interest_cap: i64,
 }
@@ -1282,7 +1298,11 @@ fn unprojected_growth(key: &str) -> Option<&'static str> {
 /// What a joker's row says about how it's valued: its non-score value, or the growth that
 /// isn't projected (`plays`: whether the long run carries how often each hand is played by Ante 8,
 /// `LongRun::counts_plays`, without which a joker that reads it stands at today's count).
-fn joker_note(key: &str, plays: bool) -> Option<String> {
+fn joker_note(key: &str, plays: bool, no_interest: bool) -> Option<String> {
+    // (state_events.lua `evaluate_round`: To the Moon raises what the deck doesn't pay)
+    if no_interest && key == "j_to_the_moon" {
+        return Some("no interest on this deck".into());
+    }
     let still = (!plays && crate::engine::GROWS_BY_PLAYS.contains(&key)).then_some("grows each time a hand type is played again");
     non_scoring_note(key).map(str::to_string).or_else(|| unprojected_growth(key).or(still).map(|g| format!("not modelled: {g}")))
 }
@@ -1525,15 +1545,29 @@ fn legendary_pool<'a>(run: &RunState, data: &'a GameData, sold: Option<usize>) -
 /// The Emperor's note with room for both its tarots (an option's says what it has room for)
 const EMPEROR_NOTE: &str = "creates 2 random tarots";
 
-/// How many tarots The Emperor makes (card.lua `Card:use_consumeable`: `min(2, card_limit -
-/// #cards)`): one you hold leaves its own slot first (button_callbacks.lua `G.FUNCS.use_card`),
+/// The High Priestess now: the chance with the best of the planets she has room to make
+/// (`cards_made`; `planet_p`: with each, `now`: with none), and what she's said to do. What her
+/// planets add by Ante 8 isn't counted (gap 16)
+fn priestess(run: &RunState, planet_p: &[f64], now: f64, held: bool) -> (f64, String) {
+    let made = cards_made(run, held);
+    let p = if planet_p.is_empty() { now } else { best_of_subsets(planet_p, made).0.max(now) };
+    let note = match made {
+        0 => return (p, "creates no planet: no free consumable slot".into()),
+        1 => "creates 1 random planet",
+        _ => "creates 2 random planets",
+    };
+    (p, format!("{note} · By Ante 8 not modelled"))
+}
+
+/// How many tarots The Emperor makes, or planets The High Priestess (card.lua
+/// `Card:use_consumeable`: `min(2, card_limit - #cards)`): one you hold leaves its own slot first (button_callbacks.lua `G.FUNCS.use_card`),
 /// one from the shop or a pack takes none of yours. The Fool copying it the same: its copy sits
 /// where The Fool did, or in a free slot it then leaves. A held Negative one the same: its slot goes
-/// with it only when it has dissolved, after its tarots are made (`G.FUNCS.use_card` queues
+/// with it only when it has dissolved, after its cards are made (`G.FUNCS.use_card` queues
 /// `Card:use_consumeable`'s events before `Card:start_dissolve`; `Card:remove_from_deck`). Only a
-/// Negative Fool's copy finds it gone (one tarot fewer than this says; no Negative consumable was held
+/// Negative Fool's copy finds it gone (one card fewer than this says; no Negative consumable was held
 /// in the 10,055 shop and pack states saved by 2026-12-23)
-fn emperor_makes(run: &RunState, held: bool) -> usize {
+fn cards_made(run: &RunState, held: bool) -> usize {
     let free = (run.consumable_slots - run.consumables.len() as i64).max(0);
     (free + held as i64).min(2) as usize
 }
@@ -2135,9 +2169,51 @@ fn shop_odds_of(run: &RunState, per_rarity: [usize; 4]) -> ShopOdds {
         pool_by_rarity: per_rarity,
         rarity_weight: [0.0, 0.7, 0.25, 0.05],
         money_per_hand: run.money_per_hand,
+        money_per_discard: run.money_per_discard,
+        no_interest: run.no_interest,
         interest_amount: run.interest_amount,
         interest_cap: run.interest_cap,
     }
+}
+
+/// What the advice leaves out or only estimates of the run's starting deck (docs/design.md, "Deck
+/// rules at Gold Stake"), by the rule itself: a voucher or a held card brings it to any deck
+fn deck_notes(run: &RunState) -> Vec<&'static str> {
+    let mut notes = Vec::new();
+    let voucher = |key| run.vouchers.iter().any(|v| v == key);
+    let held = |key| run.consumables.iter().any(|c| c.key == key);
+    if run.no_interest {
+        notes.push("Green Deck: no interest is counted, but the advice may still hold money back as if it earned some. Keeping a discard for the $1 it pays is not modelled in simulated rounds.");
+    }
+    if voucher("v_telescope") {
+        notes.push("Telescope: what levelling your hand costs is an estimate from runs without it.");
+    } else if voucher("v_planet_merchant") {
+        notes.push("Planet Merchant: what levelling your hand costs is an estimate from runs without it.");
+    }
+    if held("c_fool") {
+        notes.push("The Fool: using it in a blind, or a second Fool to copy again, is not modelled.");
+    }
+    if run.shop_rates.spectral > 0.0 {
+        notes.push("Ghost Deck: Spectral cards you could buy in later shops are not modelled.");
+    }
+    if voucher("v_tarot_merchant") || voucher("v_planet_merchant") {
+        notes.push("Tarot Merchant, Planet Merchant: the extra Tarots and Planets in later shops are not modelled, only that Jokers come up less often.");
+    }
+    if run.deck == "Anaglyph Deck" && run.ante < run.win_ante {
+        notes.push("Anaglyph Deck: Double Tags you'll get from later bosses are not modelled. The ones you hold are counted.");
+    }
+    if run.deck == "Plasma Deck" {
+        notes.push("Plasma Deck: By Ante 8 is an estimate, since it compares with a typical Joker from other decks.");
+    }
+    if run.deck == "Painted Deck" {
+        // (your own slots, a Negative's not among them: `LongRun::slot_held`)
+        let negatives = run.jokers.iter().filter(|j| j.edition == Some(Edition::Negative)).count() as i64;
+        if run.joker_slots - negatives < 5 {
+            notes.push("Painted Deck: an Eternal Joker's By Ante 8 is probably too high. What it costs to hold a slot for good is taken from rows of 5 Jokers, and yours is 4.");
+        }
+        notes.push("Painted Deck: with a Juggle Tag (13 cards) Best play tries only the strongest plays, not every one.");
+    }
+    notes
 }
 
 /// What an analysis of your jokers arranged says by a joker's place, said by your row's
@@ -2395,6 +2471,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         Analysis {
             schema_version: 1,
             deck: run.deck.clone(),
+            deck_notes: deck_notes(run),
             stake: run.stake,
             ante: run.ante,
             screen: format!("{:?}", run.screen),
@@ -2501,7 +2578,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 rental: sj.rental,
                 debuff: j.debuff,
                 // (one of yours is on the runs, where there are any: `growth_rounds`)
-                note: joker_note(&j.key, ctx.specs.iter().any(|x| !x.horizon)),
+                note: joker_note(&j.key, ctx.specs.iter().any(|x| !x.horizon), run.no_interest),
                 desc: describe(&j.key, &sj.ability, &dctx),
                 missing_gold: gold.is_some_and(|g| g.is_missing(&j.key)),
             }
@@ -3110,7 +3187,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 if let Some(i) = o.key.as_ref().and_then(|k| tarots.iter().position(|t| &t.key == k)) {
                     // (`tarot_long` counts The Emperor's two tarots)
                     let used = crate::engine::consumable::as_used(&tarots[i].key, run.last_tarot_planet.as_deref());
-                    let mult = if used == "c_emperor" { tarot_long[i].sqrt().powi(emperor_makes(run, o.label.ends_with("(you have it)")) as i32) } else { tarot_long[i] };
+                    let mult = if used == "c_emperor" { tarot_long[i].sqrt().powi(cards_made(run, o.label.ends_with("(you have it)")) as i32) } else { tarot_long[i] };
                     // (Wraith takes all your money, so its price with it: in `tarot_long`)
                     o.long_mult = Some(if o.wipes_money() { mult } else { mult * price(o.cost) });
                 }
@@ -3119,17 +3196,19 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 // second pick used too (about an average planet)
                 if !planet_long.is_empty() {
                     let second = (choose > 1).then(|| planet_long.iter().map(|v| v.max(1.0)).sum::<f64>() / planet_long.len() as f64);
-                    o.long_mult = Some(pack_value(&planet_long, k, second, skip) * price(o.cost));
+                    // (Telescope's planet is always one of them)
+                    let sure = telescope_hand(run, &ctx.base).and_then(|t| planet_hands.iter().position(|&h| h == t));
+                    o.long_mult = Some(pack_value(&planet_long, k, sure, second, skip) * price(o.cost));
                     o.say(&skip_note);
                 }
             } else if o.kind == "pack" && o.label.contains("Spectral") && let Some((k, choose)) = size {
                 let vals: Vec<f64> = tarot_long.iter().zip(&tarots).filter(|(_, t)| t.in_pack_pool(data, true)).map(|(v, _)| *v).collect();
                 // a Mega pack's second pick isn't counted (only skipping instead of it)
-                o.long_mult = Some(pack_value(&vals, k, (choose > 1).then_some(1.0), skip) * price(o.cost));
+                o.long_mult = Some(pack_value(&vals, k, None, (choose > 1).then_some(1.0), skip) * price(o.cost));
                 o.say(&skip_note);
             } else if o.kind == "pack" && o.label.contains("Arcana") && let Some((k, choose)) = size {
                 let vals: Vec<f64> = tarot_long.iter().zip(&tarots).filter(|(_, t)| !t.spectral).map(|(v, _)| *v).collect();
-                o.long_mult = Some(pack_value(&vals, k, (choose > 1).then_some(1.0), skip) * price(o.cost));
+                o.long_mult = Some(pack_value(&vals, k, None, (choose > 1).then_some(1.0), skip) * price(o.cost));
                 o.say(&skip_note);
             }
         }
@@ -3854,6 +3933,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             (sink.0)(Analysis {
                 schema_version: 1,
                 deck: run.deck.clone(),
+                deck_notes: deck_notes(run),
                 stake: run.stake,
                 ante: run.ante,
                 screen: format!("{:?}", run.screen),
@@ -4402,13 +4482,13 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
             t.what = match tag {
                 "tag_charm" | "tag_ethereal" => {
                     let spectral = tag == "tag_ethereal";
-                    let picks: Vec<(f64, f64)> = tarots.iter().zip(&tarot_long).filter(|(t, _)| t.in_pack_pool(data, spectral)).map(|(t, l)| (t.p_win.max(p_boss), *l)).collect();
+                    let picks: Vec<(f64, f64)> = tarots.iter().zip(&tarot_long).filter(|(t, _)| t.in_pack_pool(data, spectral)).map(|(t, l)| (t.on_offer().0.max(p_boss), *l)).collect();
                     let k_cards = if spectral { 2 } else { 5 };
                     if chance {
                         t.boss_p = best_of_packs(&picks.iter().map(|x| x.0).collect::<Vec<_>>(), k_cards, n);
                     }
                     // the Mega Arcana's second pick isn't counted (only skipping instead of it)
-                    t.long = pack_value(&picks.iter().map(|x| x.1).collect::<Vec<_>>(), k_cards, (!spectral).then_some(1.0), skip).powi(ni);
+                    t.long = pack_value(&picks.iter().map(|x| x.1).collect::<Vec<_>>(), k_cards, None, (!spectral).then_some(1.0), skip).powi(ni);
                     format!("{}{}{skip_note}", times(n), if spectral { "a Spectral pack (2 cards, pick 1)" } else { "a Mega Arcana pack (5 tarots, pick 2; counted as your best 1)" })
                 }
                 "tag_buffoon" => {
@@ -4494,8 +4574,8 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                 }
                 "tag_meteor" => {
                     // Mega Celestial: 5 planets, pick 2. Your main hand's planet is in it 5 times in
-                    // as many as the game offers (`main_planet_share`: 5 in 9 until a secret hand is
-                    // played); each planet used grows Constellation by ×0.1 (card.lua). With the
+                    // as many as the game offers (5 in 9 until a secret hand is played), always
+                    // with Telescope (`celestial_share`); each planet used grows Constellation by ×0.1 (card.lua). With the
                     // copies, the packs that show it (binomial), each its main hand's planet and
                     // another, the rest two others
                     let grown = |levels: usize, hand: Option<crate::engine::HandType>| {
@@ -4509,7 +4589,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
                         b
                     };
                     let weighted = |hand: Option<crate::engine::HandType>| -> Vec<(f64, usize)> {
-                        let hit = (5.0 * main_planet_share(data, &ctx.base, hand)).min(1.0);
+                        let hit = celestial_share(run, data, &ctx.base, hand, 5);
                         let mut choose = 1.0;
                         let mut weighted: Vec<(f64, usize)> = (0..=n).map(|j| {
                             let w = choose * hit.powi(j as i32) * (1.0 - hit).powi((n - j) as i32);
@@ -5217,6 +5297,7 @@ fn analyze_as_given(run: &RunState, data: &GameData, gold: Option<&GoldReport>, 
         Analysis {
             schema_version: 1,
             deck: run.deck.clone(),
+            deck_notes: deck_notes(run),
             stake: run.stake,
             ante: run.ante,
             screen: format!("{:?}", run.screen),
@@ -5558,6 +5639,8 @@ fn round_unmodelled(ctx: &Ctx, s: &Spec) -> Option<String> {
         // played before this blind, or this round with the blind set again since, `fresh_deck_of`;
         // a hand always scores some chips, so none scored means none played)
         "bl_pillar" if s.in_progress() && pillar_replay_unsure(ctx.run) =>Some("not simulated: the hand mix, tarots and style outlook replay this round from its first hand and may treat a card you played this round as debuffed from the start (a joker or consumable sold, used or made mid-round re-applies The Pillar to it); Best play now plays your cards as they are".into()),
+        // (this hand's is in Best play's moves alone: `RunState::forced_cards`)
+        "bl_final_bell" if s.in_progress() && !ctx.run.forced_cards().is_empty() => Some("not simulated: the card Cerulean Bell keeps selected, in this blind's chance, the hand mix, the tarots' chances and the hands after this one. Every move in Best play holds it".into()),
         "bl_final_leaf" if s.in_progress() => {
             let (b, st) = ctx.base.at_blind_set(&s.start);
             let sold = sim::leaf_choice(&b, &st.hand, &st.deck, st.hand_size.max(1) as usize, st.hands).map(|j| ctx.data.name(&b.jokers[j].key).to_string());
@@ -5955,7 +6038,7 @@ fn evaluate_candidate(lr: &value::LongRun, j: Joker, cost: i64, rental: bool, ba
         before: vec![],
         per_shop: None,
         roles: roles(&j),
-        note: joker_note(&j.key, lr.counts_plays()),
+        note: joker_note(&j.key, lr.counts_plays(), lr.run.no_interest),
         desc: None,
         growth: None,
         long_mult: None,
@@ -6253,7 +6336,7 @@ fn pair_options(ctx: &Ctx, lr: &value::LongRun, run: &RunState, data: &GameData,
         for k in [first, then] {
             let o = &offers[k];
             // (each joker's own, as its single option says it: `joker_note`)
-            if let Some(n) = joker_note(&o.joker.key, lr.counts_plays()) {
+            if let Some(n) = joker_note(&o.joker.key, lr.counts_plays(), lr.run.no_interest) {
                 notes.push(format!("{}: {n}", name(k)));
             }
             if o.rental {
@@ -6884,12 +6967,34 @@ fn planets_read<'a>(run: &RunState, data: &'a GameData, board: &Board, first: bo
 /// hand or while the game can't offer its planet yet (a secret hand not played). Not counted
 /// (gap 10): the game also leaves out a planet that exists (held or for sale, unless you own
 /// Showman: common_events.lua `get_current_pool`, `G.GAME.used_jokers`), so one held and kept
-/// never comes, one used first can; and Telescope's first card
+/// never comes, one used first can. A pack's: `celestial_share`
 fn main_planet_share(data: &GameData, board: &Board, top: Option<crate::engine::HandType>) -> f64 {
     let offered = offered_planets(data, board);
     match top {
         Some(t) if offered.iter().any(|&(_, h)| h == t) => 1.0 / offered.len() as f64,
         _ => 0.0,
+    }
+}
+
+/// The hand whose planet Telescope puts first in every Celestial Pack (card.lua `Card:open`): your
+/// most played one, of those as often the stronger (`G.handlist`'s order, `HandType::ALL`'s). None
+/// without the voucher or before a hand was played
+fn telescope_hand(run: &RunState, board: &Board) -> Option<crate::engine::HandType> {
+    let played = |h: crate::engine::HandType| board.levels[h as usize].played;
+    let hands = crate::engine::HandType::ALL.into_iter().filter(|&h| board.levels[h as usize].visible && played(h) > 0);
+    // (`max_by_key` takes the last of equals)
+    hands.rev().max_by_key(|&h| played(h)).filter(|_| run.vouchers.iter().any(|v| v == "v_telescope"))
+}
+
+/// The chance a Celestial Pack of `k` planets holds the one that levels `top`: `k` different ones
+/// of those the game offers (`main_planet_share`), Telescope's first (`telescope_hand`)
+fn celestial_share(run: &RunState, data: &GameData, board: &Board, top: Option<crate::engine::HandType>, k: usize) -> f64 {
+    let (share, k) = (main_planet_share(data, board, top), k as f64);
+    match telescope_hand(run, board) {
+        _ if share == 0.0 => 0.0,
+        Some(h) if top == Some(h) => 1.0,
+        Some(_) => ((k - 1.0) / (1.0 / share - 1.0)).min(1.0),
+        None => (k * share).min(1.0),
     }
 }
 
@@ -6963,6 +7068,8 @@ fn shop_options(
         }
     }
 
+    // the place among them of the planet Telescope puts in every Celestial Pack
+    let telescope_at = |planets: &[(&crate::data::Center, HandType)]| telescope_hand(run, &ctx.base).and_then(|h| planets.iter().position(|x| x.1 == h));
     let mut rng = crate::engine::Rng::new(ctx.opts.seed ^ 0x5eed);
     let packs = run.shop.as_ref().map(|s| s.boosters.clone()).unwrap_or_default();
     for pk in &packs {
@@ -6970,8 +7077,10 @@ fn shop_options(
         let pick_note = if choose > 1 { "your best 1, the other sold" } else { "" };
         if pk.key.starts_with("p_celestial") && !planets.is_empty() {
             // Exact: average over every set of `extra` distinct planets of the best one in it.
+            // (of those that hold Telescope's, where one is always in it)
             let n = planets.len();
             let k = extra.min(n);
+            let sure = telescope_at(&planets);
             let (mut sum, mut count): (f64, f64) = (0.0, 0.0);
             let mut best_counts = vec![0usize; n];
             // (its chance at each of this ante's blinds before the hardest round: the planet each
@@ -6979,13 +7088,15 @@ fn shop_options(
             let mut before_sum = vec![0.0f64; ctx.before.len()];
             let mut idx: Vec<usize> = (0..k).collect();
             loop {
-                let bi = *idx.iter().max_by(|&&a, &&b| planet_p[a].total_cmp(&planet_p[b])).unwrap();
-                sum += planet_p[bi].max(now);
-                best_counts[bi] += 1;
-                for (s, x) in before_sum.iter_mut().zip(&planet_rounds[bi].before) {
-                    *s += x.0;
+                if sure.is_none_or(|s| idx.contains(&s)) {
+                    let bi = *idx.iter().max_by(|&&a, &&b| planet_p[a].total_cmp(&planet_p[b])).unwrap();
+                    sum += planet_p[bi].max(now);
+                    best_counts[bi] += 1;
+                    for (s, x) in before_sum.iter_mut().zip(&planet_rounds[bi].before) {
+                        *s += x.0;
+                    }
+                    count += 1.0;
                 }
-                count += 1.0;
                 // next combination
                 let mut i = k;
                 while i > 0 && idx[i - 1] == n - k + i - 1 {
@@ -7097,6 +7208,7 @@ fn shop_options(
                 "v_wasteful" | "v_recyclomancy" => "+1 discard every round".into(),
                 "v_paint_brush" | "v_palette" => "+1 hand size".into(),
                 "v_antimatter" => "+1 joker slot".into(),
+                "v_seed_money" | "v_money_tree" if run.no_interest => "no interest on this deck".into(),
                 "v_seed_money" => "up to $10 interest a round".into(),
                 "v_money_tree" => "up to $20 interest a round".into(),
                 "v_overstock_norm" | "v_overstock_plus" => "+1 card in the shop".into(),
@@ -7129,19 +7241,22 @@ fn shop_options(
     // Tarots: applied to the deck the way a player sensibly would, then the round re-simulated.
     // (none in a first ranking: every tarot's value comes with the full one)
     let mut tarots = if first { vec![] } else { tarot_values(ctx, lr, run, data, spec, round, now, pool, per_rarity, &planet_p, yours, row_sale) };
-    // The Fool makes a copy of the last tarot or planet used: worth what that one is worth.
+    // The Fool makes a copy of the last tarot or planet used: worth what that one is worth, one
+    // you hold what one held is (The High Priestess's planets by the slots free: `priestess`)
     if let Some(last) = &run.last_tarot_planet {
+        let held = run.consumables.iter().any(|c| c.key == "c_fool");
+        let own = (last == "c_high_priestess").then(|| priestess(run, &planet_p, now, true).0);
         let copied = p_of(last)
-            .map(|p| (p, 0.0, None))
-            .or_else(|| tarots.iter().find(|t| &t.key == last).map(|t| (t.p_win, t.money_gain, Some(t.reach))));
-        if let (Some((p, gain, reach)), Some(fool)) = (copied, tarots.iter_mut().find(|t| t.key == "c_fool")) {
-            fool.p_win = p;
+            .map(|p| (p, p, 0.0, None))
+            .or_else(|| tarots.iter().find(|t| &t.key == last).map(|t| (t.on_offer().0, own.unwrap_or(t.p_win), t.money_gain, Some(t.reach))));
+        if let (Some((p, p_held, gain, reach)), Some(fool)) = (copied, tarots.iter_mut().find(|t| t.key == "c_fool")) {
+            fool.p_win = if held { p_held } else { p };
             fool.money_gain = gain;
             if let Some(r) = reach {
                 fool.reach = r;
             }
             fool.simulated = true;
-            // It needs a free consumable slot for the copy; using another card first changes the copy.
+            // (one you hold leaves its own slot for the copy: card.lua `Card:can_use_consumeable`)
             let full = run.consumables.len() as i64 >= run.consumable_slots;
             let creates = matches!(crate::engine::consumable::row_effect(last), Some(crate::engine::consumable::RowEffect::Creates(_)));
             let sale_note = if creates && (run.jokers.len() as i64) >= run.joker_slots {
@@ -7153,11 +7268,15 @@ fn shop_options(
             } else {
                 String::new()
             };
-            fool.note = format!(
-                "copies {}{}{sale_note}",
+            // (By Ante 8 worth what its copy is: `tarot_long`)
+            let unvalued = if last == "c_high_priestess" { " · By Ante 8 not modelled" } else { "" };
+            let note = |needs_slot| format!(
+                "copies {}{}{sale_note}{unvalued}",
                 data.name(last),
-                if full { "; sell a consumable first" } else { "; use it before another tarot or planet" }
+                if needs_slot { "; sell a consumable first" } else { "; use it before another tarot or planet" }
             );
+            fool.note = note(full && !held);
+            fool.offered = held.then(|| (p, note(full)));
         }
     }
     let tarot_p = |key: &str| tarots.iter().find(|t| t.key == key);
@@ -7184,7 +7303,7 @@ fn shop_options(
             let after_price = run.dollars - c.cost as f64;
             let (money_gain, note) = match pays {
                 Some(p) if p.paid(after_price, 0.0) != t.money_gain => (p.paid(after_price, 0.0), p.note(after_price)),
-                _ => (t.money_gain, t.note.clone()),
+                _ => (t.money_gain, t.on_offer().1.into()),
             };
             let (sell_index, sell_key, board) = tarot_sale(&c.key);
             // (Wraith takes what its price and the sale leave)
@@ -7198,7 +7317,7 @@ fn shop_options(
             } else {
                 note
             };
-            let o = ShopOption { then: None, waits: false, board, hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index, sell_key, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: c.name.clone(), kind: "tarot".into(), cost: c.cost, p_win: t.p_win, note, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain, long_mult: None, key: Some(c.key.clone()), desc: None };
+            let o = ShopOption { then: None, waits: false, board, hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index, sell_key, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: c.name.clone(), kind: "tarot".into(), cost: c.cost, p_win: t.on_offer().0, note, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain, long_mult: None, key: Some(c.key.clone()), desc: None };
             // bought to hold in a slot, where it pays more at a shop ahead (`shop_hold_plans`)
             if let Some(h) = shop_holds.iter().find(|(name, _)| *name == c.name).map(|(_, h)| *h) {
                 out.push(ShopOption { label: format!("{} · hold it", c.name), note: hold_note(run, &h), money_gain: 0.0, hold: Some(h), p_win: now, board: BoardChange::default(), sell_index: None, sell_key: None, ..o.clone() });
@@ -7209,7 +7328,7 @@ fn shop_options(
     for c in run.open_pack.iter().filter(|c| c.set == "Tarot" || c.set == "Spectral") {
         if let Some(t) = tarot_p(&c.key) {
             let (sell_index, sell_key, board) = tarot_sale(&c.key);
-            out.push(ShopOption { then: None, waits: false, board, hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index, sell_key, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("pick {}", c.name), kind: "tarot".into(), cost: 0, p_win: t.p_win, note: match ctx.specs.iter().find(|x| x.horizon) { Some(x) => boss_score(&x.label, t.reach, t.reach_now).map_or(t.note.clone(), |b| format!("{} · {b}", t.note)), None => t.note.clone() }, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: t.money_gain, long_mult: None, key: Some(c.key.clone()), desc: None });
+            out.push(ShopOption { then: None, waits: false, board, hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index, sell_key, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("pick {}", c.name), kind: "tarot".into(), cost: 0, p_win: t.on_offer().0, note: match ctx.specs.iter().find(|x| x.horizon) { Some(x) => boss_score(&x.label, t.reach, t.reach_now).map_or(t.on_offer().1.into(), |b| format!("{} · {b}", t.on_offer().1)), None => t.on_offer().1.into() }, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: t.money_gain, long_mult: None, key: Some(c.key.clone()), desc: None });
         }
     }
     // (one that goes on cards: used here where a hand is dealt, else said to wait for a blind; every
@@ -7218,7 +7337,8 @@ fn shop_options(
     for c in run.consumables.iter().filter(|c| c.set == "Tarot" || c.set == "Spectral") {
         if let Some(t) = tarot_p(&c.key) {
             let (sell_index, sell_key, board) = tarot_sale(&c.key);
-            out.push(ShopOption { then: None, waits: waits(&c.key), board, hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index, sell_key, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("{} (you have it)", c.name), kind: "tarot".into(), cost: 0, p_win: t.p_win, note: if waits(&c.key) { format!("{} · {IN_A_BLIND}", t.note) } else { t.note.clone() }, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: t.money_gain, long_mult: None, key: Some(c.key.clone()), desc: None });
+            let note = if waits(&c.key) { format!("{} · {IN_A_BLIND}", t.note) } else { t.note.clone() };
+            out.push(ShopOption { then: None, waits: waits(&c.key), board, hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index, sell_key, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None, label: format!("{} (you have it)", c.name), kind: "tarot".into(), cost: 0, p_win: t.p_win, note, money_after: 0.0, interest_now: 0, interest_after: 0, unaffordable: false, money_gain: t.money_gain, long_mult: None, key: Some(c.key.clone()), desc: None });
         }
     }
     for pk in run.shop.as_ref().map(|s| s.boosters.clone()).unwrap_or_default().iter().filter(|p| p.key.starts_with("p_spectral")) {
@@ -7247,7 +7367,7 @@ fn shop_options(
     for pk in run.shop.as_ref().map(|s| s.boosters.clone()).unwrap_or_default().iter().filter(|p| p.key.starts_with("p_arcana")) {
         let Some((extra, choose)) = pack_size(data, &pk.key) else { continue };
         let arcana: Vec<&TarotValue> = tarots.iter().filter(|t| !t.spectral).collect();
-        let vals: Vec<f64> = arcana.iter().map(|t| t.p_win.max(now)).collect();
+        let vals: Vec<f64> = arcana.iter().map(|t| t.on_offer().0.max(now)).collect();
         let (avg, top) = best_of_subsets(&vals, extra);
         out.push(ShopOption { then: None, waits: false, board: Default::default(), hold: None, offer: None, tied: false, rounds: Default::default(), noise: Default::default(), vs_keep: None, beats_keep: None, rank: None, sell_index: None, sell_key: None, survive: None, survive_next: None, next_p: None, next_strength: None, flex: None, reach: None,
             label: pk.name.clone(),
@@ -7388,6 +7508,7 @@ fn shop_options(
     };
     for o in out.iter_mut().filter(|o| o.kind == "pack") {
         let Some((k, choose)) = o.key.as_deref().and_then(|k| pack_size(data, k)) else { continue };
+        let sure = telescope_at(&planets).filter(|_| o.label.contains("Celestial"));
         let vals: Vec<f64> = if o.label.contains("Celestial") {
             planet_next.iter().map(|v| v.unwrap_or(1.0).max(1.0)).collect()
         } else if o.label.contains("Arcana") {
@@ -7400,7 +7521,7 @@ fn shop_options(
         if vals.is_empty() {
             continue;
         }
-        let mut v = best_of_subsets(&vals, k).0;
+        let mut v = best_with(&vals, k, sure).0;
         if choose > 1 {
             v *= vals.iter().sum::<f64>() / vals.len() as f64;
         }
@@ -7414,7 +7535,7 @@ fn shop_options(
             o.next_strength = Some(t.reach / t.reach_now);
         }
         if o.kind == "tarot" && o.key.as_deref() == Some("c_emperor") {
-            let made = match emperor_makes(run, o.label.ends_with("(you have it)")) {
+            let made = match cards_made(run, o.label.ends_with("(you have it)")) {
                 0 => "creates no tarot: no free consumable slot",
                 1 => "creates 1 random tarot",
                 _ => EMPEROR_NOTE,
@@ -8123,13 +8244,14 @@ fn money_per_run_count(data: &GameData, key: &str, run: &RunState) -> Option<(f6
 }
 
 /// A booster pack from what each card in it is worth (`vals`; `k` cards shown, each a draw
-/// from them): one pick, the best card or skipping the pack (`skip`); a Mega pack's two
+/// from them, the one at `sure` always one: Telescope's planet): one pick, the best card or
+/// skipping the pack (`skip`); a Mega pack's two
 /// (`second`: what its further pick adds, 1.0 when not counted), the best card, then the
 /// second pick or the skip. The skip counts once: a pack is skipped once, while a pick is left
 /// (card.lua `skip_booster`).
-fn pack_value(vals: &[f64], k: usize, second: Option<f64>, skip: f64) -> f64 {
+fn pack_value(vals: &[f64], k: usize, sure: Option<usize>, second: Option<f64>, skip: f64) -> f64 {
     let floored = |f: f64| vals.iter().map(|v| v.max(f)).collect::<Vec<_>>();
-    pack_value_by(|f| best_of_subsets(&floored(f), k).0, second, skip)
+    pack_value_by(|f| best_with(&floored(f), k, sure).0, second, skip)
 }
 
 /// The best of `n` packs, each `k` cards drawn from `vals` without repeats within a pack (the
@@ -8157,6 +8279,11 @@ fn best_of_packs(vals: &[f64], k: usize, n: usize) -> f64 {
 
 /// Average over every `k`-subset of `vals` of its maximum, and the index most often best.
 fn best_of_subsets(vals: &[f64], k: usize) -> (f64, usize) {
+    best_with(vals, k, None)
+}
+
+/// `best_of_subsets` over the subsets that hold the value at `sure`, where one is always there
+fn best_with(vals: &[f64], k: usize, sure: Option<usize>) -> (f64, usize) {
     let n = vals.len();
     let k = k.min(n);
     if k == 0 {
@@ -8166,10 +8293,12 @@ fn best_of_subsets(vals: &[f64], k: usize) -> (f64, usize) {
     let mut wins = vec![0usize; n];
     let mut idx: Vec<usize> = (0..k).collect();
     loop {
-        let bi = *idx.iter().max_by(|&&a, &&b| vals[a].total_cmp(&vals[b])).unwrap();
-        sum += vals[bi];
-        wins[bi] += 1;
-        count += 1.0;
+        if sure.is_none_or(|s| idx.contains(&s)) {
+            let bi = *idx.iter().max_by(|&&a, &&b| vals[a].total_cmp(&vals[b])).unwrap();
+            sum += vals[bi];
+            wins[bi] += 1;
+            count += 1.0;
+        }
         let mut i = k;
         while i > 0 && idx[i - 1] == n - k + i - 1 {
             i -= 1;
@@ -8218,13 +8347,23 @@ impl<'a> HandInDeck<'a> {
     fn new(ctx: &'a Ctx, run: &'a RunState, spec: &'a Spec) -> HandInDeck<'a> {
         let deck = &ctx.fresh_deck[..];
         let mut in_hand = vec![run.hand.is_empty(); deck.len()];
-        let mut hand_idx: Vec<Option<usize>> = Vec::new();
-        for h in &run.hand {
-            let i = (0..deck.len()).find(|&i| !in_hand[i] && deck[i].same_kind(h));
-            if let Some(i) = i {
-                in_hand[i] = true;
+        let mut hand_idx: Vec<Option<usize>> = vec![None; run.hand.len()];
+        // each the card itself where the deck has it (its bonus chips, played this ante), then one
+        // of its kind; those the boss keeps selected first, so which of two alike it keeps makes
+        // no difference
+        let forced = run.forced_cards();
+        let places: Vec<usize> = forced.iter().copied().chain((0..run.hand.len()).filter(|p| !forced.contains(p))).collect();
+        let bare = |c: &Card| Card { debuff: false, face_down: false, ..*c };
+        for itself in [true, false] {
+            for &p in &places {
+                let h = &run.hand[p];
+                if hand_idx[p].is_none()
+                    && let Some(i) = (0..deck.len()).find(|&i| !in_hand[i] && if itself { bare(&deck[i]) == bare(h) } else { deck[i].same_kind(h) })
+                {
+                    in_hand[i] = true;
+                    hand_idx[p] = Some(i);
+                }
             }
-            hand_idx.push(i);
         }
         let round_order = crate::model::fixed_order(&run.hand);
         let down_draws = match &spec.start.hidden {
@@ -8324,7 +8463,7 @@ fn use_on(ctx: &Ctx, live: &Spec, held: &crate::save::ItemCard, places: &[usize]
     if (1..places.len()).any(|k| places[..k].contains(&places[k])) {
         return None;
     }
-    // (of cards alike the first, as the use finds them, `play::twins`: one deck, whichever is named)
+    // (of cards alike the first: one deck, whichever is named)
     let mut v: Vec<usize> = vec![];
     for &p in places {
         let i = at.hand_idx.get(p).copied().flatten()?;
@@ -8479,7 +8618,7 @@ fn tarot_values(
     // Spectral cards (card.lua Card:use_consumeable), each simulated by what it changes.
     let spectral_value = |t: &crate::data::Center, sims: usize| -> TarotValue {
         let tv = |p: f64, reach: f64, note: String, simulated: bool, deck: Option<Vec<Card>>, gain: f64| TarotValue {
-            use_effect: None, target: None, targets: None, targets_later: false, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral: true, deck, key: t.key.clone(), name: t.name.clone(), p_win: p, note, simulated,
+            use_effect: None, offered: None, target: None, targets: None, targets_later: false, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral: true, deck, key: t.key.clone(), name: t.name.clone(), p_win: p, note, simulated,
             per_shop: if t.hidden { 0.0 } else { spectral_per_shop }, reach, reach_now, money_gain: gain,
         };
         let mut rng = crate::engine::Rng::new(ctx.opts.seed ^ 0x5bec ^ t.order as u64);
@@ -8691,7 +8830,7 @@ fn tarot_values(
                     p += pp / picks.len() as f64;
                     r += rr / picks.len() as f64;
                 }
-                let note = if t.key == "c_ankh" { "copies a random joker, destroys the others" } else { "Polychrome on a random joker, destroys the others" };
+                let note = if t.key == "c_ankh" { "copies a random joker, destroys the others · By Ante 8 not modelled" } else { "Polychrome on a random joker, destroys the others · By Ante 8 not modelled" };
                 tv(p, r, note.into(), true, None, 0.0)
             }
             "c_ectoplasm" => tv(now, reach_now, "Negative on a random joker, −1 hand size (not valued)".into(), false, None, 0.0),
@@ -8725,7 +8864,6 @@ fn tarot_values(
                     None => "no free joker slot".into(),
                 },
                 "c_judgement" => "creates a random joker".into(),
-                "c_high_priestess" => "creates 2 random planets".into(),
                 "c_emperor" => EMPEROR_NOTE.into(),
                 "c_fool" => "copies the last tarot or planet used".into(),
                 "c_wheel_of_fortune" => "1 in 4: a random joker gets Foil/Holo/Polychrome".into(),
@@ -8745,14 +8883,14 @@ fn tarot_values(
                         let p = expected_best(ctx, pool, round, now, 1, 1.0, f64::INFINITY, per_rarity, &mut rng).max(now);
                         (p, reach, true)
                     };
-                    return TarotValue { use_effect: None, target: None, targets: None, targets_later: false, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral: false, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: p, note, simulated, per_shop, reach, reach_now, money_gain: 0.0 };
+                    return TarotValue { use_effect: None, offered: None, target: None, targets: None, targets_later: false, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral: false, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: p, note, simulated, per_shop, reach, reach_now, money_gain: 0.0 };
                 }
                 "c_wheel_of_fortune" => {
                     // card.lua: 1 in 4 hits a random joker without an edition; the edition is
                     // poll_edition(guaranteed, no negative): Polychrome 15%, Holo 35%, Foil 50%.
                     let plain: Vec<usize> = ctx.base.jokers.iter().enumerate().filter(|(_, j)| j.edition.is_none()).map(|(i, _)| i).collect();
                     if plain.is_empty() {
-                        return TarotValue { use_effect: None, target: None, targets: None, targets_later: false, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral: false, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: now, note: "no joker without an edition to hit".into(), simulated: true, per_shop, reach: reach_now, reach_now, money_gain: 0.0 };
+                        return TarotValue { use_effect: None, offered: None, target: None, targets: None, targets_later: false, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral: false, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: now, note: "no joker without an edition to hit".into(), simulated: true, per_shop, reach: reach_now, reach_now, money_gain: 0.0 };
                     }
                     let hit = (run.probability_normal / 4.0).min(1.0);
                     let (mut p, mut r) = (0.0, 0.0);
@@ -8770,12 +8908,17 @@ fn tarot_values(
                     let p = (1.0 - hit) * now + hit * p / k;
                     let reach = (1.0 - hit) * reach_now + hit * r / k;
                     let note = format!("{:.0}%: a random joker gets Foil/Holo/Polychrome", hit * 100.0);
-                    return TarotValue { use_effect: None, target: None, targets: None, targets_later: false, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral: false, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: p, note, simulated: true, per_shop, reach, reach_now, money_gain: 0.0 };
+                    return TarotValue { use_effect: None, offered: None, target: None, targets: None, targets_later: false, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral: false, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: p, note, simulated: true, per_shop, reach, reach_now, money_gain: 0.0 };
                 }
-                "c_high_priestess" if !planet_p.is_empty() => best_of_subsets(planet_p, 2).0.max(now),
+                "c_high_priestess" => {
+                    let held = run.consumables.iter().any(|c| c.key == t.key);
+                    let (p, note) = priestess(run, planet_p, now, held);
+                    let offered = held.then(|| priestess(run, planet_p, now, false));
+                    return TarotValue { use_effect: None, offered, target: None, targets: None, targets_later: false, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral: false, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: p, note, simulated: p != now, per_shop, reach: reach_now, reach_now, money_gain: 0.0 };
+                }
                 _ => now,
             };
-            TarotValue { use_effect: None, target: None, targets: None, targets_later: false, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral: false, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: p, note, simulated: p != now, per_shop, reach: reach_now, reach_now, money_gain: 0.0 }
+            TarotValue { use_effect: None, offered: None, target: None, targets: None, targets_later: false, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral: false, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: p, note, simulated: p != now, per_shop, reach: reach_now, reach_now, money_gain: 0.0 }
         }
     };
     // With no hand on screen, a card-targeting tarot is valued on hands you'd hold (random
@@ -8802,7 +8945,7 @@ fn tarot_values(
         let (outcomes, min, max) = consumable::card_outcomes(&t.key, &t.config)?;
         let spectral = t.set == "Spectral";
         let base = TarotValue {
-            use_effect: None, target: None, targets: None, targets_later: !real, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: now,
+            use_effect: None, offered: None, target: None, targets: None, targets_later: !real, kept: vec![], round: (0, 0, 0), long_mult: None, decks: vec![], spectral, deck: None, key: t.key.clone(), name: t.name.clone(), p_win: now,
             note: format!("needs {min} card{} in hand", if min > 1 { "s" } else { "" }), simulated: false,
             per_shop: if spectral { spectral_per_shop } else { per_shop }, reach: reach_now, reach_now, money_gain: 0.0,
         };
@@ -8833,7 +8976,16 @@ fn tarot_values(
             && !run.consumables.iter().any(|c| c.key == t.key)
             && !run.shop.as_ref().is_some_and(|s| s.other_cards.iter().any(|c| c.key == t.key));
         let price = UsePrice { keeps: real && !pack_only, ..UsePrice::default() };
-        let TargetRanking { sets: mut ranked, as_good: k, .. } = target_race_budget(lr, &outcomes, min, max, deck, &hand_cards, None, price, (budget.first, budget.cap), draws)?;
+        // (in the hand on screen, the cards the boss keeps selected are among them; not where one
+        // can't be: the game doesn't allow Aura on a card with an edition or one card's worth on
+        // two, and what a Stone card it would change becomes can't be told)
+        let must: Vec<usize> = if real { run.forced_cards().into_iter().filter_map(|i| hand_idx[i]).collect() } else { vec![] };
+        if must.len() > max || must.iter().any(|m| !hand_cards.contains(m)) {
+            let barred = must.len() > max || must.iter().any(|&m| !touches(&[m], draws) && outcomes.iter().any(|&(_, e)| !consumable::can_target(e, &deck[m])));
+            let why = if barred { "can't go on what the boss keeps selected" } else { "not modelled with the card the boss keeps selected" };
+            return Some(TarotValue { note: format!("{what}: {why}"), ..base });
+        }
+        let TargetRanking { sets: mut ranked, as_good: k, .. } = target_race_budget(lr, &outcomes, min, max, deck, &hand_cards, None, price, (budget.first, budget.cap), draws, &must)?;
         ranked.truncate(k);
         // the decks a set leaves, each with its chance (`decks_left`)
         let decks_of = |v: &[usize]| decks_left(&outcomes, deck, v, draws);
@@ -8901,7 +9053,7 @@ fn tarot_values(
         let price = UsePrice { keeps: false, ..UsePrice::default() };
         par_map(&hands_of(KEPT_HANDS, t.order as u64), |h| {
             let at: Vec<usize> = (0..deck.len()).filter(|&i| h[i]).collect();
-            let best = target_race_budget(lr, &[(1.0, effect)], min, max, deck, &at, None, price, (screen.first, screen.cap), &[]).and_then(|r| r.sets.into_iter().next()).unwrap_or_default();
+            let best = target_race_budget(lr, &[(1.0, effect)], min, max, deck, &at, None, price, (screen.first, screen.cap), &[], &[]).and_then(|r| r.sets.into_iter().next()).unwrap_or_default();
             crate::engine::consumable::apply(effect, deck, &best)
         })
     };
@@ -9296,7 +9448,7 @@ fn target_race_priced(
     avoid: Option<usize>,
     price: UsePrice,
 ) -> Option<TargetRanking> {
-    target_race_budget(lr, outcomes, min, max, deck, hand, avoid, price, (TARGET_FIRST, TARGET_MAX), &[])
+    target_race_budget(lr, outcomes, min, max, deck, hand, avoid, price, (TARGET_FIRST, TARGET_MAX), &[], &[])
 }
 
 /// A set of targets (deck indices) in one draw of the face-down cards (`draw`: each one's deck
@@ -9371,7 +9523,8 @@ fn targetable(effect: crate::engine::consumable::CardEffect, deck: &[Card], i: u
 /// in `hand` could be (`tarot_values`' `down_draws`; none: every card is the one it is): a set
 /// that holds one is played round by round on each of its draws in turn
 /// (`LongRun::deck_rounds`), and told apart and ordered by what's drawn, never by the
-/// card it really is (gap 25).
+/// card it really is (gap 25). `must`: the cards every set holds (those Cerulean Bell keeps
+/// selected, `RunState::forced_cards`).
 #[allow(clippy::too_many_arguments)]
 fn target_race_budget(
     lr: &value::LongRun,
@@ -9384,6 +9537,7 @@ fn target_race_budget(
     price: UsePrice,
     rounds: (usize, usize),
     draws: &[Vec<(usize, usize)>],
+    must: &[usize],
 ) -> Option<TargetRanking> {
     use crate::engine::consumable::CardEffect;
     let hand: Vec<usize> = hand.iter().copied().filter(|&i| outcomes.iter().all(|&(_, e)| targetable(e, deck, i, draws))).collect();
@@ -9397,7 +9551,7 @@ fn target_race_budget(
     distinct.dedup();
     let distinct = &distinct;
     let mut sets: Vec<Vec<usize>> = vec![vec![]];
-    for v in subsets(&hand, min, max) {
+    for v in subsets(&hand, min, max).into_iter().filter(|v| must.iter().all(|m| v.contains(m))) {
         if outcomes.iter().any(|&(_, e)| e == CardEffect::CopyLeftToRight) && v.len() == 2 {
             sets.push(vec![v[1], v[0]]);
         }
@@ -14716,10 +14870,10 @@ mod tests {
         // Cards worth less than skipping: one pick, the skip; a Mega pack's second pick given
         // up for the skip after the first, never two skips
         let worse = [0.9, 0.95, 0.97];
-        assert!((pack_value(&worse, 3, None, 1.1) - 1.1).abs() < 1e-12);
-        assert!((pack_value(&worse, 3, Some(1.0), 1.1) - 1.1).abs() < 1e-12);
-        assert!((pack_value(&[1.3, 0.9], 2, Some(1.2), 1.1) - 1.3 * 1.2).abs() < 1e-12);
-        assert!((pack_value(&[1.3, 1.3], 2, Some(1.0), 1.1) - 1.3 * 1.1).abs() < 1e-12);
+        assert!((pack_value(&worse, 3, None, None, 1.1) - 1.1).abs() < 1e-12);
+        assert!((pack_value(&worse, 3, None, Some(1.0), 1.1) - 1.1).abs() < 1e-12);
+        assert!((pack_value(&[1.3, 0.9], 2, None, Some(1.2), 1.1) - 1.3 * 1.2).abs() < 1e-12);
+        assert!((pack_value(&[1.3, 1.3], 2, None, Some(1.0), 1.1) - 1.3 * 1.1).abs() < 1e-12);
     }
 
     #[test]
@@ -16210,9 +16364,10 @@ mod tests {
             assert!(events || table || said || in_round.contains(&c.key.as_str()), "{} grows but isn't projected or labelled", c.key);
             assert!(!(said && (events || table)), "{} is projected and labelled as not", c.key);
         }
+        assert_eq!(["j_to_the_moon", "j_egg"].map(|k| joker_note(k, true, true) == joker_note(k, true, false)), [false, true], "Green Deck pays no interest");
         // one a play adds to, where the long run doesn't carry the plays: labelled
         for k in crate::engine::GROWS_BY_PLAYS {
-            assert!(joker_note(k, false).is_some_and(|n| n.contains("not modelled")) && joker_note(k, true).is_none(), "{k}");
+            assert!(joker_note(k, false, false).is_some_and(|n| n.contains("not modelled")) && joker_note(k, true, false).is_none(), "{k}");
         }
     }
 
@@ -16352,7 +16507,7 @@ mod tests {
             h.stand = vec![hand[2]];
             let start = RoundStart { hand: hand.clone(), deck, hand_size: 14, hands: 4, discards: 3, target: 5000.0, hidden: Some(std::sync::Arc::new(h)), ..Default::default() };
             let used = RoundStart { changes: vec![(CardEffect::Copies(2), vec![2])], ..start.clone() };
-            (play::moves_of(&start, &b, 42), play::moves_of(&used, &b, 42), play::move_hand(&used, &b).len())
+            (play::moves_of(&start, &b, 42, &[]), play::moves_of(&used, &b, 42, &[]), play::move_hand(&used, &b).len())
         };
         let (plain, used, n) = moves("9S");
         assert_eq!(n, 16);
@@ -17317,8 +17472,8 @@ mod tests {
     #[test]
     fn the_judge_tells_two_alike_cards_apart_by_their_places() {
         // Two K♠ in hand, one made Steel (Baron): playing the other keeps it, playing it gives it
-        // away. The use finds a K♠ by what it is, the first; the move after it still plays the
-        // card at its place. So naming either gives the same two moves, and they differ.
+        // away. The use goes on the one named (`sim::Use::apply_on`), so naming either gives the
+        // same two moves, and they differ.
         let hand = Card::parse_list("KS KS QC 9C 7S 5H 4D 2C").unwrap();
         let pile = crate::bench::standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.rank == c.rank && h.suit == c.suit)).collect();
         let mut r = held_in_a_small_blind(&["j_baron"], hand, pile, ("c_chariot", "The Chariot"));
@@ -17326,9 +17481,8 @@ mod tests {
         let j = judged_moves(&r, &["play 1 [The Chariot] on 0", "play 0 [The Chariot] on 1", "play 0 [The Chariot] on 0", "play 1 [The Chariot] on 1"]);
         assert_eq!((j[1], j[2]), (Some((0.0, 0.0)), j[3]), "{j:?}");
         assert!(j[2].is_some_and(|(d, _)| d < 0.0), "the Steel King played: {j:?}");
-        // The first played this ante (The Pillar's mark): the use tells the two apart and changes
-        // the one the pick doesn't name (`play::twins`), so the analysis' own cards named are still
-        // the move it simulated
+        // The first played this ante (The Pillar's mark), which tells the two apart: the analysis'
+        // own cards named are still the move it simulated
         r.hand[0].played_this_ante = true;
         let t = analyze(&r, GameData::bundled(), None, &quick()).tarots.into_iter().find(|t| t.key == "c_chariot").unwrap();
         let on = format!(" on {}", t.targets.unwrap_or_else(|| panic!("no cards named: {}", t.note)).places[0]);
@@ -18190,10 +18344,10 @@ mod tests {
         let drawn: Vec<f64> = a.tarots.iter().filter(|t| t.spectral && !["c_soul", "c_black_hole"].contains(&t.key.as_str())).map(|t| t.long_mult.unwrap()).collect();
         assert_eq!(drawn.len(), 16);
         let pack = a.options.iter().find(|o| o.kind == "pack").expect("the Spectral pack");
-        let want = pack_value(&drawn, 2, None, 1.0);
+        let want = pack_value(&drawn, 2, None, None, 1.0);
         assert!((pack.long_mult.unwrap() - want).abs() < 1e-9, "{:?} against {want}", pack.long_mult);
         let with_soul: Vec<f64> = drawn.iter().copied().chain([long("c_soul"), long("c_black_hole")]).collect();
-        assert!(pack_value(&with_soul, 2, None, 1.0) > want + 0.01, "The Soul ×{:.2} would show", long("c_soul"));
+        assert!(pack_value(&with_soul, 2, None, None, 1.0) > want + 0.01, "The Soul ×{:.2} would show", long("c_soul"));
         // its chance this ante and its strength at the next, of the same cards
         let of = |f: &dyn Fn(&TarotValue) -> f64| best_of_subsets(&a.tarots.iter().filter(|t| t.in_pack_pool(data, true)).map(f).collect::<Vec<_>>(), 2).0;
         let now = a.rounds[a.options_round].p_win;
@@ -18208,7 +18362,7 @@ mod tests {
         let a = analyze(&r, data, None, &quick());
         let drawn: Vec<f64> = a.tarots.iter().filter(|t| t.in_pack_pool(data, true)).map(|t| t.long_mult.unwrap()).collect();
         let s = a.blinds[0].skip.as_ref().expect("skip or play");
-        assert!((s.skip_long - pack_value(&drawn, 2, None, 1.0).powi(2)).abs() < 1e-6, "{} against {}", s.skip_long, pack_value(&drawn, 2, None, 1.0).powi(2));
+        assert!((s.skip_long - pack_value(&drawn, 2, None, None, 1.0).powi(2)).abs() < 1e-6, "{} against {}", s.skip_long, pack_value(&drawn, 2, None, None, 1.0).powi(2));
     }
 
     #[test]
@@ -18437,6 +18591,272 @@ mod tests {
         assert!(own.starts_with("creates 1 random tarot") && !own.contains("tarots"), "{own}");
     }
 
+    /// `run` with few jokers left for the shops to offer: quicker, for what doesn't read them
+    fn few_jokers(mut run: RunState) -> RunState {
+        run.banned_keys = GameData::bundled().jokers().filter(|c| !matches!(c.key.as_str(), "j_sly" | "j_duo" | "j_half")).map(|c| c.key.clone()).collect();
+        run
+    }
+
+    /// The High Priestess makes as many planets as there's room for (`cards_made`), and what she's
+    /// worth goes by it: on Nebula Deck's one slot, one
+    #[test]
+    fn the_high_priestess_makes_the_planets_there_is_room_for() {
+        let data = GameData::bundled();
+        let analysis = |slots: i64, held: &[&str], last: Option<&str>| {
+            let mut r = few_jokers(shop_run(&[("j_joker", None, None)], &[]));
+            r.last_tarot_planet = last.map(String::from);
+            r.consumable_slots = slots;
+            r.consumables = held.iter().map(|k| test_item(data, k, 0)).collect();
+            r.shop.as_mut().unwrap().other_cards = vec![test_item(data, "c_high_priestess", 3)];
+            analyze(&r, data, None, &quick())
+        };
+        let read = |a: &Analysis, label: &str| { let o = option(a, label); (o.note.clone(), o.p_win) };
+        let at = |slots: i64, held: &[&str]| read(&analysis(slots, held, None), "The High Priestess");
+        let [two, one, none] = [at(2, &[]), at(1, &[]), at(1, &["c_hermit"])];
+        assert!(two.0.starts_with("creates 2 random planets") && one.0.starts_with("creates 1 random planet") && !one.0.contains("planets"), "{two:?} {one:?}");
+        assert!(none.0.starts_with("creates no planet: no free consumable slot"), "{none:?}");
+        assert!(two.1 > one.1 && one.1 > none.1, "{two:?} {one:?} {none:?}");
+        assert!(two.0.ends_with("By Ante 8 not modelled"), "{two:?}");
+        // one you hold leaves its own slot, the shop's beside it doesn't; so does a Fool that would copy her
+        for (held, last, label) in [("c_high_priestess", None, "The High Priestess (you have it)"), ("c_fool", Some("c_high_priestess"), "The Fool (you have it)")] {
+            let a = analysis(2, &[held], last);
+            assert_eq!((read(&a, label).1, read(&a, "The High Priestess")), (two.1, one.clone()), "{held}");
+            assert!(read(&a, label).0.ends_with("By Ante 8 not modelled"), "{held}: {:?}", read(&a, label));
+        }
+    }
+
+    /// card.lua `Card:open`: with Telescope the first card of every Celestial Pack is the planet of
+    /// the hand you played most, of those as often the first of `G.handlist`
+    #[test]
+    fn telescope_puts_your_most_played_hands_planet_in_every_celestial_pack() {
+        use crate::engine::HandType::{Flush, FlushFive, HighCard, Pair};
+        let data = GameData::bundled();
+        let mut r = few_jokers(shop_run(&[("j_droll", None, None), ("j_crafty", None, None)], &[]));
+        let board = |played: &[(crate::engine::HandType, i64)]| {
+            let mut b = Board::from_run(&r, data);
+            for &(h, n) in played {
+                b.levels[h as usize].played = n;
+            }
+            b
+        };
+        let (pairs, tied, unplayed) = (board(&[(Pair, 5), (HighCard, 2)]), board(&[(HighCard, 3), (Pair, 3), (Flush, 3)]), board(&[]));
+        // without the voucher: 3 of the 9 on offer
+        assert_eq!(telescope_hand(&r, &pairs), None);
+        assert!((celestial_share(&r, data, &pairs, Some(Pair), 3) - 3.0 / 9.0).abs() < 1e-12);
+        r.vouchers = vec!["v_telescope".into()];
+        assert_eq!([&pairs, &tied, &unplayed].map(|b| telescope_hand(&r, b)), [Some(Pair), Some(Flush), None]);
+        assert_eq!(celestial_share(&r, data, &pairs, Some(Pair), 3), 1.0);
+        // another hand's: the two cards left, of the 8 left
+        assert!((celestial_share(&r, data, &pairs, Some(Flush), 3) - 2.0 / 8.0).abs() < 1e-12);
+        assert_eq!(celestial_share(&r, data, &pairs, Some(FlushFive), 5), 0.0, "not on offer until it's played");
+        assert!((celestial_share(&r, data, &unplayed, Some(Pair), 3) - 3.0 / 9.0).abs() < 1e-12);
+
+        // the best of the packs that hold the first value: max(1, 2) and max(1, 3)
+        assert_eq!(best_with(&[1.0, 2.0, 3.0], 2, Some(0)).0, 2.5);
+        assert!((pack_value(&[1.5, 1.0, 1.0], 1, Some(0), None, 1.0) - 1.5).abs() < 1e-12);
+        // (a sure card that's no better than the others adds nothing: over all of them, the plain pack)
+        let vals = [1.0, 1.4, 1.1, 2.0, 1.3];
+        let each = (0..5).map(|s| best_with(&vals, 3, Some(s)).0).sum::<f64>() / 5.0;
+        assert!((each - best_of_subsets(&vals, 3).0).abs() < 1e-12);
+
+        // and the shop's pack counts it: the best planet of this board's now, High Card's, played
+        // most, the pack is worth more now, and its worth at the next boss and by Ante 8 moves too
+        r.hand_levels.insert("High Card".into(), crate::save::HandLevel { level: 1, chips: 5.0, mult: 1.0, s_chips: 5.0, s_mult: 1.0, l_chips: 10.0, l_mult: 1.0, played: 5, played_this_round: 0, visible: true });
+        r.shop.as_mut().unwrap().boosters = vec![crate::save::ItemCard { set: "Booster".into(), ..test_item(data, "p_celestial_normal_1", 4) }];
+        let pack = |vouchers: &[&str]| {
+            let mut r = r.clone();
+            r.vouchers = vouchers.iter().map(|v| v.to_string()).collect();
+            let a = analyze(&r, data, None, &quick());
+            let o = a.options.iter().find(|o| o.kind == "pack").unwrap();
+            assert!(o.note.starts_with("best is usually Pluto"), "{}", o.note);
+            (o.p_win, o.next_strength.unwrap(), o.long_mult.unwrap())
+        };
+        let (with, without) = (pack(&["v_telescope"]), pack(&[]));
+        assert!(with.0 > without.0 && with.1 != without.1 && with.2 != without.2, "{with:?} {without:?}");
+    }
+
+    /// What the run's deck leaves out is said by the rule, wherever it comes from, and a plain Red
+    /// Deck run says nothing
+    #[test]
+    fn the_deck_notes_go_by_what_the_run_holds() {
+        let mut r = few_jokers(shop_run(&[("j_joker", None, None)], &[]));
+        assert!(deck_notes(&r).is_empty());
+        let json = serde_json::to_value(analyze(&r, GameData::bundled(), None, &quick())).unwrap();
+        assert!(json.get("deck_notes").is_none());
+        r.no_interest = true;
+        r.vouchers = vec!["v_planet_merchant".into()];
+        r.consumables = vec![test_item(GameData::bundled(), "c_fool", 0)];
+        let notes = deck_notes(&r);
+        assert!(["Green Deck", "The Fool", "Planet Merchant: the extra Tarots", "Planet Merchant: what levelling your hand costs"].iter().all(|w| notes.iter().any(|n| n.contains(w))) && notes.len() == 4, "{notes:?}");
+        // four slots of your own are fewer than eternals are priced for; Antimatter's fifth isn't, a Negative's is
+        let eternal = |deck: &str, slots, edition| {
+            let mut r = shop_run(&[("j_joker", edition, None)], &[]);
+            (r.deck, r.joker_slots) = (deck.into(), slots);
+            deck_notes(&r).iter().any(|n| n.contains("Eternal Joker's By Ante 8 is probably too high"))
+        };
+        assert_eq!([eternal("Black Deck", 6, None), eternal("Painted Deck", 4, None), eternal("Painted Deck", 5, None), eternal("Painted Deck", 5, Some(Edition::Negative))], [false, true, false, true]);
+        // the last boss's Double Tag comes too late to skip for
+        r = shop_run(&[("j_joker", None, None)], &[]);
+        r.deck = "Anaglyph Deck".into();
+        assert_eq!(deck_notes(&r).len(), 1);
+        r.ante = r.win_ante;
+        assert!(deck_notes(&r).is_empty());
+    }
+
+    /// A Fool you hold leaves its own slot for the copy (card.lua `Card:can_use_consumeable`), one in
+    /// the shop needs a free one
+    #[test]
+    fn a_held_fool_needs_no_free_slot() {
+        let data = GameData::bundled();
+        let mut r = few_jokers(shop_run(&[("j_joker", None, None)], &[]));
+        r.last_tarot_planet = Some("c_hermit".into());
+        r.consumables = vec![test_item(data, "c_fool", 0), test_item(data, "c_fool", 0)];
+        r.shop.as_mut().unwrap().other_cards = vec![test_item(data, "c_fool", 3)];
+        let a = analyze(&r, data, None, &quick());
+        assert!(option(&a, "The Fool").note.contains("sell a consumable first"), "{}", option(&a, "The Fool").note);
+        let held = &option(&a, "The Fool (you have it)").note;
+        assert!(held.starts_with("copies The Hermit") && !held.contains("sell"), "{held}");
+    }
+
+    /// Cerulean Bell keeps one card selected (blind.lua `Blind:drawn_to_hand`): it's in every move Best
+    /// play lists, in every set of cards a tarot can go on, and in every move judged, until the boss
+    /// is disabled
+    #[test]
+    fn every_best_play_move_takes_ceruleans_card() {
+        let mut r = blind_run(&[("j_joker", None, None)], "AS AH KS KH 9C 7D 4H 2C", "", ("c_strength", "Strength", "Tarot"), 900.0);
+        r.current_blind.as_mut().unwrap().key = "bl_final_bell".into();
+        r.forced_selection = vec![7];
+        let judge = vec!["play 0,1,7 []".to_string(), "play 0,1 []".to_string()];
+        let opts = Options { quick: true, judge, judge_rounds: 8, ..quick() };
+        let a = analyze(&r, GameData::bundled(), None, &opts);
+        let bp = a.best_play.unwrap();
+        assert!(bp.indices.contains(&7) && bp.alternatives.len() > 1, "{:?}", bp.indices);
+        for o in &bp.alternatives {
+            assert!(o.indices.contains(&7) && o.use_targets.as_ref().is_none_or(|t| t.places.contains(&7)), "{} {:?} {:?}", o.action, o.indices, o.use_targets);
+        }
+        let (deck, hand) = (r.full_deck(), (0..8).collect::<Vec<_>>());
+        let glass = [(1.0, crate::engine::consumable::CardEffect::Enhance(crate::model::Enhancement::Glass))];
+        let sets = |must: &[usize]| with_long_run(&r, |lr| target_race_budget(lr, &glass, 1, 2, &deck, &hand, None, UsePrice::default(), (8, 16), &[], must)).unwrap().sets;
+        assert!(sets(&[3]).iter().all(|v| v.is_empty() || v.contains(&3)) && sets(&[3]).len() > 1);
+        assert!(sets(&[]).iter().any(|v| !v.is_empty() && !v.contains(&3)));
+        assert!(bp.judged[0].1.is_some() && bp.judged[1].1.is_none(), "{:?}", bp.judged);
+        assert!(a.rounds.iter().any(|x| x.unmodelled.as_deref().is_some_and(|u| u.contains("Every move in Best play holds it"))));
+        r.current_blind.as_mut().unwrap().disabled = true;
+        assert!(r.forced_cards().is_empty());
+        let bp = analyze(&r, GameData::bundled(), None, &opts).best_play.unwrap();
+        assert!(bp.judged[1].1.is_some() && bp.alternatives.iter().any(|o| !o.indices.contains(&7)), "{:?}", bp.judged);
+    }
+
+    /// Two cards alike but for bonus chips (Hiker) or for having been played this ante, in any
+    /// blind: a consumable is valued on the very card it names (`HandInDeck::new`), whichever of
+    /// the two comes first in your hand, and with the like one still in the draw pile
+    #[test]
+    fn a_consumable_is_valued_on_the_card_it_names_not_on_one_like_it() {
+        let king = Card::parse_list("KS").unwrap()[0];
+        let mut wrong = vec![];
+        for other in [Card { perma_bonus: 30.0, ..king }, Card { played_this_ante: true, ..king }] {
+            for (kings, below) in [(vec![king, other], None), (vec![other, king], None), (vec![king], Some(other)), (vec![other], Some(king))] {
+                let hand: Vec<Card> = kings.iter().copied().chain(Card::parse_list("QC 9C 7S 5H 4D 2C").unwrap()).collect();
+                let pile = crate::bench::standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.rank == c.rank && h.suit == c.suit)).chain(below).collect();
+                let mut r = held_in_a_small_blind(&["j_baron"], hand, pile, ("c_chariot", "The Chariot"));
+                r.current_blind.as_mut().unwrap().target = 300.0;
+                let a = analyze(&r, GameData::bundled(), None, &Options { quick: true, ..quick() });
+                let t = a.tarots.iter().find(|t| t.key == "c_chariot").unwrap();
+                let on = t.targets.as_ref().unwrap_or_else(|| panic!("no cards named: {}", t.note)).places[0];
+                assert!(on < kings.len(), "not on a King: {on}");
+                let valued = fresh_deck_of(&r)[t.target.as_ref().unwrap().1[0]];
+                if valued != r.hand[on] {
+                    wrong.push((kings.clone(), below, on, valued));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{} of 8 valued on the other King: {wrong:?}", wrong.len());
+    }
+
+    /// `hand` at Cerulean Bell, the card at `kept` the one it keeps, `held` your consumable
+    fn at_cerulean_bell(jokers: &[&str], hand: &str, held: (&str, &str), kept: usize) -> RunState {
+        let hand = Card::parse_list(hand).unwrap();
+        let pile = crate::bench::standard_deck().into_iter().filter(|c| !hand.iter().any(|h| h.rank == c.rank && h.suit == c.suit)).collect();
+        let mut r = held_in_a_small_blind(jokers, hand, pile, held);
+        r.current_blind.as_mut().unwrap().key = "bl_final_bell".into();
+        r.forced_selection = vec![kept];
+        r
+    }
+
+    /// Death used first at Cerulean Bell goes on the card it keeps, and copying it (Baron's Steel
+    /// King) makes a second one, so the move after takes both (common_events.lua `copy_card`)
+    #[test]
+    fn deaths_copy_of_ceruleans_card_is_in_the_move_after() {
+        let death = at_cerulean_bell(&["j_baron"], "KS:steel QH QC 9C 7S 5H 4D 2C", ("c_death", "Death"), 0);
+        let bp = analyze(&death, GameData::bundled(), None, &Options { quick: true, ..quick() }).best_play.unwrap();
+        let uses: Vec<&PlayOption> = bp.alternatives.iter().filter(|o| o.use_first.is_some()).collect();
+        assert!(!uses.is_empty(), "{bp:?}");
+        for o in uses {
+            let on = &o.use_targets.as_ref().unwrap().places;
+            assert!(on.len() == 2 && on[1] == 0 && on.iter().all(|i| o.indices.contains(i)), "Death on {on:?}, then {:?}", o.indices);
+        }
+        // with two kept (that copy made), one that goes on a single card can't be used
+        let mut two = death.clone();
+        two.hand[7] = two.hand[0];
+        two.forced_selection = vec![0, 7];
+        two.consumables = vec![test_item(GameData::bundled(), "c_justice", 0)];
+        let a = analyze(&two, GameData::bundled(), None, &Options { quick: true, ..quick() });
+        assert!(a.tarots.iter().any(|t| t.key == "c_justice" && t.note.contains("can't go on what the boss keeps selected")));
+        assert_eq!(two.forced_cards(), [0, 7]);
+        // three marked: Cryptid's copies, after the card itself (cardarea.lua `CardArea:update`)
+        two.forced_selection = vec![0, 6, 7];
+        assert_eq!(two.forced_cards(), [0]);
+    }
+
+    /// A Stone card Cerulean Bell keeps: what Justice would turn it into can't be told, so it's not
+    /// valued. With an edition Aura can't go on it (card.lua `Card:can_use_consumeable`)
+    #[test]
+    fn a_consumable_that_cant_go_on_ceruleans_card_says_so() {
+        let mut r = at_cerulean_bell(&["j_joker"], "AS AH KS KH 9C 7D 4H 2C", ("c_justice", "Justice"), 7);
+        r.hand[7].enhancement = Some(crate::model::Enhancement::Stone);
+        r.hand[7].edition = Some(Edition::Foil);
+        r.consumables.push(test_spectral(GameData::bundled(), "c_aura", 0));
+        let a = analyze(&r, GameData::bundled(), None, &Options { quick: true, ..quick() });
+        let note = |key: &str| &a.tarots.iter().find(|t| t.key == key).unwrap().note;
+        assert!(note("c_justice").contains("not modelled with the card the boss keeps selected"), "{}", note("c_justice"));
+        assert!(note("c_aura").contains("can't go on what the boss keeps selected"), "{}", note("c_aura"));
+    }
+
+    /// Of two alike cards, which one Cerulean Bell keeps changes only the places named: the
+    /// consumable used first goes on that one (`sim::Use::apply_on`), and the move after it plays
+    /// the card it became, not the one like it still in your hand
+    #[test]
+    fn which_of_two_alike_cards_cerulean_keeps_changes_only_the_places() {
+        let last_hand = |held: (&str, &str), kept: usize| {
+            let mut r = at_cerulean_bell(&["j_joker"], "3S 3S KH:mult KC 9C 7D 5H 2C", held, kept);
+            (r.hands_left, r.discards_left) = (1, 0);
+            r
+        };
+        for (held, made) in [(("c_empress", "The Empress"), "3♠ [mult]"), (("c_death", "Death"), "K♥ [mult]")] {
+            let picks = [0, 1].map(|kept| {
+                let r = last_hand(held, kept);
+                let bp = analyze(&r, GameData::bundled(), None, &Options { quick: true, ..quick() }).best_play.unwrap();
+                let used: Vec<&PlayOption> = bp.alternatives.iter().filter(|o| o.use_first.is_some()).collect();
+                assert!(bp.use_first.is_some() || !used.is_empty(), "{held:?} {bp:?}");
+                for o in used {
+                    let at = o.indices.iter().position(|&i| i == kept).unwrap_or_else(|| panic!("{kept} not in {:?}", o.indices));
+                    assert_eq!(o.cards[at], made, "{held:?} on {:?}: {:?} {:?}", o.use_targets, o.cards, o.indices);
+                }
+                (bp.use_first.clone(), bp.cards.clone(), bp.score, bp.p_win, bp.alternatives.iter().map(|o| (o.cards.clone(), o.score)).collect::<Vec<_>>())
+            });
+            assert_eq!(picks[0], picks[1], "{held:?}");
+        }
+        // The Hanged Man destroys it: the other stays, free, and the move after needn't hold it
+        let hang = |kept: usize| {
+            let j = |pos: &str| format!("play {pos} [The Hanged Man] on {kept},7");
+            let other = 1 - kept;
+            judged_moves(&last_hand(("c_hanged_man", "The Hanged Man"), kept), &[&j("2,3"), &j(&format!("{other},2,3")), &j(&format!("{kept},2,3"))])
+        };
+        let (a, b) = (hang(0), hang(1));
+        assert!(a[0].is_some() && a[1].is_some() && a[2].is_none(), "{a:?}");
+        assert_eq!(a, b);
+    }
+
     /// Every spectral that acts on your whole hand needs two cards in it (card.lua
     /// `Card:can_use_consumeable`): with one the game doesn't let you use it, so it's worth nothing now
     #[test]
@@ -18461,7 +18881,7 @@ mod tests {
         assert!(at("AS KC").iter().all(|t| t.0 && !t.1 && !t.2));
     }
 
-    /// A held Negative Emperor's own slot is there until its tarots are made (`emperor_makes`): with
+    /// A held Negative Emperor's own slot is there until its tarots are made (`cards_made`): with
     /// every slot full it makes one, as a plain one does
     #[test]
     fn a_held_negative_emperor_makes_one_in_its_own_slot() {
@@ -18470,7 +18890,7 @@ mod tests {
         r.consumables = ["c_emperor", "c_hermit", "c_mercury"].iter().map(|k| test_item(data, k, 0)).collect();
         r.consumables[0].edition = Some(Edition::Negative);
         r.consumable_slots = 3;
-        assert_eq!((emperor_makes(&r, true), emperor_makes(&r, false)), (1, 0));
+        assert_eq!((cards_made(&r, true), cards_made(&r, false)), (1, 0));
     }
 
     #[test]

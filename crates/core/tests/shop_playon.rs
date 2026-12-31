@@ -1177,6 +1177,50 @@ fn test_judge_dealt(jokers: &[(&str, Option<&str>, i64)], consumables: &[&str], 
     Judge::of_run("test", serde_json::from_value(v).unwrap(), 10).map_err(|e| e.0).unwrap()
 }
 
+/// With Telescope, the hand whose planet comes first in a Celestial pack: of the hands you can see
+/// the most played, the first of equals as the game lists them (card.lua `Card:open`); none played,
+/// none
+fn telescope(run: &save::RunState) -> Option<String> {
+    let played = |h: &str| run.hand_levels.get(h).filter(|l| l.visible).map_or(0, |l| l.played);
+    let most = balatro_advisor::engine::HandType::ALL.iter().map(|h| h.name()).fold(None, |best: Option<&str>, h| if played(h) > best.map_or(0, played) { Some(h) } else { best });
+    most.filter(|_| run.vouchers.iter().any(|v| v == "v_telescope")).map(str::to_string)
+}
+
+/// The planets of a Celestial pack of `n`, by the hands they level: Telescope's (`telescope`) and
+/// then different ones of `hands`, each as likely
+fn celestial(run: &save::RunState, mut hands: Vec<String>, n: usize, s: &mut Stream) -> Vec<String> {
+    let mut shown: Vec<String> = telescope(run).and_then(|f| hands.iter().position(|h| *h == f)).map(|i| hands.remove(i)).into_iter().collect();
+    while shown.len() < n && !hands.is_empty() {
+        shown.push(hands.remove(s.below(hands.len())));
+    }
+    shown
+}
+
+/// Telescope's rule is the judge's own, not read from the advice it judges
+#[test]
+fn a_celestial_pack_starts_with_telescopes_planet() {
+    let mut run = test_judge(&[("j_joker", None, 0)], &[], 5).run;
+    let level = run.hand_levels["Pair"].clone();
+    for (h, played, visible) in [("High Card", 2, true), ("Pair", 5, true), ("Flush", 5, true), ("Flush Five", 9, false)] {
+        let mut l = level.clone();
+        (l.played, l.visible) = (played, visible);
+        run.hand_levels.insert(h.into(), l);
+    }
+    assert_eq!(telescope(&run), None, "no Telescope");
+    let hands: Vec<String> = ["High Card", "Pair", "Flush", "Straight"].map(str::to_string).into();
+    assert!((0..20).any(|seed| celestial(&run, hands.clone(), 3, &mut Stream::new(seed))[0] != "Flush"));
+    run.vouchers.push("v_telescope".into());
+    // (as played as Pair and listed before it: globals.lua `G.handlist`)
+    assert_eq!(telescope(&run).as_deref(), Some("Flush"));
+    for seed in 0..20 {
+        let shown = celestial(&run, hands.clone(), 3, &mut Stream::new(seed));
+        assert!(shown.len() == 3 && shown[0] == "Flush" && !shown[1..].contains(&shown[0]) && shown[1] != shown[2], "{shown:?}");
+    }
+    assert_eq!(celestial(&run, hands, 9, &mut Stream::new(1)).len(), 4);
+    run.hand_levels.values_mut().for_each(|l| l.played = 0);
+    assert_eq!(telescope(&run), None, "none played");
+}
+
 /// A full row has room only by a sale that frees a slot (`Board::slots_freed_by_sale`): not a
 /// Negative's, whose slot goes with it, nor a charged Invisible Joker's, whose copy takes it; and
 /// an option's own sale that frees none isn't followed by another nobody named
@@ -1334,7 +1378,7 @@ fn a_card_on_cards_is_used_only_where_one_is_worth_it() {
     let value = |key: &str, at: &[usize]| {
         advise::TarotValue {
             key: key.into(), name: key.into(), p_win: 0.5, note: String::new(), simulated: true, per_shop: 0.0, reach: 0.5, reach_now: 0.5, money_gain: 0.0,
-            deck: Some(on(key, at)), spectral: false, decks: vec![], long_mult: None, target: None, use_effect: None, round: (0, 0, 0), kept: vec![], targets_later: false,
+            deck: Some(on(key, at)), spectral: false, decks: vec![], long_mult: None, target: None, use_effect: None, offered: None, round: (0, 0, 0), kept: vec![], targets_later: false,
             targets: (!at.is_empty()).then(|| advise::Targets { places: vec![0; at.len()], cards: vec![String::new(); at.len()], ordered: false }),
         }
     };
@@ -2031,17 +2075,13 @@ impl Judge {
             }
         } else if let Some(r) = opt.strip_prefix("celestial:") {
             // a Celestial pack, `celestial:<planets>:<price>[:<picks>]`: `n` planets of the
-            // hands you can level, the best picked (a Mega pack: two)
+            // hands you can level (`celestial`), the best picked (a Mega pack: two)
             let parts: Vec<&str> = r.split(':').collect();
             let n = parts.first().and_then(|x| x.parse().ok()).unwrap_or(3usize);
             pay(b, opt, parts.get(1).and_then(|x| x.parse::<f64>().ok()).unwrap_or(4.0))?;
             let picks = parts.get(2).and_then(|x| x.parse().ok()).unwrap_or(1usize);
             let mut s = Stream::new(step_seed(0xce1, t, i));
-            let mut hands = planets.clone();
-            let mut shown = vec![];
-            for _ in 0..n.min(hands.len()) {
-                shown.push(hands.remove(s.below(hands.len())));
-            }
+            let mut shown = celestial(&j.run, planets.clone(), n, &mut s);
             for _ in 0..picks {
                 let now = j.aim(&b.js, &b.rest, false);
                 let mut pick: Option<(f64, Rest, usize)> = None;

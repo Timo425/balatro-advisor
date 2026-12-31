@@ -78,6 +78,8 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
     if !(run.screen.in_blind() && !run.hand.is_empty()) {
         return None;
     }
+    // the cards Cerulean Bell keeps selected, by their places in your hand: in every move
+    let forced = run.forced_cards();
     // your jokers as the analysis holds them (arranged as you'd arrange them: `analyze`), each
     // by its name and its place in your row
     let row = JokerRow { data, names: run.jokers.iter().map(|j| data.name(&j.key).to_string()).collect(), places: places.map_or_else(|| (0..run.jokers.len()).collect(), <[usize]>::to_vec), advised: advised.map(<[usize]>::to_vec), need: run.blind_in_play().map(|c| c.target - c.scored) };
@@ -284,10 +286,14 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             let indices = idx.iter().filter(|&&i| i < hand_order.len()).map(|&i| hand_order[i]).collect();
             PlayOption { spare_hands: spare, round_money: cash, action: action.into(), cards, indices, dig, hand: name, score, score_range: range, sure, p_win: p, mean_total: mean, use_targets: use_first.as_ref().and_then(|n| targets_of(n)), use_first, sell_first: None, sell_index: None, sell_key: None, planets, grown, deck_left: 0.0, tie: false, blind, then: None, arrange: arrange.0, arrange_indices: arrange.1, jokers: jokers.0, joker_indices: jokers.1 }
         };
+        // your hand's places as the analysis' order has them (`hand_order`)
+        let ordered = |places: &[usize]| -> Vec<usize> { places.iter().filter_map(|p| hand_order.iter().position(|h| h == p)).collect() };
+        // where a consumable used first goes, in that order: the cards it names (`Use::apply_on`)
+        let on_of = |name: &str| targets_of(name).map_or(vec![], |t| ordered(&t.places));
         // your hand's places after the consumable used first (one that destroys cards takes its
         // own away)
         let order_of = |use_first: Option<&str>, st: &RoundStart| -> Vec<usize> {
-            let gone = use_first.and_then(|n| uses.iter().find(|u| u.name == n)).map_or(vec![], |u| u.removed_from(&st.hand));
+            let gone = use_first.and_then(|n| uses.iter().find(|u| u.name == n)).map_or(vec![], |u| u.removed_from(&st.hand, &on_of(&u.name)));
             hand_order.iter().enumerate().filter(|(i, _)| !gone.contains(i)).map(|(_, &p)| p).collect()
         };
         // Exact ties are broken by the cards themselves as you see them (`tie_key`), so neither
@@ -345,7 +351,6 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
         // blind most moves are)
         let use_now = |used: &Option<String>| used.as_ref().and_then(|n| tarots.iter().find(|t| &t.name == n)).filter(|t| pays_now(t));
         type Cand = (sim::Move, Board, RoundStart, Vec<sim::Use>, Option<String>, Option<usize>);
-        let moves_of = |st: &RoundStart, b: &Board| moves_of(st, b, seed);
         let mut cands: Vec<Cand> = vec![];
         // the moves of the ways to start the screen below drops, never raced: the reference plays
         // them too (`Options::reference`), so what the screen loses is in the pick's gap
@@ -365,7 +370,12 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
                 if uses[..k].iter().any(|x| x.name == u.name) {
                     continue;
                 }
-                let Some((b2, s2)) = used_first(u, bb, start) else { continue };
+                // (one on cards you pick goes on the forced card too: its targets were chosen with
+                // it, `tarot_values`; a planet goes on none)
+                if targets_of(&u.name).is_some_and(|t| forced.iter().any(|i| !t.places.contains(i))) {
+                    continue;
+                }
+                let Some((b2, s2)) = used_first(u, bb, start, &on_of(&u.name)) else { continue };
                 let rest: Vec<sim::Use> = uses.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, x)| x.clone()).collect();
                 steps.push((Some(u.name.clone()), b2, s2, rest));
             }
@@ -413,7 +423,12 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             for ((used, b2, s2, rest), kept) in steps.into_iter().zip(keep) {
                 if kept || ctx.opts.reference {
                     let into = if kept { &mut cands } else { &mut dropped };
-                    into.extend(moves_of(&s2, &b2).into_iter().map(|m| (m, b2.clone(), s2.clone(), rest.clone(), used.clone(), sale)));
+                    // (their places in the hand this start leaves; none where the use destroyed one)
+                    let on = used.as_deref().and_then(|n| Some((uses.iter().find(|u| u.name == n)?, targets_of(n)?)));
+                    let forced = on.map_or(forced.clone(), |(u, t)| forced_after(&forced, &t.places, data, &u.key));
+                    let left = order_of(used.as_deref(), start);
+                    let forced: Vec<usize> = forced.iter().filter_map(|i| left.iter().position(|p| p == i)).collect();
+                    into.extend(moves_of(&s2, &b2, seed, &forced).into_iter().map(|m| (m, b2.clone(), s2.clone(), rest.clone(), used.clone(), sale)));
                 }
             }
         }
@@ -646,23 +661,25 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
                     None => (&bb, &start),
                 };
                 let u = judged_use(ctx, lr, tarots, name, places)?;
-                let (b2, s2) = used_first(&u, bb, start)?;
+                let on = ordered(places);
+                let (b2, s2) = used_first(&u, bb, start, &on)?;
                 // (the others held: this one's own use, on the cards this analysis chose, goes)
                 let at = uses.iter().position(|x| x.name == name);
                 let rest: Vec<sim::Use> = uses.iter().enumerate().filter(|(k, _)| Some(*k) != at).map(|(_, x)| x.clone()).collect();
                 // your cards by their places in the hand it leaves, then the cards it added, at its end
-                let gone = u.removed_from(&start.hand);
-                let twin = twins(&start.hand, &s2.hand, &gone, &places.iter().filter_map(|p| hand_order.iter().position(|h| h == p)).collect::<Vec<_>>());
+                let gone = u.removed_from(&start.hand, &on);
                 let left = start.hand.len() - gone.len();
                 let in_left = |p: &usize| -> Option<usize> {
-                    let i = twin(hand_order.iter().position(|h| h == p)?);
+                    let i = hand_order.iter().position(|h| h == p)?;
                     (!gone.contains(&i)).then(|| i - gone.iter().filter(|&&g| g < i).count())
                 };
                 let mut idx: Vec<usize> = pos.iter().map(in_left).collect::<Option<_>>()?;
                 idx.sort();
                 idx.extend(left..left + added);
                 let holds = move_hand(&s2, &b2).len();
-                let allowed = (1..=5).contains(&idx.len()) && idx.windows(2).all(|w| w[0] != w[1]) && left + added <= holds && (action == &"play" || action == &"discard" && s2.discards > 0);
+                // (the cards the boss keeps selected: among those it goes on, and in the move after)
+                let with_forced = forced.iter().all(|f| places.contains(f)) && forced_after(&forced, places, data, &u.key).iter().all(|f| in_left(f).is_none_or(|i| idx.contains(&i)));
+                let allowed = with_forced && (1..=5).contains(&idx.len()) && idx.windows(2).all(|w| w[0] != w[1]) && left + added <= holds && (action == &"play" || action == &"discard" && s2.discards > 0);
                 let m = if action == &"play" { sim::Move::Play(idx) } else { sim::Move::Discard(idx) };
                 return allowed.then_some((m, b2, s2, rest));
             }
@@ -672,7 +689,7 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
                 opts[c].action == *action && ix == *pos && opts[c].first_steps() == *first
             };
             let found: Vec<usize> = (0..cands.len()).filter(|&c| same(c)).collect();
-            let allowed = matches!(*action, "play" | "discard") && (1..=5).contains(&pos.len()) && pos.windows(2).all(|w| w[0] != w[1]) && (*action == "play" || start.discards > 0);
+            let allowed = matches!(*action, "play" | "discard") && (1..=5).contains(&pos.len()) && pos.windows(2).all(|w| w[0] != w[1]) && (*action == "play" || start.discards > 0) && forced.iter().all(|f| pos.contains(f));
             match (found.as_slice(), first.is_empty() && allowed) {
                 ([c], _) => Some((cands[*c].0.clone(), cands[*c].1.clone(), cands[*c].2.clone(), cands[*c].3.clone())),
                 ([], true) => {
@@ -815,14 +832,16 @@ pub(super) fn best_play(ctx: &Ctx, lr: &LongRun, spending: &Spending, tarots: &[
             let blind_hand = hand.iter().any(|c| c.face_down);
             // with a face-down card in hand, the play is picked over what they could be (the draws
             // the first simulated rounds meet, `sim::hidden_hands`), never on one draw: of every
-            // play (Best play's moves, `moves_of`), the
+            // play (Best play's moves, `moves_of`, and so where the boss keeps a card selected,
+            // face down or not), the
             // one that scores the most on average over them; an exact tie goes to the fewest
             // cards played, then the cards as you see them, as the look-ahead's `canon` breaks it
             // (`tie_key`)
             let mut plain: Option<String> = None;
-            let pick: Option<(Vec<usize>, Option<OverDraws>)> = if blind_hand {
-                let hands = sim::hidden_hands(&b, &start, ctx.opts.seed, SHOWN_DRAWS);
-                moves_of(&start, &b, ctx.opts.seed)
+            let forced: Vec<usize> = forced.iter().filter_map(|i| hand_order.iter().position(|p| p == i)).collect();
+            let pick: Option<(Vec<usize>, Option<OverDraws>)> = if blind_hand || !forced.is_empty() {
+                let hands = if blind_hand { sim::hidden_hands(&b, &start, ctx.opts.seed, SHOWN_DRAWS) } else { vec![hand.clone()] };
+                moves_of(&start, &b, ctx.opts.seed, &forced)
                     .into_iter()
                     .filter_map(|m| match m {
                         sim::Move::Play(c) => Some(c),
@@ -949,9 +968,9 @@ impl<'a> NamedMove<'a> {
     }
 }
 
-/// The board and round a consumable used first leaves
-fn used_first(u: &sim::Use, b: &Board, start: &RoundStart) -> Option<(Board, RoundStart)> {
-    let (b2, mut h2) = u.apply(b, &start.hand)?;
+/// The board and round a consumable used first leaves, on the cards at `on` in the round's hand
+fn used_first(u: &sim::Use, b: &Board, start: &RoundStart, on: &[usize]) -> Option<(Board, RoundStart)> {
+    let (b2, mut h2) = u.apply_on(b, &start.hand, on)?;
     // one that goes on a face-down card: done in each round, on what that round deals there
     // (`RoundStart::changes`), so the move is valued over what the card could be; its
     // moves are those of the hand it leaves (Cryptid's copies at its end), as they're named
@@ -967,25 +986,6 @@ fn used_first(u: &sim::Use, b: &Board, start: &RoundStart) -> Option<(Board, Rou
         s2 = s2.dealt();
     }
     Some((b2, s2))
-}
-
-/// A consumable's use finds its cards by what they are (`sim::Use::apply`), so of two alike in hand
-/// it can change or destroy the other one than the one named. Which card stands for which then, so
-/// a move after it plays the cards it names. Alike in all but debuff and face: two that differ in
-/// more (one played this ante) the use tells apart, so the card it changed is the one the pick's
-/// own rounds changed, though the pick may name the other (`HandInDeck::hand_idx` matches by kind
-/// alone). `hand` before it, `after` it (as long as `hand`
-/// unless it destroyed the cards at `gone`), `named` the places it was to go on
-fn twins(hand: &[Card], after: &[Card], gone: &[usize], named: &[usize]) -> impl Fn(usize) -> usize + use<> {
-    let acted: Vec<usize> = if gone.is_empty() { (0..hand.len().min(after.len())).filter(|&i| after[i] != hand[i]).collect() } else { gone.to_vec() };
-    let alike = |x: &Card, y: &Card| Card { debuff: false, face_down: false, ..*x } == Card { debuff: false, face_down: false, ..*y };
-    let mut pairs: Vec<(usize, usize)> = vec![];
-    for &a in acted.iter().filter(|a| !named.contains(a)) {
-        if let Some(&n) = named.iter().find(|&&n| !acted.contains(&n) && !pairs.iter().any(|p| p.1 == n) && alike(&hand[n], &hand[a])) {
-            pairs.push((a, n));
-        }
-    }
-    move |i| pairs.iter().find_map(|&(a, n)| if i == a { Some(n) } else if i == n { Some(a) } else { None }).unwrap_or(i)
 }
 
 /// A held consumable used on the cards the judge names (`NamedMove::on`), its deck worth by
@@ -1276,20 +1276,36 @@ fn arranged(board: &Board, hand: &[Card], idx: &[usize], hand_order: &[usize], l
     (play, arrange, jokers, o)
 }
 
+/// The cards the boss keeps selected (`forced`, by their places in your hand) once the
+/// consumable `key` goes on the cards at `places`: the same, and the card Death makes a copy of one
+/// (its first place, of the second: `RunState::forced_cards`)
+fn forced_after(forced: &[usize], places: &[usize], data: &GameData, key: &str) -> Vec<usize> {
+    use crate::engine::consumable::{card_outcomes, CardEffect};
+    let copies = data.center(key).and_then(|c| card_outcomes(key, &c.config)).is_some_and(|(o, ..)| o.iter().any(|x| x.1 == CardEffect::CopyLeftToRight));
+    let mut out = forced.to_vec();
+    if let ([to, from], true) = (places, copies) && forced.contains(from) && !forced.contains(to) {
+        out.push(*to);
+    }
+    out
+}
+
 /// Best play's moves from `st` on `b`, listed on the hand they're named on (`move_hand`): every
 /// play and discard of a hand of up to `sim::ALL_MOVES_MAX` cards, a bigger one's from its
 /// structure (`sim::big_hand_moves`) with its face-down cards as simulated rounds draw them
 /// (`sim::hidden_hands`, a consumable used first done to each draw), on seeds of their own (the
-/// race's rounds use `seed`'s)
-pub(super) fn moves_of(st: &RoundStart, b: &Board, seed: u64) -> Vec<sim::Move> {
+/// race's rounds use `seed`'s). `forced`: the cards the boss keeps selected (`RunState::forced_cards`),
+/// by their places in that hand, in every move: the game plays or throws them whatever else is
+/// picked
+pub(super) fn moves_of(st: &RoundStart, b: &Board, seed: u64, forced: &[usize]) -> Vec<sim::Move> {
     let hand = move_hand(st, b);
     if hand.len() > sim::ALL_MOVES_MAX {
         let draws = if st.hand.iter().any(|c| c.face_down) { sim::hidden_hands_par(b, st, seed ^ 0x6269_675f_6861_6e64, sim::BIG_HAND_RANK_DRAWS) } else { vec![hand.into_owned()] };
         debug_assert!(draws.iter().all(|h| h.len() == move_hand(st, b).len()));
-        return sim::big_hand_moves(b, &draws, &st.deck, st.discards);
+        return sim::big_hand_moves(b, &draws, &st.deck, st.discards, forced);
     }
     let mut v = sim::all_plays(&hand);
     v.extend(sim::all_discards(&hand, st.discards));
+    v.retain(|m| matches!(m, sim::Move::Play(c) | sim::Move::Discard(c) if forced.iter().all(|i| c.contains(i))));
     v
 }
 
@@ -1371,6 +1387,57 @@ mod tests {
     /// A joker of the analysis's row at `id` (1 = leftmost; 0: one it doesn't hold)
     fn jk(key: &str, id: u32) -> Joker {
         Joker { id, ..Joker::from_key(key, GameData::bundled()).unwrap() }
+    }
+
+    #[test]
+    fn the_bosss_forced_card_is_in_every_move_of_any_hand() {
+        // up to 12 cards: every move that holds it, and no other. Past them the moves come from the
+        // hand's structure, worked out with it in: whichever card it is, high or low, there are
+        // plays and discards of five with it, a Flush with a Heart, and no move twice
+        let b = Board::empty();
+        let cards = |m: &sim::Move| {
+            let (play, mut v) = match m {
+                sim::Move::Play(v) => (true, v.clone()),
+                sim::Move::Discard(v) => (false, v.clone()),
+            };
+            v.sort_unstable();
+            (play, v)
+        };
+        for hand in ["AS AH KS KH 9C 7D 4H 2C", "AS AH KS KH 9H 9D 7S 6H 5C 4D 3S 2H QC JD"] {
+            let hand = Card::parse_list(hand).unwrap();
+            let n = hand.len();
+            let hearts: Vec<usize> = (0..n).filter(|&i| hand[i].suit == crate::model::Suit::Hearts).collect();
+            let st = RoundStart { hand_size: n as i64, hand, deck: crate::bench::standard_deck(), hands: 3, discards: 2, target: 1000.0, ..Default::default() };
+            let moves = |forced: &[usize]| -> Vec<(bool, Vec<usize>)> { moves_of(&st, &b, 7, forced).iter().map(cards).collect() };
+            let all = moves(&[]);
+            for forced in (0..n).map(|i| vec![i]).chain([vec![0, 5]]) {
+                let legal = moves(&forced);
+                assert!(legal.iter().all(|(_, v)| forced.iter().all(|i| v.contains(i)) && (1..=5).contains(&v.len())));
+                assert!((1..legal.len()).all(|i| !legal[..i].contains(&legal[i])));
+                assert!(legal.contains(&(true, forced.clone())));
+                if n <= sim::ALL_MOVES_MAX {
+                    assert_eq!(legal, all.iter().filter(|(_, v)| forced.iter().all(|i| v.contains(i))).cloned().collect::<Vec<_>>());
+                    continue;
+                }
+                for play in [true, false] {
+                    assert!(legal.iter().any(|(p, v)| *p == play && v.len() == 5), "{forced:?}");
+                }
+                if forced.iter().all(|i| hearts.contains(i)) {
+                    assert!(legal.iter().any(|(p, v)| *p && v.len() == 5 && v.iter().all(|i| hearts.contains(i))), "{forced:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_copy_of_the_forced_card_is_forced_too() {
+        // Death turns its first card into a copy of the second, the boss's mark with it; the other
+        // way round, and any other card's use, the mark stays where it was
+        let data = GameData::bundled();
+        assert_eq!(forced_after(&[4], &[1, 4], data, "c_death"), [4, 1]);
+        assert_eq!(forced_after(&[1], &[1, 4], data, "c_death"), [1]);
+        assert_eq!(forced_after(&[4], &[1, 4], data, "c_strength"), [4]);
+        assert_eq!(forced_after(&[], &[1, 4], data, "c_death"), [0usize; 0]);
     }
 
     #[test]

@@ -98,6 +98,11 @@ pub struct RunState {
     pub jokers: Vec<JokerCard>,
     pub consumables: Vec<ItemCard>,
     pub hand: Vec<Card>,
+    /// The places in `hand` (0 = leftmost) of the cards marked as the one Cerulean Bell keeps
+    /// selected (blind.lua `Blind:drawn_to_hand` marks the card itself, so of two alike only one
+    /// is): one a hand, and any card made a copy of it since. Read them through `forced_cards`
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forced_selection: Vec<usize>,
     pub draw_pile: Vec<Card>,
     pub discard_pile: Vec<Card>,
     pub hand_levels: BTreeMap<String, HandLevel>,
@@ -700,6 +705,16 @@ pub fn from_value(g: &Value, data: &GameData, path: &Path, age_secs: Option<u64>
         .unwrap_or_default();
 
     let cards = |name: &str| area(g, name).into_iter().filter_map(playing_card).collect::<Vec<_>>();
+    let mut hand = Vec::new();
+    let mut forced_selection = vec![];
+    for c in area(g, "hand") {
+        if let Some(card) = playing_card(c) {
+            if c.at("ability.forced_selection").truthy() {
+                forced_selection.push(hand.len());
+            }
+            hand.push(card);
+        }
+    }
     // Only a card in your hand can be "face down" in the boss sense: the draw pile is face
     // down because it's a deck.
     let unflip = |mut v: Vec<Card>| {
@@ -797,7 +812,8 @@ pub fn from_value(g: &Value, data: &GameData, path: &Path, age_secs: Option<u64>
         probability_normal: game.at("probabilities.normal").num().unwrap_or(1.0),
         jokers: area(g, "jokers").into_iter().map(|c| joker_card(c, data)).collect(),
         consumables: area(g, "consumeables").into_iter().map(|c| item_card(c, data)).collect(),
-        hand: cards("hand"),
+        hand,
+        forced_selection,
         draw_pile,
         discard_pile,
         hand_levels,
@@ -985,6 +1001,16 @@ mod tests {
         // Steamodded's, one table for each kind of blind
         assert_eq!(used(r#"{["boss"]={["bl_hook"]=0,["bl_club"]=1,["bl_wall"]=2,},["small"]={["bl_small"]=3,},["big"]={["bl_big"]=3,},}"#), met);
         assert!(used("{}").is_empty());
+    }
+
+    #[test]
+    fn forced_selection_is_a_place_among_playing_cards_even_with_twins() {
+        let src = SYNTHETIC.replace(r#"["hand"]={["cards"]={}"#, r#"["hand"]={["cards"]={
+            [1]={},[2]={base={value="King",suit="Hearts"}},
+            [3]={base={value="King",suit="Hearts"},ability={forced_selection=true}}}"#);
+        let s = from_value(&crate::lua::parse(&src).unwrap(), GameData::bundled(), Path::new("x"), None).unwrap();
+        assert_eq!(s.hand.len(), 2);
+        assert_eq!(s.forced_selection, [1]);
     }
 
     #[test]

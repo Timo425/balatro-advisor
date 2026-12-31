@@ -9,7 +9,7 @@
 
 use std::sync::{Mutex, OnceLock};
 
-use super::{best_of_subsets, glass_presence, grow_antes, par_map, sample_hands, seal_planets_a_round, target_race_priced, UsePrice, TARGET_MAX, Candidate, Ctx, HandShare, Spec, TarotValue};
+use super::{best_with, glass_presence, grow_antes, par_map, sample_hands, seal_planets_a_round, target_race_priced, telescope_hand, UsePrice, TARGET_MAX, Candidate, Ctx, HandShare, Spec, TarotValue};
 use crate::engine::HandType;
 use crate::data::GameData;
 use crate::engine::{Board, Joker, Kind, RunEvent};
@@ -3189,10 +3189,13 @@ pub(crate) struct MoneyCurve {
 impl Spending {
     /// `swappable`: your jokers a find may take the place of, by their place in your row
     pub fn new(lr: &LongRun, pool: &[Candidate], tarots: &[TarotValue], tarot_long: &[f64], swappable: &[usize]) -> Spending {
-        let gain = |vals: Vec<f64>, k: usize| if vals.is_empty() { 0.0 } else { (best_of_subsets(&vals, k).0 - 1.0).max(0.0) };
+        let gain_with = |vals: Vec<f64>, k: usize, sure: Option<usize>| if vals.is_empty() { 0.0 } else { (best_with(&vals, k, sure).0 - 1.0).max(0.0) };
+        let gain = |vals: Vec<f64>, k: usize| gain_with(vals, k, None);
         let arcana = gain(tarot_long.iter().zip(tarots).filter(|(_, t)| !t.spectral).map(|(v, _)| v.max(1.0)).collect(), 3);
         let spectral = gain(tarot_long.iter().zip(tarots).filter(|(_, t)| t.in_pack_pool(lr.ctx.data, true)).map(|(v, _)| v.max(1.0)).collect(), 2);
-        let celestial = gain(HandType::ALL.iter().map(|&h| lr.planet(h).max(1.0)).collect(), 3);
+        // (Telescope's planet always in it)
+        let sure = telescope_hand(lr.ctx.run, &lr.ctx.base).map(|h| h as usize);
+        let celestial = gain_with(HandType::ALL.iter().map(|&h| lr.planet(h).max(1.0)).collect(), 3, sure);
         let buffoon = gain(pool.iter().map(|c| c.long_mult.unwrap_or(1.0).max(1.0)).collect(), 2);
         let pack_gain = (4.0 * arcana + 4.0 * celestial + 1.2 * buffoon + 0.6 * spectral) / (4.0 + 4.0 + 4.0 + 1.2 + 0.6);
         Spending { swappable: swappable.to_vec(), ..Spending::of(lr.antes_left, MoneyCurve { pool: pool.to_vec(), pack_gain, yours: None }) }

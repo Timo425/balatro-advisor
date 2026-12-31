@@ -94,6 +94,24 @@ fn replayed_states_give_the_expected_advice() {
         for o in std::iter::once(&a["best_play"]).chain(a["best_play"]["alternatives"].as_array().into_iter().flatten()).filter(|o| !o["use_targets"].is_null()) {
             check_targets(format!("use {}", o["use_first"]), &o["use_targets"]);
         }
+        // the card Cerulean Bell keeps selected is in every move Best play lists, by its place
+        // (`RunState::forced_cards`): the game takes it whatever else is picked. A consumable used
+        // first goes on it too; The Hanged Man then takes it from your hand, and Death's copy of it
+        // is kept as well (common_events.lua `copy_card`)
+        for i in run.forced_cards().into_iter().map(|i| i as u64) {
+            for o in std::iter::once(&a["best_play"]).chain(a["best_play"]["alternatives"].as_array().into_iter().flatten()) {
+                let places = |v: &serde_json::Value| v.as_array().map(|v| v.iter().filter_map(|x| x.as_u64()).collect::<Vec<u64>>());
+                let (moved, on, used) = (places(&o["indices"]).unwrap_or_default(), places(&o["use_targets"]["places"]), o["use_first"].as_str().unwrap_or(""));
+                if on.as_ref().is_some_and(|on| !on.contains(&i)) {
+                    failures.push(format!("{name}: {used} goes on {on:?}, without the card the boss keeps selected (place {i})"));
+                }
+                let mut kept = if used == "The Hanged Man" && on.is_some() { vec![] } else { vec![i] };
+                kept.extend(on.filter(|on| used == "Death" && on.get(1) == Some(&i)).map(|on| on[0]));
+                if kept.iter().any(|k| !moved.contains(k)) {
+                    failures.push(format!("{name}: {used} {} {} leaves out a card the boss keeps selected (places {kept:?})", o["action"], o["cards"]));
+                }
+            }
+        }
         // Best play's jokers for its play (`jokers`) are your jokers at the places it gives
         // (`joker_indices`, your row as it sits for the play: without the joker its move sells
         // first, `sell_index`; a consumable used first adds or removes no joker in a blind,
