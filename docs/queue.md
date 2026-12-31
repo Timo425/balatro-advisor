@@ -576,7 +576,7 @@ _In play: the page says whether Best play's hand beats the blind or is still sho
 
 Worth: moves no pick. (a)(1) is on every hand played, and the owner asked for it ("that would help a lot here"). How often the owner is held up: not measured.
 
-(a) What the core must say first: (1) whether Best play's hand wins the blind or is still short (the page isn't given the chips scored so far); (2) at Verdant Leaf, that keeping every joker was tried and lost (`play.rs` `leaf_sales`); (3) the Orbital Tag's hand, which the save has (`G.GAME.orbital_choices`) and the state doesn't read.
+(a) What the core must say first: (1) whether Best play's hand wins the blind or is still short (the page isn't given the chips scored so far); (2) at Verdant Leaf, that keeping every joker was tried and lost (`play.rs` `leaf_sales`), true only once it is tried past the first hand ("Gap 13's horizon at the win ante's boss"); (3) the Orbital Tag's hand, which the save has (`G.GAME.orbital_choices`) and the state doesn't read.
 (b) What the options' order follows. The table's win chance is your board against the boss as each row leaves it; the ranking also counts what the shops ahead still buy (`survive`). On BAVANG15's Ante 2 shop a reroll shows 73%, below "next round" at 46%; by the ranking's own chance they are 62.4% and 62.6%. Both cold readers stumbled on it (`reviews/2026-12-24-live-page-says-less/`). To try: show the ranking's chance in that column. Not diagnosed: a Standard Pack at ×1.08 6th, under leaving, with every win chance at 100% (LK1JWUX3 a3-r5).
 (c) "Left" leaves out what the joker sold to make room pays when a joker is bought (`money_after`; `committed_sale` counts only a tarot's). Whether the ranking misses it too: not looked at.
 (d) How strong the board is for Ante 8's boss (the owner: "does the advisor show in some way how strong my joker board is for ante 8 boss?"). From Ante 5 the projection reads about a quarter of what boards reach (H100), so a number needs that put right and its spread said; not by one factor, since the weaker projections caught up more, and only runs that reached Ante 8 were counted.
@@ -1613,7 +1613,9 @@ What's wrong: winning there wins the run, but the round's goals (`LongRun::round
 2. `round_goals` told whether winning this round ends the run, and there every long-run part none; the special cases go. Any boss past it in endless counts as today.
 3. The history check on `BAV_HOLDS=boss`, `BAV_ONLY=-a8-`, `BAV_SAMPLE=0`; gaps 13 and 15 updated.
 
-Done = a win at the win ante's boss is worth the win alone, and gap 15's bend of rule 1 is gone.
+**Also at Verdant Leaf: keeping every joker the whole blind is never tried.** Best play's "keep" step holds them for the first hand only (`RoundStart::keep_jokers`); before each later hand the simulated player weighs a sale again by its pace over 8 deals (`sim.rs` `leaf_choice`), so "keep" mostly means "sell a hand later". The owner asked at BAVANG15 a8-r15 (1796493155112: The Trio, Flower Pot, Throwback, a high Full House): "after all the cards not debuffed beats having trio 3x? is that really true?" There the advice sells The Trio at 0.89; with the jokers made unsellable in a copy of the save, the same position reads 0.91, higher on all 9 seeds (+0.006 to +0.032; installed build, 2026-12-31). On 2BTAA2XK a8-r22 the sale is right by far (0.60 against 0). That the later weighing is the cause is a hypothesis. Next: a keep step that holds to the blind's end, raced beside the others, on one opening hand per saved Verdant Leaf run (`tools/find_saves.py playing:bl_final_leaf`). Script: the fixtures repo's `patches/leaf-keep-2026-12-31.py`.
+
+Done = a win at the win ante's boss is worth the win alone, and gap 15's bend of rule 1 is gone; keeping every joker to the end is one of the lines tried.
 
 ## Verdant Leaf: the simulated player's own sale raced, not picked by points
 
