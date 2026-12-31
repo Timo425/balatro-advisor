@@ -116,7 +116,7 @@ Google Drive: vault `Linux/Linux Mint/proton-drive-sync.md`.
    Record results only in the vault table and README. Leave conclusions and cards to the analyst.
 2. Before reporting a full batch, check the last lines of `tools/botrun.py --bench` or `tools/bench_split.py`.
    Both use `tools/bench_data.py` (`machine_records`, then `select_series`) across machines. For the exact label,
-   each of BAVANG01–25 needs a latest non-void result ending in a win or game over without an analysis timeout.
+   each of BAVALL01–45 needs a latest non-void result ending in a win or game over without an analysis timeout.
    Check retries against the kept runs, including local replays of failed split attempts. Count each seed once.
    Resolve missing or broken results before publishing or handing off, even if all split tasks say `done`.
 3. The running chat starts one fresh thread per completed batch (`t3_thread_launch`, Astra 6.3 high, or Neon xhigh
@@ -124,7 +124,9 @@ Google Drive: vault `Linux/Linux Mint/proton-drive-sync.md`.
    link if already started. Supply the exact labels, data paths and leads path without quoting any leads. Use this prompt:
 
    > Compare the whole batches. Write down your findings before reading the running chat's leads or conclusions.
-   > Check the canonical 25 and retries for each label. Check the anomaly ticker against the kept runs, including
+   > Check the canonical 45 (three seeds on each of the 15 decks) and retries for each label. Read it whole: what ended the
+   > runs, counted across decks, the commonest causes first. Three runs say nothing about one deck's strength, and one
+   > seed's better or worse end is no evidence. BAVANG01–25 (Anaglyph Deck) is the benchmark before it: never mix their rows. Check the anomaly ticker against the kept runs, including
    > `not_followed` and model fallbacks. Examine gains and regressions. Count how many seeds had the opportunity
    > for each decision and compare choices only where screen, board and money match. Separate recurring decisions
    > from outcome variance. Then read the leads, reconcile them with your findings and recommend which existing

@@ -229,7 +229,7 @@
     const remoteWorker = worker?.kind === "remote";
     const action = !cell.worker ? "" : isFinished(cell) ? "Click to inspect finished run" :
       isLive(cell) ? (remoteWorker ? "Click for Auto · latest finished" : "Click for live view") : "";
-    return [cell.seed, `${currentName(data)}: ${ownDetail}`,
+    return [`${cell.seed}${cell.deck ? ` · ${cell.deck}` : ""}`, `${currentName(data)}: ${ownDetail}`,
       ...data.runs.map(item => {
         const other = savedCell(cell, item);
         return `${item.name}: ${runResult(other)}${other?.minutes ? ` · ${other.minutes} min` : ""}`;

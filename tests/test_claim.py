@@ -62,7 +62,7 @@ class ClaimTest(unittest.TestCase):
         self.cli("b", "take", "Second card", "-")
 
     def test_pause_keeps_claim_without_stale_questions(self):
-        for name in ("status.py", "pull-fixtures.sh"):
+        for name in ("status.py", "bench_data.py", "pull-fixtures.sh"):
             shutil.copyfile(Path(claim.__file__).with_name(name), self.script.parent / name)
         self.git(self.repo / "tests/fixtures/private", "branch", "-q", "--set-upstream-to=origin/main")
         self.cli("a", "take", "First card", "-")

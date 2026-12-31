@@ -17,13 +17,36 @@ import time
 
 HOME = pathlib.Path.home()
 DATA = pathlib.Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share") / "balatro-advisor"
-BENCH_SEEDS = [f"BAVANG{i:02d}" for i in range(1, 26)]
+# The benchmarks, each its seeds and the deck every seed is played on (BalatroBot's names). The first is today's:
+# three seeds a deck, in the game's deck order (BAVALL01-03 Red Deck). BAVANG01-25 on Anaglyph Deck was the one
+# before it (to 412d099); a batch belongs to one of them, and their rows never mix.
+DECKS = ("RED", "BLUE", "YELLOW", "GREEN", "BLACK", "MAGIC", "NEBULA", "GHOST", "ABANDONED", "CHECKERED", "ZODIAC",
+         "PAINTED", "ANAGLYPH", "PLASMA", "ERRATIC")
+BENCHES = {"15 decks": {f"BAVALL{i + 1:02d}": DECKS[i // 3] for i in range(45)},
+           "Anaglyph Deck": {f"BAVANG{i:02d}": "ANAGLYPH" for i in range(1, 26)}}
 BENCH_PREFIXES = ("bench-gold-", "llm-gold-")
 MAX_ANTE = 8
 PROGRESS_VERSION = 1
 SLOTS = {"small": 0, "big": 1, "boss": 2}
 _COMPARISON_BREAKS = ((None, "2026-11-01"), ("4a06dd3", "2026-11-02"), ("1c91aa0", "2026-12-07"))
 _CACHE = {}
+
+
+def bench_of(seeds):
+    """The name of the benchmark these seeds are from (the first that is in one), None when none is."""
+    return next((name for seed in seeds for name, bench in BENCHES.items() if seed in bench), None)
+
+
+def bench_seeds(seeds=()):
+    """{seed: deck} of the whole benchmark these seeds are from; today's when they are from none."""
+    return BENCHES[bench_of(seeds) or next(iter(BENCHES))]
+
+
+def bench_error(seeds):
+    """Why these seeds are no benchmark batch, None when they are: all of one benchmark."""
+    if set(seeds) <= set(bench_seeds(seeds)):
+        return None
+    return "only seeds of one benchmark: " + " or ".join(f"{min(b)}-{max(b)[-2:]} ({name})" for name, b in BENCHES.items())
 
 
 def _read_jsonl(path):
@@ -115,10 +138,12 @@ def select_series(records, label, seeds=None):
 
 def batch_handoff(label, data_dir=DATA):
     """Both runners report on the whole label, even when this invocation played only its last seed."""
-    records = [r for r in machine_records(data_dir) if r.get("label") == label and r.get("seed") in BENCH_SEEDS]
-    chosen = select_series(records, label, BENCH_SEEDS)
-    # A lost attempt may have no result. A local replay may have no split task.
     state = read_json(pathlib.Path(data_dir) / "split" / label / "state.json") or {}
+    records = [r for r in machine_records(data_dir) if r.get("label") == label]
+    seeds = bench_seeds([t["seed"] for t in state.get("tasks", [])] + [r.get("seed") for r in records])
+    records = [r for r in records if r.get("seed") in seeds]
+    chosen = select_series(records, label, seeds)
+    # A lost attempt may have no result. A local replay may have no split task.
     attempts = collections.Counter(r["seed"] for r in records)
     retries = {s for s, n in attempts.items() if n > 1}
     for task in state.get("tasks", []):
@@ -129,10 +154,12 @@ def batch_handoff(label, data_dir=DATA):
         yield "check retries against the latest non-void results: " + ", ".join(sorted(retries))
 
     issues = []
-    for seed in BENCH_SEEDS:
+    for seed in seeds:
         run = chosen.get(seed)
         if not run:
             issues.append(f"{seed} missing")
+        elif run.get("deck") != seeds[seed]:
+            issues.append(f"{seed} played on {run.get('deck')}, not {seeds[seed]}")
         elif run.get("ended") not in ("won", "game over"):
             issues.append(f"{seed} {run.get('ended') or 'unfinished'}")
         elif any("analysis timed out" in line for line in run.get("log") or []):
@@ -168,8 +195,10 @@ def _settings(records, state=None):
     agent = first.get("agent") or {}
     if not agent and arg("--agent-model"):  # a batch whose first seed is still being played
         agent = {"model": arg("--agent-model"), "thinking": arg("--agent-thinking"), "cli": arg("--agent-cli", "vibe")}
+    bench = bench_of([r.get("seed") for r in records] + [t.get("seed") for t in (state or {}).get("tasks") or []])
+    several = bench and len(set(BENCHES[bench].values())) > 1  # its deck goes by the seed
     return {
-        "deck": first.get("deck") or arg("--deck", "ANAGLYPH" if "--bench" in args else "RED"),
+        "deck": bench if several else first.get("deck") or arg("--deck", "ANAGLYPH" if "--bench" in args else "RED"),
         "stake": first.get("stake") or arg("--stake", "GOLD" if "--bench" in args else "WHITE"),
         "sims": first.get("sims") or int(arg("--sims", 100) or 100),
         "advisor_seed": first.get("advisor_seed", int(arg("--advisor-seed", 42) or 42)),
@@ -271,7 +300,7 @@ def completed_runs(current_records, all_records, current_label, seeds, explicit=
     each model at each setting. An explicit label always counts and comes first."""
     if (explicit and explicit.lower() == "none") or not seeds:
         return [], []
-    warnings, newest, whole = [], {}, set(BENCH_SEEDS) | set(seeds)
+    warnings, newest, whole = [], {}, set(bench_seeds(seeds)) | set(seeds)
     for label in series_labels(all_records):
         selected = select_series(all_records, label, seeds)
         rows = list(selected.values())
@@ -1319,7 +1348,7 @@ def build_payload(source, baseline=None, data_dir=DATA):
         remote_live = bool(record.get("_live") and worker and worker != "pc"
                            and not record.get("_folder") and not record.get("_log"))
         cell = {
-            "key": key, "seed": seed, "worker": worker, "state": state_code,
+            "key": key, "seed": seed, "deck": record.get("deck") or bench_seeds([seed]).get(seed), "worker": worker, "state": state_code,
             "won": record.get("won"), "ante": record.get("ante"), "minutes": record.get("minutes"),
             "run_id": task.get("id") or pathlib.PurePosixPath(str(record.get("_folder") or seed)).name,
             "remote_live": remote_live, "content": bool(record.get("_folder") or record.get("_log") or record.get("progress")),

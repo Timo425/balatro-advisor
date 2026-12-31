@@ -13,7 +13,7 @@ import bench_split as bs  # noqa: E402
 
 
 def batch(label, minutes, at, **more):
-    return [{"label": label, "seed": s, "minutes": minutes.get(s, 5), "time": at, **more} for s in bs.SEEDS]
+    return [{"label": label, "seed": s, "minutes": minutes.get(s, 5), "time": at, **more} for s in bs.bench_data.BENCHES["Anaglyph Deck"]]
 
 
 class Order(unittest.TestCase):
@@ -24,6 +24,28 @@ class Order(unittest.TestCase):
                 + [{"label": "bench-gold-cut", "seed": "BAVANG04", "minutes": 800, "time": 6}])
         self.assertEqual(bs.longest_first(["BAVANG20", "BAVANG14", "BAVANG03", "BAVANG09"], runs),
                          ["BAVANG09", "BAVANG14", "BAVANG03", "BAVANG20"])
+
+
+class Decks(unittest.TestCase):
+    def test_a_seed_goes_out_with_its_deck_where_the_run_cant_tell_it_by_itself(self):
+        sp = mock.Mock(s={"args": ["--bench", "-v"], "pilot": False})
+        self.assertEqual(bs.seed_args(sp, "BAVALL04"), ["--bench", "-v", "--seeds", "BAVALL04"])
+        sp.s.update(args=["--stake", "GOLD"], pilot=True)
+        self.assertEqual(bs.seed_args(sp, "BAVALL04")[-2:], ["--deck", "BLUE"])
+        self.assertEqual(bs.seed_args(sp, "BAVANG04")[-2:], ["--deck", "ANAGLYPH"])
+
+    def test_bench_takes_the_deck_from_the_seed_and_refuses_two_benchmarks_at_once(self):
+        import argparse
+        import botrun
+        def settings(seeds):
+            args = argparse.Namespace(seeds=seeds, strategy="advisor", budget=None, never_skip=False, resume=None)
+            with mock.patch.object(botrun, "commit", lambda: "abc1234"), mock.patch("sys.stderr"):
+                botrun.bench_settings(args, argparse.ArgumentParser())
+            return args
+        self.assertEqual((settings("BAVALL45").deck, settings("BAVANG01").deck), ("ERRATIC", "ANAGLYPH"))
+        self.assertEqual((len(settings("").seeds.split(",")), settings("").deck), (45, "RED"))
+        with self.assertRaises(SystemExit):
+            settings("BAVALL01,BAVANG01")
 
 
 class Folders(unittest.TestCase):
@@ -398,7 +420,7 @@ class Machines(unittest.TestCase):
         machines = [self.m, bs.Colab(self.sp, "b", 40)]
         minutes = {"BAVANG01": 100, "BAVANG02": 10, "BAVANG03": 60, "BAVANG04": 50, "BAVANG05": 40, "BAVANG06": 10, "BAVANG07": 10}
         begun, share = "", lambda slot: [t["seed"] for t in self.sp.s["tasks"] if t["slot"] == slot]
-        with mock.patch.object(bs, "expected", lambda: minutes), mock.patch.object(bs.cr, "sh", lambda s, script, timeout: (begun if s == "b" else "") + "ALONE\nstep-done"):
+        with mock.patch.object(bs, "expected", lambda seeds: minutes), mock.patch.object(bs.cr, "sh", lambda s, script, timeout: (begun if s == "b" else "") + "ALONE\nstep-done"):
             self.assertTrue(bs.deal(self.sp, machines))
             self.assertEqual((share("a"), share("b")), (["BAVANG05"], ["BAVANG03", "BAVANG04", "BAVANG06", "BAVANG07"]))
             begun = "BEGUN BAVANG02.b.1\nBEGUN BAVANG07.b.1\n"

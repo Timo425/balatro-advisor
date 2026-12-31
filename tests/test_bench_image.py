@@ -9,14 +9,14 @@ import bench_image  # noqa: E402
 
 
 def row(agent="", wins=1, antes=5, **more):
-    return {"label": f"{agent or 'bot'}-{wins}", "agent": agent, "wins": wins, "antes": [9] * wins + [antes] * (25 - wins), "seeds": 25,
+    return {"label": f"{agent or 'bot'}-{wins}", "agent": agent, "wins": wins, "antes": [9] * wins + [antes] * (25 - wins), "seeds": 25, "of": 25, "bench": bench_image.BENCH,
             "mean_ante": antes, "budget": "", "never_skip": False, "date": "2026-12-24", "commit": "abc1234", **more}
 
 
 class Scoreboard(unittest.TestCase):
     def test_a_row_a_player_by_its_latest_full_batch_the_advice_alone_first(self):
         rows = [row(wins=4), row(wins=2), row("mistral-5-0-nano high", 1), row("claude-haiku-5-5 high", 3), row("claude-haiku-5-5 high", 9, seeds=24),
-                row(wins=8, budget="small"), row(wins=7, never_skip=True)]
+                row(wins=8, budget="small"), row(wins=7, never_skip=True), row(wins=6, bench="another benchmark")]
         self.assertEqual([r["label"] for r in bench_image.players(rows)], ["bot-2", "claude-haiku-5-5 high-3", "mistral-5-0-nano high-1"])
 
     def test_names(self):

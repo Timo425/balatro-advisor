@@ -26,6 +26,7 @@ except ImportError:  # only the drawing needs it: `missing` and --print work wit
 import status
 
 ROOT = Path(__file__).resolve().parent.parent
+BENCH = "Anaglyph Deck"  # which benchmark's batches README shows, till the first of the 15 decks is in
 OUT, README = ROOT / "docs/images/benchmark.png", ROOT / "README.md"
 NOTES = {  # by the batch's label
     "bench-gold-412d099": "The advice-only batch lost three runs to a since-fixed bot bug, and one of its runs was replayed after a time-out.",
@@ -63,7 +64,7 @@ def players(rows):
     skips on): the advice alone, then the models, the best first."""
     latest = {}
     for r in rows:  # oldest first
-        if not r["budget"] and not r["never_skip"] and r["seeds"] == len(status.BENCH_SEEDS):
+        if r["bench"] == BENCH and not r["budget"] and not r["never_skip"] and r["seeds"] == r["of"]:
             latest[r["agent"]] = r
     return sorted(latest.values(), key=lambda r: (r["agent"] != "", -r["wins"], -r["mean_ante"]))
 
@@ -226,7 +227,7 @@ def full_name(row):
 
 def blocks(rows):
     """README's two parts, by their markers."""
-    of = f"of {len(status.BENCH_SEEDS)}"
+    of = f"of {len(status.bench_data.BENCHES[BENCH])}"
     alt = "Benchmark on Anaglyph Deck at Gold Stake, runs won and runs that reached Ante 8: " + "; ".join(
         f"{full_name(r)}: {r['wins']} and {alive(r)[7]} {of}" for r in rows)
     table = ["| Who chooses | Won | Reached Ante 8 | Mean ante | Played |", "|---|---|---|---|---|"]

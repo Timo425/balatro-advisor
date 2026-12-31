@@ -45,8 +45,10 @@ import statistics
 import subprocess
 
 if __package__:
+    from . import bench_data
     from .claim import claim_flag
 else:
+    import bench_data
     from claim import claim_flag
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
@@ -423,7 +425,8 @@ def bot_runs():
     return runs, len(paths)
 
 
-# The bot benchmark (docs/design.md, the bot bench paragraph): BAVANG01-25, Anaglyph Deck, Gold
+# The bot benchmark (docs/design.md, the bot bench paragraph): BAVALL01-45, three seeds on each of the
+# 15 decks, and before it BAVANG01-25, Anaglyph Deck (`bench_data.BENCHES`: rows of their own), Gold
 # Stake, no deadline, restart off, 100 simulations; `tools/botrun.py --bench` labels its series
 # `bench-gold-<commit>`, `--bench --budget <name>` `bench-gold-<commit>-<name>` (its row's commit
 # column says the budget) and `--bench --never-skip` `bench-gold-<commit>-noskip` (a baseline: "no
@@ -432,7 +435,6 @@ def bot_runs():
 BENCH_PREFIX = "bench-gold-"
 BENCH_LLM = "llm-gold-"  # a batch an LLM plays over the advice (agent_play.bench_label): rows of their own
 BENCH_EARLIER = ("6dd28fa owner-vs-bot", "reroll-caps-after")
-BENCH_SEEDS = [f"BAVANG{i:02d}" for i in range(1, 26)]
 
 
 def bench_rows(runs):
@@ -442,16 +444,17 @@ def bench_rows(runs):
     series = collections.defaultdict(dict)
     for r in sorted((r for r in runs if not r.get("void")), key=lambda r: r["time"]):
         label = r.get("label") or ""
-        if (label.startswith((BENCH_PREFIX, BENCH_LLM)) or label in BENCH_EARLIER) and r.get("seed") in BENCH_SEEDS:
-            series[label][r["seed"]] = r
+        bench = bench_data.bench_of([r.get("seed")])
+        if (label.startswith((BENCH_PREFIX, BENCH_LLM)) or label in BENCH_EARLIER) and bench:
+            series[label, bench][r["seed"]] = r
     rows = []
-    for label, by_seed in series.items():
+    for (label, bench), by_seed in series.items():
         rs = list(by_seed.values())
         money = {a: sorted(m for r in rs for ante, m in r.get("shop_money") or [] if ante == a) for a in (2, 3, 4, 5)}
         missed = collections.Counter(m.split(" (")[0] for r in rs for m in r.get("not_followed") or [])
         commits = sorted({(r.get("commit") or "?") for r in rs}, key=lambda c: (c == "?", c))
         rows.append({
-            "label": label, "date": day(max(r["time"] for r in rs)), "commit": ", ".join(commits),
+            "label": label, "bench": bench, "of": len(bench_data.BENCHES[bench]), "date": day(max(r["time"] for r in rs)), "commit": ", ".join(commits),
             "budget": ", ".join(sorted({str(r["budget"]) for r in rs if r.get("budget")})),
             "never_skip": any(r.get("never_skip") for r in rs),
             "agent": ", ".join(sorted({f"{r['agent'].get('model')} {r['agent'].get('thinking')}" + (" game view" if r["agent"].get("view") == "game" else "")
@@ -478,12 +481,17 @@ def bench_line(row):
 
 
 def bench_table():
-    """The benchmark's rows as the vault note's table (`--bench`)."""
+    """The benchmarks' rows as the vault note's tables (`--bench`), one a benchmark."""
     runs, _ = bot_runs()
-    print("| date | commit | wins | mean ante | antes | median money, Antes 2/3/4/5 | most not followed | hours |")
-    print("|---|---|---|---|---|---|---|---|")
-    for row in bench_rows(runs):
-        print("| " + bench_line(row) + " |")
+    rows = bench_rows(runs)
+    for bench, seeds in bench_data.BENCHES.items():
+        print(f"\n{bench} ({min(seeds)}-{max(seeds)[-2:]}, Gold Stake)" + ("" if any(r["bench"] == bench for r in rows) else ": no runs yet"))
+        if any(r["bench"] == bench for r in rows):
+            print("\n| date | commit | wins | mean ante | antes | median money, Antes 2/3/4/5 | most not followed | hours |")
+            print("|---|---|---|---|---|---|---|---|")
+        for row in rows:
+            if row["bench"] == bench:
+                print("| " + bench_line(row) + " |")
     readme_lacks()
 
 
@@ -506,10 +514,10 @@ def bot(args):
         base = last["commit"].split(",")[0].rstrip("+")
         behind = git("rev-list", "--count", f"{base}..HEAD") if base != "?" else ""
         behind = int(behind) if behind else None
-        print(f"benchmark (BAVANG01-25, Anaglyph, Gold; `tools/status.py --bench`, vault Arvutimängud/Balatro/advisor-bot-benchmark.md), "
+        print(f"benchmark ({last['bench']}, Gold; `tools/status.py --bench`, vault Arvutimängud/Balatro/advisor-bot-benchmark.md), "
               f"the last row ({behind if behind is not None else '?'} commits behind HEAD){stale(days=age_days(last['last']), commits=behind, args=args)}: "
               f"date | commit | wins | mean ante | antes | money A2-5 | most not followed | hours\n  " + bench_line(last)
-              + ("" if last["seeds"] == len(BENCH_SEEDS) else f"  (INCOMPLETE: {last['seeds']} of {len(BENCH_SEEDS)} seeds)"))
+              + ("" if last["seeds"] == last["of"] else f"  (INCOMPLETE: {last['seeds']} of {last['of']} seeds)"))
     readme_lacks()
     several = files > 1
     valid = [r for r in runs if not r.get("void")]

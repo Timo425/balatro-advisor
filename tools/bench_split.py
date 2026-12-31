@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Plays a benchmark batch on this PC and two rented Colab machines at once, from one list of seeds.
 
-    tools/bench_split.py                          # BAVANG01-25 at origin/main's commit (`botrun --bench`)
+    tools/bench_split.py                          # BAVALL01-45 at origin/main's commit (`botrun --bench`)
     tools/bench_split.py --commit 56b00e3 --seeds BAVANG09,BAVANG10
     tools/bench_split.py --pilot BAVANG15,BAVANG01  # every machine plays every seed; the runs compared move by move
     tools/bench_split.py --agent-model mistral-5-0-nano   # the batch an LLM plays over the advice (Mistral Vibe)
@@ -84,6 +84,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import agent_play  # noqa: E402
+import bench_data  # noqa: E402
 import cli_session  # noqa: E402
 import colab_run as cr  # noqa: E402
 
@@ -91,7 +92,6 @@ REPO, DATA = cr.REPO, cr.DATA
 WORKTREE = REPO.parent / "balatro-advisor-bench"
 ADVISOR = WORKTREE / "bench-bin/bin/balatro-advisor"
 STAGE = cr.HOME / ".cache/balatro-advisor-split"
-SEEDS = [f"BAVANG{i:02d}" for i in range(1, 26)]
 SLOTS = ("pc", "a", "b")
 HARDWARE = {"v5e": "V5E1", "cpu": "High-RAM"}  # as `colab sessions` names them
 RATE = {"v5e": 3.43, "cpu": 0.26}  # compute units an hour, measured 2026-12-18
@@ -217,7 +217,8 @@ def longest_first(seeds, runs):
         label = r.get("label") or ""
         if label.startswith("bench-gold-") and not (r.get("void") or r.get("budget") or r.get("never_skip")):
             series[label][r["seed"]] = r
-    full = sorted((s for s in series.values() if set(s) >= set(SEEDS)), key=lambda s: max(r["time"] for r in s.values()))[-3:]
+    whole = set(bench_data.bench_seeds(seeds))
+    full = sorted((s for s in series.values() if set(s) >= whole), key=lambda s: max(r["time"] for r in s.values()))[-3:]
     took = {s: max((b[s]["minutes"] for b in full if s in b), default=float("inf")) for s in seeds}
     return sorted(seeds, key=lambda s: (-took[s], s))
 
@@ -526,7 +527,7 @@ class Pc:
     def start(self, t):
         t["lines"] = len(read_runs(DATA / "bot/runs.jsonl"))
         self.sp.give(self.slot, t, self.where)
-        subprocess.Popen(["bash", str(self.sp.dir / "play.sh"), t["id"], *self.sp.s["args"], "--seeds", t["seed"]],
+        subprocess.Popen(["bash", str(self.sp.dir / "play.sh"), t["id"], *seed_args(self.sp, t["seed"])],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
     def alive(self, t):
@@ -765,7 +766,7 @@ class Colab:
     def launch(self, t):
         if self.sp.s.get("cli") == "claude":  # each run takes it from the machine's RAM as it starts (cr.TOKEN_ENV)
             cr.send_token(self.m["session"], self.sp.s["account"])
-        self.ask(f"[ -f /root/split/{t['id']}.pid ] && rm -f {cr.TOKEN_REMOTE} || (setsid nohup /root/play.sh {shlex.join([t['id'], *self.sp.s['args'], '--seeds', t['seed']])} "
+        self.ask(f"[ -f /root/split/{t['id']}.pid ] && rm -f {cr.TOKEN_REMOTE} || (setsid nohup /root/play.sh {shlex.join([t['id'], *seed_args(self.sp, t['seed'])])} "
                  ">/dev/null 2>&1 < /dev/null &); sleep 2")
 
     def began(self, t):
@@ -781,7 +782,7 @@ class Colab:
                 cr.send_token(self.m["session"], self.sp.s["account"])
         except SystemExit:  # the upload failed for good
             return None
-        runs = "\n".join(f"next {shlex.join([i, *self.sp.s['args'], '--seeds', i.split('.')[0]])}" for i in ids)
+        runs = "\n".join(f"next {shlex.join([i, *seed_args(self.sp, i.split('.')[0])])}" for i in ids)
         return self.ask(f"""rm -f /root/split/alone.up; cat > /root/split/alone.sh <<'ALONE'
 cd /root/split
 {cr.TOKEN_READ if claude else ""}
@@ -860,12 +861,17 @@ ALONE
         return "home"
 
 
-def expected():
+def seed_args(sp, seed):
+    """botrun's arguments for one seed. `--bench` knows a seed's deck by itself; a pilot isn't one, so it is told."""
+    return [*sp.s["args"], "--seeds", seed, *(["--deck", bench_data.bench_seeds([seed])[seed]] if sp.s["pilot"] else [])]
+
+
+def expected(seeds):
     """Each seed's minutes on a high-RAM CPU machine, by the last finished split of the bot's: the others' times by the
     machines' measured speeds. {} when there is none."""
     for f in sorted((DATA / "split").glob("bench-gold-*/state.json"), key=lambda f: -f.stat().st_mtime):
         tasks = json.loads(f.read_text())["tasks"]
-        if {t["seed"] for t in tasks if t["state"] == "done"} >= set(SEEDS):
+        if {t["seed"] for t in tasks if t["state"] == "done"} >= set(bench_data.bench_seeds(seeds)):
             return {t["seed"]: t["minutes"] * next((v for k, v in SPEED.items() if k in t["where"]), 1) for t in tasks}
     return {}
 
@@ -879,7 +885,7 @@ def deal(sp, machines):
     ready, has, load = [m for m in machines if m.m and sp.playing(m.slot)], {}, {}
     if not ready:
         return False
-    took, now = expected(), time.time()
+    took, now = expected([t["seed"] for t in sp.s["tasks"]]), time.time()
     usual = sum(took.values()) / len(took) if took else 40
     for m in ready:
         # an earlier deal's script ends (the run it began goes on), and what it has begun stays with its machine
@@ -1104,7 +1110,7 @@ def finish_dashboard(reference):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     p.add_argument("--commit", help="the revision to play (default: a cut split's own, else origin/main's); it must be on GitHub")
-    p.add_argument("--seeds", default=",".join(SEEDS), help="which of BAVANG01-25 (default all)")
+    p.add_argument("--seeds", default=",".join(bench_data.bench_seeds()), help="which of BAVALL01-45, the deck by the seed (default all); BAVANG01-25 are the benchmark before it, on Anaglyph Deck")
     p.add_argument("--pilot", metavar="SEEDS", help="every machine plays all of these, then the runs are compared")
     p.add_argument("--colab", help="v5e, cpu or auto (v5e, else cpu), or one for each machine: v5e,cpu; none: this PC alone, a resumed batch's machines drained (default: auto, an LLM's batch cpu)")
     p.add_argument("--colab-only", action="store_true", help="no seed on this PC; one it already plays ends here. For this start only: the batch resumed without it plays here again")
@@ -1191,15 +1197,15 @@ def main():
         label = "split-pilot-" + (label.removeprefix("llm-gold-") if agent else short)
     slots = ["pc"] + [s for s, k in zip(SLOTS[1:], kinds) if k != "none"]
     seeds = pilot or [s for s in a.seeds.split(",") if s]
-    if set(seeds) - set(SEEDS):
-        p.error("only BAVANG01-25")
+    if why := bench_data.bench_error(seeds):
+        p.error(why)
     sp = Split(label)
     (sp.dir / "drain").unlink(missing_ok=True)  # an earlier drain is over: `--colab` says what runs now
     if not sp.s:
         order = longest_first(seeds, all_runs())
         if pilot:
             tasks = [(s, slot) for s in order for slot in slots]
-            args = ["--deck", "ANAGLYPH", "--stake", "GOLD", "--label", label, "-v"]  # --bench's own settings, its label aside
+            args = ["--stake", "GOLD", "--label", label, "-v"]  # --bench's own settings, its label aside (the deck: `seed_args`)
         else:
             played = logged(label)
             tasks = [(s, None) for s in order if s not in played]
@@ -1258,7 +1264,6 @@ def main():
         time.sleep(POLL_S)
     finish(sp)
     if not pilot:
-        import bench_data
         for line in bench_data.batch_handoff(label, DATA):
             sp.say(line)
     finish_dashboard(dash_reference)

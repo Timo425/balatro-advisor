@@ -127,11 +127,35 @@ class Readers(unittest.TestCase):
             self.assertEqual(bd.normalize_progress([{"ante": 1, "slot": 3, "win": 0.5}])["unpositioned"], 1)
 
 
+class Benches(unittest.TestCase):
+    def test_the_seed_says_its_deck_and_a_batch_is_of_one_benchmark(self):
+        seeds = bd.bench_seeds()  # today's
+        self.assertEqual((len(seeds), [seeds[f"BAVALL{i:02d}"] for i in (1, 3, 4, 37, 39, 45)]),
+                         (45, ["RED", "RED", "BLUE", "ANAGLYPH", "ANAGLYPH", "ERRATIC"]))
+        self.assertEqual((bd.bench_of(["BAVANG25"]), bd.bench_of(["BAVDECK1"])), ("Anaglyph Deck", None))
+        self.assertIsNone(bd.bench_error(["BAVALL45", "BAVALL01"]))
+        for wrong in (["BAVALL01", "BAVANG01"], ["BAVALL46"], ["BAVDECK1"]):
+            self.assertIn("one benchmark", bd.bench_error(wrong))
+
+    def test_a_batch_of_15_decks_is_whole_with_every_seed_on_its_own_deck(self):
+        rows = [run("bench-gold-x", s, at=1, deck=deck, ended="game over") for s, deck in bd.bench_seeds().items()]
+        with tempfile.TemporaryDirectory() as d:
+            write_runs(Path(d) / "bot", rows)
+            self.assertIn("bench-gold-x: 45 canonical results", "\n".join(bd.batch_handoff("bench-gold-x", d)))
+            rows[4]["deck"] = "ANAGLYPH"
+            write_runs(Path(d) / "bot", rows[:44])
+            self.assertEqual(list(bd.batch_handoff("bench-gold-x", d)), ["bench-gold-x incomplete: BAVALL05 played on ANAGLYPH, not BLUE, BAVALL45 missing"])
+
+    def test_two_batches_of_15_decks_compare_whatever_seed_each_logged_first(self):
+        a, b = ([run(f"bench-gold-{n}", s, at=1_800_000_000, deck=bd.bench_seeds()[s])] for n, s in (("a", "BAVALL01"), ("b", "BAVALL45")))
+        self.assertEqual(bd.compatibility(a, b), [])
+
+
 class Runs(unittest.TestCase):
     SEEDS = ["BAVANG01", "BAVANG02"]
 
     def setUp(self):
-        self.enterContext(mock.patch.object(bd, "BENCH_SEEDS", self.SEEDS))
+        self.enterContext(mock.patch.object(bd, "BENCHES", {"two": dict.fromkeys(self.SEEDS, "ANAGLYPH")}))
 
     def series(self, label, at, model=None, thinking="high", seeds=None, **extra):
         if model:
@@ -195,7 +219,7 @@ class Runs(unittest.TestCase):
 
 
 class Payloads(unittest.TestCase):
-    @mock.patch.object(bd, "BENCH_SEEDS", ["BAVANG01", "BAVANG02"])
+    @mock.patch.object(bd, "BENCHES", {"two": {"BAVANG01": "ANAGLYPH", "BAVANG02": "ANAGLYPH"}})
     def test_live_split_uses_state_settings_for_a_complete_auto_baseline(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
@@ -270,7 +294,7 @@ class Payloads(unittest.TestCase):
             self.assertEqual(payload["runs"][0]["label"], "bench-gold-old")
             self.assertEqual(payload["cells"][0]["runs"]["bench-gold-old"]["comparison"], "tie")
 
-    @mock.patch.object(bd, "BENCH_SEEDS", ["BAVANG01", "BAVANG02"])
+    @mock.patch.object(bd, "BENCHES", {"two": {"BAVANG01": "ANAGLYPH", "BAVANG02": "ANAGLYPH"}})
     def test_each_finished_run_has_its_own_comparison_and_head_to_head(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

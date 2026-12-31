@@ -2158,9 +2158,6 @@ def restart_game():
     sys.exit("the game didn't come back after a restart" + (f" (Steam held it on {told} for an hour)" if told else " within 3 minutes"))
 
 
-BENCH_SEEDS = [f"BAVANG{i:02d}" for i in range(1, 26)]
-
-
 def bench_settings(args, p):
     """`--bench`'s fixed settings over whatever else was given; a run on a checkout with changes
     isn't the commit's, so it refuses one."""
@@ -2168,10 +2165,12 @@ def bench_settings(args, p):
     if not c or c.endswith("+"):
         p.error("--bench runs on a commit: this checkout has changes to tracked files (commit or stash them)")
     seeds = list(dict.fromkeys(s.strip() for s in args.seeds.split(",") if s.strip()))
-    if any(s not in BENCH_SEEDS for s in seeds):
-        p.error(f"--bench plays only {BENCH_SEEDS[0]}-{BENCH_SEEDS[-1][-2:]}")
-    args.seeds = ",".join(seeds or BENCH_SEEDS)
-    args.repeat, args.deck, args.stake, args.sims = 1, "ANAGLYPH", "GOLD", 100
+    import bench_data  # only here: tools/botcheck.py loads this file alone at a past commit
+    if why := bench_data.bench_error(seeds):
+        p.error(f"--bench plays {why}")
+    args.bench_decks = bench_data.bench_seeds(seeds)
+    args.seeds = ",".join(seeds or args.bench_decks)
+    args.repeat, args.deck, args.stake, args.sims = 1, args.bench_decks[args.seeds.split(",")[0]], "GOLD", 100
     args.advisor_seed, args.deadline, args.restart_below = 42, None, 0.0
     # (a budget is the one setting it takes: its series apart, by label)
     args.label = f"bench-gold-{c}" + (f"-{args.budget}" if args.budget else "") + ("-noskip" if args.never_skip else "")
@@ -2424,8 +2423,8 @@ def main():
     p.add_argument("--restart-below", type=float, default=0.0,
                    help="after Ante 1, start over if the board reaches less than this share of the next plain boss (e.g. 0.5)")
     p.add_argument("--bench", action="store_true",
-                   help="the bot benchmark (docs/design.md, the bot bench paragraph): BAVANG01-25 (or --seeds among them), "
-                        "Anaglyph Deck, Gold Stake, 100 simulations, advisor seed 42, no deadline, restart off, labelled "
+                   help="the bot benchmark (docs/design.md, the bot bench paragraph): BAVALL01-45 (or --seeds among them), "
+                        "three seeds on each of the 15 decks (the deck comes from the seed; BAVANG01-25, the one before, on Anaglyph Deck), Gold Stake, 100 simulations, advisor seed 42, no deadline, restart off, labelled "
                         "bench-gold-<commit> (with --budget, -<budget> after it), natively where set up; a seed already logged under that label is skipped, so "
                         "the same command resumes a cut batch. Run it in a worktree of the commit with that worktree's own advisor first "
                         "on PATH (the vault note's command): the shared checkout moves and gets reinstalled under a long batch. "
@@ -2488,6 +2487,10 @@ def main():
             if rss and rss > FRESH_MB and not (args.restart_game == "each" and restart_game()) and rss > args.max_game_mb:
                 left = ",".join(todo[n:]) if seeds else f"{len(todo) - n} more runs"
                 sys.exit(f"the game holds {rss} MB (over --max-game-mb {args.max_game_mb}): restart it, then resume with --seeds {left}")
+            if args.bench:  # the seed says the deck
+                args.deck = args.bench_decks[seed]
+                if AGENT:
+                    AGENT.deck = args.deck
             one_run(args, n, seed)
     finally:
         if started_from is not None:

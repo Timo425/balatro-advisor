@@ -261,11 +261,12 @@ What the runs have shown, each as strong as its series allows:
   alone where the owner would "rather save the economy": the judge can't tell the two apart (gap 40; the
   queue's "Spending at $10-19 or saving past $20").
 
-**The benchmark:** 25 seeds, `tools/botrun.py --bench` (BAVANG01-25, Anaglyph Deck, Gold Stake, 100
-simulations, advisor seed 42, no deadline, restart off, labelled `bench-gold-<commit>`; at a work budget
+**The benchmark:** 45 seeds, `tools/botrun.py --bench` (BAVALL01-45, three on each of the 15 decks in the game's
+order, the deck by the seed: `bench_data.BENCHES`; Gold Stake, 100 simulations, advisor seed 42, no deadline, restart off, labelled `bench-gold-<commit>`; at a work budget
 `bench-gold-<commit>-<budget>`, its own row). A finished batch, the bot's or a model's, gets one row in
 the owner's vault note `Arvutimängud/Balatro/advisor-bot-benchmark.md` (`tools/status.py --bench` prints
-them) and one in `README.md` (`tools/bench_image.py`). So far: 0e95d7f 0 wins, mean ante 4.72; 8faf446 1
+them) and one in `README.md` (`tools/bench_image.py`). Before it, to 2026-12-31, BAVANG01-25 on Anaglyph Deck, whose rows stay
+apart: 0e95d7f 0 wins, mean ante 4.72; 8faf446 1
 win, 4.96; 56b00e3 2 wins, 5.08; 412d099 4 wins, 5.76 (one run cut by the time limit counts by its replay; 5.72 with the cut one). Whether to run a new batch is decided at each
 direction check ([direction-check.md](direction-check.md)): first the advice commits since, by their
 check lines; where they don't settle it, `tools/botcheck.py --reanalyse bench-gold-<last commit>`, the
