@@ -1788,6 +1788,11 @@ The owner, 2026-12-31: "im just wondering if the advisor could retain all or mos
 
 **Known so far:**
 - Fewer rounds alone won't do it: three of the budgets at half together saved 4% on hands and 16% on shops ([H89](design-history.md#h89), [H97](design-history.md#h97)). Two draws of face-down cards for four halved those hands' time, but one of 32 picks got 12% worse. So 10x needs another way to decide, such as settling the clear choices cheaply and spending the time on the close ones.
+- **Look here first, before any trained model:** the advice is meant to stop early on clear choices already (`compare::race`), so where does it still spend rounds on them? Three places to begin:
+  - The shop's ranking has no race: every option gets the same fixed rounds, however far behind it is (docs/design.md, `compare::Noise`). What a race there would save isn't measured; the ranking is only part of a shop's time.
+  - Moves that all win: on the owner's slowest face-down hand nearly all the time was Best play telling such moves apart, 82% of its rounds before 512 (2026-11-09, on older code). The cost there is the many moves tried early, not the late rounds.
+  - Stopping the late rounds sooner was tried ([H46](design-history.md#h46)): 6% fewer rounds, and 4 of the 6 picks that moved leaned worse. Another late stop is unlikely to be the answer.
+- The speed card before this one leaves its last profile here: what is still slow after it is the real starting point.
 - It worked where the full search couldn't finish: huge hands play from their strongest few plays (H118), in 0.2 to 0.5 of the time and better than before. A case like that needn't wait for this card.
 - The owner asked about a GPU too (2026-12-31). Not measured, a judgement: moving the engine there is a second engine to keep right, for rounds that each branch their own way, which a GPU does badly. A likelier use: a small model trained on the advisor's own answers that guesses which choices are clear, with the full search kept for the close ones. It needs training again when the advice changes, and it's a heavy dependency, so the owner's call.
 - The judges play on with the same simulated player, so they can't see a play the shortcut never finds. Compare with the full search as it was, and with whole runs.
