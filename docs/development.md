@@ -129,7 +129,10 @@ Google Drive: vault `Linux/Linux Mint/proton-drive-sync.md`.
    > seed's better or worse end is no evidence. BAVANG01–25 (Anaglyph Deck) is the benchmark before it: never mix their rows. Check the anomaly ticker against the kept runs, including
    > `not_followed` and model fallbacks. Examine gains and regressions. Count how many seeds had the opportunity
    > for each decision and compare choices only where screen, board and money match. Separate recurring decisions
-   > from outcome variance. Then read the leads, reconcile them with your findings and recommend which existing
+   > from outcome variance. Say where the thinking time went: `analysis_minutes` in each run's record, and the
+   > "a slow analysis" lines (over a minute each) in the split's logs, printed before the choice they belong to. Name the
+   > slowest choices and what they share, and how many were already safe; compare times within one kind of machine only.
+   > Then read the leads, reconcile them with your findings and recommend which existing
    > cards to extend, promote or deprioritize and which new cards are worth adding. Save that as a report in
    > `~/.local/share/balatro-advisor/reviews/`, with a line on what became of each point the owner raised. Then, without being asked, have it reviewed by the `fan-out-review`
    > skill: §0's author's chat, by the two model families that didn't write it. Correct what holds and record the scorecard as kind
