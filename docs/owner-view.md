@@ -2,7 +2,8 @@
 
 The owner's own judgement of where the advisor stands and which gaps matter. Only the owner's
 words go here, quoted or relayed, each dated; a chat edits it only to write down what the owner
-said. `tools/status.py` reads the ratings below; CLAUDE.md says when to read this file.
+said, briefly and wherever they said it: a direction decided in another chat comes here before it's
+paraphrased into a card or a skill. `tools/status.py` reads the ratings below; CLAUDE.md says when to read this file.
 
 ## The goal, in the owner's words
 
@@ -91,6 +92,12 @@ said. `tools/status.py` reads the ratings below; CLAUDE.md says when to read thi
   better than bot [...] but that process of comparing my plays with my comments to bot plays i
   think is much more productive then me just sitting down and ranking cards as if i know what is
   going to benefit the outcome of the advisor better for the most part".
+- **2026-12-31** On how far to push speed with the same answers: aim high, "so it gets further than
+  'make it faster'"; "ask it to 8x so it gets to 7.5x and is sorry it doesnt make it all [the] way when
+  in reality it did amazingly". They had raised it on 2026-12-13 in another chat; from there, relayed
+  2026-12-19: "Faster is always better here because analysis speed compounds across live-page waits,
+  bot runs, and multi-hour check suites". ("Current speed feels fine", 2026-12-04, was about the timing
+  budget. A shallower default for speed's sake stays "too risky", 2026-12-07 below.)
 
 ## The state, in the owner's words
 
