@@ -4892,8 +4892,8 @@ reopen it in design.md.
   when an option ties with leaving the shop, should leaving go first? Under fixed-budget shop-judge policies,
   one paid reroll reads about +1 point on the product of marginal boss win rates (`boss * next`), and never
   paying for a reroll through the next ante reads −9; leaving stays first *for now*, but the repeated-tie and
-  above-cap rich-shop question remains open (parked card "Leaving first on a tie when rich: re-test repeated
-  ties and above-cap rerolling").
+  above-cap rich-shop question remains open (queue card
+  "Leave the shop or keep rerolling").
   The owner, 2026-12-25: "playing yourself into a tight spot by saving excess money seems like an obvious
   misplay. it makes me ask if the advisor truly thinks there is just an infinite "later" as if its a supermarket
   with infinite shelves"; "later in that sense can just mean never"; but "what if you rely on economy jokers?".

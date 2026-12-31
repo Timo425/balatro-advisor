@@ -291,6 +291,30 @@ Worth: item 1, any shop check on a list that mixes the owner's saves with the bo
 
 The judge only. Change the cache's code string (`judge_code`) first, or old verdicts are read back. Test level 1: a test for each fixed. Done = 1 fixed, 2 measured and decided, 3 to 5 fixed, 6 and 7 fixed or said in the module's doc, 8 measured and decided.
 
+## Leave the shop or keep rerolling: rich boards, and the weak boards where Opus kept looking (D8, H116)
+
+Where: local (Opus's saved shops are on the owner's PCs; `crates/core/tests/shop_playon.rs`)
+Kind: change
+After: The shop judge's known misreadings: it leans to packs, and counts shops it never opened (gaps 17 and 23)
+
+_In play: when the board is weak, or the money past $70 has no other use, whether to look at one more shop or go on to the next round._
+
+_The owner, 2026-12-25: "playing yourself into a tight spot by saving excess money seems like an obvious misplay. it makes me ask if the advisor truly thinks there is just an infinite 'later' as if its a supermarket with infinite shelves"; "what if you rely on economy jokers?"._
+
+The owner, 2026-12-31, on moving it up from the parked cards: "if the parked card is more likely to improve the advisor than the actual top cards then it should be got out of there indeed".
+
+Worth: Opus's clearest difference from the advice, on 25 seeds where it won 10 and the bot 2; whether it's what won them is what this card finds out. It rerolled 1.12 times a shop, the bot about 0.5, and did something else on 220 of the 446 screens where the advice said to leave. On 249 screens (21 seeds) leaving led though a reroll ranked higher, and it rerolled on 106. With under 50% through the ante if leaving it rerolled on 102 of 300 opportunities (15 of 18 seeds), where the advice said to on 34; Sonnet on 45 of 184, Nano on 29 of 151. It did so in lost runs too (79 of 227, against 23 of 73 in won ones). Local report `~/.local/share/balatro-advisor/reviews/opus-7f1ada3/report.md`.
+The rich side: unmeasured cleanly. H116's 1-point verdict rested on fixed-budget `reserve: $0` policies that forced 8 rerolls/shop after this ante's boss (never testing repeated leaving on ties), burned cash on sure wins (`max_a - now <= 0.005`), collapsed 14/29 `ahead == 0` starts into single shops, left Bull/Bootstraps at starting dollars, and missed the owner's two `$76`/`$72` BAVANG15 saves. Stratifying H116's logs on `$70+` shops (14 shops, 7 seeds) shows `money(cap) − leave(cap)` (3 rerolls/shop keeping `>= $25`) at +0.033 ± 0.011 (14/14 positive, 6/7 seeds up >0.002, 0 down; Ante 7 6 seeds +0.027 ± 0.011), vs +0.0005 ± 0.0045 under `$70` — confounded by shared 24-trial shop RNG across seeds and smaller `reroll(cap) − leave(cap)`.
+
+1. The judge first: what is still open of these after the card above, or leave out the shops they touch: branch money in `Judge::run_for` for Bull/Bootstraps ("The shop judge's policy reads a held joker as the rounds left it"), stopping paid rerolls when `max_a - now <= 0.005`, disjoint shop RNG streams per seed (H131), and joint through-survival ("The shop judge's known misreadings", item 8).
+2. From each run's first eligible rich tie (`$70+` / Ante 6–7, plus the two actual BAVANG15 saves `1796484626131-a3-r6` at `$76` and `1796489464102-a6-r11` at `$72`), compare leaving on every tie against spending excess money above the interest cap (and the best playable tied option via `shop_picks.rs`, fixing H116's `celestial:4:4` and missed `2BTAA2XK` Jumbo Celestial Pack), stratifying by Bull/Bootstraps, Director's Cut/rent reserves, and sure/lost boards.
+3. Opus's weak boards: from saves among the 300 (a few a seed, those where it left as well as those where it rerolled), play leaving and rerolling both onward. Keep near-ties apart from the screens where the advice ranked leaving clearly higher, and rerolling instead of a pack apart from rerolling instead of leaving.
+4. Build a rule only if paired runs or the fixed judge show a clear gain past the noise; else record the clean numbers in H116 and close. Test level 1 (then 3 if a rule changes ties).
+
+**What a great result is:** the advice itself keeps shopping where that wins more runs, so the bot gets part of what Opus gained without a model choosing.
+
+Done = leaving against rerolling measured on both kinds of board without H116's confounds, and either a rule built or the question cleanly closed in H116.
+
 ## A pick from an open pack is valued with what the money and slots left buy in the shop behind it (gap 32)
 
 Where: any (the owner's and the bot's saved packs)
@@ -577,22 +601,6 @@ Done = that works, `cargo test` and clippy clean, the owner has tried it in a ru
 ## Found along the way
 
 _Parked follow-ups ("Where it goes" above): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
-
-## Leaving first on a tie when rich: re-test repeated ties and above-cap rerolling (D8, H116)
-
-Where: any (saved shops and `crates/core/tests/shop_playon.rs`)
-
-_In play: at $70+ the advice still puts "next round" first when a reroll or buy ties with leaving, shop after shop._
-
-_The owner, 2026-12-25: "playing yourself into a tight spot by saving excess money seems like an obvious misplay. it makes me ask if the advisor truly thinks there is just an infinite 'later' as if its a supermarket with infinite shelves"; "what if you rely on economy jokers?"._
-
-Worth: unmeasured cleanly. H116's 1-point verdict rested on fixed-budget `reserve: $0` policies that forced 8 rerolls/shop after this ante's boss (never testing repeated leaving on ties), burned cash on sure wins (`max_a - now <= 0.005`), collapsed 14/29 `ahead == 0` starts into single shops, left Bull/Bootstraps at starting dollars, and missed the owner's two `$76`/`$72` BAVANG15 saves. Stratifying H116's logs on `$70+` shops (14 shops, 7 seeds) shows `money(cap) − leave(cap)` (3 rerolls/shop keeping `>= $25`) at +0.033 ± 0.011 (14/14 positive, 6/7 seeds up >0.002, 0 down; Ante 7 6 seeds +0.027 ± 0.011), vs +0.0005 ± 0.0045 under `$70` — confounded by shared 24-trial shop RNG across seeds and smaller `reroll(cap) − leave(cap)`.
-
-1. Wait on or include the judge fixes tracked elsewhere: branch money in `Judge::run_for` for Bull/Bootstraps ("The shop judge's policy reads a held joker as the rounds left it"), stopping paid rerolls when `max_a - now <= 0.005`, disjoint shop RNG streams per seed (H131), and joint through-survival ("The shop judge's known misreadings", item 8).
-2. From each run's first eligible rich tie (`$70+` / Ante 6–7, plus the two actual BAVANG15 saves `1796484626131-a3-r6` at `$76` and `1796489464102-a6-r11` at `$72`), compare leaving on every tie against spending excess money above the interest cap (and the best playable tied option via `shop_picks.rs`, fixing H116's `celestial:4:4` and missed `2BTAA2XK` Jumbo Celestial Pack), stratifying by Bull/Bootstraps, Director's Cut/rent reserves, and sure/lost boards.
-3. Build a rule only if paired runs or the fixed judge show a clear gain past the noise; else record the clean numbers in H116 and close. Test level 1 (then 3 if a rule changes ties).
-
-Done = repeated-tie leaving and above-cap spending when rich measured without H116's confounds, and either a rule built or the question cleanly closed in H116.
 
 ## Hieroglyph and Petroglyph: what an extra ante buys for a hand or discard every round
 
@@ -2080,7 +2088,7 @@ Where: any (the owner's saved shops)
 
 _In play: rich shops, where leaving, a reroll and a buy tie (the owner at $76: "okay why does it tell to do next round at 76$? this seems like a huge plunder"; rerolls at $72 found nothing: "right, these rerolls were a waste")._
 
-Worth: 300 of the owner's 2,025 saved shops hold money past the cap (the interest line + $30); on 20 of them the second long run was counted on 11 and moved no first option. The tie itself: H116 (confounded, re-test parked under "Leaving first on a tie when rich: re-test repeated ties and above-cap rerolling"). How far the letters move a pick: not measured.
+Worth: 300 of the owner's 2,025 saved shops hold money past the cap (the interest line + $30); on 20 of them the second long run was counted on 11 and moved no first option. The tie itself: H116 (confounded, re-test under "Leave the shop or keep rerolling"). How far the letters move a pick: not measured.
 
 There the long run is built a second time and counts what money past the cap buys every ante (`LongRun::past_cap`, `Spending::factor_with`), for the jokers on offer, your jokers' sales, round-changing vouchers and the choice to keep or let a joker go.
 - *Still read on the first long run,* so a money joker's income past the cap counts nothing and a rental's rent costs nothing: (a) the pool and what draws from it (the dig list, the reroll, Buffoon Packs, Judgement, Wraith, the tarot packs, The Fool, The Emperor) and what `Spending` is valued from; (b) the rescue list; (c) the joker a buy replaces.
@@ -2192,7 +2200,7 @@ Done = each choice logged beside the advice the owner saw, a reason recordable a
 
 Plays and discards are judged (`Options::judge`, D12); shop, pack, skip and joker-order overrides are graded by agreement only. For shop ones: the owner's choice and the ranking's top each played on with `tests/shop_playon.rs`' branches, the difference with its noise, worded as the advice's own measure; the run's outcome after it (survived the boss, how far it got) beside every override as weak evidence; the ranking's own ties (`tied`, `vs_keep`, `beats_keep`) for "tied", not a fixed 3%.
 
-For model choices use the offered moves and reasons. In Opus 7f1ada3, 17 of 110 single-Joker buys naming a sale (13 of 21 seeds) became the same buy after a different sale. Compare both completed swaps. With under 50% through the ante if leaving, Opus rerolled on 102 of 300 opportunities (15 of 18 seeds), Sonnet 45/184 and Nano 29/151. Compare both lines from each save, keeping ties separate. Local report `~/.local/share/balatro-advisor/reviews/opus-7f1ada3/report.md`. Keep buying a pack vs rerolling separate from leaving. With a reroll offered, Opus chose it over 35 of 116 advised Standard Packs and 25 of 127 Celestial Packs. In packs, five picks of The Hermit in five seeds went against a clear lead, including Death on 09 and 21.
+For model choices use the offered moves and reasons. In Opus 7f1ada3, 17 of 110 single-Joker buys naming a sale (13 of 21 seeds) became the same buy after a different sale. Compare both completed swaps. Its rerolls against leaving are on "Leave the shop or keep rerolling". Local report `~/.local/share/balatro-advisor/reviews/opus-7f1ada3/report.md`. Keep buying a pack vs rerolling separate from leaving. With a reroll offered, Opus chose it over 35 of 116 advised Standard Packs and 25 of 127 Celestial Packs. In packs, five picks of The Hermit in five seeds went against a clear lead, including Death on 09 and 21.
 
 Done = every override shown with how much it mattered where something can measure it, and the run's outcome beside it.
 
