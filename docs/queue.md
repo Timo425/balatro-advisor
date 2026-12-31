@@ -1784,7 +1784,7 @@ The owner, 2026-12-31: "im just wondering if the advisor could retain all or mos
 
 **What it waits for,** both:
 - "Simulated rounds faster with the same answers: the December profile's plan" is finished: what costs no quality comes first, and it moves where the time goes.
-- The advice has hit a wall: two all-decks benchmarks in a row, with fixes to the advice between them, do no better (a heuristic), or the owner says so. Before that, a pick made worse by a shortcut can't be told from the advice's own mistakes.
+- The owner's yes. The direction check after each all-decks benchmark from the second on asks for it, in one line of its report: what the last batches gained, and whether it would start this now. It doesn't wait for the results to stop improving: they are too noisy to show that cleanly. The reason to wait at all: while the advice still makes clear mistakes, a pick made worse by a shortcut can't be told from them.
 
 **Known so far:**
 - Fewer rounds alone won't do it: three of the budgets at half together saved 4% on hands and 16% on shops ([H89](design-history.md#h89), [H97](design-history.md#h97)). Two draws of face-down cards for four halved those hands' time, but one of 32 picks got 12% worse. So 10x needs another way to decide, such as settling the clear choices cheaply and spending the time on the close ones.
