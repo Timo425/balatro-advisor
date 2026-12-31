@@ -77,6 +77,7 @@ notice), `Worth:`, what's wrong, what to change, whether that is the advice, the
 
 - `Kind:` is what the work is, for the owner's overview page: `change` (what the advice says), `tools` (the bot, the
   page, checks, setup), `analysis` (the answer is the product, a fix may follow), `performance`, `benchmark` or `review`.
+  A `performance` card names one number to reach and leaves the way there open; an estimate alone lets the work stop early.
 - The evidence is a link to the report or H number. Who found or moved it, when and why goes in the
   commit message. A change rewrites the sentence it changes. The owner's own words on it stay, quoted.
 - `Worth:` says how often its situation comes up in the saved games it is about (states, of how many of
@@ -143,6 +144,8 @@ _In play: every answer sooner, on the page and in the bot, none of them differen
 
 Who: Opus 5.6 preferred, from Neon's plan (the owner, 2026-12-24: "see how it does"; Neon is good for it too). If it gains little, Neon may get a bolder try later, so the commits say what each stage gained against the plan's estimate, and an owed outside review is left though no advice changes: it scores this beside Neon's speed work.
 
+Goal: 3x or more on the ordinary timing boards (tools/timing-states.txt), every answer unchanged. The stages below are one way there, not the limit. Go on while the profile shows credible gains.
+
 Worth: 98.7-99.8% of an analysis' CPU is simulated rounds, so a cut there shortens every hand, shop and batch about as much. The profile (738e4ef) estimates 2.8-4.5x on the timing states and 4-8x on a slow face-down hand; nothing built. The earlier Neon card measured 2.35x on shops, 1.93x on hands.
 
 The plan: `~/.local/share/balatro-advisor/experiments/rollout-floor/738e4ef/report.md` section 6 (timo-PC; elsewhere profile anew). Each stage its own commit:
@@ -160,7 +163,7 @@ Timing Blueprint boards: `reviews/copy-board-speed-2026-12-23/four.py`, four bui
 2. One stage at a time, the largest measured share first, in the one engine (no second fast path). After each: the snapshot with zero difference (a budget one too), the parity tier where `engine/` changed, `tests/player.rs` where `sim.rs` did, old against new on tools/timing-states.txt and 7JR7ZTZ6 a7-r22 (no copy joker in either: a stage that touches the copy moves also on the Blueprint boards above).
 3. A stage that gains under about 10% is left out, and said so. Stages left when a chat ends stay here.
 
-Done = each stage landed or left out with its number, README's speed line updated, and one more thing settled with the owner:
+Done = the goal reached, or what the remaining time is spent on and why it can't be cut; each stage landed or left out with its number, README's speed line updated, and one more thing settled with the owner:
 whether the repo should look for speed by itself. Today a direction check reacts only past the timing ceiling, so nothing looks
 while answers stay under it. If this card shows there is more to gain, a `Standing:` card for speed does it (the last timings, what
 the newest profile says is left, when to profile again). If not, the commit says why.
