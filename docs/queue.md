@@ -166,7 +166,7 @@ Timing Blueprint boards: `reviews/copy-board-speed-2026-12-23/four.py`, four bui
 Done = the goal reached, or what the remaining time is spent on and why it can't be cut; each stage landed or left out with its number, README's speed line updated, and one more thing settled with the owner:
 whether the repo should look for speed by itself. Today a direction check reacts only past the timing ceiling, so nothing looks
 while answers stay under it. If this card shows there is more to gain, a `Standing:` card for speed does it (the last timings, what
-the newest profile says is left, when to profile again). If not, the commit says why.
+the newest profile says is left, when to profile again): add it to "Standing: about the same advice, ten times faster". If not, the commit says why.
 
 ## Every deck: the advice reads its rules, and the bot plays it
 
@@ -1771,6 +1771,27 @@ The 412d099 counts include BAVANG22's local replay (`bot/shops/BAVANG22-6`), one
 - a slot kept free until then: no card, not looked at
 
 **Next step:** the boss reroll card.
+
+## Standing: about the same advice, ten times faster
+
+Where: nowhere. Not to be taken, and never cut without the owner's word: its next step is always a card of its own. A direction check reads it and sees whether what it waits for has come.
+
+_In play: a shop or a hard hand answers in a few seconds, and the pick is as good as today's nearly every time._
+
+The owner, 2026-12-31: "im just wondering if the advisor could retain all or most of its quality but be 10x faster, but its probably impossible without cutting some corners"; "a very late stage thing because its dangerous to try before hitting a wall with how well the advisor does".
+
+**What a great result is:** 10x on the timing set, with whole bot runs ending as far as before. The advice may change here, unlike in "Simulated rounds faster with the same answers"; it may not get noticeably worse.
+
+**What it waits for,** both:
+- "Simulated rounds faster with the same answers: the December profile's plan" is finished: what costs no quality comes first, and it moves where the time goes.
+- The advice has hit a wall: two all-decks benchmarks in a row, with fixes to the advice between them, do no better (a heuristic), or the owner says so. Before that, a pick made worse by a shortcut can't be told from the advice's own mistakes.
+
+**Known so far:**
+- Fewer rounds alone won't do it: three of the budgets at half together saved 4% on hands and 16% on shops ([H89](design-history.md#h89), [H97](design-history.md#h97)). Two draws of face-down cards for four halved those hands' time, but one of 32 picks got 12% worse. So 10x needs another way to decide, such as settling the clear choices cheaply and spending the time on the close ones.
+- It worked where the full search couldn't finish: huge hands play from their strongest few plays (H118), in 0.2 to 0.5 of the time and better than before. A case like that needn't wait for this card.
+- The judges play on with the same simulated player, so they can't see a play the shortcut never finds. Compare with the full search as it was, and with whole runs.
+
+**Next step, once both have come:** a read-only investigation (the `optimize-performance` skill, "When the known fixes run out"): is 10x possible, which corners cost least, and what would show the loss? It ends with go or no-go. A go becomes a build card with its own goal.
 
 ## Standing: the docs and this queue stay short, in ordinary words
 
