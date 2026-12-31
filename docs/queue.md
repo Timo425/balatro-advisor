@@ -77,7 +77,7 @@ notice), `Worth:`, what's wrong, what to change, whether that is the advice, the
 
 - `Kind:` is what the work is, for the owner's overview page: `change` (what the advice says), `tools` (the bot, the
   page, checks, setup), `analysis` (the answer is the product, a fix may follow), `performance`, `benchmark` or `review`.
-  A `performance` card names one number to reach and leaves the way there open; an estimate alone lets the work stop early.
+  A `performance` card names one number to reach, set near the top of what looks possible, and leaves the way there open: work stops about where the number is.
 - The evidence is a link to the report or H number. Who found or moved it, when and why goes in the
   commit message. A change rewrites the sentence it changes. The owner's own words on it stay, quoted.
 - `Worth:` says how often its situation comes up in the saved games it is about (states, of how many of
@@ -144,7 +144,7 @@ _In play: every answer sooner, on the page and in the bot, none of them differen
 
 Who: Opus 5.6 preferred, from Neon's plan (the owner, 2026-12-24: "see how it does"; Neon is good for it too). If it gains little, Neon may get a bolder try later, so the commits say what each stage gained against the plan's estimate, and an owed outside review is left though no advice changes: it scores this beside Neon's speed work.
 
-Goal: 3x or more on the ordinary timing boards (tools/timing-states.txt), every answer unchanged. The stages below are one way there, not the limit. Go on while the profile shows credible gains.
+Goal: 5x on the timing set as a whole (tools/timing-states.txt), every answer unchanged. A stretch on purpose, near the top of what the December report thought possible. The stages below are one way there, not the limit. Go on while the profile shows credible gains.
 
 Worth: 98.7-99.8% of an analysis' CPU is simulated rounds, so a cut there shortens every hand, shop and batch about as much. The profile (738e4ef) estimates 2.8-4.5x on the timing states and 4-8x on a slow face-down hand; nothing built. The earlier Neon card measured 2.35x on shops, 1.93x on hands.
 
