@@ -507,7 +507,8 @@ def get(commit, kind, folder, wanted_file):
     print(f"{kind} at {commit}: {len(found)} of {len(wanted)} kept" + (f" -> {folder}" if found else ""))
     # (the key is the base's own test file: what this checkout's would have written can differ, H137)
     test = KINDS[kind][1]
-    if found and kind == "shop_picks" and (git("show", f"{commit}:{test}") or b"").split() != (REPO / test).read_bytes().split():
+    other_check = kind == "shop_picks" and (git("show", f"{commit}:{test}") or b"").split() != (REPO / test).read_bytes().split()
+    if found and other_check:
         print(f"  WARNING: made by {commit}'s {test}, not this checkout's: compared with picks made here, it can show moves that aren't. Unless the two differ in comments only, run this side with this checkout's file copied in")
     for s in sources:
         print(f"  {s}")
@@ -526,7 +527,8 @@ def get(commit, kind, folder, wanted_file):
             if names:
                 print(f"  {why}: {', '.join(sorted(names))}")
         if not found:
-            print(f"  {'none of what is kept for this code can be given here' if any(packs(kind, key)) else 'nothing kept for this code'} ({key}); `git -C tests/fixtures/private pull` first? Run the whole before side in a worktree of {commit}, then `tools/kept.py keep` it")
+            how = f"with this checkout's {test} copied in: {commit}'s own can write other rows, and so show moves that aren't (`keep` won't take that run)" if other_check else "then `tools/kept.py keep` it"
+            print(f"  {'none of what is kept for this code can be given here' if any(packs(kind, key)) else 'nothing kept for this code'} ({key}); `git -C tests/fixtures/private pull` first? Run the whole before side in a worktree of {commit}, {how}")
         elif kind == "snapshot":
             print(f"  still to run at {commit}, into the same folder:\n  BAV_ONLY={','.join(missing)}")
             longer = [n for n in found if any(m in n for m in missing)]

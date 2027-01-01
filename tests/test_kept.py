@@ -293,6 +293,19 @@ class KeptTest(unittest.TestCase):
         self.write(self.history / "S/1-Shop.jkr", "another save")
         self.assertEqual(self.get(kind="shop_picks")[::2], (1, {}))
 
+    def test_picks_of_another_version_of_the_check_are_told(self):
+        """A base's own shop_picks.rs can write other rows than this checkout's: said with what is kept, and where nothing is"""
+        self.write(self.fx / "shop_judge_states.txt", "/a/S/1-Shop.jkr\n")
+        said = self.get(kind="shop_picks")[1]
+        self.assertTrue("then `tools/kept.py keep` it" in said and "copied in" not in said, said)
+        self.assertIn("1 kept", self.keep(self.shop_run("o", ["S/1-Shop.jkr"], f"BAV_SHOP_STATES={self.fx / 'shop_judge_states.txt'}"))[1])
+        self.assertNotIn("WARNING", self.get(kind="shop_picks")[1])
+        self.write(self.repo / kept.KINDS["shop_picks"][1], "second")
+        self.assertIn("WARNING", self.get(kind="shop_picks")[1])
+        shutil.rmtree(self.fx / "kept")
+        said = self.get(kind="shop_picks")[1]
+        self.assertTrue("copied in" in said and "then `tools/kept.py keep` it" not in said, said)
+
     def test_a_pick_is_filed_under_the_save_the_run_read(self):
         """Bot folders reuse names: the run's own list and history say which save, not this shell's"""
         for batch in "AB":
