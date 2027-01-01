@@ -2007,7 +2007,8 @@ pub struct RoundStart {
     /// play's first steps, screened against each other: `outcomes_played`); the player weighs
     /// using them again before the hands after it
     pub keep_uses: bool,
-    /// A fresh round whose boss isn't drawn yet (the next ante's): the bosses the game can draw
+    /// A fresh round whose boss isn't drawn yet (the next ante's, or this one's rolled again by a Boss Tag
+    /// before a card of the ante is played: nothing counts as played in it): the bosses the game can draw
     /// there, each as likely (common_events.lua `get_new_boss`: `pseudorandom_element` over the
     /// least drawn), each with its target; each simulated round plays one, picked from its
     /// setup's seed (`Board::at_blind_set_drawn`), so round i meets the same boss on every board.

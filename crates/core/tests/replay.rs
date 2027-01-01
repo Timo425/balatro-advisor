@@ -418,7 +418,7 @@ const DEADLINE_FIRST: [&str; 7] = [
     "goad_digs_gold_three",
     "head_flush_draw_keeps_offsuit_queen",
     "skip_or_play_this_ante_lost_both_ways_plays",
-    "skip_or_play_unvalued_tag",
+    "skip_or_play_standard_tag_weak_board",
 ];
 
 #[test]

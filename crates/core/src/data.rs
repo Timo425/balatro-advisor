@@ -46,6 +46,10 @@ pub struct Center {
     /// How often a shop's pack is this one, against the other packs' (common_events.lua `get_pack`)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weight: Option<f64>,
+    /// The vouchers redeemed before this one comes up (common_events.lua `get_current_pool`): an
+    /// upgrade's base
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -178,6 +182,7 @@ pub fn extract_from_game_lua(src: &str, game_version: &str) -> Result<GameData, 
                 no_pool_flag: v.get("no_pool_flag").str().map(str::to_string),
                 hidden: v.get("hidden").bool().unwrap_or(false),
                 weight: v.get("weight").num(),
+                requires: v.get("requires").to_json().as_array().map_or(vec![], |a| a.iter().filter_map(|x| x.as_str()).map(str::to_string).collect()),
             }),
             "tags" => tags.push(Tag {
                 key: key.to_string(),
@@ -216,6 +221,10 @@ mod tests {
         // the two Spectrals no pool holds (game.lua `hidden = true`)
         let hidden: Vec<&str> = d.centers.iter().filter(|c| c.hidden).map(|c| c.key.as_str()).collect();
         assert_eq!(hidden, ["c_soul", "c_black_hole"]);
+        // every second voucher needs the one before it
+        let needs: Vec<&crate::data::Center> = d.centers.iter().filter(|c| !c.requires.is_empty()).collect();
+        assert!(needs.len() == 16 && needs.iter().all(|c| c.set == "Voucher" && c.order % 2 == 0));
+        assert_eq!(d.center("v_glow_up").unwrap().requires, ["v_hone"]);
         // every pack has its weight in the shops, and nothing else has one
         assert!(d.centers.iter().all(|c| c.weight.is_some() == (c.set == "Booster")));
         assert_eq!(d.center("p_buffoon_mega_1").unwrap().weight, Some(0.15));

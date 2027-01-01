@@ -1495,7 +1495,7 @@ impl Board {
         }
         // a boss not drawn yet: this round's, picked from its seed (`RoundStart::pool`), on a
         // hash of its own so the setup's other draws stay as they are
-        // (a boss not drawn yet is a new ante's: nothing played in it yet, as state_events.lua
+        // (a boss not drawn yet is a new ante's, or this ante's rolled again at its Small Blind: nothing played in it yet, as state_events.lua
         // `end_round` clears `played_this_ante` once a boss is beaten)
         let new_ante = start.pool.is_some();
         let picked;

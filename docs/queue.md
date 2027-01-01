@@ -123,7 +123,7 @@ Of the cards already placed, Every deck and the shop's close calls (gap 7) moved
 - **Every deck** is done: the first batch on all 15 decks (BAVALL01-45, `6ebb82f`, 2027-01-01) is the baseline for the
   next bot benchmark, and the owner starts a batch by asking for it.
 - **Tags** still lead the work on skip decisions. At e5a7232 the bot got no verdict on 84 of 277
-  choices. Start with Coupon. Run the skip cards one at a time, and likewise the shop judge cards.
+  choices. Start with Coupon. (Every tag has a verdict since H138, 2027-01-01.) Run the skip cards one at a time, and likewise the shop judge cards.
 - Advice changes land on each other often: rebase before the final checks and run the before side on that
   base. A card that measures first doesn't need this until it finds something.
 - **Old batches can read wrong:** botrun reuses a run's folder, so 67 of 277 rows in `bot/runs.jsonl`
@@ -132,28 +132,6 @@ Of the cards already placed, Every deck and the shop's close calls (gap 7) moved
   57dea21's from saved states.
 
 ## Queue
-
-## Skip-or-play values the Standard, D6, Boss, Voucher and Double Tags (gap 21)
-
-Where: any (tag.lua, the saved blind selects)
-Kind: change
-
-Not beside the other skip cards.
-
-_In play: every tag gets an answer, skip, play or close; none reads "not modelled"._
-
-Worth: in the 412d099 batch 55 of 277 choices got no verdict for one of these (Standard 14, D6 14, Double 13, Voucher 8, Boss 6), 39 with a Double held, and the bot plays there. The owner played all 91 of theirs, which says little about the tags: "i dont pay too much attention to tags historically when i play but thats on me, some of these could easily be much more helpful than i value them". So a skip against their play is no fault by itself. Diet Cola was on offer in 8 of their 53 runs. How far any verdict moves: not measured.
-
-BAVALL at `6ebb82f` — No verdict on 107/490 choices across 40 seeds (31 D6, 26 Voucher, 23 Boss, 15 Double, 12 Standard). One further Double got a skip.
-
-Every tag gets a verdict (the owner's call, 2026-12-26). Where its worth turns out small, a rough value labelled as one is enough: "play, this tag gives little" is an answer. Value each from what the advice has, the easiest first, each its own step:
-- **Standard:** a free Mega Standard Pack, as a shop's is valued; copies open that many more.
-- **D6:** what a shop's rerolls starting at $0 are worth, in the money's walk. Copies act one a shop. Opus 7f1ada3 skipped for it on 6 of 18 offers (5 of 11 seeds).
-- **Boss:** this ante's boss rolled again, on `Scores::with_reroll`, as a paid reroll is. Copies only roll it again.
-- **Voucher:** one more voucher in the next shop, at its price: the mean over those that can come, with what a voucher the advice doesn't value counts as said.
-- **Double:** one more Double to keep. `kept` prices d Doubles against none; this needs d + 1 against d. Diet Cola makes one when sold, shown as `Utility: ... value not simulated`: price it the same way.
-
-Test level 1: every moved verdict explained. Done = the 55 choices and the owner's 91 get a verdict, Diet Cola a value, and gaps 21 and 39 and the register's tag row say what is rough.
 
 ## The shop judge's known misreadings: it leans to packs, and counts shops it never opened (gaps 17 and 23)
 
@@ -348,7 +326,7 @@ The deck's one rule is a Double Tag at each boss beaten (back.lua `Back:trigger_
 
 Worth: (b): about 12 shops in 7 of the 412d099 batch's runs, 7 of the owner's in 5. How far any verdict moves: not measured.
 
-- (b) Tags still waiting that nothing reads: a held D6 or Voucher Tag at a blind select (a held Coupon counts there on the walks since H135, not By Ante 8); in a shop a Coupon for the next shop, and an edition tag the first row didn't use up, which gives the next joker a reroll shows its edition, free ((f) of "What's left of a skip tag's jokers"). Coupon and D6 copies act one a shop.
+- (b) Tags still waiting that nothing reads: a held Voucher Tag at a blind select (a held Coupon and, since H138, D6 count there on the walks, not By Ante 8); in a shop a Coupon for the next shop, and an edition tag the first row didn't use up, which gives the next joker a reroll shows its edition, free ((f) of "What's left of a skip tag's jokers"). Coupon and D6 copies act one a shop.
 - (e) The Doubles still to come: `kept` counts those you hold, not the one each later boss gives. It matters only where copies don't simply add up (Economy's doubling, the best of several packs, jokers past the free slots). Measure on 20 saved selects before building.
 - (f) The long run plans no later skip (but `kept`), on a deck where the bot skipped 3.7 times a run (gap 39 (i) and (ii)). First find where it could turn a pick.
 
@@ -697,7 +675,7 @@ Worth: every blind select skip-or-play shows (451 of the owner's with a choice, 
    - (a3) *The boss reroll* (`BossReroll`, gap 13 (a)) still multiplies the long run whole and closes within 3%: put it through `shop_measure`. Not counted.
    - (a4) *The play side's board at the next ante is your board as it is:* a played round's Blue Seal planets count in its long run only, where Meteor's count in the skip side's chance and strength too. Goes with (e). Not counted.
 (b) *The Big Blind's multiplier is sized on the boss* (`Ahead`'s find, a heuristic), so where the boss is hard for its own rule the Big gets far more than one shop gives it: A7LD1T91 Ante 3 Small (The Club) 0.66 / 0.70 → 0.90 / 0.95 (play / skip). No sampled verdict turns against the owner on it.
-(c) *A skip whose tag isn't valued could stand where it wins without the tag* (129 of the owner's 230 Small selects). Tried and not kept: it turned 4 of 57 fixtures to skip, all Gold Stake rental boards where skipping saves a round's rent and the Small pays nothing: the owner calls that "running into losing". So it waits for their word on rent as a reason to skip. Done where the Juggle Tags held for the boss decide it (H126).
+(c) *A skip whose tag isn't valued could stand where it wins without the tag:* only a mod's tag since H138. What it waited for is still open, now that every tag has a value: a round skipped charges no rent and the Small pays nothing on Gold Stake, which the owner calls "running into losing". On `skip_or_play_standard_tag_weak_board` ($3, a rental Odd Todd) skipping led by 20% before its tag counted for anything, by 37% with it. Of the 31 skips in H138's 153 choices 2 would lead without their tag (a run nearly lost both ways, and one with Throwback at Ante 8). It waits for their word on rent as a reason to skip.
 (d) *Leaving the first shops after a blind as one more policy of every walk:* tried, not kept (`patches/gap39-walk-leave-ladder-2026-12-02.patch`): it moved 30 of 57 fixtures' numbers and broke `shop_hermit_held_while_poor`'s hold. Apply it with gap 16's hold-to shop chosen by the walk (its lean (b) broke the hold), then the shop check and judge.
 (e) *The play side's Big Blind and boss are played from your board as it is:* what the Small's round leaves isn't carried (a joker that grows or fades, The Pillar's cards). Chaining the blind on offer too ([Small, Big, boss] on `Ahead`) would carry it. Not measured. The line that plays the Small and skips the Big carries it since H126, so at The Pillar playing every blind reads high beside it.
 (f) *In the shop, both sides' walks should start in the shop you're in* (`money_walks`' debug_assert refuses a skipped blind with a shop here).
@@ -806,7 +784,7 @@ Worth: not measured as picks moved; (a) and (b) are the likeliest to move one. T
 
 - (a) A card picked from an open Standard Pack counts at this ante's blinds and By Ante 8, not at the next ante's boss, where the same card in the shop's pack does (docs/design-history.md H119): a pack can be bought for a card its open list doesn't put first. At this ante's blinds it's also played without counting it for Steel Joker, Stone Joker, Erosion, Driver's License or Hologram (`with_card`; `added_card_rounds` does both, Hologram by its name in the valuation, which design rule 5 keeps to the engine). The shop's pack leaves Hologram's growth out at this ante's blinds before its hardest (they stood at 96 and 97% on the two shops read). By Ante 8 neither counts what a card adds to Hologram (`grow_antes`). One function for both, with the shop's.
 - (b) An Arcana, Spectral or Celestial Pack's chance at the next ante's boss is read off its scores there, which for one playing card came out 0.3 to 4.5 times its size (H119; not measured for these packs), and its best card is picked and valued on the same rounds. Measure it on their cards first.
-- (c) A shop pack, a tag's pack and an open one valued by one function (a tag's still has its size in code; the Standard Tag's isn't valued: "Skip-or-play values the Standard, D6, Boss, Voucher and Double Tags").
+- (c) A shop pack, a tag's pack and an open one valued by one function (a tag's still has its size in code; the Standard Tag's is valued as a shop's since H138).
 - (d) `Spending` counts a Standard Pack as 0: counted, no first pick moved on 12 shops holding $58-169.
 - (e) Hone's and Glow Up's value leaves out a Standard Pack's cards' editions: payable in 25 of the bot's shops, never clear of leaving, within 5% in 7.
 - (f) The shop judge can't play a Standard Pack, so H119's moved picks have no verdict. A test set for adding it: the 22 recommendations on the spending card, including BAVANG08 at $6 before Ante 2's Small Blind (Opus 7f1ada3 left, e5a7232 opened Jumbo Standard).
@@ -1732,7 +1710,7 @@ The 412d099 counts include BAVANG22's local replay (`bot/shops/BAVANG22-6`), one
 
 **Ways out,** and where each stands:
 - boss rerolls (Director's Cut, Retcon): "The bot and the LLM players reroll the boss where the advice says"; gap 13 (a) and "What's left of gap 13 (a)"
-- the Boss Tag: "Skip-or-play values the Standard, D6, Boss, Voucher and Double Tags"
+- the Boss Tag: in skip-or-play since H138
 - Juggle Tags kept for the boss: H126; gap 39
 - an eternal some bosses switch off: rare (1 ante of 259, H124); whether its price should count that wasn't looked at
 - a better buy once the boss is known (H124: no better listed line found, unlisted lines unchecked); valuing every boss still to come (H124: 0 of 48 at `--budget small` with 44 unfinished and Ante 7 `1e300` mean scores, full-ranking effect unmeasured; By Ante 8 against the final bosses: H100)
@@ -1807,7 +1785,7 @@ Each card mends its own corner, and none asks whether one change to the design w
 
 | One thing, read in two ways | Cards | Known so far |
 |---|---|---|
-| A pack: in the shop, from a tag, opened | "What's left of gap 10"; "Skip-or-play values the Standard, D6, Boss, Voucher and Double Tags"; "A pick from an open pack is valued with what the money and slots left buy in the shop behind it" | not measured as picks moved |
+| A pack: in the shop, from a tag, opened | "What's left of gap 10"; "A pick from an open pack is valued with what the money and slots left buy in the shop behind it" | not measured as picks moved |
 | Skipping a blind against buying in the shop | "What's left of gap 39" (a); "What's left of a skip tag's jokers"; "What's left of gap 17" (m), (r) to (t) | the shop's measure for a tag's pack or joker, tried, went against the owner's choice more often (24 to 30 of 75), and no judge reads skips yet |
 | Your board in the blinds ahead: as it is now, or as the blinds before leave it | "Gap 28"; "What's left of gap 39" (e); "What's left of gap 8", step 4 | gap 28 has the counts; its six moved picks judged about even. [H132](design-history.md#h132) adds no new pick evidence |
 
@@ -1844,7 +1822,7 @@ _In play: when to pay $10 to change the boss._
 
 Worth: the owner held Director's Cut in 3 of 52 runs (Antes 6-8), Retcon in none, so (a) is worth nothing on their history; the rest not measured.
 
-(a) Retcon's rerolls past the first. (b) This ante's reroll and the next ante's paid from one walk's money (each pays its own $10). (c) In a blind, the boss's chance ahead (`value::Ahead`) read without a reroll you hold. (d) The bosses' fits a reroll is read on are out of the ranking's error (gap 7), and at the win ante the $10's long-run worth still counts. (e) moved up: "Skip-or-play values the Standard, D6, Boss, Voucher and Double Tags". (f) A reroll draws one more boss (`bosses_used`), narrowing the next ante's pool, and a pool of one least-drawn boss rerolls into the next tier. (g) A find that beats the boss itself (Chicot, Luchador) read as score with the reroll counted on top. (h) Credit Card's debt: the game allows the $10 against `dollars - bankrupt_at`, the advice only at $10 held.
+(a) Retcon's rerolls past the first. (b) This ante's reroll and the next ante's paid from one walk's money (each pays its own $10). (c) In a blind, the boss's chance ahead (`value::Ahead`) read without a reroll you hold. (d) The bosses' fits a reroll is read on are out of the ranking's error (gap 7), and at the win ante the $10's long-run worth still counts. (e) done: H138. (f) A reroll draws one more boss (`bosses_used`), narrowing the next ante's pool, and a pool of one least-drawn boss rerolls into the next tier. (g) A find that beats the boss itself (Chicot, Luchador) read as score with the reroll counted on top. (h) Credit Card's debt: the game allows the $10 against `dollars - bankrupt_at`, the advice only at $10 held.
 
 Changes valuation (skip-or-play, `Ahead`).
 

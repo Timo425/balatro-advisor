@@ -52,6 +52,8 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
   - [H16](#h16) 2026-10-24 (gap 17): over-buying on the owner's runs: not shown,
     and reopened when the bot's rent turned up (H26).
 - *Shop ranking, skip-or-play and packs:*
+  - [H138](#h138) 2027-01-01 (gap 21): skip-or-play values the Standard, D6, Boss, Voucher and Double Tags, and a
+    Diet Cola the Double it sells for. All 98 of the owner's choices with one and the 412d099 batch's 55 get a verdict.
   - [H135](#h135) 2026-12-31 (gap 21): the Coupon, Orbital and Top-up Tags valued. The owner's 48 selects
     with one all get a verdict; their Orbital skips read skip, their one Top-up skip play.
   - [H134](#h134) 2026-12-30 (gaps 10, 15, 16, 36): one Gold Stake run on each of the 15 decks. A Celestial
@@ -6224,3 +6226,46 @@ round" first. Before this fix it was the pick there, and the judge has it 0.118 
 
 *Picks kept from before* (`tools/kept.py`) go by the base's own test file, so for a base older than this fix it still gives the old rows: it warns, and where
 nothing is kept it says to run the base with this version's file copied in.
+
+### H138
+
+- **Built 2027-01-01** (gap 21): skip-or-play values the Standard, D6, Boss, Voucher and Double Tags, and Diet Cola, on
+  1fb367e. How each is read is the register's "Tags, packs and made jokers"; what is rough, gap 21. Every tag of the game now
+  has a verdict; one from a mod still reads "not modelled". Outputs and scripts: the fixtures repo's `reviews/h138-last-five-tags/`.
+
+*The choices with one of them,* none of which had a verdict before: 98 Small and Big Blind selects in the cloud session's copy of the
+owner's runs (the card, counted earlier, had 91) and the 55 of the 412d099 batch, 100 rounds, `--bot`, seed 42. All 153 were played. The owner
+says they never paid tags much attention, so a skip here is no fault of theirs, nor proof of the advice:
+
+| Tag | Owner: skip / close / play | Batch: skip / close / play |
+| --- | --- | --- |
+| Standard | 5 / 3 / 2 | 8 / 2 / 4 |
+| D6 | 7 / 3 / 8 | 7 / 3 / 4 |
+| Boss | 1 / 2 / 27 | 0 / 0 / 6 |
+| Voucher | 1 / 0 / 18 | 1 / 0 / 7 |
+| Double | 0 / 8 / 13 | 1 / 3 / 9 |
+
+- *Standard and D6* are the two that skip. The Standard's copies multiply (each pack about ×1.1 to ×1.4 by Ante 8 on most boards, more on a Flush
+  board: three ×6.4 on S1XKN84L), which decides it where the shop given up isn't needed this ante. The D6's are won on the walks:
+  −92% where the boss needs the Big Blind's shop and the tag's comes after it, +66% with two Doubles and a shop before the boss.
+- *Boss:* the board as it is beats the boss shown at least as often as the average new one on 24 of the 36. On the other 12 (92% on average against 0%
+  on B43IFPN9, Ante 4) it is still play (10) or close (2): the shop, the money and the Doubles playing keeps count for more there. The one skip
+  (9UNV6SQ3, Ante 2) is a run nearly lost both ways (3% against 7%).
+- *Voucher:* mostly ×1.00 to ×1.04 each by Ante 8, and on 13 of the 27 best left unbought on average, on 2 fewer bought than the money pays for: the $10 does more in the shops
+  ahead on 10 of these 15, about as much on 5. A first version bought each one worth anything by Ante 8 and charged the price to the antes at hand, so the tag read up to 14%
+  under no tag at all; the second review found it. Both skips are with Throwback, which a skip grows: at Ante 8's Big Blind that alone, no shop left; on B43IFPN9 (Ante 4, $44, three at $7 each, about ×1.16 a
+  voucher) it would be close without them.
+- *Double:* one more over those held is ×1.00 to ×1.22 by Ante 8, about what a blind's shop and money are worth: close or play but for one
+  (BAVANG22's Ante 4 Big, ×1.39 over ×1.14: skip by 6%).
+- *Without their tag* (the old code's skip against the new code's play) 2 of the 31 skips would still lead by 3% or more: 9UNV6SQ3's, and the Ante 8 one with Throwback.
+
+*Diet Cola* was on offer in 30 shops of the saved runs (one visit each): the Double it makes is worth ×1.00 to ×1.24 by Ante 8 (on the 4 with a Polychrome one only said, not counted). Against the old
+code no shop's first pick moved and no option without a Cola did, so the judge had nothing to weigh. One with an edition is read as kept: a first
+version sold it at once and still counted the edition it gave up, which put a free Polychrome one above leaving at BAVANG13's Ante 1 shop.
+
+*The snapshot,* 121 fixtures on both sides and the 5 new ones at a blind select: no shop option and no Best play moved. Seven verdicts went from "not modelled":
+the Standard Tag to skip (2) and close, the Voucher and Boss Tags to play, the Double to close (2). 38 more skip-or-plays moved by under half a percent, as the
+Doubles kept now count these tags at their own worth (and one by 2 points of 3,168, this ante all but lost playing); no verdict among them.
+
+*Time* (cloud VM, old against new, the faster of two runs): the timing set's hands 8.6 to 8.7 s, its shops 50.6 to 51.3 s. Five of the owner's blind
+selects, one a tag, one run each: 66.4 to 77.5 s together, the Standard Tag's most (13.9 to 18.8).

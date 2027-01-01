@@ -3440,7 +3440,10 @@
       "set": "Voucher",
       "order": 2,
       "cost": 10,
-      "config": {}
+      "config": {},
+      "requires": [
+        "v_overstock_norm"
+      ]
     },
     {
       "key": "v_clearance_sale",
@@ -3460,7 +3463,10 @@
       "cost": 10,
       "config": {
         "extra": 50
-      }
+      },
+      "requires": [
+        "v_clearance_sale"
+      ]
     },
     {
       "key": "v_hone",
@@ -3480,7 +3486,10 @@
       "cost": 10,
       "config": {
         "extra": 4
-      }
+      },
+      "requires": [
+        "v_hone"
+      ]
     },
     {
       "key": "v_reroll_surplus",
@@ -3500,7 +3509,10 @@
       "cost": 10,
       "config": {
         "extra": 2
-      }
+      },
+      "requires": [
+        "v_reroll_surplus"
+      ]
     },
     {
       "key": "v_crystal_ball",
@@ -3520,7 +3532,10 @@
       "cost": 10,
       "config": {
         "extra": 4
-      }
+      },
+      "requires": [
+        "v_crystal_ball"
+      ]
     },
     {
       "key": "v_telescope",
@@ -3540,7 +3555,10 @@
       "cost": 10,
       "config": {
         "extra": 1.5
-      }
+      },
+      "requires": [
+        "v_telescope"
+      ]
     },
     {
       "key": "v_grabber",
@@ -3560,7 +3578,10 @@
       "cost": 10,
       "config": {
         "extra": 1
-      }
+      },
+      "requires": [
+        "v_grabber"
+      ]
     },
     {
       "key": "v_wasteful",
@@ -3580,7 +3601,10 @@
       "cost": 10,
       "config": {
         "extra": 1
-      }
+      },
+      "requires": [
+        "v_wasteful"
+      ]
     },
     {
       "key": "v_tarot_merchant",
@@ -3602,7 +3626,10 @@
       "config": {
         "extra": 8,
         "extra_disp": 4
-      }
+      },
+      "requires": [
+        "v_tarot_merchant"
+      ]
     },
     {
       "key": "v_planet_merchant",
@@ -3624,7 +3651,10 @@
       "config": {
         "extra": 8,
         "extra_disp": 4
-      }
+      },
+      "requires": [
+        "v_planet_merchant"
+      ]
     },
     {
       "key": "v_seed_money",
@@ -3644,7 +3674,10 @@
       "cost": 10,
       "config": {
         "extra": 100
-      }
+      },
+      "requires": [
+        "v_seed_money"
+      ]
     },
     {
       "key": "v_blank",
@@ -3664,7 +3697,10 @@
       "cost": 10,
       "config": {
         "extra": 15
-      }
+      },
+      "requires": [
+        "v_blank"
+      ]
     },
     {
       "key": "v_magic_trick",
@@ -3684,7 +3720,10 @@
       "cost": 10,
       "config": {
         "extra": 4
-      }
+      },
+      "requires": [
+        "v_magic_trick"
+      ]
     },
     {
       "key": "v_hieroglyph",
@@ -3704,7 +3743,10 @@
       "cost": 10,
       "config": {
         "extra": 1
-      }
+      },
+      "requires": [
+        "v_hieroglyph"
+      ]
     },
     {
       "key": "v_directors_cut",
@@ -3724,7 +3766,10 @@
       "cost": 10,
       "config": {
         "extra": 10
-      }
+      },
+      "requires": [
+        "v_directors_cut"
+      ]
     },
     {
       "key": "v_paint_brush",
@@ -3744,7 +3789,10 @@
       "cost": 10,
       "config": {
         "extra": 1
-      }
+      },
+      "requires": [
+        "v_paint_brush"
+      ]
     }
   ],
   "blinds": [

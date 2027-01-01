@@ -3871,6 +3871,8 @@ impl<'a> Ahead<'a> {
         }
         let mut start = super::apply_mods(&sp.start, &[], removed);
         start.target /= find;
+        // (a boss a Boss Tag rolls again: each it can be)
+        start.pool = start.pool.map(|p| p.iter().map(|(k, t)| (k.clone(), t / find)).collect());
         // (a chain counts its own hands, and the boss alone the ones its earlier blinds take:
         // `sim::chained_runs_from`)
         start.later = None;
@@ -4276,6 +4278,10 @@ pub(super) struct Scores {
     /// Another board's scores (`Scores::on_board`): your board's there, on which the pool's jokers
     /// were simulated (`joker_ratio`)
     pub(super) yours: Option<std::sync::Arc<Scores>>,
+    /// Against other bosses than the one the pool's jokers were simulated at (a Boss Tag's new
+    /// one): a joker's own chance there isn't known, only its scores against your board's
+    /// (`Scores::on_new_boss`, `Kept::of`)
+    pub(super) unmet: bool,
 }
 
 /// The grid a mix of bosses' chance is read on (`Scores::mixed`): this many multipliers on your
@@ -4304,7 +4310,7 @@ impl Scores {
     /// boss it can be (`Ctx::next_bosses`), moved together to your simulated chance against the
     /// pool (`Scores::mixed`)
     pub(super) fn of(ctx: &Ctx, i: usize, base: &[(f64, Stats)]) -> Scores {
-        let none = Scores { round: i, mean: f64::INFINITY, sure: true, at: (f64::INFINITY, 1.0), mix: None, curve: None, reroll: None, yours: None };
+        let none = Scores { round: i, mean: f64::INFINITY, sure: true, at: (f64::INFINITY, 1.0), mix: None, curve: None, reroll: None, yours: None, unmet: false };
         let Some(((p, st), spec)) = base.get(i).zip(ctx.specs.get(i)) else { return none };
         if spec.start.pool.as_deref().is_some_and(|pool| !pool.is_empty()) {
             return Scores::mixed(i, *p, st, ctx.next_bosses(spec));
@@ -4316,7 +4322,7 @@ impl Scores {
     /// `specs` doesn't hold, `Ctx::before`: `round` then names none of `specs`)
     pub(super) fn from_odds(i: usize, p: f64, st: &Stats, target: f64) -> Scores {
         if st.p50 <= 0.0 || st.mean <= 0.0 || target <= 0.0 {
-            return Scores { round: i, mean: f64::INFINITY, sure: true, at: (f64::INFINITY, 1.0), mix: None, curve: None, reroll: None, yours: None };
+            return Scores { round: i, mean: f64::INFINITY, sure: true, at: (f64::INFINITY, 1.0), mix: None, curve: None, reroll: None, yours: None, unmet: false };
         }
         let spread = ((st.p90.max(1.0).ln() - st.p10.max(1.0).ln()) / (2.0 * 1.281_551_6)).max(0.05);
         let half = 0.5 / st.n.max(1) as f64;
@@ -4329,7 +4335,7 @@ impl Scores {
         } else {
             to(p)
         };
-        Scores { round: i, mean: st.mean, sure: p <= 0.0 || p >= 1.0, at: (gap, spread), mix: None, curve: None, reroll: None, yours: None }
+        Scores { round: i, mean: st.mean, sure: p <= 0.0 || p >= 1.0, at: (gap, spread), mix: None, curve: None, reroll: None, yours: None, unmet: false }
     }
 
     /// A round against one of several bosses, each as likely: your board's fit against each
@@ -4342,7 +4348,7 @@ impl Scores {
     pub(super) fn mixed(i: usize, p: f64, st: &Stats, bosses: &[(f64, f64)]) -> Scores {
         let mix: std::sync::Arc<[(f64, f64)]> = bosses.into();
         let half = 0.5 / st.n.max(1) as f64;
-        let at = |shift: f64| Scores { round: i, mean: st.mean, sure: p <= 0.0 || p >= 1.0, at: (shift, 1.0), mix: Some(mix.clone()), curve: None, reroll: None, yours: None };
+        let at = |shift: f64| Scores { round: i, mean: st.mean, sure: p <= 0.0 || p >= 1.0, at: (shift, 1.0), mix: Some(mix.clone()), curve: None, reroll: None, yours: None, unmet: false };
         // (the shift whose mix gives chance q: the chance falls as the shift grows)
         let solve = |q: f64| {
             let (mut lo, mut hi) = (-30.0f64, 30.0f64);
@@ -4388,6 +4394,16 @@ impl Scores {
             }
         };
         sc.yours = Some(std::sync::Arc::new(self));
+        sc
+    }
+
+    /// This round with its boss (`self`, the one shown) rolled again (a Boss Tag): a board's chance
+    /// `p` and scores `st` over the bosses it can become, with its fit against each (`bosses`), each as
+    /// likely (`mixed`). The pool's jokers were simulated against the one shown: each is read there
+    /// as the multiplier it is on your board's scores against that one (heuristic)
+    pub(super) fn on_new_boss(self, p: f64, st: &Stats, bosses: &[(f64, f64)]) -> Scores {
+        let mut sc = Scores::mixed(self.round, p, st, bosses);
+        (sc.yours, sc.unmet) = (Some(std::sync::Arc::new(self)), true);
         sc
     }
 
@@ -4665,6 +4681,10 @@ impl Kept<'_> {
     /// A pool joker's value on its own, and its scores against your board's (`Chances`)
     pub(super) fn of(&self, ctx: &Ctx, c: &Candidate, now: f64) -> (f64, f64) {
         match self {
+            Kept::Chances(s) if s.unmet => {
+                let x = s.joker_ratio(ctx, c);
+                (now + s.chance(x) - s.chance(1.0), x)
+            }
             Kept::Chances(s) => (measured_p(ctx, c, s.round, now), s.joker_ratio(ctx, c)),
             Kept::Weighted(v) => (v(c), 1.0),
         }
@@ -4916,7 +4936,9 @@ impl Start<'static> {
 /// boss is beaten); `coupons`: how many of the first shops after a blind have their first cards and
 /// packs free, one Coupon Tag each (tag.lua `Tag:apply_to_run` 'shop_final_pass', one a shop:
 /// `GAME.shop_free`), and `opening`: the first of them is the run's first shop, one of its packs a
-/// Buffoon Pack (common_events.lua `get_pack`), read where it's free
+/// Buffoon Pack (common_events.lua `get_pack`), read where it's free; `d6`: how many of the first
+/// shops after a blind have rerolls from $0, one D6 Tag each (tag.lua `Tag:apply_to_run`
+/// 'shop_start', one a shop: `GAME.shop_d6ed`; common_events.lua `calculate_reroll_cost`)
 #[derive(Clone, Copy)]
 pub(super) struct Shops {
     pub here: bool,
@@ -4928,18 +4950,19 @@ pub(super) struct Shops {
     pub boss_bonus: i64,
     pub coupons: usize,
     pub opening: bool,
+    pub d6: usize,
 }
 
 impl Shops {
     /// The shops still to come before a target round, from `shops_ahead`
     pub(super) fn ahead(run: &RunState, next_ante: bool) -> Shops {
         let (here, after) = shops_ahead(run, next_ante);
-        Shops { here, after, forced: 0, prepaid: 0, dropped: 0, left: false, boss_bonus: 0, coupons: 0, opening: false }
+        Shops { here, after, forced: 0, prepaid: 0, dropped: 0, left: false, boss_bonus: 0, coupons: 0, opening: false, d6: 0 }
     }
 
     /// `after` shops after a blind, not in one now
     pub(super) fn after(after: usize) -> Shops {
-        Shops { here: false, after, forced: 0, prepaid: 0, dropped: 0, left: false, boss_bonus: 0, coupons: 0, opening: false }
+        Shops { here: false, after, forced: 0, prepaid: 0, dropped: 0, left: false, boss_bonus: 0, coupons: 0, opening: false, d6: 0 }
     }
 }
 
@@ -4961,44 +4984,92 @@ pub(super) struct Goods {
 /// (`LongRun::value`, `Spending`). One purse goes through all the
 /// shops, so what's saved in one buys nothing again in the next. The best thing first; a second
 /// joker counts ×0.6 of what it adds and so on, as on the money's walk (`Kept::Weighted`), another
-/// card or pack ×0.8, as `Spending`'s packs
-pub(super) fn coupons_worth(shops: &[Vec<Goods>], money: f64, early: usize, cash_out: &dyn Fn(f64) -> f64) -> (f64, [f64; 2]) {
-    let together = |mut taken: Vec<Goods>| {
-        taken.sort_by(|a, b| b.worth.total_cmp(&a.worth));
-        let (mut jokers, mut others) = (1.0, 1.0);
-        taken.into_iter().fold(1.0, |v, g| {
-            let (weight, less) = if g.joker { (&mut jokers, 0.6) } else { (&mut others, 0.8) };
-            let v = v * (1.0 + (g.worth - 1.0) * *weight);
-            *weight *= less;
-            v
-        })
-    };
+/// card or pack ×0.8, as `Spending`'s packs; no more jokers than there are `places` for
+pub(super) fn coupons_worth(shops: &[Vec<Goods>], money: f64, places: usize, early: usize, cash_out: &dyn Fn(f64) -> f64) -> (f64, [f64; 2]) {
     let (mut kept, mut left) = (money, money);
     let (mut free, mut bought) = (vec![], vec![]);
     let mut soon = 0.0;
     for (i, shop) in shops.iter().enumerate() {
         (kept, left) = (cash_out(kept), cash_out(left));
-        free.extend(shop.iter().filter(|g| g.worth > 1.0));
+        for g in shop.iter().filter(|g| g.worth > 1.0) {
+            take_goods(&mut free, *g, places);
+        }
         let mut wanted: Vec<&Goods> = shop.iter().filter(|g| g.bought > 1.0).collect();
         wanted.sort_by(|a, b| b.bought.total_cmp(&a.bought));
         for g in wanted {
-            if g.price <= 0.0 || g.price <= left {
+            if (g.price <= 0.0 || g.price <= left) && take_goods(&mut bought, *g, places) {
                 left -= g.price;
-                bought.push(*g);
             }
         }
         if i < early {
             soon = kept - left;
         }
     }
-    (together(free) / together(bought), [soon, kept - left - soon])
+    (goods_together(free) / goods_together(bought), [soon, kept - left - soon])
+}
+
+/// Takes one more thing, a joker where there's a place left of `places` or in the worst one's, when it's
+/// worth more (that one's sale counted as nothing: a little low); whether it was taken
+fn take_goods(taken: &mut Vec<Goods>, g: Goods, places: usize) -> bool {
+    if g.joker && taken.iter().filter(|t| t.joker).count() >= places {
+        let worst = taken.iter_mut().filter(|t| t.joker && t.worth < g.worth).min_by(|a, b| a.worth.total_cmp(&b.worth));
+        return worst.map(|t| *t = g).is_some();
+    }
+    taken.push(g);
+    true
+}
+
+/// What things taken in the shops are worth together by Ante 8 (`coupons_worth`)
+fn goods_together(mut taken: Vec<Goods>) -> f64 {
+    taken.sort_by(|a, b| b.worth.total_cmp(&a.worth));
+    let (mut jokers, mut others) = (1.0, 1.0);
+    taken.into_iter().fold(1.0, |v, g| {
+        let (weight, less) = if g.joker { (&mut jokers, 0.6) } else { (&mut others, 0.8) };
+        let v = v * (1.0 + (g.worth - 1.0) * *weight);
+        *weight *= less;
+        v
+    })
+}
+
+/// One draw of shops rerolled (`shops`: each one's rows of cards, the one it opens with, then each
+/// reroll's), the rerolls `free` in each, then `cap` more (fewer where a row or the money ends) from
+/// `start` dollars, $1 more each: what's bought of them by Ante 8 (as `coupons_worth` buys
+/// and counts them), the money left after the first `early` shops and after all, and the rerolls
+/// made. `money` in hand before them, `cash_out` what a round makes of it
+pub(super) fn rerolled_shops(shops: &[Vec<Vec<Goods>>], (free, start, cap): (usize, i64, usize), money: f64, places: usize, early: usize, cash_out: &dyn Fn(f64) -> f64) -> (f64, [f64; 2], usize) {
+    let (mut left, mut soon, mut made) = (money, money, 0);
+    let mut bought = vec![];
+    for (i, rows) in shops.iter().enumerate() {
+        left = cash_out(left);
+        for (r, row) in rows.iter().enumerate() {
+            if r > 0 {
+                let cost = if r <= free { 0.0 } else { (start + (r - free) as i64 - 1).max(0) as f64 };
+                if r > free + cap || cost > 0.0 && cost > left {
+                    break;
+                }
+                left -= cost;
+                made += 1;
+            }
+            let mut wanted: Vec<&Goods> = row.iter().filter(|g| g.bought > 1.0).collect();
+            wanted.sort_by(|a, b| b.bought.total_cmp(&a.bought));
+            for g in wanted {
+                if (g.price <= 0.0 || g.price <= left) && take_goods(&mut bought, *g, places) {
+                    left -= g.price;
+                }
+            }
+        }
+        if i < early {
+            soon = left;
+        }
+    }
+    (goods_together(bought), [soon, left], made)
 }
 
 /// The packs in a shop (game.lua `Game:update_shop`)
 pub(super) const SHOP_PACKS: usize = 2;
 
 /// The most rerolls a shop the money's walk tries (`money_value_with`): a budget, in the register
-const WALK_REROLLS: usize = 8;
+pub(super) const WALK_REROLLS: usize = 8;
 
 /// The walks the money is spent on (`money_value_with`): the policy (the buy bar and the reroll
 /// cap) is chosen on the first half and its value read on the second, so the choice's own luck
@@ -5097,8 +5168,8 @@ pub(super) fn money_walks(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now:
     if shops.prepaid > 0 && !shops.here && shops.after >= 2 && from.card.is_none() && paid.is_none() {
         let mut left_gains = gains.as_ref().map(|_| vec![]);
         let mut left_shops = by_shop.as_ref().map(|_| vec![]);
-        // (left as it comes, it still uses up its Coupon Tag)
-        let without = Shops { prepaid: shops.prepaid - 1, dropped: shops.dropped + 1, after: shops.after - 1, coupons: shops.coupons.saturating_sub(1), opening: false, ..shops };
+        // (left as it comes, it still uses up its Coupon Tag and its D6 Tag)
+        let without = Shops { prepaid: shops.prepaid - 1, dropped: shops.dropped + 1, after: shops.after - 1, coupons: shops.coupons.saturating_sub(1), d6: shops.d6.saturating_sub(1), opening: false, ..shops };
         let left = walk_policies(lr, pool, kept_as, now, money, without, from, left_gains.as_mut(), None, left_shops.as_mut());
         if let Some(l) = left.filter(|l| best.is_none_or(|b| l.0 > b.0)) {
             best = Some(l);
@@ -5130,8 +5201,9 @@ struct Walked {
     shops: Vec<f64>,
     /// for each odd one, what `paid`'s card would pay at each shop, by the blinds played before it
     paid: Vec<(usize, [f64; 2])>,
-    /// whether an even one stopped at the fewest rerolls in the shop you're in, in one after a blind
-    capped: [bool; 2],
+    /// whether an even one stopped at the fewest rerolls in the shop you're in, in one after a blind,
+    /// in one a D6 Tag starts at $0
+    capped: [bool; 3],
 }
 
 /// How many walks a core takes at a time (`walk_policies`)
@@ -5142,7 +5214,7 @@ const WALKS_A_PART: usize = 125;
 /// they come
 #[allow(clippy::too_many_arguments)]
 pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now: f64, money: f64, shops: Shops, from: Start, mut gains: Option<&mut Vec<f64>>, mut paid: Option<(Pays, &mut Vec<[f64; 2]>)>, mut by_shop: Option<&mut Vec<f64>>) -> Option<(f64, f64)> {
-    let Shops { here: in_shop, after: future, forced, prepaid, dropped, left, boss_bonus, coupons, opening } = shops;
+    let Shops { here: in_shop, after: future, forced, prepaid, dropped, left, boss_bonus, coupons, opening, d6 } = shops;
     // (a blind skipped comes before the shops after a blind, never with the shop you're in)
     debug_assert!(!(in_shop && dropped > 0), "a skipped blind with a shop here");
     use crate::engine::Rolls;
@@ -5298,17 +5370,19 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
     let paid_now = card.map_or(0.0, |p| p.paid(money, 0.0));
     // The policy: first the bar, each tried at the fewest rerolls; then the rerolls a shop after a
     // blind, more of them under the bar chosen while a walk stopped at that cap before; then the
-    // shop you're in's own, the same way, under the bar and cap chosen (a budget: the bars and the
-    // caps aren't tried together, nor the two caps)
+    // shops a D6 Tag starts at $0's own, then the shop you're in's own, the same way, under the bar
+    // and caps chosen (a budget: the bars and the caps aren't tried together, nor the caps)
     #[derive(Clone, Copy, PartialEq)]
     enum Phase {
         Bars,
         Ahead,
+        Cheap,
         Here,
         Reserve,
     }
     let (mut phase, mut step, mut bar_at) = (Phase::Bars, 0, 0);
-    let (mut here_cap, mut ahead_cap) = (least, 0);
+    // (rerolls paid for past the $0 one, in a D6 Tag's shop)
+    let (mut here_cap, mut ahead_cap, mut cheap_cap) = (least, 0, 0);
     // (whether a walk stopped at the fewest rerolls, under each bar: in the shop you're in, in
     // one after a blind; the first doesn't depend on the second's cap, its shop comes first)
     let mut capped_at = [[false; 2]; BUY_BARS.len()];
@@ -5317,7 +5391,7 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
     // once more keeping the $10 (`reserve`: every buy and reroll leaves it, and each buy is
     // judged with the reroll used), the better of the two kept (a budget: one more policy)
     let can_reroll = matches!(kept_as, Kept::Chances(s) if s.rerolls());
-    let (mut best_here, mut best_ahead) = (least, 0);
+    let (mut best_here, mut best_ahead, mut best_cheap) = (least, 0, 0);
     'policies: loop {
         let reserve = phase == Phase::Reserve;
         let bar = BUY_BARS[if phase == Phase::Bars { step } else { bar_at }];
@@ -5421,8 +5495,10 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
                     if let Some(c) = from.card.filter(|c| c.at == played) {
                         m += c.pays.paid(m, sells);
                     }
-                    let (free, start) = if here { (free_here, if free_here > 0 { run.base_reroll_cost } else { here_cost }) } else { (chaos, run.base_reroll_cost) };
-                    let cap = if here { here_cap } else { ahead_cap };
+                    // (a D6 Tag's shop: the first reroll paid for costs $0, the next $1)
+                    let cheap = !here && s - (in_shop as usize) < d6;
+                    let (free, start) = if here { (free_here, if free_here > 0 { run.base_reroll_cost } else { here_cost }) } else if cheap { (chaos + 1, 1) } else { (chaos, run.base_reroll_cost) };
+                    let cap = if here { here_cap } else if cheap { cheap_cap } else { ahead_cap };
                     let mut done = 0;
                     loop {
                         // the best card first (on equal gains, the one that scores more), bought while
@@ -5496,7 +5572,9 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
                         let must = if here { forced } else { 0 };
                         // (the reroll an option makes is made whatever is kept; the $10 held back
                         // from the rerolls past it)
-                        if cost > m - if done < must { 0.0 } else { keep } {
+                        // (a free one, Chaos's or a D6 Tag's first, takes no money: made in debt and with
+                        // money held back too, button_callbacks.lua `G.FUNCS.can_reroll`)
+                        if cost > 0.0 && cost > m - if done < must { 0.0 } else { keep } {
                             break;
                         }
                         if done >= (cap + free).max(must) {
@@ -5505,6 +5583,8 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
                             if walk % 2 == 0 {
                                 if here {
                                     out.capped[0] |= cap + free >= must;
+                                } else if cheap {
+                                    out.capped[2] = true;
                                 } else {
                                     out.capped[1] = true;
                                 }
@@ -5524,10 +5604,11 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
             out
         });
         // (added up walk by walk, as if walked one after another)
-        let (mut capped_here, mut capped_ahead) = (false, false);
+        let (mut capped_here, mut capped_ahead, mut capped_cheap) = (false, false, false);
         for (part, out) in parts.iter().zip(walked) {
             capped_here |= out.capped[0];
             capped_ahead |= out.capped[1];
+            capped_cheap |= out.capped[2];
             out.paid.iter().for_each(|(played, x)| (0..2).for_each(|k| tried_paid[*played][k] += x[k]));
             let mut shops = out.shops.iter();
             for (walk, &gain) in part.clone().zip(&out.gains) {
@@ -5549,7 +5630,7 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
                 bar_at = step;
             }
             best = Some((totals[0], totals[1]));
-            (best_here, best_ahead) = (here_cap, ahead_cap);
+            (best_here, best_ahead, best_cheap) = (here_cap, ahead_cap, cheap_cap);
             if let Some(g) = gains.as_deref_mut() {
                 std::mem::swap(g, &mut tried);
             }
@@ -5583,15 +5664,24 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
                 ahead_cap += 1;
                 continue 'policies;
             }
+            Phase::Cheap if capped_cheap && cheap_cap < WALK_REROLLS => {
+                cheap_cap += 1;
+                continue 'policies;
+            }
             Phase::Here if capped_here && here_cap < WALK_REROLLS.max(least) => {
                 here_cap += 1;
                 continue 'policies;
             }
-            Phase::Ahead | Phase::Here => {}
+            Phase::Ahead | Phase::Cheap | Phase::Here => {}
+        }
+        // (a D6 Tag's shops', once the other shops ahead have theirs)
+        if phase == Phase::Ahead && d6 > 0 && future > 0 {
+            (phase, ahead_cap, cheap_cap) = (Phase::Cheap, best_ahead, best_cheap + 1);
+            continue 'policies;
         }
         // (the shop you're in's cap, once the shops ahead have theirs)
-        if phase == Phase::Ahead {
-            ahead_cap = best_ahead;
+        if matches!(phase, Phase::Ahead | Phase::Cheap) {
+            (ahead_cap, cheap_cap) = (best_ahead, best_cheap);
             phase = Phase::Here;
             if capped_at[bar_at][0] {
                 here_cap += 1;
@@ -5601,7 +5691,7 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
         if !can_reroll {
             break;
         }
-        (phase, here_cap, ahead_cap) = (Phase::Reserve, best_here, best_ahead);
+        (phase, here_cap, ahead_cap, cheap_cap) = (Phase::Reserve, best_here, best_ahead, best_cheap);
     }
     best
 }

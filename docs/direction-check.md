@@ -70,3 +70,4 @@ A chat adds its card's title here in the commit that finishes it.
 - Skip-or-play values the Coupon, Orbital and Top-up Tags, and the Meteor Tag's planet odds (gap 21)
 - The shop check misses a moved choice behind an option the run can't pay for (gap 17)
 - Simulated rounds faster with the same answers: the December profile's plan
+- Skip-or-play values the Standard, D6, Boss, Voucher and Double Tags (gap 21)
