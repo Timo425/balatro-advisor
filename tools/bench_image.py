@@ -11,7 +11,7 @@ compare. Then each model that played a whole benchmark choosing over the advice 
 under that benchmark's name; an older benchmark's table has the advice alone as its first row. All of it
 from the full batches as `tools/status.py --bench` reads them: a new batch or model gets in by itself, and
 `status.py` says when README lacks one. What a reader must know about one batch goes in NOTES and leaves
-with that batch; a batch a bot fault is known to have cost goes in FAULTS, and is drawn hollow. The look is Balatro's (its interface colours, pixels, the turning red and blue behind
+with that batch; a batch played with a known bot fault goes in FAULTS, and is drawn hollow. The look is Balatro's (its interface colours, pixels, the turning red and blue behind
 its menu), all of it drawn here: nothing is taken from the game's files. Needs Pillow."""
 import argparse
 import datetime
@@ -34,9 +34,10 @@ OUT, README = ROOT / "docs/images/benchmark.png", ROOT / "README.md"
 NOTES = {  # by the batch's label
     "bench-gold-412d099": "The advice-only batch lost three runs to a since-fixed bot bug, and one of its runs was replayed after a time-out.",
 }
-FAULTS = {  # by the batch's label: what the vault's benchmark note found it lost to the bot, not to the advice
+FAULTS = {  # by the batch's label: a fault of the bot's, not the advice's, that the vault's benchmark note says it was played with
     "6dd28fa owner-vs-bot": "money short", "reroll-caps-after": "money short", "bench-gold-0e95d7f": "money short",
-    "bench-gold-412d099": "the hand's cards played out of order",
+    # the hand's cards played out of order: every batch before 89a30d6, its cost counted in the last only
+    "bench-gold-8faf446": "card order", "bench-gold-56b00e3": "card order", "bench-gold-412d099": "card order",
 }
 W, SCALE = 420, 4  # drawn small, each pixel then SCALE wide; README shows it 840 wide
 WHITE, GOLD, RED, BLUE = (255, 255, 255), (243, 185, 88), (254, 95, 85), (0, 157, 255)
@@ -235,7 +236,7 @@ def over_time(d, y, rows):
     if any(r["label"] in FAULTS for r in rows):
         x += 6 + width("95% RANGE") + 16
         mark(d, x, low + 31, GREY, True)
-        text(d, x + 6, low + 28, "HELD BACK BY A BOT BUG", GREY)
+        text(d, x + 6, low + 28, "PLAYED WITH A BOT BUG", GREY)
     return y + 134
 
 

@@ -21,15 +21,15 @@ takes under an hour: no code, and no new card except for an open gap that has no
    --grep=History-check <its commit>..`).
    - None moved a pick: no rerun.
    - Otherwise `tools/botcheck.py --reanalyse bench-gold-<its commit>`, alone on the main PC, stopped at
-     50 minutes: about 7 of the 25 seeds, the ones that ended early.
+     50 minutes: about 7 of the seeds, the ones that ended early.
    - Recommend a new batch (`tools/bench_split.py`) when a
-     fifth or more of the seeds read changed (5 of 25; a heuristic), or, by judgement, when the commits
+     fifth or more of the seeds read changed (a heuristic), or, by judgement, when the commits
      moved picks those seeds don't reach (later antes, plays in a blind) on spots the bot meets.
    - `--reanalyse` replays old saved moments, so it can't see a bot change that alters what every run holds
      (as 1c91aa0 did). That calls for a new batch by judgement, read as a new baseline.
    - Play a batch on the owner's request and follow “What a full batch teaches” in [development.md](development.md).
    - No new batch: a row "no rerun" in the note, with the seeds read, how many changed and why.
-   - Once the all-decks benchmark has its first batch (the queue's "Every deck" card), it is the one read here. A batch is only recommended;
+   - The all-decks benchmark (first batch: `6ebb82f`, 2027-01-01) is the one read here. A batch is only recommended;
      the owner says go. Recommend 45 new seeds (BAVALL46-90, and so on) instead of the same ones when the causes the last batch showed are fixed, or
      after a couple of rounds of fixes on the same seeds. The first batch on new seeds
      plays the same commit as the last one on the old. If it does clearly worse, the fixes were tuned to the old seeds or the new ones are harder: an old commit
@@ -66,3 +66,4 @@ A chat adds its card's title here in the commit that finishes it.
 
 - Green Deck's no-interest rule read in the Lua
 - The outside reviews still owed: four worth doing, one a chat
+- Every deck: the advice reads its rules, and the bot plays it

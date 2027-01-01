@@ -120,8 +120,8 @@ Seven moved up. The shop check and judge come before the open pack change. Hand 
 next boss, the four owed reviews, spending at $10–19, Crimson Heart and the 3% skip rule also moved up.
 Of the cards already placed, Every deck and the shop's close calls (gap 7) moved earlier.
 
-- **Every deck** has its rules checked and waits for the owner's go: the next bot benchmark covers all 15
-  decks, and the owner starts a batch by asking for it.
+- **Every deck** is done: the first batch on all 15 decks (BAVALL01-45, `6ebb82f`, 2027-01-01) is the baseline for the
+  next bot benchmark, and the owner starts a batch by asking for it.
 - **Tags** still lead the work on skip decisions. At e5a7232 the bot got no verdict on 84 of 277
   choices. Start with Coupon. Run the skip cards one at a time, and likewise the shop judge cards.
 - Advice changes land on each other often: rebase before the final checks and run the before side on that
@@ -167,42 +167,6 @@ Done = the goal reached, or what the remaining time is spent on and why it can't
 whether the repo should look for speed by itself. Today a direction check reacts only past the timing ceiling, so nothing looks
 while answers stay under it. If this card shows there is more to gain, a `Standing:` card for speed does it (the last timings, what
 the newest profile says is left, when to profile again): add it to "Standing: about the same advice, ten times faster". If not, the commit says why.
-
-## Every deck: the advice reads its rules, and the bot plays it
-
-Where: local (Colab, the owner's units)
-Kind: change
-
-**Waits for the owner's word on the first batch (step 4): don't take it before.**
-
-_Asked for by the owner 2026-12-23. On 2026-12-28: "this advisor should be for all decks at gold stake so it would make sense to focus just on that", and "yes, all decks ahead of the anaglyph cards", which replaces their earlier wish to finish Anaglyph Deck's own gaps first. A direction check may move it, but not behind a card that matters on Anaglyph Deck alone._
-
-_In play: on any of the game's 15 decks the advice counts what that deck does, or says what it leaves out._
-
-Worth: the BAVANG benchmark measures Anaglyph Deck alone. One run on each of the 15 decks (seed BAVDECK1, 229b15d) won 4, which says nothing about one deck.
-
-1. Done 2026-12-30 (steps 1-3): [the rules of all 15 decks](design.md#deck-rules-at-gold-stake) read in the source, one clean native run on each
-   ([H134](design-history.md#h134)), and what the advice still leaves out of a deck said on the page and in the JSON (`deck_notes`).
-
-4. **The benchmark becomes all decks at Gold Stake** (the owner, 2026-12-28):
-   - 15 decks x 3 fixed seeds, BAVALL01-45 in the game's deck order (01-03 the first deck), the same 45 each batch. All of them are open to study;
-     none is held back, as 15 sealed runs couldn't tell tuning to the seeds from luck.
-   - The deck comes from the seed in `--bench`, `tools/bench_split.py`, `tools/bench_data.py`, `tools/status.py --bench`, `tools/botcheck.py --reanalyse`, the dashboard and
-     `tools/bench_image.py`; its rows never mix with BAVANG01-25's. Update "What a full batch teaches" in docs/development.md, the bench paragraph in docs/design.md and the vault note.
-   - Read it whole: what ended the runs, counted across decks, the commonest causes first. Three runs say nothing about one deck's strength, and one
-     seed's better or worse end is no evidence.
-   - The first batch is the new baseline: about 23 Colab units (from 13 for 25 runs). The owner says go. BAVANG01-25 on Anaglyph Deck
-     then retires without a last batch: 14 other decks change too much for it to say what the new seeds changed. Its rows stay.
-   - On its first Colab machine, `ls -ld /root/check` should say `drwx------`: 1ab59da closed those old saves to an LLM playing there, not yet seen on a rented one. Then drop this line.
-5. **README shows the progress over time** (the owner, 2026-12-28: "not just latest benchmark but some kind of longer visualization, in a visually nice way"),
-   in the same commit as the first BAVALL batch's results: a panel in `tools/bench_image.py`'s picture, in its look, drawn from every full bot batch
-   (`tools/status.py --bench` reads them). Mean ante by date with its uncertainty, wins in gold, one line per seed set with a gap between sets, never joined. The BAVANG
-   line starts it. Batches with a known bot fault are marked, not dropped. Each later batch adds its point by itself, and `status.py` already says when README lacks one.
-   Look at it drawn, and have someone who hasn't seen it say what it tells them.
-
-Not in this card: the Challenge Decks, and other stakes ("The bot at Red Deck White Stake, against balatro-engine-sim").
-
-Done = the first BAVALL batch played, and its results and the progress panel in README.
 
 ## Skip-or-play values the Coupon, Orbital and Top-up Tags, and the Meteor Tag's planet odds (gap 21)
 
@@ -657,7 +621,7 @@ Where: any (saved shops of the 15 deck runs, `reviews/decks-229b15d/`)
 
 _In play: on Ghost, Zodiac, Nebula, Plasma and Painted Deck some prices come from runs on other decks. The page says which._
 
-Worth: the 15 runs show how often each came up, one run each ([H134](design-history.md#h134)): Ghost 1 Spectral card in 12 shops, Zodiac 23 Tarots and planets of 45 shop cards (27 of 69 on Nebula and Plasma, which add none), eternal jokers offered 4 on Painted. What they cost a pick: not measured. The first all-decks batch gives more runs to count.
+Worth: the 15 runs show how often each came up, one run each ([H134](design-history.md#h134)): Ghost 1 Spectral card in 12 shops, Zodiac 23 Tarots and planets of 45 shop cards (27 of 69 on Nebula and Plasma, which add none), eternal jokers offered 4 on Painted. What they cost a pick: not measured. The first all-decks batch (`6ebb82f`, 45 runs) gives more runs to count.
 
 - Ghost: a Spectral card bought in a later shop counts nothing (`spectral_rate` only makes jokers rarer).
 - Zodiac (Tarot and Planet Merchant): the extra Tarots and planets in later shops, the same.
