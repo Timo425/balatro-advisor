@@ -179,6 +179,8 @@ _In play: these three tags get an answer, skip or play, where the page now says 
 
 Worth: on offer at 52 of the owner's 451 saved blind selects with a choice (Coupon 19, Top-up 17, Orbital 16), skipped at 8; in the 412d099 batch 29 of 277, 22 of them with a Double Tag held. All read "not modelled", and the bot plays. The Meteor odds reach every Meteor verdict. How far a verdict moves: not measured.
 
+BAVALL at `6ebb82f` — Coupon, Orbital and Top-up had no verdict on 64/490 choices across 36 seeds (35, 16 and 13 offers). The bot played all 64.
+
 What to value, each on a measure the advice already has, each its own step (tag.lua `Tag:apply_to_run`):
 - **Coupon:** the next shop's first cards (planets and tarots too) and packs free ('shop_final_pass'), through the money's walk (`money_value_with`). Copies act one a shop, so Doubles spread them over the shops that follow. Example: BAVANG22 in Sonnet's batch (27ad520), Ante 5 Small, $7: "not modelled", the advice plays; Sonnet skipped with two Doubles held, and the first cards and packs of the next three shops were free (`bot/shops/BAVANG22-7`, from `a5-r8-048-blind`). One of the packs gave Temperance (+$11). What that did for the run isn't measured: it ended at The Wall. Opus 7f1ada3 skipped for Coupon on 6 of 17 offers (6 of 11 seeds).
 - **Orbital:** +3 levels at once ('immediate'), beside the Meteor Tag's planets (`value::add_levels`), on the hand the tag names: the game sets it per ante and blind and the save has it (`Tag:set_ability`, `G.GAME.orbital_choices[ante][blind]`). The owner won BAVANG15 on one tripled by two Double Tags.
@@ -202,6 +204,8 @@ Not beside the other skip cards.
 _In play: every tag gets an answer, skip, play or close; none reads "not modelled"._
 
 Worth: in the 412d099 batch 55 of 277 choices got no verdict for one of these (Standard 14, D6 14, Double 13, Voucher 8, Boss 6), 39 with a Double held, and the bot plays there. The owner played all 91 of theirs, which says little about the tags: "i dont pay too much attention to tags historically when i play but thats on me, some of these could easily be much more helpful than i value them". So a skip against their play is no fault by itself. Diet Cola was on offer in 8 of their 53 runs. How far any verdict moves: not measured.
+
+BAVALL at `6ebb82f` — No verdict on 107/490 choices across 40 seeds (31 D6, 26 Voucher, 23 Boss, 15 Double, 12 Standard). One further Double got a skip.
 
 Every tag gets a verdict (the owner's call, 2026-12-26). Where its worth turns out small, a rough value labelled as one is enough: "play, this tag gives little" is an answer. Value each from what the advice has, the easiest first, each its own step:
 - **Standard:** a free Mega Standard Pack, as a shop's is valued; copies open that many more.
@@ -270,6 +274,8 @@ The owner, 2026-12-31, on moving it up from the parked cards: "if the parked car
 Worth: Opus's clearest difference from the advice, on 25 seeds where it won 10 and the bot 2; whether it's what won them is what this card finds out. It rerolled 1.12 times a shop, the bot about 0.5, and did something else on 220 of the 446 screens where the advice said to leave. On 249 screens (21 seeds) leaving led though a reroll ranked higher, and it rerolled on 106. With under 50% through the ante if leaving it rerolled on 102 of 300 opportunities (15 of 18 seeds), where the advice said to on 34; Sonnet on 45 of 184, Nano on 29 of 151. It did so in lost runs too (79 of 227, against 23 of 73 in won ones). Local report `~/.local/share/balatro-advisor/reviews/opus-7f1ada3/report.md`.
 The rich side: unmeasured cleanly. H116's 1-point verdict rested on fixed-budget `reserve: $0` policies that forced 8 rerolls/shop after this ante's boss (never testing repeated leaving on ties), burned cash on sure wins (`max_a - now <= 0.005`), collapsed 14/29 `ahead == 0` starts into single shops, left Bull/Bootstraps at starting dollars, and missed the owner's two `$76`/`$72` BAVANG15 saves. Stratifying H116's logs on `$70+` shops (14 shops, 7 seeds) shows `money(cap) − leave(cap)` (3 rerolls/shop keeping `>= $25`) at +0.033 ± 0.011 (14/14 positive, 6/7 seeds up >0.002, 0 down; Ante 7 6 seeds +0.027 ± 0.011), vs +0.0005 ± 0.0045 under `$70` — confounded by shared 24-trial shop RNG across seeds and smaller `reroll(cap) − leave(cap)`.
 
+BAVALL at `6ebb82f` — At $25+ with zero shown for leaving on the option round, leave led on 12 of 71 screens (8 of 18 exposed seeds). Five were last shops before losses, with $31–50 left. All five rerolls were affordable but failed to beat keeping beyond noise. Compare matched play-ons.
+
 1. The judge first: what is still open of these after the card above, or leave out the shops they touch: branch money in `Judge::run_for` for Bull/Bootstraps ("The shop judge's policy reads a held joker as the rounds left it"), stopping paid rerolls when `max_a - now <= 0.005`, disjoint shop RNG streams per seed (H131), and joint through-survival ("The shop judge's known misreadings", item 8).
 2. From each run's first eligible rich tie (`$70+` / Ante 6–7, plus the two actual BAVANG15 saves `1796484626131-a3-r6` at `$76` and `1796489464102-a6-r11` at `$72`), compare leaving on every tie against spending excess money above the interest cap (and the best playable tied option via `shop_picks.rs`, fixing H116's `celestial:4:4` and missed `2BTAA2XK` Jumbo Celestial Pack), stratifying by Bull/Bootstraps, Director's Cut/rent reserves, and sure/lost boards.
 3. Opus's weak boards: from saves among the 300 (a few a seed, those where it left as well as those where it rerolled), play leaving and rerolling both onward. Keep near-ties apart from the screens where the advice ranked leaving clearly higher, and rerolling instead of a pack apart from rerolling instead of leaving.
@@ -330,6 +336,8 @@ Kind: change
 _In play: which of two close options comes first, or whether to buy at all, sometimes hangs on the simulation's luck._
 
 Worth: on 54 saved shops at seeds 42-44 the first take differs by seed in 7: buy or keep in 2, between two options worth taking in 4, a Spectral Pack against a sale in 1; on 5 of 36 of the owner's packs another card led than at 2,400 rounds, 0.5% of rank lost on average. The 3% margin alone held back an option ranked above leaving in 115 of 673 of the bot's shop visits, up to 5.3% of rank a run if every gap were real (an upper reading; `patches/gap10-standard-2026-12-24/margin_cost.py`). A run's money or chance: not measured.
+
+BAVALL at `6ebb82f` — For (e), BAVALL22 a6-r15-070/071 bought Sixth Sense then sold it for the same $1. Both choices tied with reroll. On 072 the row and cash were restored but the offer was gone. For (g), BAVALL07 a6-r11-064 put leaving (.00015) ahead of Uranus (.00044, did not beat keeping).
 
 What's wrong (docs/design.md gap 7, "Left"), each its own step:
 
@@ -452,6 +460,8 @@ _In play: with the ante nearly lost, the page says skip on a 1.5% chance of gett
 
 Worth: small. Of 43 of the bot's low-chance selects read on 300 rounds the page and the bot part on three (skipping gets through 1.5%, 1.7% and 2.4%, playing none). The faults in 2 to 4: one older run in 35 to 50, or not seen. Evidence: H129; the fixtures repo's `reviews/f95494f-outside-review-evidence/` (`synthesis.md`, `tools_check.py`).
 
+BAVALL at `6ebb82f` — The bot refused 3 of 96 skip calls (3 of 38 seeds with a skip call), all Small with both sides below 3% (BAVALL11, 17, 32).
+
 1. The owner, 2026-12-27, asked 1% (the page) or 3% (the bot) as "no real chance", on our recommendation: 3%, "go both" (docs/owner-view.md). So a side's chance through this ante is told from none at three wins in its rounds and never under 3%, for the verdict and `lost`; what a side's value is read at least at (`now_floor`) stays three wins. Then the bot needs no line of its own: `by_own_line` and the refused skip go, the second reading stays. The page's and `SKIP_NOTE`'s words, design.md and H129 say so.
 2. `reanalyse` counts a refused skip's note as a changed move and stops reading that seed: gone with 1. Check it with a test.
 3. `replay` takes a kept answer on more than 100 rounds (`sims`) for a second reading, so a `--sims 300` run crashes at a Boss select. With 1 it needs no such case: a kept answer is replayed as it is, on its own rounds (`reanalyse`'s new answer has no `sims`: give it the run's).
@@ -489,6 +499,8 @@ Not beside the other shop judge cards.
 _In play: with a rental joker the advice expects too much from its money._
 
 Worth: 12 of the 25 `money_finds` shops hold a rental. There the lift the advice expects from its money reads 0.063 high at the next ante's boss against the judge's "spend8" policy (mean absolute error 0.093) and 0.020 high against the best of its three policies shop by shop (0.067), against 0.006 and −0.017 on the 13 without. How far it moves a pick: not measured.
+
+BAVALL at `6ebb82f` — Rentals appeared on 1,082/1,777 shop screens across 42/45 seeds. Fourteen of 15 screens below $0 held one. Keep debt separate when testing the walk.
 
 Both sides charge $3 a rental at each round's end before the interest. Much of the lean is the judge's policy, not the walk: spend8 and spend buy down to $2-3, and the rent then takes the interest. A lean against every policy stays on 8I93CDBG a3-r6 (the advice 0.245, the judge at best 0.093), CFWUUN7H a1-r2, BLZMQ7NJ a3-r7 and RB51DNGQ a3-r7.
 
@@ -565,6 +577,30 @@ Done = that works, `cargo test` and clippy clean, the owner has tried it in a ru
 ## Found along the way
 
 _Parked follow-ups ("Where it goes" above): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
+
+## Why Best play spends minutes on a discard when the blind looks safe
+
+Where: local (bot saves, native replay and profiling on one machine)
+Kind: analysis
+After: Simulated rounds faster with the same answers: the December profile's plan
+
+_In play: the bot can spend over twenty minutes choosing a discard in a round it expects to win._
+
+Worth: on Gold `6ebb82f`, 35 of 45 slow in-blind calls followed by a printed move showed 1.0.
+BAVALL22 alone had 27 of those, 9,270 s on Colab CPU. Its Ante 4 Small Blind discards took
+1,280 and 1,109 s. Only 1/45 seeds showed Brainstorm with a hand limit of at least ten at select.
+Time recoverable without changing a pick is unknown. Local report
+`~/.local/share/balatro-advisor/reviews/bench-gold-6ebb82f/report.md`, timing.json beside it.
+
+1. Reproduce from BAVALL22 a4-r7-033-blind and a6-r14-064-blind. The hands were not saved.
+   Check the deal, board, money and moves against the log. Label any substitute and its differences.
+2. On the same build and machine, include BAVALL42 a5-r13-075 (Blueprint and Square Joker,
+   hand limit eight) and 29 a4-r8-053 (Turtle Bean, limit twelve, neither joker). Vary one factor at
+   a time. Profile candidates, race rounds and time per round, including copy targets. Check what
+   still separates moves that win, including money and growth. A printed 1.0 alone justifies no cut.
+3. Level 1 measurement only. Done when a repeatable profile or a documented reproduction limit
+   says what remains after the speed work and whether an exact shortcut merits a card. Leave
+   depth and advice unchanged.
 
 ## Hieroglyph and Petroglyph: what an extra ante buys for a hand or discard every round
 
@@ -848,6 +884,8 @@ _In play: in the last shops of the run, whether to put the money left into packs
 
 Worth: a lead, not a diagnosis. The owner opened 43 of the 50 packs they could pay for at Ante 8 (11 runs); the bot's advice put leaving first on all 21 of its saved Ante 8 visits (8 runs), 15 with a pack it could pay for.
 
+BAVALL at `6ebb82f` — On 4 of 57 Ante 8 screens with an affordable pack (2 of 7 seeds), leave led at $25+ with zero shown for leaving. On BAVALL32 a8-r21-112 both Celestial packs ranked above .03000 but neither beat keeping beyond noise.
+
 Most of those bot boards stood above 90%, where little more is needed; 4 of the 15 under 30%, one holding $103 at 3%. Look at those first: does the pack's best card, at the win ante's own rounds, lift the chance by more than the advice says (H119)? Money has no later use there. Script: `patches/gap10-standard-2026-12-24/ante8.py`. Test level 1, then 3. Check the last-shop rerolls on gap 13 (b) alongside packs, including boards where the money itself scores.
 
 ## The simulated player at The Mouth, what's left: up to 13 points under a careful player
@@ -889,6 +927,8 @@ _In play: whether a card you hold is used, held or left to fill a slot._
 
 Worth: small, by what has been counted (gap 32 "Left", docs/design-history.md H105).
 
+BAVALL at `6ebb82f` — For (a), slots were full on 114/1,777 shop screens (12 seeds), 69 with consumables on offer. The bot could not make seven top-ranked tarot purchases across six seeds. On BAVALL23, 29 and 32 a card occupying a slot at that point also appears by name in `blind_cards.left`.
+
 - (a) Holding is charged nothing for the consumable slot it fills, and a full slot stops the bot buying a planet or tarot. 75 of its 406 shop screens with a card hold two or more. On the bot's shops with full slots and a held card not worth using, count where a planet or tarot on offer ranks above leaving; charge holding, or give a planet worth nothing its use (or its sale, $1 and the slot, which is no option today), only where a first option moves.
 - (b) A held card that goes on cards, beside an open pack that deals a hand, is told from never using it, where a blind weighs it against its best on a later hand (`LongRun::use_or_keep`, `kept_decks`). Of 14 of 80 saved packs with a target worth it, keeping was better on 2 (3% and 14% by Ante 8), which the advice holds only by its 3% margin. Value it as the blind does; keep that only where a first row moves. The bot uses no held card beside a pack.
 - Only where those meet them: (c) the shop judge plays no "hold X" with no pack open (`judge_option`); (d) a Buffoon Pack's joker picked only to sell isn't an option (it would lead on 5 of the bots' 299 packs, for $1-4); (e) the judge plays a joker bought into a full row with a sale of its own choosing where the option names none, and a perishable on offer as one that doesn't perish; (f) a held Planet X, Ceres or Eris before its hand was played has no row and isn't said not modelled. (g) moved up: "A pick from an open pack is valued with what the money and slots left buy in the shop behind it". For (d), Opus 7f1ada3 BAVANG06 a6-r12-108 took Half Joker over skipping to sell it.
@@ -903,6 +943,8 @@ Where: any (saved blinds, `tests/blind_odds.rs`)
 _In play: a risky blind is won more often than the page says; why isn't known._
 
 Worth: small if every board reads low alike: raised by about 5 and 10 points, the at-risk blinds clearly move 6 and 9 of 95 shops' top picks (H110 says 4 and 6: miscounted) and no skip verdict (docs/design-history.md H110). What a chance read low only on some boards moves: not measured.
+
+BAVALL at `6ebb82f` — Best play on the first move gave 187.7 expected Big Blind wins against 196/205 actual. Ante 5 Big alone had 24/27 against 19.49. The marks overlap.
 
 What's wrong (gap 6, "Blinds at risk"): blinds shown at 10-90% are won 11.3 ± 4.2 points more often than shown. Two leads, found after the fact: the bosses that turn cards down (the oracle +8.2 ± 2.0 over the simulated player on 15 blinds, The Fish and The Wheel most) and Blackboard (Best play +19 of 100 rounds on 5 blinds of two seeds, the oracle nothing there).
 
@@ -965,6 +1007,8 @@ _In play: nothing on the page; the bot leaves a card the advice would have it ta
 
 Worth: small. In the 412d099 batch (e) and (f) came to 3 refusals in 2 of 25 runs. On e5a7232, (f) logged 17 warnings across four Charm Tag skips in 3 of 25 runs (BAVANG07, 16, 19 twice). Each tarot was used later. What the delay cost isn't measured.
 
+BAVALL at `6ebb82f` — For (e), a tarot needing no hand led on 3 of 17 full-slot screens offering one (3 of 6 seeds). Planets (34 full-slot screens) and Ankh (5) never led on those offers. For (f), held Saturn once and Justice twice were blocked beside tag packs on two seeds. For (g), BAVALL38 a8-r17-120 put The Tower first without targets by a rounding difference.
+
 - (b) When the game refuses a use Best play names, the bot plays the best of its 4 listed moves without a use; in 8 of the owner's 26 such states all 4 use it. Give it a move without the use (the list, or a second analysis).
 - (c) A held Aura can't be given its card through BalatroBot's `use` (use.lua). None in 130 of the owner's blind states. Only if it needs no fork.
 - (d) Done for the cards in hand ([H134](design-history.md#h134)). Left: a card worth drawing (advise/play.rs, `same_kind`) and what a face-down card could be (`HandInDeck::new`'s `down_draws`) are still matched to the deck by kind alone, so one with bonus chips or played this ante can be valued as its twin. How often: not counted. One helper for the three: the card itself first, then one of its kind.
@@ -998,6 +1042,8 @@ Where: any
 _In play: the page likes a $1 perishable, Popcorn or Ice Cream rental the owner would leave._
 
 Worth: at Antes 1-3 the owner bought 2 of 15 fading rentals ranked first. At $1, 7 of the bot's 11 rental first picks fade, all bought ([H103](design-history.md#h103)). The judge had the 13 the owner passed about even with leaving through the next ante's boss. Their cost over a run is open.
+
+BAVALL at `6ebb82f` — Debt on 15/1,777 shop screens in 8 seeds. Seven last blind selects below $0, six with rent. On BAVALL22 a6-r15-070/071 a $1 perishable rental was sold immediately (gap 7 (e)).
 
 1. **Why fading rentals rank first.** Compare both groups when each offer first appears, including free offers and credit. Check later buys with $1–3 left separately. Counting round ends changed 4 of 12 declined first picks. Separate the offer's expiry from the held jokers' expiry (MXW8ATQD has both). Check the weight of next ante's strength for a joker gone soon after. Trace rent and lifetime in By Ante 8 for a new buy (`by_stickers`, `held_for`) and a held joker (`owned_rent`), including the owner's Negative perishable example. Compare the same joker with and without rent on H103's states. Change a stage only if the evidence singles it out.
 2. **The money's walk** never sells a joker to stop its rent; which jokers it lets go is decided once on your board; its finds carry no stickers; once a board can buy no find, more rent costs nothing; the plan of selling a joker later holds it one ante, where the bot held its rentals a median of 4 rounds. At most 5 of 38 bot shops with a rental first, and 5 first picks on 99 rental shops.
@@ -1151,7 +1197,9 @@ Where: any (the advice's shop rows, on saved shops)
 
 _In play: with your consumable slots full, the page ranks a tarot the game won't sell you._
 
-Worth: 20 of 9,842 saved shop and pack states, in 8 of 270 run folders; where the advice was kept it stood 3rd to 8th, never first. The bot fills its slots more often since d816bc2: how much, not measured.
+Worth: 20 of 9,842 saved shop and pack states, in 8 of 270 run folders; where the advice was kept it stood 3rd to 8th, never first. Since d816bc2 the bot buys tarots to hold for a blind.
+
+BAVALL at `6ebb82f` — A tarot needing a hand led on 4 of 27 full-slot screens with an affordable one (3 of 10 exposed seeds). All four beat leaving and were blocked. BAVALL28 a5-r10-060 The World, 29 a8-r19-120 The Lovers, 43 a5-r13-079 The Empress and 080 Strength.
 
 With the slots full the game doesn't sell you a tarot or spectral that goes on cards (button_callbacks.lua `G.FUNCS.check_for_buy_space`), nor can you use it from the shop (it needs a hand, `engine::consumable::needs_hand`). The advice lists it priced and ranked as if you could, and doesn't say so, where The Fool's row does. The shop judge turns such a buy down.
 
@@ -1249,6 +1297,8 @@ Where: any
 _In play: how much an eternal joker on offer is marked down for the slot it holds for good._
 
 Worth: the charge changed what the bot does on 24 of the 65 moments where it could; of six pairs played on, further with it on 4, a win lost on 1, level on 1, so whether it pays, and how strong it should be, is open (docs/design-history.md H113). The bot that played those bought only the first joker of a pair and no Negative into a full row, which touches the win (BAVANG24) and the level one (BAVANG11): a few more pairs of the same charge can't settle it, so play them beside a change to it, on today's bot, those two first. 12 of the 412d099 batch's 25 runs ended with 3 or more eternals, all 4 wins among them. The parts below: not measured. Opus at 7f1ada3 ended with three or more on 10 of 25 seeds, including five wins. Check BAVANG09's first Half Joker and 17's Negative Marble Joker alongside 24's choice between two eternals (Hanging Chad over Mail-In Rebate). A different first move can still buy the eternal later.
+
+BAVALL at `6ebb82f` — Seven of 45 last blind selects held at least three eternals (four losses and three wins). None filled every slot with eternals. No estimate of the charge's effect.
 
 (a) The pool's jokers (rerolls, Buffoon Packs, the dig list, the walks' finds) are never eternal or perishable, and rentals only pay rent on the walk, though at Gold Stake a share of the game's are (common_events.lua `create_card`; H80): they likely read high there. A skip tag's joker carries the stickers already (`sticker_mix`, `LongRun::by_stickers`; 0% to 6% off skip on 37 of the owner's selects). The shop judge deals plain jokers too: it deals them with stickers first.
 (b) The charge (`LongRun::slot_held`) counts every eternal you hold as filling a weak slot, so where they are among your strongest jokers one on offer is charged as a later slot than it would take (reads low). Place it among them by their own By Ante 8, which the long run has only for jokers it can sell (`sell_base`). RB51DNGQ a3-r6, Arrowhead held: Green Joker + The Tribe falls behind Green Joker alone, which the judge reads 0.175 ± 0.060 worse (on the owner's own board the advice still buys both, one after the other: H113).
@@ -1728,7 +1778,11 @@ The owner, 2026-12-26: preparing for tough bosses "could potentially be somethin
 | the bot, e5a7232 | 17 | 2 | 2 |
 | the bot at 412d099, Nano cd39904 and Sonnet 27ad520 together | 45 (20 seeds) | 7 (5 seeds) | 5 |
 | Opus 7f1ada3 | 10 | 0 | 3 |
-| all five batches | 72 (22 seeds) | 9 (6 seeds) | 10 (6 seeds) |
+| all five BAVANG batches | 72 (22 seeds) | 9 (6 seeds) | 10 (6 seeds) |
+| the bot, 6ebb82f (BAVALL01–45, separate series) | 30 | 3 | 6 |
+
+Of the three BAVALL losses marked as the wrong boss, 06 and 42 also had a perishable expire.
+42 died at the Small Blind. The one Ante 1 loss is outside the table.
 
 The 412d099 counts include BAVANG22's local replay (`bot/shops/BAVANG22-6`), one weak loss missing from the split. Pair forecasts in time order when an ante repeats. On Opus 07 the two Ante 4 visits went 24% to 20% and 94% to 92%. Mixing visits invents a bad matchup but changes no death here. See the local Opus report's chronological recount.
 
@@ -1829,6 +1883,8 @@ _In play: near the end of the run, money kept or spent as if there were an Ante 
 
 Worth: not measured. (a) is every shop and skip near the end; (b) has one example, BAVANG15's Double Tag on an Orbital Full House.
 
+BAVALL at `6ebb82f` — For (a), 4 of the 12 $25+ zero-chance screens with leaving first were at Ante 8, three on BAVALL32 and one on 41. At the last shop on 32 ($32), reroll ranked .03090 against .03000 for leaving, inside the tie.
+
 (a) By Ante 8 counts money, rerolls and packs as if the run went on past Ante 8's boss: skips read low and spending high for a board that already beats the bosses ahead. In the last shop it helps hold a better chance down to a tie with leaving (BAVANG02 a8-r17-100, $71: leaving first at 0.890, a Bull on offer 0.975 priced at the pre-purchase $71; 50 direct last-shop comparisons of 54 analysed moved by at most 0.3 points, H116). It also lifts the skip in fixture `skip_or_play_double_tags_kept_economy_plays`. Best play's half: "Gap 13's horizon at the win ante's boss". Opus 7f1ada3 before the final boss: 5 of 47 screens with a playable reroll (3 of 4 seeds) put leaving above a higher-ranked reroll. The 3% margin alone suffices on BAVANG04 ($31, found Seltzer) and 16 ($29, $22, $14, at most 0.5 points shown over leaving, $24 spent with no buy). On 07 ($23) sampling error suffices. Separate the tie from the planets and tarots rerolls can find. Revisit after the judge fixes or with more seeds ([H131](design-history.md#h131)).
 (b) The owner, 2026-12-05: "every game has like 'win conditions' [...] or if not win conditions, strong jumps in ante 8 boss chances". Turning By Ante 8 into the chance against Ante 8's boss moves 10 picks in 71 shops at Antes 5-6 and wins no more by its own reading (H100); whether the projection sees such a jump wasn't looked at.
 (c) A pack or a reroll is read as the average of its draws, and a chance isn't a straight line in strength: the one opening H100 put a size on, about 0.3 points of win chance a shop if draws spread as widely as assumed there (0.6 in ln). How widely they do isn't measured.
@@ -1920,9 +1976,13 @@ Done = which options a first ranking holds follows from what each reads, `FIRST_
 
 ## A shop's later screens: what reads only the board carried across a reroll
 
+Where: any (the owner's shop history and timings)
+
 _In play: after a reroll the page would answer sooner._
 
 Worth: not measured. On 70 later screens of the owner's shop visits the whole pass finished before the next save on 9, against 24 of 70 first screens. How many later screens follow a reroll, and what share of a pass reads only the board: step 1.
+
+BAVALL at `6ebb82f` — BAVALL32 a7-r18-097 to 099 on Colab v5e took 96, 95 and 97 s with rerolls between them. The .75 chance held as money fell from $62 to $51. Reusable time is unmeasured.
 
 Each click starts the analysis from the beginning, though after a reroll the board, money aside, is the one just analysed: the pool's By Ante 8 values, every tarot's and the growth models read the board, not the offers.
 
