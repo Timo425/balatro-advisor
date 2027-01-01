@@ -2336,7 +2336,7 @@ pub fn held_read(b: &Board, held: &[Card]) -> bool {
 /// Whether what discarding `k` cards does (`Board::discard_by`) depends on which cards they are:
 /// Castle's suit, Hit the Road's Jacks, Mail-In Rebate's rank (money: Bull and Bootstraps read
 /// it), Faceless Joker when `k` cards reach its faces
-fn discard_reads_cards(b: &Board, k: usize) -> bool {
+pub(crate) fn discard_reads_cards(b: &Board, k: usize) -> bool {
     let copied = (0..b.jokers.len()).filter_map(|j| effective_joker(b, j)).any(|jk| match jk.key.as_str() {
         "j_mail" => b.mail_rank.is_some(),
         "j_faceless" => jk.extra.faces <= k as f64,
@@ -2351,6 +2351,33 @@ fn discard_reads_cards(b: &Board, k: usize) -> bool {
                     _ => false,
                 }
         })
+}
+
+/// Whether a joker on `b` scores by the discards left (one debuffed counted too): Banner, Mystic Summit
+pub(crate) fn discards_left_read(b: &Board) -> bool {
+    b.jokers.iter().any(|j| matches!(j.kind, Kind::Banner | Kind::MysticSummit))
+}
+
+/// Whether discarding `discarded` (`Board::discard`) can change what a hand scores: false only where
+/// it surely can't, so a caller needn't make the board it leaves to find it scores the same. What it
+/// changes: jokers (Castle, Hit the Road, `discard_counts`), a level (Burnt Joker, on the round's
+/// first discard), the deck's size (Trading Card), the money it pays, which Bull and Bootstraps
+/// read, and the discards left (`discards_left_read`). A joker is counted debuffed too
+pub(crate) fn discard_moves_score(b: &Board, discarded: &[Card]) -> bool {
+    if discards_left_read(b) {
+        return true;
+    }
+    let mut reads_money = false;
+    for jk in &b.jokers {
+        match jk.kind {
+            Kind::Castle | Kind::GreenJoker => return true,
+            Kind::Bull | Kind::Bootstraps => reads_money = true,
+            _ if matches!(jk.key.as_str(), "j_hit_the_road" | "j_ramen" | "j_yorick" | "j_trading") => return true,
+            _ if jk.key == "j_burnt" && b.discards_used <= 0 => return true,
+            _ => {}
+        }
+    }
+    reads_money && discard_money(b, discarded) != 0.0
 }
 
 /// Whether how many cards a discard takes changes the jokers (`Board::discard_by`): Green Joker

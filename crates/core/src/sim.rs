@@ -76,7 +76,7 @@ pub fn best_play(b: &Board, hand: &[Card]) -> Option<Play> {
 /// `best_play`; `prefilter`: skip the plays `could_all_score` rules out before detecting them
 fn best_play_with(b: &Board, hand: &[Card], prefilter: bool) -> Option<Play> {
     let n = hand.len().min(MASK_MAX);
-    best_play_of(b, hand, first_cards(n), prefilter, None).map(|(mut p, rolled)| {
+    best_play_of(b, hand, first_cards(n), prefilter).map(|(mut p, rolled)| {
         // a floor that rolled nothing is every roll's score (with the same cards held: the
         // whole hand, unless it's more than `MASK_MAX` cards)
         p.mean = if rolled || n < hand.len() { mean_score(b, hand, &p.cards, p.floor) } else { p.floor };
@@ -419,12 +419,11 @@ impl<R: crate::engine::Rolls> crate::engine::Rolls for Watched<R> {
 
 /// `best_play_with` of the cards `part` (a mask over `hand`'s first `MASK_MAX`), without its mean: the
 /// play's cards are indices into `hand`, and whether its floor asked for a roll (`Watched`).
-/// `seen`: what's known of the plays of `hand` (by mask), filled in as it goes.
-fn best_play_of(b: &Board, hand: &[Card], part: u32, prefilter: bool, seen: Option<&mut [Option<SeenPlay>]>) -> Option<(Play, bool)> {
+fn best_play_of(b: &Board, hand: &[Card], part: u32, prefilter: bool) -> Option<(Play, bool)> {
     if !tries_every(b, part.count_ones() as usize) {
         return best_play_strong(b, hand, part, None);
     }
-    best_play_among(b, hand, part, prefilter, seen, None, None, false)
+    best_play_among(b, hand, part, prefilter, None, None, false)
 }
 
 /// The most cards of a part of a big hand (the cards a discard keeps, a junk play's leftovers)
@@ -462,7 +461,7 @@ fn best_play_strong(b: &Board, hand: &[Card], part: u32, scored: Option<&mut Vec
         plays.retain(|m| tried.iter().all(|s| s.0 != *m));
         if !plays.is_empty() {
             let mut found = vec![];
-            best = better_of(best.take(), best_play_among(b, hand, part, true, None, Some(plays), Some(&mut found), false));
+            best = better_of(best.take(), best_play_among(b, hand, part, true, Some(plays), Some(&mut found), false));
             tried.extend(found);
         }
     };
@@ -808,162 +807,250 @@ impl HandMasks {
 /// `best_play_of`, searching only the plays `only` (masks, ascending) when given, and noting
 /// every play it scores in `scored` (its mask, hand, and chips and Mult with every roll failing,
 /// before the deck balances them: `Outcome::unbalanced`; and its floor)
-#[allow(clippy::too_many_arguments)]
-fn best_play_among(
-    b: &Board,
-    hand: &[Card],
-    part: u32,
-    prefilter: bool,
-    mut seen: Option<&mut [Option<SeenPlay>]>,
-    only: Option<&[u32]>,
-    mut scored: Option<&mut Vec<Scored>>,
-    keep_all_scored: bool,
-) -> Option<(Play, bool)> {
-    let n = hand.len().min(MASK_MAX);
-    let meta = score::BoardMeta::of(b);
-    let flags = meta.flags;
-    let hm = HandMasks::of(hand, n, flags);
-    let kicker = score::kicker_rule(b);
-    let keep_kickers = kicker != score::KickerRule::None;
-    // When the only kicker-sensitive rule requires an exact played length (e.g., Square Joker's
-    // 4-card trigger, without Four Fingers, Hook, Tooth, or a caller needing every kicker subset
-    // in `scored`):
-    // - plays of size k != exact_len cannot trigger the exact-length rule, so unscored kickers
-    //   cannot beat their scoring core;
-    // - plays of size k == exact_len when no held card affects score depend only on their scoring
-    //   core, so duplicate kicker completions of the same scoring core score identically.
-    let exact_len = match kicker {
-        score::KickerRule::ExactLen(len)
-            if prefilter
-                && only.is_none()
-                && !flags.four_fingers
-                && score::hook_takes(b, n) == 0
-                && !keep_all_scored =>
-        {
-            Some(len)
-        }
-        _ => None,
-    };
-    let exact_dedup = exact_len.is_some() && !score::held_read(b, &hand[..n]);
-    let mut seen_exact = [0u32; 64];
-    let mut seen_exact_len = 0usize;
+fn best_play_among(b: &Board, hand: &[Card], part: u32, prefilter: bool, only: Option<&[u32]>, scored: Option<&mut Vec<Scored>>, keep_all_scored: bool) -> Option<(Play, bool)> {
+    let rule = if only.is_none() { exact_kickers(b, hand, prefilter && !keep_all_scored) } else { None };
+    let mut plays = HandPlays::of(b, hand, part, prefilter, only, rule);
+    let best = plays.best(b, hand, part, rule, scored);
+    plays.give_back();
+    best
+}
 
-    let mut best: Option<(Play, bool)> = None;
-    let mut surest = f64::NEG_INFINITY;
-    let dummy = Card::new(crate::model::Rank(2), Suit::Spades);
-    let mut played_buf = [dummy; 5];
-    let mut held_buf = [dummy; MASK_MAX];
-    let mut idx_buf = [0usize; 5];
-    // every play within the part (or of `only`), in increasing order of its mask
-    let mut mask = 0u32;
-    let mut only = only.map(|o| o.iter());
-    loop {
-        mask = match only.as_mut() {
-            Some(o) => match o.next() {
-                Some(&m) => m,
-                None => break,
-            },
-            None => mask.wrapping_sub(part) & part,
+/// The one length of play whose unscored cards can matter in `hand` on `b`, where a search needn't
+/// score the others with theirs (`pruned`: its caller doesn't want every play scored). When the
+/// only kicker-sensitive rule requires an exact played length (e.g., Square Joker's 4-card trigger,
+/// without Four Fingers, Hook or Tooth):
+/// - plays of size k != exact_len cannot trigger the exact-length rule, so unscored kickers
+///   cannot beat their scoring core;
+/// - plays of size k == exact_len when no held card affects score depend only on their scoring
+///   core, so duplicate kicker completions of the same scoring core score identically.
+fn exact_kickers(b: &Board, hand: &[Card], pruned: bool) -> Option<usize> {
+    match score::kicker_rule(b) {
+        score::KickerRule::ExactLen(len) if pruned && !b.rule_flags().four_fingers && score::hook_takes(b, hand.len().min(MASK_MAX)) == 0 => Some(len),
+        _ => None,
+    }
+}
+
+/// A play of a hand as the searches of its parts walk it (`HandPlays`)
+#[derive(Clone, Copy)]
+struct HandPlay {
+    mask: u32,
+    /// its cards' places in the order to play them (`arrange`): the first `len`
+    at: [u8; 5],
+    len: u8,
+    /// whether its cards could all score, read only where a search leaves out some that can't
+    could: bool,
+    info: hand::HandInfo,
+    /// its floor, once scored with no held card taking part (`Outcome::held_used`)
+    floor: Option<SeenFloor>,
+}
+
+/// The plays a hand's searches try, by ascending mask, each put in order and its hand detected
+/// once for every part of the hand it's in, with what scoring them reads of the board made once
+struct HandPlays {
+    meta: score::BoardMeta,
+    plays: Vec<HandPlay>,
+    /// the rule they were left out by (`exact_kickers`)
+    rule: Option<usize>,
+    /// whether plays with cards that don't score are tried
+    kickers: bool,
+    /// whether a score can read the cards held (`reads_held`)
+    reads_held: bool,
+}
+
+thread_local! {
+    /// `HandPlays::plays` buffers reused from one hand to the next
+    static SPARE_PLAYS: std::cell::RefCell<Vec<Vec<HandPlay>>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn spare_plays() -> Vec<HandPlay> {
+    SPARE_PLAYS.with(|v| v.borrow_mut().pop()).unwrap_or_default()
+}
+
+/// Whether a score on `b` can read which of `hand` (a search's: up to `MASK_MAX` cards) are held: a
+/// held card's effect, the press-play step's discard, or one face down
+fn reads_held(b: &Board, hand: &[Card]) -> bool {
+    score::hook_takes(b, hand.len()) > 0 || score::held_read(b, hand) || hand.iter().any(|c| c.face_down)
+}
+
+impl HandPlays {
+    /// The plays of 1 to 5 of the cards `part` (or those of them in `only`, ascending) that a search
+    /// by `rule` tries; `prefilter`: skip those `could_all_score` rules out before detecting them
+    fn of(b: &Board, hand: &[Card], part: u32, prefilter: bool, only: Option<&[u32]>, rule: Option<usize>) -> HandPlays {
+        let n = hand.len().min(MASK_MAX);
+        let meta = score::BoardMeta::of(b);
+        let hm = HandMasks::of(hand, n, meta.flags);
+        let kicker = score::kicker_rule(b);
+        let kickers = kicker != score::KickerRule::None;
+        // whether a later search may leave out plays this one keeps (`exact_kickers`)
+        let narrows = rule.is_none() && matches!(kicker, score::KickerRule::ExactLen(_));
+        let mut all = HandPlays {
+            meta,
+            plays: spare_plays(),
+            rule,
+            kickers,
+            reads_held: reads_held(b, &hand[..n]),
         };
-        if mask == 0 {
-            break;
-        }
-        let k = mask.count_ones() as usize;
-        if k > 5 {
-            continue;
-        }
-        let filter_unscored = !keep_kickers || exact_len.is_some_and(|len| k != len);
-        if prefilter && filter_unscored && !hm.could_all_score(mask, flags) {
-            continue;
-        }
-        // Build `idx` in `arrange` order (non-xmult ascending, then xmult ascending) with zero sorting.
-        let mut ilen = 0usize;
-        let xm = mask & hm.xmult_mask;
-        let mut non_xm = mask & !xm;
-        while non_xm != 0 {
-            let i = non_xm.trailing_zeros() as usize;
-            idx_buf[ilen] = i;
-            played_buf[ilen] = hand[i];
-            ilen += 1;
-            non_xm &= non_xm - 1;
-        }
-        let mut rem_xm = xm;
-        while rem_xm != 0 {
-            let i = rem_xm.trailing_zeros() as usize;
-            idx_buf[ilen] = i;
-            played_buf[ilen] = hand[i];
-            ilen += 1;
-            rem_xm &= rem_xm - 1;
-        }
-        let idx = &idx_buf[..ilen];
-        let played = &played_buf[..ilen];
-        // the hand depends only on the cards played (and the rules), not on the cards held
-        let mut known = seen.as_deref_mut().map(|d| d[mask as usize].get_or_insert_with(|| SeenPlay { info: hand::detect(played, flags), floor: None }));
-        let info = match &known {
-            Some(k) => k.info,
-            None => hand::detect(played, flags),
-        };
-        if filter_unscored && info.scoring_len() != ilen && !(exact_len.is_some() && info.contains(HandType::Flush)) {
-            continue;
-        }
-        if exact_dedup && exact_len == Some(ilen) && info.scoring_len() < ilen {
-            let mut core = 0u32;
-            for si in info.scoring_iter() {
-                core |= 1u32 << idx[si];
+        let mut played = [Card::new(crate::model::Rank(2), Suit::Spades); 5];
+        // every play within the part (or of `only`), in increasing order of its mask
+        let mut mask = 0u32;
+        let mut only = only.map(|o| o.iter());
+        loop {
+            mask = match only.as_mut() {
+                Some(o) => match o.next() {
+                    Some(&m) => m,
+                    None => break,
+                },
+                None => mask.wrapping_sub(part) & part,
+            };
+            if mask == 0 {
+                break;
             }
-            if seen_exact[..seen_exact_len].contains(&core) {
+            let k = mask.count_ones() as usize;
+            if k > 5 {
                 continue;
             }
-            if seen_exact_len < seen_exact.len() {
-                seen_exact[seen_exact_len] = core;
-                seen_exact_len += 1;
+            let scoring_only = !kickers || rule.is_some_and(|len| k != len);
+            let could = !(prefilter && (scoring_only || narrows)) || hm.could_all_score(mask, meta.flags);
+            if scoring_only && !could {
+                continue;
+            }
+            // in `arrange` order (non-xmult ascending, then xmult ascending) with zero sorting
+            let (mut at, mut len) = ([0u8; 5], 0usize);
+            for mut some in [mask & !hm.xmult_mask, mask & hm.xmult_mask] {
+                while some != 0 {
+                    let i = some.trailing_zeros() as usize;
+                    at[len] = i as u8;
+                    played[len] = hand[i];
+                    len += 1;
+                    some &= some - 1;
+                }
+            }
+            // the hand depends only on the cards played (and the rules), not on the cards held
+            let play = HandPlay { mask, at, len: len as u8, could, info: hand::detect(&played[..len], meta.flags), floor: None };
+            if !scoring_only || play.all_score(rule) {
+                all.plays.push(play);
             }
         }
-        let held_mask = part & !mask;
-        // a floor scored with these cards held or more, none of them taking part, is this one
-        let (floor, sure, hand_type, asked, parts) = match known.as_ref().and_then(|k| k.floor).filter(|f| held_mask & !f.held == 0) {
-            // no held card took part: no pick changed it, `sure` is the floor
-            Some(f) => (f.score, f.score, f.hand, f.asked, f.parts),
-            None => {
-                let mut hlen = 0usize;
-                let mut hm_rem = held_mask;
-                while hm_rem != 0 {
-                    let i = hm_rem.trailing_zeros() as usize;
-                    held_buf[hlen] = hand[i];
-                    hlen += 1;
-                    hm_rem &= hm_rem - 1;
-                }
-                let held = &held_buf[..hlen];
-                let mut rolls = Watched { rolls: Unlucky, asked: false };
-                let o = score::score_eval_with_meta(b, &meta, played, held, info, &mut rolls);
-                if let Some(k) = known.as_mut().filter(|k| k.floor.is_none() && !o.held_used) {
-                    k.floor = Some(SeenFloor { held: held_mask, score: o.score, hand: o.hand, asked: rolls.asked, parts: o.unbalanced });
-                }
-                (o.score, o.sure, o.hand, rolls.asked, o.unbalanced)
-            }
-        };
-        if let Some(v) = scored.as_deref_mut() {
-            v.push((mask, hand_type, parts.0, parts.1, floor, sure));
-        }
-        surest = surest.max(sure);
-        if best.as_ref().is_none_or(|(p, _)| floor > p.floor) {
-            best = Some((Play { cards: idx.to_vec(), hand: hand_type, floor, sure, surest: 0.0, mean: floor }, asked));
-        }
+        all
     }
-    best.map(|(p, asked)| (Play { surest, ..p }, asked))
+
+    /// The best of the plays within `part` that a search by `rule` tries, and whether its floor asked
+    /// for a roll (`best_play_among`)
+    fn best(&mut self, b: &Board, hand: &[Card], part: u32, rule: Option<usize>, mut scored: Option<&mut Vec<Scored>>) -> Option<(Play, bool)> {
+        let n = hand.len().min(MASK_MAX);
+        debug_assert!(self.rule.is_none() || self.rule == rule, "a search of plays another rule left out");
+        // plays that rule leaves out, where they were kept for one that doesn't
+        let narrower = rule != self.rule;
+        let exact_dedup = rule.is_some() && !score::held_read(b, &hand[..n]);
+        let mut seen_exact = [0u32; 64];
+        let mut seen_exact_len = 0usize;
+        // (the best play's place among them, hand, floor and what it surely scores, and whether it asked)
+        let mut best: Option<(usize, HandType, f64, f64, bool)> = None;
+        let mut surest = f64::NEG_INFINITY;
+        let dummy = Card::new(crate::model::Rank(2), Suit::Spades);
+        let (mut played, mut held) = ([dummy; 5], [dummy; MASK_MAX]);
+        for (k, p) in self.plays.iter_mut().enumerate().filter(|(_, p)| p.mask & !part == 0) {
+            let len = p.len as usize;
+            if narrower && (!self.kickers || rule.is_some_and(|l| l != len)) && !(p.could && p.all_score(rule)) {
+                continue;
+            }
+            if exact_dedup && rule == Some(len) && p.info.scoring_len() < len {
+                let core = p.info.scoring_iter().fold(0u32, |m, i| m | 1 << p.at[i]);
+                if seen_exact[..seen_exact_len].contains(&core) {
+                    continue;
+                }
+                if seen_exact_len < seen_exact.len() {
+                    seen_exact[seen_exact_len] = core;
+                    seen_exact_len += 1;
+                }
+            }
+            let held_mask = part & !p.mask;
+            // a floor scored with these cards held or more, none of them taking part, is this one
+            let (floor, sure, hand_type, asked, parts) = match p.floor.filter(|f| held_mask & !f.held == 0) {
+                // no held card took part: no pick changed it, `sure` is the floor
+                Some(f) => (f.score, f.score, f.hand, f.asked, f.parts),
+                None => {
+                    for (c, &i) in played.iter_mut().zip(&p.at[..len]) {
+                        *c = hand[i as usize];
+                    }
+                    let mut hlen = 0usize;
+                    if self.reads_held {
+                        let mut rest = held_mask;
+                        while rest != 0 {
+                            held[hlen] = hand[rest.trailing_zeros() as usize];
+                            hlen += 1;
+                            rest &= rest - 1;
+                        }
+                    }
+                    let mut rolls = Watched { rolls: Unlucky, asked: false };
+                    let o = score::score_eval_with_meta(b, &self.meta, &played[..len], &held[..hlen], p.info, &mut rolls);
+                    if p.floor.is_none() && !o.held_used {
+                        p.floor = Some(SeenFloor { held: held_mask, score: o.score, hand: o.hand, asked: rolls.asked, parts: o.unbalanced });
+                    }
+                    (o.score, o.sure, o.hand, rolls.asked, o.unbalanced)
+                }
+            };
+            if let Some(v) = scored.as_deref_mut() {
+                v.push((p.mask, hand_type, parts.0, parts.1, floor, sure));
+            }
+            surest = surest.max(sure);
+            if best.is_none_or(|x| floor > x.2) {
+                best = Some((k, hand_type, floor, sure, asked));
+            }
+        }
+        best.map(|(k, hand, floor, sure, asked)| {
+            let p = &self.plays[k];
+            (Play { cards: p.at[..p.len as usize].iter().map(|&i| i as usize).collect(), hand, floor, sure, surest, mean: floor }, asked)
+        })
+    }
+
+    /// The plays of the hand `cards`, those at `free` (ascending) of the hand these are the plays of
+    fn within(&self, b: &Board, free: &[usize], cards: &[Card]) -> HandPlays {
+        let part = free.iter().fold(0u32, |m, &i| m | 1 << i);
+        // each place in the hand's as one of `cards`
+        let mut to = [0u8; MASK_MAX];
+        free.iter().enumerate().for_each(|(k, &i)| to[i] = k as u8);
+        let moved = |mut m: u32| {
+            let mut out = 0u32;
+            while m != 0 {
+                out |= 1 << to[m.trailing_zeros() as usize];
+                m &= m - 1;
+            }
+            out
+        };
+        let mut all = HandPlays { plays: spare_plays(), reads_held: reads_held(b, cards), ..*self };
+        all.plays.extend(self.plays.iter().filter(|p| p.mask & !part == 0).map(|p| HandPlay {
+            mask: moved(p.mask),
+            at: std::array::from_fn(|k| if k < p.len as usize { to[p.at[k] as usize] } else { 0 }),
+            floor: p.floor.map(|f| SeenFloor { held: moved(f.held & part), ..f }),
+            ..*p
+        }));
+        all
+    }
+
+    /// Its buffer, for the next hand's plays
+    fn give_back(self) {
+        let mut v = self.plays;
+        v.clear();
+        SPARE_PLAYS.with(|pool| {
+            let mut pool = pool.borrow_mut();
+            if pool.len() < 4 && v.capacity() <= 4096 {
+                pool.push(v);
+            }
+        });
+    }
+}
+
+impl HandPlay {
+    /// Whether every card of it scores, or a search by `rule` tries it as it holds a Flush
+    fn all_score(&self, rule: Option<usize>) -> bool {
+        self.info.scoring_len() == self.len as usize || rule.is_some() && self.info.contains(HandType::Flush)
+    }
 }
 
 /// A play a search scored (`best_play_among`): its mask, hand, and chips and Mult with every
 /// roll failing, before a deck balances them, its floor and what it surely scores (`Play::sure`)
 type Scored = (u32, HandType, f64, f64, f64, f64);
-
-/// What's known of a play of a hand (`best_play_of`): its hand, and its floor when no held card
-/// took part in it (`Outcome::held_used`)
-#[derive(Clone, Copy)]
-struct SeenPlay {
-    info: hand::HandInfo,
-    floor: Option<SeenFloor>,
-}
 
 /// A play's floor with the cards `held` (a mask) held, none of them taking part: the same with
 /// any of them held, and whether it asked for a roll (`Watched`)
@@ -986,8 +1073,8 @@ struct SeenFloor {
 struct HandParts<'a> {
     b: &'a Board,
     hand: &'a [Card],
-    /// what's known of the plays, by mask (nothing for a hand too big for `tries_every`)
-    detected: std::cell::RefCell<Vec<Option<SeenPlay>>>,
+    /// the hand's plays, once a part was searched (none for a hand too big for `tries_every`)
+    tried: std::cell::RefCell<Option<HandPlays>>,
     done: std::cell::RefCell<Vec<(u32, Option<Play>)>>,
     /// in a hand of more than `MASK_MAX` cards, each part's best play (`best_play` of its
     /// cards, searched once), by the places asked for
@@ -995,7 +1082,7 @@ struct HandParts<'a> {
     /// the whole hand's plays as its search scored them (`best_play_among`; a hand of up to
     /// `MASK_MAX` cards): their front (`front_of`) is where `playing_on`'s later hands start
     /// (up to `PARTS_MAX` cards)
-    scored: std::cell::RefCell<Option<Vec<Scored>>>,
+    scored: std::cell::RefCell<Option<std::rc::Rc<Vec<Scored>>>>,
     /// whether `scored` was collected with exact-length kicker pruning (`shortlist()` is still
     /// exact, while `plays()` must return the full `plays_tried` set)
     scored_pruned: std::cell::Cell<bool>,
@@ -1011,10 +1098,10 @@ struct HandParts<'a> {
 struct Searched {
     /// the hand searched
     hand: Vec<Card>,
-    detected: Vec<Option<SeenPlay>>,
+    tried: Option<HandPlays>,
     done: Vec<(u32, Option<Play>)>,
     big: Vec<(Vec<usize>, Option<Play>)>,
-    scored: Option<Vec<Scored>>,
+    scored: Option<std::rc::Rc<Vec<Scored>>>,
     scored_pruned: bool,
     discards: std::cell::OnceCell<Option<Vec<Board>>>,
 }
@@ -1025,37 +1112,10 @@ struct Searched {
 /// on hands that big
 const PARTS_MAX: usize = 12;
 
-/// The largest hand `HandParts` shares detections for (2^n of them): every hand whose best play
-/// tries every subset; a bigger one's parts are searched each on its own, once
-const SHARE_MAX: usize = SUBSETS_MAX;
-
-thread_local! {
-    /// Reusable `HandParts::detected` tables (`2^n` entries, 8–16 KB for 8–9 card hands) to
-    /// avoid heap alloc/free on every simulated decision.
-    static SPARE_DETECTED: std::cell::RefCell<Vec<Vec<Option<SeenPlay>>>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
-fn take_detected(size: usize) -> Vec<Option<SeenPlay>> {
-    if size == 0 {
-        return Vec::new();
-    }
-    let mut v = SPARE_DETECTED.with(|pool| pool.borrow_mut().pop()).unwrap_or_default();
-    v.clear();
-    v.resize(size, None);
-    v
-}
-
 impl Drop for HandParts<'_> {
     fn drop(&mut self) {
-        let mut v = self.detected.take();
-        if !v.is_empty() && v.capacity() <= (1 << SHARE_MAX) {
-            v.clear();
-            SPARE_DETECTED.with(|pool| {
-                let mut p = pool.borrow_mut();
-                if p.len() < 4 {
-                    p.push(v);
-                }
-            });
+        if let Some(plays) = self.tried.take() {
+            plays.give_back();
         }
     }
 }
@@ -1069,21 +1129,24 @@ impl<'a> HandParts<'a> {
     /// its `searched`); the same results, as each is what that search would work out again. Of
     /// another hand nothing is kept (the board isn't checked: the caller's to keep the same)
     fn with(b: &'a Board, hand: &'a [Card], found: Searched) -> Self {
-        let size = if tries_every(b, hand.len()) { 1 << hand.len() } else { 0 };
-        let found = if found.hand.as_slice() == hand && found.detected.len() == size { found } else { Searched::default() };
-        let detected = if found.detected.len() == size { found.detected } else { take_detected(size) };
-        HandParts { b, hand, detected: std::cell::RefCell::new(detected), done: std::cell::RefCell::new(found.done), big: std::cell::RefCell::new(found.big), scored: std::cell::RefCell::new(found.scored), scored_pruned: std::cell::Cell::new(found.scored_pruned), discards: found.discards }
+        let found = if found.hand.as_slice() == hand { found } else { Searched::default() };
+        HandParts { b, hand, tried: found.tried.into(), done: found.done.into(), big: found.big.into(), scored: found.scored.into(), scored_pruned: found.scored_pruned.into(), discards: found.discards }
+    }
+
+    /// The parts of the hand `cards`, those of this one at `free` (in order) on the same board: what's
+    /// known of the plays they make kept
+    fn within<'c>(&self, free: &[usize], cards: &'c [Card]) -> HandParts<'c>
+    where
+        'a: 'c,
+    {
+        let tried = self.tried.borrow().as_ref().filter(|_| tries_every(self.b, self.hand.len())).map(|t| t.within(self.b, free, cards));
+        HandParts::with(self.b, cards, Searched { hand: cards.to_vec(), tried, ..Default::default() })
     }
 
     /// What its searches found, to hand on (`with`)
     fn searched(mut self) -> Searched {
-        let detected = self.detected.take();
-        let done = self.done.take();
-        let big = self.big.take();
-        let scored = self.scored.take();
-        let scored_pruned = self.scored_pruned.get();
         let discards = std::mem::take(&mut self.discards);
-        Searched { hand: self.hand.to_vec(), detected, done, big, scored, scored_pruned, discards }
+        Searched { hand: self.hand.to_vec(), tried: self.tried.take(), done: self.done.take(), big: self.big.take(), scored: self.scored.take(), scored_pruned: self.scored_pruned.get(), discards }
     }
 
     /// The board each card's discard alone leaves (the engine's step, `Board::discard`), by
@@ -1092,6 +1155,9 @@ impl<'a> HandParts<'a> {
     fn card_discards(&self) -> Option<&Vec<Board>> {
         self.discards
             .get_or_init(|| {
+                if !score::discard_reads_cards(self.b, 1) {
+                    return None;
+                }
                 let boards: Vec<Board> = self
                     .hand
                     .iter()
@@ -1114,19 +1180,19 @@ impl<'a> HandParts<'a> {
     /// The whole hand's unbeaten plays (`front_of`), once its best play was worked out: the
     /// shortlist `playing_on` starts from (none for a hand of more than `PARTS_MAX` cards)
     fn shortlist(&self) -> Option<Shortlist> {
-        self.scored.borrow().clone().filter(|_| self.hand.len() <= PARTS_MAX && front_holds(self.b, self.hand)).map(|v| Shortlist { plays: front_of(v), stale: false })
+        self.scored.borrow().as_ref().filter(|_| self.hand.len() <= PARTS_MAX && front_holds(self.b, self.hand)).map(|v| Shortlist { plays: front_of(v), stale: false })
     }
 
     /// The whole hand's plays as `best_play` tries them, with their floors (`plays_tried`): its
     /// search's, once the whole hand's best play was worked out without kicker pruning, else
     /// searched now
-    fn plays(&self) -> Vec<Scored> {
+    fn plays(&self) -> std::rc::Rc<Vec<Scored>> {
         if !self.scored_pruned.get()
             && let Some(v) = self.scored.borrow().clone()
         {
             return v;
         }
-        plays_tried(self.b, self.hand)
+        plays_tried(self.b, self.hand).into()
     }
 
     /// `best_play` of the cards at `idx` (indices into the hand, in order): the play's cards
@@ -1158,13 +1224,24 @@ impl<'a> HandParts<'a> {
         let mut scored = Vec::new();
         let found = if !tries_every(b, hand.len()) && part.count_ones() as usize > BIG_PART_MAX {
             best_play_strong(b, hand, part, whole.then_some(&mut scored))
+        } else if !tries_every(b, hand.len()) {
+            best_play_among(b, hand, part, true, None, None, false)
         } else {
-            let mut table = self.detected.borrow_mut();
-            let seen = if table.is_empty() { None } else { Some(&mut table[..]) };
-            best_play_among(b, hand, part, true, seen, None, whole.then_some(&mut scored), keep_all_scored)
+            let rule = exact_kickers(b, hand, !keep_all_scored);
+            let mut tried = self.tried.borrow_mut();
+            // the plays of the whole hand, whichever part is asked first (again where they were
+            // found by a rule that leaves out some this search tries)
+            if tried.as_ref().is_some_and(|t| t.rule.is_some() && t.rule != rule) {
+                *tried = None;
+            }
+            let plays = tried.get_or_insert_with(|| HandPlays::of(b, hand, first_cards(hand.len()), true, None, rule));
+            if whole {
+                scored.reserve(plays.plays.len());
+            }
+            plays.best(b, hand, part, rule, whole.then_some(&mut scored))
         };
         if whole {
-            *self.scored.borrow_mut() = Some(scored);
+            *self.scored.borrow_mut() = Some(scored.into());
             self.scored_pruned.set(!keep_all_scored && matches!(score::kicker_rule(b), score::KickerRule::ExactLen(_)));
         }
         let p = found.map(|(mut p, rolled)| {
@@ -1614,10 +1691,19 @@ pub fn held_dollars(held: &[Card]) -> f64 {
 
 /// A play that wins the round now while keeping as many of the cards that pay at round end
 /// in hand as it can (none kept: the usual policy decides).
-fn win_keeping_seals(b: &Board, hand: &[Card], need: f64) -> Option<Vec<usize>> {
+fn win_keeping_seals(parts: &HandParts, need: f64) -> Option<Vec<usize>> {
+    let (b, hand) = (parts.b, parts.hand);
     let keep = pays_at_end(b, hand);
     for r in (1..=keep.len()).rev() {
         let free: Vec<usize> = (0..hand.len()).filter(|i| !keep[..r].contains(i)).collect();
+        // (a hand's parts are searched as their cards alone are only where it tries every play)
+        if tries_every(b, hand.len()) {
+            match parts.best(&free) {
+                Some(p) if p.surest >= need && p.sure >= need => return Some(p.cards),
+                Some(p) if p.surest >= need => {}
+                _ => continue,
+            }
+        }
         let cards: Vec<Card> = free.iter().map(|&i| hand[i]).collect();
         if let Some(p) = best_play(b, &cards).filter(|p| p.surest >= need) {
             let v = if p.sure >= need { p.cards } else { surely_winning(&cards, &plays_tried(b, &cards), need)? };
@@ -1634,7 +1720,7 @@ fn plays_tried(b: &Board, hand: &[Card]) -> Vec<Scored> {
     if !tries_every(b, n) {
         best_play_strong(b, hand, first_cards(n), Some(&mut v));
     } else {
-        best_play_among(b, hand, first_cards(n), true, None, None, Some(&mut v), true);
+        best_play_among(b, hand, first_cards(n), true, None, Some(&mut v), true);
     }
     v
 }
@@ -2461,8 +2547,11 @@ fn decide_with(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
     if !keep.is_empty() && hands > 1 {
         let free: Vec<usize> = (0..hand.len()).filter(|i| !keep.contains(i)).collect();
         let cards: Vec<Card> = free.iter().map(|&i| hand[i]).collect();
-        if keeps_pace(b, &cards, hands, need) {
-            let act = decide_cards(b, &cards, deck, hands, discards, need, size.saturating_sub(keep.len()).max(1), true);
+        // their search shared by the pace and the decision
+        let rest = parts.map_or_else(|| HandParts::new(b, &cards), |p| p.within(&free, &cards));
+        let every: Vec<usize> = (0..cards.len()).collect();
+        if rest.best(&every).is_some_and(|p| playing_on(b, &cards, &p, hands) >= need) {
+            let act = decide_cards_with(b, &cards, deck, hands, discards, need, size.saturating_sub(keep.len()).max(1), true, Some(&rest), true);
             return match lock_instead(b, &cards, hands, discards, need, act) {
                 Action::Play(v, d) => Action::Play(v.into_iter().map(|k| free[k]).collect(), d),
                 Action::Discard(v) => Action::Discard(v.into_iter().map(|k| free[k]).collect()),
@@ -2542,7 +2631,7 @@ impl std::fmt::Debug for LockDeals {
 /// roll failing (0: it can't be made) and its cards, as a mask
 fn type_plays(b: &Board, hand: &[Card]) -> [(f64, u32); 12] {
     let mut scored = Vec::new();
-    best_play_among(b, hand, (1 << hand.len()) - 1, true, None, None, Some(&mut scored), false);
+    best_play_among(b, hand, (1 << hand.len()) - 1, true, None, Some(&mut scored), false);
     let mut out = [(0.0, 0); 12];
     for (mask, h, _, _, floor, _) in scored {
         if floor > out[h as usize].0 {
@@ -2758,9 +2847,9 @@ fn burn_reads(b: &Board, hand: &[Card], play: &[usize]) -> bool {
 }
 
 /// `play` (cards of `hand`) scored with the board's discards left and with none (every roll
-/// failing); None with no discards left or nothing played
+/// failing); None with no discards left, nothing played or no joker that reads the count
 fn burn_scores(b: &Board, hand: &[Card], play: &[usize]) -> Option<(f64, f64)> {
-    if b.discards_left <= 0 || play.is_empty() {
+    if b.discards_left <= 0 || play.is_empty() || !score::discards_left_read(b) {
         return None;
     }
     let meta = score::BoardMeta::of(b);
@@ -2925,7 +3014,8 @@ fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
     // every card here is read as seen: a round's face-down cards come as one draw of what they
     // could be (`decide_unseen`, gap 25 (a))
     let Some(best) = parts.best(&whole) else { return ask.map_or(Act(Action::Play(vec![], false)), |a| PolicyOut::Values(vec![0.0; a.len()])) };
-    let play_best = Action::Play(with_fillers(b, hand, &best.cards), false);
+    // (its fillers are searched only where it's what the policy does)
+    let play_best = || Action::Play(with_fillers(b, hand, &best.cards), false);
     // Discards that pay money (`discard_money`, the engine's discard effects): while the
     // round is safe (on pace with this hand), cash the discard that pays most among those
     // whose remaining hand still keeps you on pace (held cards count too: Steel, Baron's
@@ -2980,12 +3070,12 @@ fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
         // else the best play, or when it doesn't surely win, the best that does
         return Act(match b.goals.as_ref().and_then(|g| finish_among(b, g, hand, need, hands, &parts.plays())) {
             Some(v) => Action::Play(v, false),
-            None if best.sure >= need => play_best,
-            None => surely_winning(hand, &parts.plays(), need).map_or(play_best, |v| Action::Play(v, false)),
+            None if best.sure >= need => play_best(),
+            None => surely_winning(hand, &parts.plays(), need).map_or_else(play_best, |v| Action::Play(v, false)),
         });
     }
     if deciding && ((hands <= 1 && discards <= 0) || deck.is_empty()) {
-        return Act(play_best);
+        return Act(play_best());
     }
     // When your best play scores more with no discards left (the engine knows which jokers
     // pay that way), discard before playing. Which cards: what the policy digs with when it's
@@ -2997,7 +3087,7 @@ fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
         if let Action::Discard(v) = decide_cards(b, hand, deck, hands, discards, need, size, false) {
             return Act(Action::Discard(v));
         }
-        return Act(play_best);
+        return Act(play_best());
     }
     // Dig plans (`aims`): every hand you could dig for, each chased dig by dig as this policy
     // would (`chase`): the one whose chase is worth most, when that beats playing on (a later
@@ -3012,7 +3102,7 @@ fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
         && let Some((toss, false)) = dig_for(parts, &best.cards, held_value(b, hand, &best.cards, deck).as_slice(), discards)
         && dig_shrinks(b, hand, deck, &toss, &best, n)
     {
-        return Act(play_best);
+        return Act(play_best());
     }
     let later = if hands > 1 { (on() - best.mean) / (hands - 1) as f64 } else { best.mean };
     // the cards worth holding (`held_value`), worked out only when needed
@@ -3304,12 +3394,12 @@ fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
         return Act(if junk { Action::Play(v, true) } else { Action::Discard(v) });
     }
     if on_pace {
-        return Act(play_best);
+        return Act(play_best());
     }
     if !toss().is_empty() {
         return Act(Action::Discard(toss().clone()));
     }
-    Act(play_best)
+    Act(play_best())
 }
 
 /// Whether `hand`'s best play keeps you on pace for `need` over `hands` hands (`playing_on`):
@@ -3462,18 +3552,20 @@ fn front_holds(b: &Board, hand: &[Card]) -> bool {
 }
 
 /// Of each hand type, the plays (masks, ascending) no other play of it beats in both chips and
-/// Mult, from a search's `scored` plays: by chips (most first), then Mult, then the earlier mask
-/// (the one the search keeps on a tie), each kept while its Mult beats every play before it
-fn front_of(mut scored: Vec<Scored>) -> Vec<u32> {
-    scored.sort_by(|x, y| (x.1 as usize).cmp(&(y.1 as usize)).then(y.2.total_cmp(&x.2)).then(y.3.total_cmp(&x.3)).then(x.0.cmp(&y.0)));
-    let mut plays = Vec::new();
-    let mut top: Option<(HandType, f64)> = None;
-    for &(mask, h, _, mult, _, _) in &scored {
-        if top.is_none_or(|(th, tm)| th != h || mult > tm) {
-            plays.push(mask);
-            top = Some((h, mult));
+/// Mult, from a search's `scored` plays (of two alike in both, the earlier mask: the one the
+/// search keeps on a tie)
+fn front_of(scored: &[Scored]) -> Vec<u32> {
+    let mut front: Vec<&Scored> = Vec::with_capacity(16);
+    for s in scored {
+        // (each play here is the hand, chips and Mult of one no other so far beats)
+        let beats = |x: &Scored, y: &Scored| x.1 == y.1 && x.2 >= y.2 && x.3 >= y.3 && (x.2 > y.2 || x.3 > y.3 || x.0 <= y.0);
+        if front.iter().any(|f| beats(f, s)) {
+            continue;
         }
+        front.retain(|f| !beats(s, f));
+        front.push(s);
     }
+    let mut plays: Vec<u32> = front.iter().map(|s| s.0).collect();
     plays.sort_unstable();
     plays
 }
@@ -3505,12 +3597,12 @@ fn later_best(b: &Board, hand: &[Card], short: &mut Option<Shortlist>) -> Option
     }
     let mut scored = Vec::new();
     let found = match short.as_ref() {
-        Some(s) => best_play_among(b, hand, first_cards(n), true, None, Some(&s.plays), None, false),
+        Some(s) => best_play_among(b, hand, first_cards(n), true, Some(&s.plays), None, false),
         None if !tries_every(b, n) => best_play_strong(b, hand, first_cards(n), Some(&mut scored)),
-        None => best_play_among(b, hand, first_cards(n), true, None, None, Some(&mut scored), false),
+        None => best_play_among(b, hand, first_cards(n), true, None, Some(&mut scored), false),
     };
     if short.is_none() && front_holds(b, hand) {
-        *short = Some(Shortlist { plays: front_of(scored), stale: false });
+        *short = Some(Shortlist { plays: front_of(&scored), stale: false });
     }
     // its mean as `best_play_with` works it out
     found.map(|(mut p, rolled)| {
@@ -3600,8 +3692,12 @@ fn throw_order(parts: &HandParts, free: &[usize]) -> Vec<usize> {
 /// (design.md gap 8). `None` where the cards change nothing a score reads (the jokers, levels and deck size the same, and
 /// `probe`, a play of `hand`, scoring the same on it).
 fn dig_board(b: &Board, hand: &[Card], thrown: &[usize], probe: &[usize]) -> Option<Board> {
+    let thrown = picked(hand, thrown);
+    if !score::discard_moves_score(b, &thrown) {
+        return None;
+    }
     let mut after = b.clone();
-    let _ = after.discard(&picked(hand, thrown));
+    let _ = after.discard(&thrown);
     if after.jokers != b.jokers || after.levels != b.levels || after.playing_cards != b.playing_cards {
         return Some(after);
     }
@@ -4884,6 +4980,11 @@ fn held_value(b: &Board, hand: &[Card], play: &[usize], pile: &[Card]) -> Vec<us
     let of = |held: &[Card]| score::score_pressed(b, &played, held, &mut Unlucky, false).score;
     // with no held card read, none adds (and a drawn one only could: a Steel card)
     if takes == 0 || pile.is_empty() || !score::held_read(b, &full) {
+        // nor does taking one away change anything, unless one is face down, which the order the
+        // cards are put in reads (`score::score_pressed`) or the step's discard reads it
+        if takes == 0 && !score::held_read(b, &full) && !played.iter().chain(&full).any(|c| c.face_down) {
+            return vec![];
+        }
         let all = of(&full);
         return (0..n).filter(|&k| of(&full.iter().enumerate().filter(|&(j, _)| j != k).map(|(_, c)| *c).collect::<Vec<_>>()) < all).map(|k| rest[k]).collect();
     }
@@ -5540,7 +5641,8 @@ const LOOKAHEAD_MIN: f64 = 0.01;
 /// consumables still held after them), when there is one, else winning now with `win`;
 /// `seen_by`: the round's `seen` credit so far.
 #[allow(clippy::type_complexity)]
-fn play_on_instead(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i64, scored: f64, target: f64, size: usize, win: &[usize], finish: Option<(&Board, &[Card], &[usize], &[Use], &[Use])>, seen_by: &[(String, f64)], uses: &[Use], rng: &Rng) -> Option<Action> {
+fn play_on_instead(parts: &HandParts, deck: &[Card], hands: i64, discards: i64, scored: f64, target: f64, size: usize, win: &[usize], finish: Option<(&Board, &[Card], &[usize], &[Use], &[Use])>, seen_by: &[(String, f64)], uses: &[Use], rng: &Rng) -> Option<Action> {
+    let (b, hand) = (parts.b, parts.hand);
     let g = b.goals.as_ref()?;
     if hands <= 1 || g.no_lookahead {
         return None;
@@ -5563,7 +5665,7 @@ fn play_on_instead(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards
     // what this finish keeps of them once the press-play step went (The Hook), on average
     let kept = over_hook_sets(fb, &held, |left| (g.planet_worth(h, g.at(fb)) * seal_planets(fb, left) + dollar * held_dollars(left), 0.0)).0;
     let for_held = most - kept >= LOOKAHEAD_MIN;
-    let for_growth = growth_play(b, g, hand, target - scored, win, (fb, fh, fw, fused));
+    let for_growth = growth_play(parts, g, target - scored, win, (fb, fh, fw, fused));
     if !for_held && for_growth.is_none() {
         return None;
     }
@@ -5573,7 +5675,8 @@ fn play_on_instead(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards
         let keep = pays_at_end(b, hand);
         let free: Vec<usize> = (0..hand.len()).filter(|i| !keep.contains(i)).collect();
         let cards: Vec<Card> = free.iter().map(|&i| hand[i]).collect();
-        let alt = match decide_cards(b, &cards, deck, hands, discards, f64::INFINITY, size.saturating_sub(keep.len()).max(1), true) {
+        let rest = parts.within(&free, &cards);
+        let alt = match decide_cards_with(b, &cards, deck, hands, discards, f64::INFINITY, size.saturating_sub(keep.len()).max(1), true, Some(&rest), true) {
             Action::Play(v, _) => Move::Play(v.into_iter().map(|k| free[k]).collect()),
             Action::Discard(v) => Move::Discard(v.into_iter().map(|k| free[k]).collect()),
         };
@@ -5683,10 +5786,11 @@ fn paired_pick(vals: &[Vec<f64>]) -> Option<usize> {
 /// consumables it uses, its hand, the play and those consumables) is worth more than the hand it spends (a spare
 /// hand's money) by `LOOKAHEAD_MIN`, the most playing on could add; topped up with fillers
 /// (`with_fillers`) when they leave its growth as it is. None without such jokers.
-fn growth_play(b: &Board, g: &RoundGoals, hand: &[Card], need: f64, win: &[usize], finish: (&Board, &[Card], &[usize], &[Use])) -> Option<Vec<usize>> {
+fn growth_play(parts: &HandParts, g: &RoundGoals, need: f64, win: &[usize], finish: (&Board, &[Card], &[usize], &[Use])) -> Option<Vec<usize>> {
+    let (b, hand) = (parts.b, parts.hand);
     let was = g.jokers_now(b)?;
     let mut best: Option<(f64, bool, f64, Vec<usize>)> = None;
-    for &(mask, _, _, _, floor, _) in plays_tried(b, hand).iter().filter(|s| s.5 < need) {
+    for &(mask, _, _, _, floor, _) in parts.plays().iter().filter(|s| s.5 < need) {
         let idx = play_of(hand, mask);
         let grown = play_growth(b, g, &was, hand, &idx);
         let keeps = !idx.iter().any(|i| win.contains(i));
@@ -6240,7 +6344,7 @@ fn decide_step_open(b: &mut Board, hand: &mut Vec<Card>, deck: &[Card], used: &m
     let all: Vec<usize> = (0..hand.len()).collect();
     let win = match &b.goals {
         Some(g) => parts.best(&all).filter(|p| p.surest >= target - total).and_then(|_| finish_among(b, g, hand, target - total, hands, &parts.plays())),
-        None => win_keeping_seals(b, hand, target - total),
+        None => win_keeping_seals(&parts, target - total),
     };
     let open = win.is_none();
     // a best play that surely reaches the score (without goals or a card that pays at round end
@@ -6259,7 +6363,7 @@ fn decide_step_open(b: &mut Board, hand: &mut Vec<Card>, deck: &[Card], used: &m
             // and the ones it uses, in the order it uses them
             let fin_used: Vec<Use> = fin.as_ref().map_or(vec![], |f| f.3.iter().map(|&k| uses[k].clone()).collect());
             let finish = fin.as_ref().map(|f| (&f.0, f.1.as_slice(), f.2.as_slice(), fin_unused.as_slice(), fin_used.as_slice()));
-            match play_on_instead(b, hand, deck, hands, discards, total, target, size, &v, finish, seen_by, &unused, rng) {
+            match play_on_instead(&parts, deck, hands, discards, total, target, size, &v, finish, seen_by, &unused, rng) {
                 Some(a) => a,
                 None => match fin {
                     Some((b2, h2, v2, ks, _)) => {
@@ -8561,8 +8665,8 @@ mod tests {
             let all_idx: Vec<usize> = (0..hand.len()).collect();
             let _ = p_fast.best(&all_idx);
             let mut full_scored: Vec<Scored> = vec![];
-            let _ = best_play_among(&b, &hand, (1u32 << hand.len()) - 1, false, None, None, Some(&mut full_scored), true);
-            assert_eq!(p_fast.shortlist().map(|s| s.plays), Some(front_of(full_scored)), "shortlist {keys:?}");
+            let _ = best_play_among(&b, &hand, (1u32 << hand.len()) - 1, false, None, Some(&mut full_scored), true);
+            assert_eq!(p_fast.shortlist().map(|s| s.plays), Some(front_of(&full_scored)), "shortlist {keys:?}");
         }
         for keys in boards {
             let b = sample_board(keys);
@@ -9015,7 +9119,7 @@ mod tests {
         let parts = HandParts::new(&b, &hand);
         let all: Vec<usize> = (0..hand.len()).collect();
         let _ = parts.best(&all);
-        assert!(parts.plays() == plays_tried(&b, &hand));
+        assert!(*parts.plays() == plays_tried(&b, &hand));
     }
 
     #[test]
@@ -9278,7 +9382,7 @@ mod tests {
                     // the whole hand's plays as searched are the plays `best_play` tries, where
                     // it tries every one; the shortlist from them only up to `PARTS_MAX`
                     if tries_every(&b, hand.len()) {
-                        assert!(parts.plays() == plays_tried(&b, &hand), "{keys:?} {hand:?}");
+                        assert!(*parts.plays() == plays_tried(&b, &hand), "{keys:?} {hand:?}");
                     }
                     assert_eq!(parts.shortlist().is_some(), hand.len() <= PARTS_MAX && front_holds(&b, &hand));
                 }
@@ -9309,7 +9413,7 @@ mod tests {
                 let whole: Vec<usize> = (0..hand.len()).collect();
                 check(&parts, &whole);
                 if tries_every(&b, hand.len()) {
-                    assert!(parts.plays() == plays_tried(&b, &hand), "{keys:?} {hand:?}");
+                    assert!(*parts.plays() == plays_tried(&b, &hand), "{keys:?} {hand:?}");
                 }
                 // handed on: the parts asked before and new ones, and the whole hand's plays; to
                 // another hand, nothing
@@ -9318,7 +9422,7 @@ mod tests {
                     let idx = if k % 2 == 0 { asked[rng.below(asked.len())].clone() } else { (0..hand.len()).filter(|i| (rng.below(2) == 0) || *i == 0).collect() };
                     check(&again, &idx);
                 }
-                assert!(again.plays() == plays_tried(&b, &hand), "{keys:?} {hand:?}");
+                assert!(*again.plays() == plays_tried(&b, &hand), "{keys:?} {hand:?}");
                 let mut other = hand.clone();
                 other[0] = Card { suit: if other[0].suit == Suit::Spades { Suit::Hearts } else { Suit::Spades }, ..other[0] };
                 let elsewhere = HandParts::with(&b, &other, again.searched());
@@ -9376,7 +9480,7 @@ mod tests {
             let mut hand = Card::parse_list(cards).unwrap();
             hand.sort_by(Card::order_cmp);
             let all = first_cards(hand.len());
-            let full = best_play_among(&b, &hand, all, true, None, Some(&every_play(all)), None, true).unwrap().0;
+            let full = best_play_among(&b, &hand, all, true, Some(&every_play(all)), None, true).unwrap().0;
             let strong = best_play_strong(&b, &hand, all, None).unwrap().0;
             let named = |v: &[usize]| { let mut v: Vec<Card> = v.iter().map(|&i| hand[i]).collect(); v.sort_by(Card::order_cmp); v.iter().map(Card::label).collect::<Vec<_>>() };
             let want = named(&{ let mut w: Vec<usize> = vec![]; for c in Card::parse_list(best).unwrap() { let i = (0..hand.len()).find(|i| !w.contains(i) && hand[*i].label() == c.label()).unwrap(); w.push(i) } w });
@@ -9454,7 +9558,7 @@ mod tests {
                 hand.sort_by(Card::order_cmp);
                 let all = first_cards(hand.len());
                 let part = if rng.below(3) == 0 { all & !(1 << rng.below(hand.len())) & !(1 << rng.below(hand.len())) } else { all };
-                let full = best_play_among(&b, &hand, part, true, None, Some(&every_play(part)), None, true).unwrap().0;
+                let full = best_play_among(&b, &hand, part, true, Some(&every_play(part)), None, true).unwrap().0;
                 let mut tried = vec![];
                 let strong = best_play_strong(&b, &hand, part, Some(&mut tried)).unwrap().0;
                 assert!(strong.cards.iter().all(|&i| part & (1 << i) != 0) && (1..=5).contains(&strong.cards.len()));
@@ -9651,7 +9755,7 @@ mod tests {
         let mut g = worths(&mut b, &[([0.0, 0.0, 0.01], -1.0)]);
         let win = finish_play(&b, &g, &hand, need, 3).unwrap();
         assert_eq!(win.len(), 5);
-        let grow = growth_play(&b, &g, &hand, need, &win, (&b, &hand, &win, &[])).expect("a growing play");
+        let grow = growth_play(&HandParts::new(&b, &hand), &g, need, &win, (&b, &hand, &win, &[])).expect("a growing play");
         assert_eq!(grow.len(), 4);
         // no 4-card play leaves the Flush whole: the highest-scoring one, Two Pair
         let cards: Vec<Card> = grow.iter().map(|&i| hand[i]).collect();
@@ -9659,9 +9763,9 @@ mod tests {
         // a spare hand worth as much as the growth: no look-ahead for it
         g.dollar = 0.01;
         g.per_hand = 4.0;
-        assert_eq!(growth_play(&b, &g, &hand, need, &win, (&b, &hand, &win, &[])), None);
+        assert_eq!(growth_play(&HandParts::new(&b, &hand), &g, need, &win, (&b, &hand, &win, &[])), None);
         // nor without growing jokers
-        assert_eq!(growth_play(&b, &RoundGoals::default(), &hand, need, &win, (&b, &hand, &win, &[])), None);
+        assert_eq!(growth_play(&HandParts::new(&b, &hand), &RoundGoals::default(), need, &win, (&b, &hand, &win, &[])), None);
     }
 
     #[test]
@@ -9690,7 +9794,7 @@ mod tests {
         let need = best_play(&b, &hand).unwrap().floor - 1.0;
         let g = worths(&mut b, &[([0.0, 0.0, 0.01], -1.0)]);
         let win = finish_play(&b, &g, &hand, need, 3).unwrap();
-        let grow = growth_play(&b, &g, &hand, need, &win, (&b, &hand, &win, &[])).unwrap();
+        let grow = growth_play(&HandParts::new(&b, &hand), &g, need, &win, (&b, &hand, &win, &[])).unwrap();
         assert_eq!(grow.len(), 4);
         let low: Vec<Card> = grow.iter().map(|&i| hand[i]).collect();
         let ace = Card::parse_list("AS 2H 5D 3C").unwrap();
@@ -10086,7 +10190,7 @@ mod tests {
             let (b, g) = loyalty_board(counter);
             assert_eq!(b.jokers[0].counter(b.hands_played), Some(counter as f64));
             let need = score::score(&b, &Card::parse_list("AS AH").unwrap(), &hand[2..], &mut Unlucky, false).score - 1.0;
-            let grow = growth_play(&b, &g, &hand, need, &win, (&b, &hand, &win, &[]));
+            let grow = growth_play(&HandParts::new(&b, &hand), &g, need, &win, (&b, &hand, &win, &[]));
             assert_eq!(grow.is_some(), opens, "counter {counter}: {grow:?}");
             if let Some(v) = grow {
                 assert!(v.iter().all(|i| !win.contains(i)), "{v:?}");
@@ -10104,7 +10208,7 @@ mod tests {
         for (counter, plays_on) in [(1, true), (2, false)] {
             let (b, _) = loyalty_board(counter);
             let target = score::score(&b, &Card::parse_list("AS AH").unwrap(), &hand[2..], &mut Unlucky, false).score - 1.0;
-            let on = play_on_instead(&b, &hand, &deck, 4, 0, 0.0, target, 8, &win, None, &[], &[], &Rng::new(3));
+            let on = play_on_instead(&HandParts::new(&b, &hand), &deck, 4, 0, 0.0, target, 8, &win, None, &[], &[], &Rng::new(3));
             match on {
                 Some(Action::Play(v, _)) if plays_on => assert!(v.iter().all(|i| !win.contains(i)), "{v:?}"),
                 None if !plays_on => {}
@@ -11222,14 +11326,14 @@ mod tests {
         let decisions = || ORACLE_DECISIONS.with(|x| x.get());
         set_oracle(8);
         let before = decisions();
-        let on = play_on_instead(&b, &hand, &deck, 4, 3, 0.0, target, 8, &win, None, &[], &[], &Rng::new(3));
+        let on = play_on_instead(&HandParts::new(&b, &hand), &deck, 4, 3, 0.0, target, 8, &win, None, &[], &[], &Rng::new(3));
         let during = decisions() - before;
         let start = RoundStart { hand: hand.clone(), deck: deck.clone(), hand_size: 8, hands: 4, discards: 3, scored: 0.0, target, fresh: false, ..Default::default() };
         outcomes_after(&b, &start, &Move::Discard(vec![0, 1, 6, 7]), 0..8, 3, &[]);
         let met = decisions() - before - during;
         let flag = IN_ROLLOUT.with(|x| x.get());
         set_oracle(0);
-        let off = play_on_instead(&b, &hand, &deck, 4, 3, 0.0, target, 8, &win, None, &[], &[], &Rng::new(3));
+        let off = play_on_instead(&HandParts::new(&b, &hand), &deck, 4, 3, 0.0, target, 8, &win, None, &[], &[], &Rng::new(3));
         assert!(matches!(on, Some(Action::Discard(_))), "plays on: the look-ahead ran ({on:?})");
         assert!(met > 0, "the same kind of futures meet the oracle's decisions outside a look-ahead");
         assert_eq!(during, 0, "the oracle decided inside the policy's look-ahead");

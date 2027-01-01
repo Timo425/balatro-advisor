@@ -261,10 +261,50 @@ impl Card {
         )
     }
 
-    /// `order_key`'s order without building the key: rank and suit first, the rest (formatted)
-    /// only when both are equal. For hot loops.
+    /// `order_key`'s order without building the key: rank and suit first, then the other fields as
+    /// the key writes them. For hot loops.
     pub fn order_cmp(&self, other: &Card) -> std::cmp::Ordering {
-        other.rank.0.cmp(&self.rank.0).then((self.suit as u8).cmp(&(other.suit as u8))).then_with(|| self.order_key().2.cmp(&other.order_key().2))
+        // (an enum's names in the order they're written, none before all of them: "None" < "Some(")
+        let enhancement = |c: &Card| {
+            c.enhancement.map(|e| match e {
+                Enhancement::Bonus => 0u8,
+                Enhancement::Glass => 1,
+                Enhancement::Gold => 2,
+                Enhancement::Lucky => 3,
+                Enhancement::Mult => 4,
+                Enhancement::Steel => 5,
+                Enhancement::Stone => 6,
+                Enhancement::Wild => 7,
+            })
+        };
+        let seal = |c: &Card| {
+            c.seal.map(|s| match s {
+                Seal::Blue => 0u8,
+                Seal::Gold => 1,
+                Seal::Purple => 2,
+                Seal::Red => 3,
+            })
+        };
+        let edition = |c: &Card| {
+            c.edition.map(|e| match e {
+                Edition::Foil => 0u8,
+                Edition::Holo => 1,
+                Edition::Negative => 2,
+                Edition::Polychrome => 3,
+            })
+        };
+        // bonus chips as they're written, "10|" before "5|" (rarely both cards' alike to here)
+        let bonus = || {
+            let written = |c: &Card| format!("{}|", c.perma_bonus);
+            if self.perma_bonus.to_bits() == other.perma_bonus.to_bits() { std::cmp::Ordering::Equal } else { written(self).cmp(&written(other)) }
+        };
+        (other.rank.0, self.suit as u8)
+            .cmp(&(self.rank.0, other.suit as u8))
+            .then_with(|| enhancement(self).cmp(&enhancement(other)))
+            .then_with(|| seal(self).cmp(&seal(other)))
+            .then_with(|| edition(self).cmp(&edition(other)))
+            .then_with(bonus)
+            .then_with(|| (self.debuff, self.face_down, self.played_this_ante).cmp(&(other.debuff, other.face_down, other.played_this_ante)))
     }
 
     /// Whether the two cards have the same `order_key`, without building it (every field equal;
@@ -595,6 +635,37 @@ impl Card {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn order_cmp_is_the_order_of_the_keys() {
+        // `Card::order_cmp` works out field by field what comparing two `order_key`s gives: every
+        // pair of the cards that differ in anything but rank and suit, and some of those
+        let of = |rank: u8, suit: Suit| -> Vec<Card> {
+            let mut v = vec![];
+            for enhancement in ["m_bonus", "m_mult", "m_wild", "m_glass", "m_steel", "m_stone", "m_gold", "m_lucky", "c_base"].map(Enhancement::from_key) {
+                for seal in [None, Some(Seal::Red), Some(Seal::Blue), Some(Seal::Gold), Some(Seal::Purple)] {
+                    for edition in [None, Some(Edition::Foil), Some(Edition::Holo), Some(Edition::Polychrome), Some(Edition::Negative)] {
+                        v.push(Card { enhancement, seal, edition, ..Card::new(Rank(rank), suit) });
+                    }
+                }
+            }
+            for perma_bonus in [0.0, -0.0, 5.0, 10.0, 50.0, 55.0, 100.0, 7.5] {
+                for flags in 0..8 {
+                    v.push(Card { perma_bonus, debuff: flags & 1 != 0, face_down: flags & 2 != 0, played_this_ante: flags & 4 != 0, ..Card::new(Rank(rank), suit) });
+                }
+            }
+            v
+        };
+        let mut cards = of(9, Suit::Hearts);
+        cards.extend(of(9, Suit::Clubs).into_iter().step_by(23));
+        cards.extend(of(14, Suit::Hearts).into_iter().step_by(23));
+        let keys: Vec<_> = cards.iter().map(Card::order_key).collect();
+        for (a, ka) in cards.iter().zip(&keys) {
+            for (b, kb) in cards.iter().zip(&keys) {
+                assert_eq!(a.order_cmp(b), ka.cmp(kb), "{a:?} {b:?}");
+            }
+        }
+    }
 
     /// `Card::parse_list` tokens, a leading `?` turning that card face down
     fn hand(spec: &str) -> Vec<Card> {
