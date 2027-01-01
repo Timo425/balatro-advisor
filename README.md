@@ -4,7 +4,7 @@ A local advisor for **Balatro**. It reads your run from the game's own files and
 play, buy and skip. How far its advice gets:
 
 <!-- benchmark picture (tools/bench_image.py writes it) -->
-[![Benchmark on Anaglyph Deck at Gold Stake, runs won and runs that reached Ante 8: Advice only: 2 and 6 of 25; Claude Opus 5.6, high thinking: 10 and 12 of 25; Claude Sonnet 5.5, high thinking: 4 and 5 of 25; Mistral 5 Nano, high thinking: 2 and 6 of 25](docs/images/benchmark.png)](#benchmark)
+[![Benchmark at Gold Stake, runs won and runs that reached Ante 8. All 15 decks: Advice only 5 and 7 of 45. Anaglyph Deck: Advice only 2 and 6 of 25; Claude Opus 5.6, high thinking 10 and 12 of 25; Claude Sonnet 5.5, high thinking 4 and 5 of 25; Mistral 5 Nano, high thinking 2 and 6 of 25. Mean ante of the advice only, batch by batch: Anaglyph Deck 3.52 (29 October 2026), 4.60 (2 November 2026), 4.72 (5 December 2026), 4.96 (7 December 2026), 5.08 (9 December 2026), 5.76 (23 December 2026), 5.72 (27 December 2026); All 15 decks 5.64 (1 January 2027)](docs/images/benchmark.png)](#benchmark)
 <!-- /benchmark picture -->
 
 In a small window that updates as you play, it shows:
@@ -44,24 +44,25 @@ changing often.
 
 ## Benchmark
 
-25 fixed seeds on **Anaglyph Deck at Gold Stake**, the game's hardest stake, played by a
-[bot](docs/development.md#the-bot) that follows the advisor. In the LLM rows a model picks the blinds,
+45 fixed seeds, three on each of **the game's 15 decks at Gold Stake**, its hardest stake, played by a
+[bot](docs/development.md#the-bot) that follows the advisor ("Advice only"). Until the end of 2026 it was
+25 seeds on Anaglyph Deck alone; the two sets don't compare. In the LLM rows a model picks the blinds,
 shops and packs instead, with the advice in front of it (experimental, not packaged yet).
 
-<!-- benchmark table: bench-gold-e5a7232 llm-gold-7f1ada3-claude-opus-5-6-high-claude llm-gold-27ad520-claude-sonnet-5-5-high-claude llm-gold-cd39904-mistral-5-0-nano-high -->
-| Who chooses | Won | Reached Ante 8 | Mean ante | Played |
-|---|---|---|---|---|
-| Advice only | 2 of 25 | 6 of 25 | 5.72 | 27 December 2026, `e5a7232` |
-| Claude Opus 5.6, high thinking | 10 of 25 | 12 of 25 | 7.00 | 29 December 2026, `7f1ada3` |
-| Claude Sonnet 5.5, high thinking | 4 of 25 | 5 of 25 | 5.80 | 25 December 2026, `27ad520` |
-| Mistral 5 Nano, high thinking | 2 of 25 | 6 of 25 | 5.36 | 24 December 2026, `cd39904` |
+<!-- benchmark table: bench-gold-6ebb82f bench-gold-e5a7232 llm-gold-7f1ada3-claude-opus-5-6-high-claude llm-gold-27ad520-claude-sonnet-5-5-high-claude llm-gold-cd39904-mistral-5-0-nano-high 6dd28fa_owner-vs-bot reroll-caps-after bench-gold-0e95d7f bench-gold-8faf446 bench-gold-56b00e3 bench-gold-412d099 -->
+| Deck | Who chooses | Won | Reached Ante 8 | Mean ante | Played |
+|---|---|---|---|---|---|
+| All 15 decks | Advice only | 5 of 45 | 7 of 45 | 5.64 | 1 January 2027, `6ebb82f` |
+| Anaglyph Deck | Advice only | 2 of 25 | 6 of 25 | 5.72 | 27 December 2026, `e5a7232` |
+| Anaglyph Deck | Claude Opus 5.6, high thinking | 10 of 25 | 12 of 25 | 7.00 | 29 December 2026, `7f1ada3` |
+| Anaglyph Deck | Claude Sonnet 5.5, high thinking | 4 of 25 | 5 of 25 | 5.80 | 25 December 2026, `27ad520` |
+| Anaglyph Deck | Mistral 5 Nano, high thinking | 2 of 25 | 6 of 25 | 5.36 | 24 December 2026, `cd39904` |
 <!-- /benchmark table -->
 
-With 25 seeds a few runs either way can be luck. The author wins about 1 in 7 on this deck and stake
-with the advisor's help.
+A few runs either way can be luck, and three runs say nothing about one deck. In the mean ante a won run
+counts as Ante 9. The author wins about 1 in 7 on Anaglyph Deck at this stake with the advisor's help.
 
-The rules of all 15 decks are checked against the game's source, and the bot has played one Gold Stake run
-on each ([results](docs/design-history.md#h134)). What the advice leaves out or only estimates on
+The rules of all 15 decks are checked against the game's source. What the advice leaves out or only estimates on
 your deck shows beside the deck's name in the window.
 
 **Speed** on a 6-core AMD Ryzen 5 5600: a first answer for a hand appears in ~5 s (full analysis
