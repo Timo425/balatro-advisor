@@ -4244,9 +4244,8 @@ fn structure_discards(b: &Board, hand: &[Card], deck: &[Card], discards: i64, be
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct Kinds([u64; KIND_WORDS]);
 
-/// The words a set of kinds takes: 256 kinds of card at most. A pile holds as many cards at most in
-/// any run seen (a standard deck's 52 are 52 kinds); the kinds past them, the last in the pile's
-/// order, are in no plan's fits
+/// The words a set of kinds takes: 256 kinds of card. The biggest deck of 1,045 saved games has 68; a pile
+/// of more kinds is told by fewer (`Pile::of`), so no card is left out of a plan
 const KIND_WORDS: usize = 4;
 
 impl Kinds {
@@ -4367,9 +4366,26 @@ impl Pile {
         kinds.iter().enumerate().for_each(|(k, x)| place[x.2 as usize] = k as u16);
         kind_of.iter_mut().for_each(|k| *k = place.get(*k as usize).copied().unwrap_or(NONE));
         let mut kinds: Vec<(Card, u32)> = kinds.into_iter().map(|(c, n, _)| (c, n)).collect();
+        if kinds.len() > KIND_WORDS * 64 {
+            // too many for a set: those alike in all that decides which plans they fit (119 such kinds at
+            // most) are one, its first card standing for them
+            let fits = |c: &Card| (if c.is_stone() { 0 } else { c.rank.0 }, flush_suits(c, flags), c.debuff);
+            let mut few: Vec<(Card, u32)> = Vec::new();
+            let of: Vec<u16> = kinds
+                .iter()
+                .map(|(c, n)| {
+                    let at = few.iter().position(|f| fits(&f.0) == fits(c)).unwrap_or_else(|| {
+                        few.push((*c, 0));
+                        few.len() - 1
+                    });
+                    few[at].1 += n;
+                    at as u16
+                })
+                .collect();
+            kind_of.iter_mut().for_each(|k| *k = of.get(*k as usize).copied().unwrap_or(NONE));
+            kinds = few;
+        }
         let single = kinds.len() == cards.len();
-        debug_assert!(kinds.len() <= KIND_WORDS * 64, "{} kinds of card in a pile", kinds.len());
-        kinds.truncate(KIND_WORDS * 64);
         let (mut of_rank, mut of_suit) = ([Kinds::default(); 16], [Kinds::default(); 4]);
         for (k, (c, _)) in kinds.iter().enumerate() {
             if !c.is_stone() {
@@ -9605,6 +9621,27 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_pile_of_more_kinds_than_a_set_holds_leaves_no_card_out() {
+        // 300 different Kings, and the one Spade that fills a flush, last in their order: every King is among
+        // the Kings, and the flush is a plan
+        let mut deck: Vec<Card> = Vec::new();
+        for bonus in 0..100 {
+            deck.extend([Suit::Hearts, Suit::Clubs, Suit::Diamonds].map(|s| Card { perma_bonus: 5.0 * f64::from(bonus), ..Card::new(crate::model::Rank(13), s) }));
+        }
+        let hand = Card::parse_list("9S 7S 3S 2S KD QC JH 5H").unwrap();
+        deck.extend(Card::parse_list("4S").unwrap());
+        let mut b = Board::empty();
+        b.levels[HandType::Flush as usize] = b.levels[HandType::Flush as usize].with_level(10);
+        let pile = Pile::of(&deck, b.rule_flags());
+        assert_eq!(pile.kinds.iter().map(|k| k.1).sum::<u32>(), 301);
+        assert_eq!(pile.count(pile.of_rank[13]), 300);
+        assert_eq!(pile.lying(pile.of_rank[13]).len(), 300);
+        let plans = plans_of(&b, &hand, &deck, true);
+        let flush = plans.iter().find(|p| p.0 == HandType::Flush).expect("a flush to dig for");
+        assert_eq!((flush.1.len(), labels(&flush.2[0].0), flush.2[0].1), (4, labels(&deck[300..]), 1));
     }
 
     #[test]

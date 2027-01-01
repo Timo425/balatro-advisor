@@ -6131,7 +6131,8 @@ found). The queue has a card.
 ### H136
 
 - **Done 2027-01-01** (D21; the queue card "Simulated rounds faster with the same answers"): every answer the same, 3.0× as fast on the timing set (5 hands and 5 shops, 89.6 → 29.6 s), 4.6× on its slow hand, 3.7× on five copy-joker and Hook states. The goal was
-  5×. Built from the December profile (`experiments/rollout-floor/738e4ef/report.md` on timo-PC), in the one engine, in three commits.
+  5×. Built from the December profile (`experiments/rollout-floor/738e4ef/report.md` on timo-PC), in the one engine, in three commits, and a
+  fourth that put right what the outside review found in them (below).
   CPU seconds on timo-PC, the four builds one after the other, all on a6b43f3:
 
   | | 5 hands, quick pass | 5 shops | the slow hand | 3 Blueprint or Brainstorm states | 2 Hook hands | The profile's estimate |
@@ -6180,13 +6181,22 @@ found). The queue has a card.
 - **Tried and left out:** compiling with a recorded profile of its own runs, 1.06× on the clock and 1.09× in CPU on this code (the profile would have to be made again as the code
   changes: the owner's call); AVX2 builds, 3-4%; a hand's searches kept between decisions with a flat list of its plays, 2% (the fixtures repo's
   `patches/searches-kept-flat-plays-2026-12-31/`); whole-program linking, 1%.
-- **Three wrong answers on the way, none shown by a snapshot,** all in the last step. Money: Reserved Parking on odds sure to succeed counted cards The
+- **Three wrong answers on the way, none shown by a snapshot,** all in the last step and put right before the push. Money: Reserved Parking on odds sure to succeed counted cards The
   Hook had taken, and Matador's $8 for a debuffed card was left out (the random test found both once it dealt fewer held cards, on more boards). A card
   scored in a Flush left its numbers for a High Card (the reviewer, by reading): two builds with it came out differently from run to run, in 7 of 24 runs of
   one shop four at once (an answer in 4, the rest in the work count), as it hung on which thread had met the card. So **a change that remembers something also runs the same build many times at once on
   one save** (after the fix: 115 runs of 6 saves, one outcome each), and leaves out of its keys and rules one thing at a time to see a test fail (40 here: 39 do, and the last, the
   hands and discards left, is in the board's part of the key too).
-  Outputs: the fixtures repo's `reviews/simulated-rounds-faster-2027-01-01/`.
+- **Two more found after the push by the outside review** (Astra, by reading and two rounds of its own), put right the same evening:
+  - With three Oops! All 6s (odds of 8) a Lucky card's +20 Mult is sure, so a hand told with every roll failing holds it already; on rolls it was added again. 118 of 3,000
+    random rounds dealt that wide came out differently from the old code, and none of 24,000 after the fix, nor 300 with hands of 11 to 34 cards. No state among 29,674 saves owns even one (`tools/find_saves.py owned:j_oops`).
+  - A draw pile of over 256 different cards lost the last of them from the plans. It is told by fewer kinds now, so none is lost, though there an answer can still differ
+    from the old one. The biggest deck in the middle and last saves of every run (1,045) has 68 cards. (A hand's plans look at its first 63 cards; the biggest hand there has 17.)
+
+  Both got past everything above because nothing above dealt them: the tests stopped at odds of 4, the random rounds at 2. So **a random check is dealt as wide as the game
+  goes** (odds, money, levels, hands and discards, what the jokers have counted), and is first run on the broken code to see it fail.
+  The history and shop checks, which a change all through the engine asks for, had been skipped; they are running on the put-right code.
+- Outputs: the fixtures repo's `reviews/simulated-rounds-faster-2027-01-01/`.
 
 ### H137
 

@@ -833,8 +833,10 @@ impl Scorer {
     /// it does: each trigger of a Lucky card its Mult, then its money
     pub(crate) fn rolled(&self, b: &Board, hand: &OnRolls, rolls: &mut impl Rolls) -> f64 {
         let mut mult = hand.mult;
+        let odds = b.probability / 5.0;
         for _ in 0..hand.triggers {
-            if rolls.chance(b.probability / 5.0) {
+            // (one sure to come is in `hand` already: with every roll failing it still does, `Unlucky`)
+            if rolls.chance(odds) && odds < 1.0 {
                 mult += 20.0;
             }
             rolls.chance(b.probability / 15.0);
@@ -1570,7 +1572,8 @@ mod tests {
         (b.hands_left, b.discards_left, b.hands_played, b.deck_remaining) = (1 + at(3) as i64, at(3) as i64, at(9) as i64, at(40) as i64);
         (b.idol, b.ancient_suit) = (Some((2 + at(13) as u8, Suit::ALL[at(4)])), Some(Suit::ALL[at(4)]));
         (b.observatory, b.planets_held) = (at(8) == 0, vec![HandType::ALL[at(12)], HandType::ALL[at(12)]]);
-        b.probability = [1.0, 1.0, 2.0, 4.0][at(4)];
+        // (from 8, three Oops! All 6s, a Lucky card's Mult is sure, and from 16 its money)
+        b.probability = [1.0, 1.0, 2.0, 4.0, 8.0, 16.0][at(6)];
         // (what a discard reads: the cards Mail-In Rebate pays for and Castle grows on, whether it's the first)
         (b.mail_rank, b.castle_suit) = ([None, Some(2 + at(13) as u8)][at(2)], [None, Some(Suit::ALL[at(4)])][at(2)]);
         b.discards_used = [0, 0, 1][at(3)];
@@ -1606,7 +1609,7 @@ mod tests {
             4 => b.plasma ^= true,
             5 => b.jokers.iter_mut().for_each(|j| j.extra.n += 1.0),
             6 => b.jokers.reverse(),
-            7 => b.probability = [1.0, 2.0, 4.0][rng.below(3)],
+            7 => b.probability = [1.0, 2.0, 4.0, 8.0, 16.0][rng.below(5)],
             8 => b.jokers.iter_mut().for_each(|j| j.mult += 1.0),
             9 => b.dollars += 5.0,
             10 => b.discards_left += 1,

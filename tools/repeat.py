@@ -39,7 +39,8 @@ def outcome(cmd):
     """One run's work count and the hash of its answer, or how it failed"""
     p = subprocess.run(cmd, capture_output=True)
     try:
-        j = answer(json.loads(p.stdout))
+        # (an answer printed before it fell over is no answer)
+        j = answer(json.loads(p.stdout if p.returncode == 0 else b""))
     except ValueError:
         return f"failed ({p.returncode}): {p.stderr.decode(errors='replace').strip()[-200:]}"
     return f"work {j.pop('work', None)} answer {hashlib.sha256(json.dumps(j, sort_keys=True).encode()).hexdigest()[:10]}"

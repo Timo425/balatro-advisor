@@ -168,7 +168,7 @@ mod tests {
                             let (at, was, old) = held[n];
                             let new = Kept.realloc(at as *mut u8, was, size);
                             let to = Layout::from_size_align(size, was.align()).unwrap();
-                            assert!((new as usize).is_multiple_of(was.align()) && whole(&(new as usize, Layout::from_size_align(size.min(was.size()), 1).unwrap(), old)));
+                            assert!(!new.is_null() && (new as usize).is_multiple_of(was.align()) && whole(&(new as usize, Layout::from_size_align(size.min(was.size()), 1).unwrap(), old)));
                             new.write_bytes(mark, size);
                             held[n] = (new as usize, to, mark);
                         }
