@@ -211,7 +211,9 @@ Worth: item 1, any shop check on a list that mixes the owner's saves with the bo
 
 8. [H131](design-history.md#h131) counted surviving every blind on each chain, Mr. Bones saves included and Ante 8 once. Compare that with multiplying marginal boss wins after earlier losses and squaring Ante 8. Check verdicts both ways on saved moves. On BAVANG13 a4-r7 and a4-r8 counting saves reversed two gains this ante in block B. Check the buying policy too, which ignores saves and can sell a used-up Mr. Bones.
 
-The judge only. Change the cache's code string (`judge_code`) first, or old verdicts are read back. Test level 1: a test for each fixed. Done = 1 fixed, 2 measured and decided, 3 to 5 fixed, 6 and 7 fixed or said in the module's doc, 8 measured and decided.
+9. `shop_picks.rs`'s test `an_option_the_run_cant_pay_for_is_no_pick` leaves the reroll payable behind its open pack: mark every option there but leaving, and check the list stays, led by leaving.
+
+The judge only. Change the cache's code string (`judge_code`) first, or old verdicts are read back. Test level 1: a test for each fixed. Done = 1 and 9 fixed, 2 measured and decided, 3 to 5 fixed, 6 and 7 fixed or said in the module's doc, 8 measured and decided.
 
 ## Leave the shop or keep rerolling: rich boards, and the weak boards where Opus kept looking (D8, H116)
 
@@ -253,6 +255,8 @@ What's wrong (gap 32 "Left" (a)): a pick and the shop behind the pack are valued
 The case: the bot's BAVANG03 at 412d099, Ante 8, $90, Violet Vessel at 0% (`bot-colab-split-412d099-b2/shops/BAVANG03`). In the shop (a8-r18-074) a Jumbo Spectral Pack was first and Director's Cut second. In the pack (a8-r18-075, $84) Wraith was first, and took the $84. At e5a7232 still so: Wraith 20% through the ante, skipping 15%, Director's Cut in the same list 77%. The bot couldn't have used it (next card); a player told the same could. The 77% reads somewhat high: most final bosses' rules aren't simulated.
 
 Value a pick, and the skip, with the best single buy its money and slots leave; start with the picks that change the money or fill the last slot. The advice, and the bot: `analyze --bot` leaves out the shop behind an open pack (docs/design.md, what the bot never reads), so it needs back what this reads there. Level 1: every moved pick explained; the fixture is a8-r18-075.
+
+The shop check reads the same flag: behind an open pack `rows_of` (`shop_picks.rs`) leaves out what only the pack's pick pays for (P6TPNC3T a8-r21, $0: Temperance, then the $4 Celestial Pack; H137), so tell `unaffordable` there on the money the first pick leaves, or the check hides this card's own moves.
 
 Done = that pack's first pick leaves the money for Director's Cut, and gap 32's "Left" (a) says what is still valued apart.
 

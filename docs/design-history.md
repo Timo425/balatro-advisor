@@ -308,7 +308,7 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
   - [H27](#h27) 2026-10-31 (gap 35): face-down cards are named by place.
 - *Time and judges:*
   - [H137](#h137) 2027-01-01 (gap 17): the shop check's pick is the first option the run can pay for.
-    One out of reach led 10 of the 144 judge shops; no hidden move in the two past checks that could show one.
+    One out of reach led 10 of the 144 judge shops; no hidden move in the two past checks compared that could show one.
   - [H96](#h96) 2026-12-24 (D12): `tools/kept.py` keeps a finished before-side run and gives it to the next
     chat whose base holds the same code.
   - [H115](#h115) 2026-12-25: the bot's analyses leave out what it never reads
@@ -6138,8 +6138,14 @@ on 10, from 4 runs (35K1TYBU and CFWUUN7H 4 each, all at $0 or in debt). The fir
 the 10, a Celestial Pack and a free Negative Superposition on the others. On saved bot shops it was 81 of 986 at e5a7232 (22 seeds, repeated visits to a shop included).
 
 *Past checks,* compared again with their parents on those 17 shops: 41f5f49 (gap 7) and 9c4c22a (gap 6) moved values on 13 and 14 of them,
-and no pick, read either way. 99e2c86 (gap 17) changed nothing there, so it says nothing; the pair its own check ran wasn't compared. These are
-the latest three checks on all 144. Not looked at: shops where one led only on the older code and isn't in the top 3 now,
-and older checks. 01f6fb4's bot shops, where the fault was found, had been counted by hand.
+and no pick, read either way. 99e2c86 (gap 17) changed nothing there, so it says nothing; the pair its own check ran wasn't compared.
+Two later checks than 99e2c86's held all 144 too, and weren't compared: ba61986 (its top 3 unchanged on all) and aa46454, whose saved rows
+settle 11 of the 17 (no pick moved); on the other 6 its whole top 3 was out of reach. Not looked at: shops where one led only on the older
+code and isn't in the top 3 now, and older checks. 01f6fb4's bot shops, where the fault was found, had been counted by hand.
 
-*Picks kept from before* (`tools/kept.py`) go by the base's own test file, so for a base older than this fix it still gives the old rows: it warns.
+*Behind an open pack* (the outside review, 2027-01-01) the flag is told before the pack's pick, so the check can still hide a move you can make:
+on P6TPNC3T a8-r21 ($0) the advice picks Temperance (+$13), and the $4 Celestial Pack it ranks first in the shop behind is left out, leaving "next
+round" first. Before this fix it was the pick there, and the judge has it 0.118 better than leaving (8 trials). How often: not counted (the 144 shops hold no open pack). It goes with gap 32's card.
+
+*Picks kept from before* (`tools/kept.py`) go by the base's own test file, so for a base older than this fix it still gives the old rows: it warns, and where
+nothing is kept it says to run the base with this version's file copied in.

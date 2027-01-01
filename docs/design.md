@@ -1095,6 +1095,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    - A pick is the first option the run can pay for, as the page greys out the others and the bot passes
      over them. Before 2027-01-01 an option out of reach could stand first (10 of the 144) and hide a
      change behind it, so both sides' picks must be from the same version of the check ([H137](design-history.md#h137)).
+     Behind an open pack that is told on the money before the pack's pick, as the advice tells it (gap 32): what
+     Temperance or The Hermit would pay for is left out, and what Wraith's $0 no longer buys still leads.
    - Every option's branch then shops the rest of this shop by its policy, while leaving walks out. So an
      option is credited with what is bought after it; each is also read walking out after it, and a pack
      that beats a pair by buying the pair too shows there ([H111](design-history.md#h111)). It never opens a
