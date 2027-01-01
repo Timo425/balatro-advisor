@@ -505,6 +505,10 @@ def get(commit, kind, folder, wanted_file):
         else:
             (folder / "picks.tsv").write_text("".join(found[n] for n in wanted if n in found), encoding="utf-8", newline="")
     print(f"{kind} at {commit}: {len(found)} of {len(wanted)} kept" + (f" -> {folder}" if found else ""))
+    # (the key is the base's own test file: what this checkout's would have written can differ, H137)
+    test = KINDS[kind][1]
+    if found and kind == "shop_picks" and (git("show", f"{commit}:{test}") or b"").split() != (REPO / test).read_bytes().split():
+        print(f"  WARNING: made by {commit}'s {test}, not this checkout's: compared with picks made here, it can show moves that aren't. Unless the two differ in comments only, run this side with this checkout's file copied in")
     for s in sources:
         print(f"  {s}")
     for n in sorted(differ):

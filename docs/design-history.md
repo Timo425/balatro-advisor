@@ -307,6 +307,8 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
     sorts show, and can be played.
   - [H27](#h27) 2026-10-31 (gap 35): face-down cards are named by place.
 - *Time and judges:*
+  - [H137](#h137) 2027-01-01 (gap 17): the shop check's pick is the first option the run can pay for.
+    One out of reach led 10 of the 144 judge shops; no hidden move in the two past checks that could show one.
   - [H96](#h96) 2026-12-24 (D12): `tools/kept.py` keeps a finished before-side run and gives it to the next
     chat whose base holds the same code.
   - [H115](#h115) 2026-12-25: the bot's analyses leave out what it never reads
@@ -6123,3 +6125,21 @@ answers the same on the three Ante 8 selects that run it. Five blind selects, fo
 *Seen on the way, a lead:* on a unit test's board (two jokers, a plain deck) 3 levels on Straight Flush won 0.680 of 300 rounds where the
 board without them won 0.847: the simulated player seems to dig for the hand where playing on wins more (read off a scratch run, its rule not
 found). The queue has a card.
+
+### H137
+
+- **Fixed 2027-01-01** (gap 17): `shop_picks` leaves out the options the run can't pay for (`ShopOption::unaffordable`), so a
+  state's first row is a choice the run has. Before, the ranking's first row was the pick whatever it cost: a change behind it
+  was missed, and a change of it was counted though nobody could make it. No advice changed. Outputs: the fixtures repo's
+  `reviews/h137-shop-picks-payable/`.
+
+*The 144 judge shops* at a6b43f3: on 83 nothing costs more than the run can pay (not analysed). An option out of reach is in the top 3 on 17 and first
+on 10, from 4 runs (35K1TYBU and CFWUUN7H 4 each, all at $0 or in debt). The first option the run can pay for is leaving on 8 of
+the 10, a Celestial Pack and a free Negative Superposition on the others. On saved bot shops it was 81 of 986 at e5a7232 (22 seeds, repeated visits to a shop included).
+
+*Past checks,* compared again with their parents on those 17 shops: 41f5f49 (gap 7) and 9c4c22a (gap 6) moved values on 13 and 14 of them,
+and no pick, read either way. 99e2c86 (gap 17) changed nothing there, so it says nothing; the pair its own check ran wasn't compared. These are
+the latest three checks on all 144. Not looked at: shops where one led only on the older code and isn't in the top 3 now,
+and older checks. 01f6fb4's bot shops, where the fault was found, had been counted by hand.
+
+*Picks kept from before* (`tools/kept.py`) go by the base's own test file, so for a base older than this fix it still gives the old rows: it warns.

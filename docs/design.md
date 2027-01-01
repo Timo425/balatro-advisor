@@ -1092,6 +1092,9 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
    - It stops at the next ante's boss, so what a deck change, a voucher or a pack is worth after that it
      can't say; playing one or two antes further told fewer choices apart on a proxy sample, though the
      archived patch also zeroed out round cash-out past the next boss ([H121](design-history.md#h121)).
+   - A pick is the first option the run can pay for, as the page greys out the others and the bot passes
+     over them. Before 2027-01-01 an option out of reach could stand first (10 of the 144) and hide a
+     change behind it, so both sides' picks must be from the same version of the check ([H137](design-history.md#h137)).
    - Every option's branch then shops the rest of this shop by its policy, while leaving walks out. So an
      option is credited with what is bought after it; each is also read walking out after it, and a pack
      that beats a pair by buying the pair too shows there ([H111](design-history.md#h111)). It never opens a

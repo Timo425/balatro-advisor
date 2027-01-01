@@ -56,6 +56,7 @@ you meet it. Every change to how the advice decides or values things follows the
    - **A before side may already exist:** pull the fixtures, then `tools/kept.py get <base> snapshot
      /tmp/before` copies what another chat ran on the same code and names what is still to run (`shop_picks`
      too, `--for` your list of states; for `history_picks` run `get` again `--for` your after side's picks).
+     Where it warns that a shop side is from another version of `shop_picks.rs`, run that side yourself.
      A before side you do run: `tools/kept.py keep` and push as soon as it's done. Your after sides the same
      way once their code is pushed.
    - **History check:** `tests/history_picks.rs` before (in a `git worktree` of the base, started while you

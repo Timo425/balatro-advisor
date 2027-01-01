@@ -190,26 +190,6 @@ Every tag gets a verdict (the owner's call, 2026-12-26). Where its worth turns o
 
 Test level 1: every moved verdict explained. Done = the 55 choices and the owner's 91 get a verdict, Diet Cola a value, and gaps 21 and 39 and the register's tag row say what is rough.
 
-## The shop check misses a moved choice behind an option the run can't pay for (gap 17)
-
-Where: any (`crates/core/tests/shop_picks.rs`, `shop_playon.rs`)
-Kind: tools
-
-Not beside the other shop judge cards.
-
-_In play: nothing directly; which moved choices the shop check finds and judges._
-
-Worth: 6 of 31 of the bot's shops at Antes 2-7 lead with an option its money doesn't reach (Grabber at $10 with $4). Of 5 moves a change made there (bosses met, 2026-12-25), the check counted 2 nobody could make, which the judge then refused ("$5 with $0 left"), and didn't show one that could be made, behind Grabber. On the owner's 144 judge shops: not measured.
-
-What's wrong: `rows_of` (`shop_picks.rs`) writes the ranking's top 3 as they come, and a pick has moved when the first of them has. The page greys out what you can't pay for (`unaffordable`) and the bot passes over it.
-
-1. Leave the unaffordable options out of `rows_of`, so the first row is a choice the run has. The picks in `kept/` made before are void.
-2. Count how many of the 144 shops lead with one, and look there for moves that past checks a later card rests on didn't show.
-
-Test level: the test's own unit tests; the 144 shops once.
-
-Done = a moved pick is a move the player can make, and none is hidden.
-
 ## The shop judge's known misreadings: it leans to packs, and counts shops it never opened (gaps 17 and 23)
 
 Where: any (`crates/core/tests/shop_playon.rs`, `shop_picks.rs`; item 3 `whatif.rs` `chained`; the judge shops and the main PC's judge cache)

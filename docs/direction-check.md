@@ -68,3 +68,4 @@ A chat adds its card's title here in the commit that finishes it.
 - The outside reviews still owed: four worth doing, one a chat
 - Every deck: the advice reads its rules, and the bot plays it
 - Skip-or-play values the Coupon, Orbital and Top-up Tags, and the Meteor Tag's planet odds (gap 21)
+- The shop check misses a moved choice behind an option the run can't pay for (gap 17)

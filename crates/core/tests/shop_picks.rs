@@ -10,7 +10,8 @@
 //! (`BAV_HISTORY`, else the live page's folder), so a list made on another machine runs here.
 //! `BAV_ONLY=a,b` keeps the states whose path contains any of these. Each state is analysed as
 //! `balatro-advisor analyze --file` does (`advise::Options::default()`, the full analysis),
-//! about 10-60 s a shop. `BAV_SHOP_TOP` options a state (default 3). Killed midway, the same
+//! about 10-60 s a shop. `BAV_SHOP_TOP` options a state (default 3), of those the run can pay for
+//! (`rows_of`). Killed midway, the same
 //! command run again carries on where it stopped (`stamp::Partial`).
 //!
 //! The judge's option is read from the option's own fields and the shop it's in (its kind, key,
@@ -422,9 +423,13 @@ fn own_step(o: &advise::ShopOption, run: &save::RunState, data: &GameData) -> Re
 /// why it can't be judged (or, beside an option it plays, `STAND_IN`)
 pub type Row = (String, usize, String, String, String);
 
-/// The rows of state `name`: the first `top` options of each of its `lists`
+/// The rows of state `name`: the first `top` options of each of its `lists` that the run can pay for
+/// (`ShopOption::unaffordable`, greyed out on the page and passed over by the bot), so a row's place is
+/// among those and the first is a choice you have. What a list holds is told by all of them (`side`
+/// reads whether there is a shop behind the pack). The flag is the analysed code's own: before b7a6bf3
+/// (2026-12-23) a free card in debt was out of reach
 fn rows_of(name: &str, options: &[advise::ShopOption], run: &save::RunState, data: &GameData, top: usize) -> Vec<Row> {
-    if options.is_empty() {
+    if options.iter().all(|o| o.unaffordable) {
         return vec![(name.into(), 0, "-".into(), String::new(), "no shop options".into())];
     }
     let row = |of: &str, i: usize, o: &advise::ShopOption| {
@@ -436,7 +441,7 @@ fn rows_of(name: &str, options: &[advise::ShopOption], run: &save::RunState, dat
         let why = [why.as_str(), if stands_in { STAND_IN } else { "" }].iter().filter(|w| !w.is_empty()).copied().collect::<Vec<_>>().join("; ");
         (format!("{name}{of}"), i + 1, judged, o.label.replace('\t', " "), why)
     };
-    lists(options).iter().flat_map(|(of, list)| list.iter().take(top).enumerate().map(|(i, o)| row(of, i, o)).collect::<Vec<_>>()).collect()
+    lists(options).iter().flat_map(|(of, list)| list.iter().filter(|o| !o.unaffordable).take(top).enumerate().map(|(i, o)| row(of, i, o)).collect::<Vec<_>>()).collect()
 }
 
 /// `$dir/picks.tsv`'s rows
@@ -450,7 +455,7 @@ pub fn read(dir: &Path) -> Vec<Row> {
         .collect()
 }
 
-/// Writes each listed shop's top options (of each of its `lists`) to `$BAV_SHOP_PICKS/picks.tsv` (state, place from 1,
+/// Writes each listed shop's top options (of each of its `lists`, those the run can pay for) to `$BAV_SHOP_PICKS/picks.tsv` (state, place from 1,
 /// the judge's option or `-`, label, why not judged; a state that won't load or isn't found
 /// gets a place-0 row saying so) and each state's time to `times.tsv`. An earlier run's file is
 /// moved aside first (`picks.previous.tsv`).
@@ -609,6 +614,46 @@ fn the_judge_plays_the_shop_behind_an_open_pack_after_its_pick() {
     // a shop with nothing to do beside the pick but leave it is no list
     let bare: Vec<_> = a.options.iter().filter(|o| takes_the_pack(o)).cloned().collect();
     assert!(lists(&bare)[1..].iter().all(|l| l.1.is_empty()));
+}
+
+/// An option the run can't pay for is no row: what it led is led by the first one you can take, in a
+/// shop and behind an open pack, where a shop with nothing you can pay for is still one to leave
+#[test]
+fn an_option_the_run_cant_pay_for_is_no_pick() {
+    if module_path!().contains("::") {
+        return;
+    }
+    let data = GameData::bundled();
+    let labels = |rows: &[Row], of: &str| rows.iter().filter(|r| r.0 == format!("S/a.jkr{of}")).map(|r| (r.1, r.3.clone())).collect::<Vec<_>>();
+    // ($4 held, Grabber $10: the advice's own flag, and the ranking led by it)
+    let mut v: serde_json::Value = serde_json::from_str(TEST_RUN).unwrap();
+    let item = |key: &str, set: &str, cost: i64| serde_json::json!({"key": key, "name": data.center(key).unwrap().name, "set": set, "cost": cost});
+    v["dollars"] = 4.0.into();
+    v["shop"] = serde_json::json!({"jokers": [{"key": "j_joker", "name": "Joker", "edition": null, "eternal": false, "perishable": null, "rental": false, "debuff": false, "cost": 2, "sell_value": 1, "ability": {}}], "vouchers": [item("v_grabber", "Voucher", 10)], "boosters": [], "other_cards": [], "reroll_cost": 5});
+    v["blinds"] = pack_beside_a_shop().0.blinds.iter().map(|b| serde_json::to_value(b).unwrap()).collect::<Vec<_>>().into();
+    v["draw_pile"] = serde_json::to_value(&pack_beside_a_shop().0.draw_pile).unwrap();
+    let run: save::RunState = serde_json::from_value(v).unwrap();
+    let mut o = advise::analyze(&run, data, None, &advise::Options { sims: 4, ..Default::default() }).options;
+    o.sort_by_key(|o| (o.kind != "voucher", o.kind != "joker"));
+    assert!(o[0].label == "Grabber" && o[0].unaffordable && !o[1].unaffordable, "{:?}", o.iter().map(|o| (&o.label, o.unaffordable)).collect::<Vec<_>>());
+    let rows = rows_of("S/a.jkr", &o, &run, data, 3);
+    assert_eq!(labels(&rows, ""), [(1, "Joker".to_string()), (2, "next round".to_string())]);
+    assert_eq!(side(rows).first("S/a.jkr"), "Joker");
+    // (counted after they're left out: a top all out of reach doesn't drop the shop)
+    assert_eq!(labels(&rows_of("S/a.jkr", &o, &run, data, 1), ""), [(1, "Joker".to_string())]);
+    // (nothing to take at all: said, not left out)
+    o.iter_mut().for_each(|o| o.unaffordable = true);
+    assert_eq!(rows_of("S/a.jkr", &o, &run, data, 3)[0].4, "no shop options");
+
+    // behind an open pack: leaving leads where Grabber did, and the pack's list keeps its own
+    let (run, a) = pack_beside_a_shop();
+    let mut o = a.options.clone();
+    o.sort_by_key(|o| o.kind != "voucher");
+    let before = rows_of("S/a.jkr", &o, run, data, 3);
+    o[0].unaffordable = true;
+    let after = rows_of("S/a.jkr", &o, run, data, 3);
+    assert_eq!((labels(&before, BESIDE)[0].1.as_str(), labels(&after, BESIDE)), ("Grabber", vec![(1, "next round".to_string()), (2, "reroll".to_string())]));
+    assert_eq!([labels(&before, ""), labels(&before, HELD)], [labels(&after, ""), labels(&after, HELD)]);
 }
 
 /// What a list beside the pack showed first is kept apart from what the judge plays for it: code whose
