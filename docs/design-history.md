@@ -6086,10 +6086,13 @@ Runs, scripts and outputs in the fixtures repo, `reviews/decks-229b15d/`.
   ×1.62; on RB51DNGQ (Ante 4, +12 on Three of a Kind) the chance through the ante goes from about 0 to 0.94. Straight Flush was
   the hand on 3 of the 14, all played by the owner. At 300 rounds on seeds 42, 7 and 1: skip on all three (A7LD1T91, by 85 to 122%);
   close, skip (+45%), play (FIPKWV7K); play, play, close (35K1TYBU). Few rounds make the hand, and the error doesn't show it.
-- *Coupon:* one shop at Ante 1 reads ×1.10 By Ante 8, ×1.27 at $-13. The queue card's example (BAVANG22, Ante 5 Small, $7, two
+- *Coupon:* one shop at Ante 1 reads ×1.10 By Ante 8, ×1.27 at $-13 (35K1TYBU, a Credit Card in the row: ×1.15 once the paid side
+  may use its $20, still skip; the outside review, 2027-01-01). The queue card's example (BAVANG22, Ante 5 Small, $7, two
   Doubles; Sonnet skipped) reads close on seeds 42 and 7.
 - *Top-up:* 8 of the 16 had a full row, where it gives nothing.
 - *Meteor:* the owner held no planet at any of their 16 selects with one, so the held planet's odds moved nothing there.
+  Your main hand's own, held, is taken as used first, which the bot doesn't do before a skip: on BAVDECK1-11 a7-r19 (Jupiter held, Flush)
+  the skip reads 11% behind playing that way and 14% with the planet kept, play both ways (100 rounds, `--bot`, seed 42).
 - *Selects with another tag:* with a Double held, what playing keeps it for now holds these three at their own worth: on 12 sampled
   selects `kept` fell by up to 0.032 (not at all on two), the lead moved by 1.1 points at most, no verdict moved. A Coupon held, the two
   selects the owner has (Ante 1 Big): playing's chance through the ante 0.89 to 0.96 and 0.91 to 0.96, no verdict moved.
