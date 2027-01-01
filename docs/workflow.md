@@ -120,6 +120,9 @@ you meet it. Every change to how the advice decides or values things follows the
      player -- --ignored --nocapture` before and after: win rates (explain every board that gets worse) and
      the gap to the oracle on the boards touched (D9; after a change to the game only the gap judges the
      player).
+   - *Something remembered between decisions, hands or threads* (`known.rs`, `engine/floors.rs`): the same build many times at once on
+     one save, `tools/repeat.py` (5-10 min): one outcome. A value left for another decision can move some runs only, which a
+     snapshot run once misses (H136).
    - *Engine* (`engine/`) or a `Board` step a simulated round plays on (`after_hand`, `discard`,
      `at_blind_set`), and after a game update: the parity tier (D17), `BAV_PARITY_DIR=/tmp/before nice -n 19
      cargo test --release --test parity -- --ignored parity --nocapture` (~15 min) before and after, then

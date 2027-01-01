@@ -171,6 +171,16 @@ impl Key {
         }
     }
 
+    /// What The Hook's discard reads of the board beside `scoring` (`Board::discard_eating`, and whether
+    /// it reads the cards: `score::discard_reads_cards`)
+    pub(crate) fn hooked(&mut self, b: &Board) {
+        for j in &b.jokers {
+            self.text(&j.key);
+            self.num(j.yorick_discards);
+        }
+        self.word((b.discards_used <= 0) as u64 | (b.mail_rank.is_some() as u64) << 1 | (b.castle_suit.is_some() as u64) << 2);
+    }
+
     /// The whole board but what its Mouth deals (`Board::lock_deals`: a board with one isn't kept,
     /// `Decisions`)
     pub(crate) fn board(&mut self, b: &Board) {

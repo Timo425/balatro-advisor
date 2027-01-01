@@ -133,41 +133,6 @@ Of the cards already placed, Every deck and the shop's close calls (gap 7) moved
 
 ## Queue
 
-## Simulated rounds faster with the same answers: the December profile's plan
-
-Where: any (the timing set; the last timing on timo-PC)
-Kind: performance
-
-Not beside a card that changes `engine/score.rs` or `sim.rs`: it changes both all through.
-
-_In play: every answer sooner, on the page and in the bot, none of them different._
-
-Who: Opus 5.6 preferred, from Neon's plan (the owner, 2026-12-24: "see how it does"; Neon is good for it too). If it gains little, Neon may get a bolder try later, so the commits say what each stage gained against the plan's estimate, and an owed outside review is left though no advice changes: it scores this beside Neon's speed work.
-
-Goal: 5x on the timing set as a whole (tools/timing-states.txt), every answer unchanged. A stretch on purpose, near the top of what the December report thought possible. The stages below are one way there, not the limit. Go on while the profile shows credible gains.
-
-Worth: 98.7-99.8% of an analysis' CPU is simulated rounds, so a cut there shortens every hand, shop and batch about as much. The profile (738e4ef) estimates 2.8-4.5x on the timing states and 4-8x on a slow face-down hand; nothing built. The earlier Neon card measured 2.35x on shops, 1.93x on hands.
-
-The plan: `~/.local/share/balatro-advisor/experiments/rollout-floor/738e4ef/report.md` section 6 (timo-PC; elsewhere profile anew). Each stage its own commit:
-- (A) Work repeated for nothing: a board cloned for every discarded card, The Hook's pairs, `leaf_choice`'s cache key.
-- (B) A `Board` that is cheap to clone, and no small allocations inside a decision (4.25 billion on the face-down hand).
-- (C) Fewer scorings where a joker reads the held cards (Blackboard, Raised Fist, Shoot the Moon); kicker rules beyond the one there is.
-
-The copy-joker card landed part of A and C (docs/design-history.md H94). Left there, none measured: a copy joker's target skipped where it can't change the hand (the catch: its move also shifts the other jokers' places and its own edition); its best target remembered per hand type and cards held; the order search trying a copy in every slot though each hand moves it anyway, and its tie-break scoring one order at a time.
-
-From that card's outside review (2026-12-26, no wrong answer found): `a_leaf_sale_is_the_same_with_its_deals_remembered` still passes with the round's cards, the hand size or the goals left out of `leaf_deals`' key. Vary all three in it before touching that key or `leaf_choice`'s.
-
-Timing Blueprint boards: `reviews/copy-board-speed-2026-12-23/four.py`, four builds at once with a second copy of the base as control (equal runs one after the other differ by 10-20% on the cloud VM), a 10-joker row among the boards.
-
-1. Read the report, the `optimize-performance` skill and docs/workflow.md. Profile again on today's main: which parts have landed or moved.
-2. One stage at a time, the largest measured share first, in the one engine (no second fast path). After each: the snapshot with zero difference (a budget one too), the parity tier where `engine/` changed, `tests/player.rs` where `sim.rs` did, old against new on tools/timing-states.txt and 7JR7ZTZ6 a7-r22 (no copy joker in either: a stage that touches the copy moves also on the Blueprint boards above).
-3. A stage that gains under about 10% is left out, and said so. Stages left when a chat ends stay here.
-
-Done = the goal reached, or what the remaining time is spent on and why it can't be cut; each stage landed or left out with its number, README's speed line updated, and one more thing settled with the owner:
-whether the repo should look for speed by itself. Today a direction check reacts only past the timing ceiling, so nothing looks
-while answers stay under it. If this card shows there is more to gain, a `Standing:` card for speed does it (the last timings, what
-the newest profile says is left, when to profile again): add it to "Standing: about the same advice, ten times faster". If not, the commit says why.
-
 ## Skip-or-play values the Standard, D6, Boss, Voucher and Double Tags (gap 21)
 
 Where: any (tag.lua, the saved blind selects)
@@ -540,7 +505,6 @@ _Parked follow-ups ("Where it goes" above): each waits here until a direction ch
 
 Where: local (bot saves, native replay and profiling on one machine)
 Kind: analysis
-After: Simulated rounds faster with the same answers: the December profile's plan
 
 _In play: the bot can spend over twenty minutes choosing a discard in a round it expects to win._
 
@@ -1788,9 +1752,7 @@ The owner, 2026-12-31: "im just wondering if the advisor could retain all or mos
 
 **What a great result is:** 10x on the timing set, with whole bot runs ending as far as before. The advice may change here, unlike in "Simulated rounds faster with the same answers"; it may not get noticeably worse.
 
-**What it waits for,** both:
-- "Simulated rounds faster with the same answers: the December profile's plan" is finished: what costs no quality comes first, and it moves where the time goes.
-- The owner's yes. The direction check after each all-decks benchmark from the second on asks for it, in one line of its report: what the last batches gained, and whether it would start this now. It doesn't wait for the results to stop improving: they are too noisy to show that cleanly. The reason to wait at all: while the advice still makes clear mistakes, a pick made worse by a shortcut can't be told from them.
+**What it waits for:** the owner's yes. The direction check after each all-decks benchmark from the second on asks for it, in one line of its report: what the last batches gained, and whether it would start this now. It doesn't wait for the results to stop improving: they are too noisy to show that cleanly. The reason to wait at all: while the advice still makes clear mistakes, a pick made worse by a shortcut can't be told from them.
 
 **Known so far:**
 - Fewer rounds alone won't do it: three of the budgets at half together saved 4% on hands and 16% on shops ([H89](design-history.md#h89), [H97](design-history.md#h97)). Two draws of face-down cards for four halved those hands' time, but one of 32 picks got 12% worse. So 10x needs another way to decide, such as settling the clear choices cheaply and spending the time on the close ones.
@@ -1798,12 +1760,14 @@ The owner, 2026-12-31: "im just wondering if the advisor could retain all or mos
   - The shop's ranking has no race: every option gets the same fixed rounds, however far behind it is (docs/design.md, `compare::Noise`). What a race there would save isn't measured; the ranking is only part of a shop's time.
   - Moves that all win: on the owner's slowest face-down hand nearly all the time was Best play telling such moves apart, 82% of its rounds before 512 (2026-11-09, on older code). The cost there is the many moves tried early, not the late rounds.
   - Stopping the late rounds sooner was tried ([H46](design-history.md#h46)): 6% fewer rounds, and 4 of the 6 picks that moved leaned worse. Another late stop is unlikely to be the answer.
-- The speed card before this one leaves its last profile here: what is still slow after it is the real starting point.
+- **Where the time goes after the speed card** ([H136](design-history.md#h136), timo-PC, 2027-01-01: the timing set's hands 4.6 s, its shops 25.0 s, the slow hand 16.5 s, each the faster of two runs): on shops no one place. A shop makes 560,000 to 700,000 simulated decisions, most of them new; the largest function has 5-7% of the time (11% on one shop). So start from the number of decisions.
+- **Left there with the same answers** (H136 has each with its numbers): what a winning hand leaves, 37% of the slow face-down hand's time and little elsewhere; Flower Pot and Seeing Double scored in parts, 13-61% on boards with them; compiling with a recorded profile of the advisor's own runs, 1.06×, at the price of making that profile again as the code changes (the owner's call). A bolder try at the same answers, which the owner had in mind for Neon, would first have to measure what a decision must cost at least: the December plan guessed 10-19 µs, a one-joker shop takes 34.
+- **Profile again** after a change all through `engine/` or `sim.rs`, or when a direction check finds a timing group over those numbers on timo-PC and the build of this card, timed beside today's, is at least 15% faster (alone the numbers prove nothing: the same build's hands took 4.6 and 5.6 s on one day).
 - It worked where the full search couldn't finish: huge hands play from their strongest few plays (H118), in 0.2 to 0.5 of the time and better than before. A case like that needn't wait for this card.
 - The owner asked about a GPU too (2026-12-31). Not measured, a judgement: moving the engine there is a second engine to keep right, for rounds that each branch their own way, which a GPU does badly. A likelier use: a small model trained on the advisor's own answers that guesses which choices are clear, with the full search kept for the close ones. It needs training again when the advice changes, and it's a heavy dependency, so the owner's call.
 - The judges play on with the same simulated player, so they can't see a play the shortcut never finds. Compare with the full search as it was, and with whole runs.
 
-**Next step, once both have come:** a read-only investigation (the `optimize-performance` skill, "When the known fixes run out"): is 10x possible, which corners cost least, and what would show the loss? It ends with go or no-go. A go becomes a build card with its own goal.
+**Next step, once it has come:** a read-only investigation (the `optimize-performance` skill, "When the known fixes run out"): is 10x possible, which corners cost least, and what would show the loss? It ends with go or no-go. A go becomes a build card with its own goal.
 
 ## Standing: the docs and this queue stay short, in ordinary words
 

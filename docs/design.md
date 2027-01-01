@@ -174,6 +174,12 @@ order they sit, so the engine scores a hand in the order a player would arrange 
 effect reads a card's place, otherwise a proposal kept only when the whole hand scores more,
 with no less money and the jokers left the same (`engine::score`, gap 19). A face-down card keeps its place and is taken as doing nothing when the order
 is chosen (gap 25 (h)). `score_as_played` keeps the order given, for the golden checks.
+A hand with every roll failing is scored as a sum of parts where that is the whole pass's to the last bit (`engine/floors.rs`: what
+the jokers and the hand's type add, what each card adds), else by the whole pass; and an analysis remembers its simulated player's
+decisions by all they read (`known.rs`). A new thing a score or a decision reads goes into those keys. For a new field of the structs
+`known::Key` takes apart (`Board`, `Joker`, `Card`, ...) the compiler asks for it. It doesn't for a field
+bound to `_` there that a rule starts to read, nor for what The Hook's discard reads (`Key::hooked`) or a card's own part
+(`floors::CardReads`): those rest on `a_hand_under_the_hook_is_told_on_its_own_board`, `parts_of_a_hand_are_the_whole` and the two `…an_analysis_has_met…` tests ([H136](design-history.md#h136)).
 
 **The first ranking.** In a shop or an open pack the page shows a first ranking while the full analysis
 works (`advise::FirstSink`): the options whose numbers are already final (`FIRST_KINDS`), ranked among

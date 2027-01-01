@@ -65,8 +65,8 @@ counts as Ante 9. The author wins about 1 in 7 on Anaglyph Deck at this stake wi
 The rules of all 15 decks are checked against the game's source. What the advice leaves out or only estimates on
 your deck shows beside the deck's name in the window.
 
-**Speed** on a 6-core AMD Ryzen 5 5600: a first answer for a hand appears in ~5 s (full analysis
-in ~30 s), and a shop takes ~35 s. The advisor window updates live with its best answer so far.
+**Speed** on a 6-core AMD Ryzen 5 5600: a first answer for a hand appears within ~2 s (full analysis
+in 2-11 s), and a shop takes 3-8 s; a hard hand or shop can take longer. The advisor window updates live with its best answer so far.
 
 ## Install and run
 

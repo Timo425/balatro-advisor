@@ -307,6 +307,8 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
     sorts show, and can be played.
   - [H27](#h27) 2026-10-31 (gap 35): face-down cards are named by place.
 - *Time and judges:*
+  - [H136](#h136) 2027-01-01 (D21): simulated rounds faster, every answer the same: 3.0× as fast on the
+    timing set, 4.6× on its slow hand; 5× was the goal. A hand is told in parts, decisions are remembered. What is left is spread thin, but for the slow hand and boards with Flower Pot or Seeing Double.
   - [H137](#h137) 2027-01-01 (gap 17): the shop check's pick is the first option the run can pay for.
     One out of reach led 10 of the 144 judge shops; no hidden move in the two past checks compared that could show one.
   - [H96](#h96) 2026-12-24 (D12): `tools/kept.py` keeps a finished before-side run and gives it to the next
@@ -6125,6 +6127,66 @@ answers the same on the three Ante 8 selects that run it. Five blind selects, fo
 *Seen on the way, a lead:* on a unit test's board (two jokers, a plain deck) 3 levels on Straight Flush won 0.680 of 300 rounds where the
 board without them won 0.847: the simulated player seems to dig for the hand where playing on wins more (read off a scratch run, its rule not
 found). The queue has a card.
+
+### H136
+
+- **Done 2027-01-01** (D21; the queue card "Simulated rounds faster with the same answers"): every answer the same, 3.0× as fast on the timing set (5 hands and 5 shops, 89.6 → 29.6 s), 4.6× on its slow hand, 3.7× on five copy-joker and Hook states. The goal was
+  5×. Built from the December profile (`experiments/rollout-floor/738e4ef/report.md` on timo-PC), in the one engine, in three commits.
+  CPU seconds on timo-PC, the four builds one after the other, all on a6b43f3:
+
+  | | 5 hands, quick pass | 5 shops | the slow hand | 3 Blueprint or Brainstorm states | 2 Hook hands | The profile's estimate |
+  |---|---|---|---|---|---|---|
+  | before | 138 | 716 | 770 | 762 | 1,482 | |
+  | A: work repeated for nothing | 116 | 606 | 680 | 665 | 1,460 | 10-20% on shops; 3-5× on a Blueprint shop (1.16× here, 1.3× before); 15-35× on a Hook hand (nothing here, 2.8× before) |
+  | B and C: fewer small allocations, fewer scorings | 44 | 271 | 173 | 312 | 876 | B 1.4-1.8×, C 1.8-3× where held cards are read or a joker is copied |
+  | copy jokers and The Hook, left of C | 43 | 261 | 168 | 258 | 372 | part of C's 1.8-3× and of A's 15-35× (with the row above: 2.6× on the copy states, 3.9× on the Hook hands) |
+
+  On the clock (`tools/timing.py`, the faster of two runs): the hands 15.7 → 4.6 s, the shops 73.9 → 25.0 s, the slow hand 76.3 → 16.5 s.
+  "Before" is from the plan's December code to this card, mostly [H94](#h94). In all since then, in CPU s: that Blueprint shop (P6TPNC3T a8-r21) 515 → 118, that Hook hand
+  (2BTAA2XK a7-r20) 1,455 → 116. The plan thought 2.8-4.5× possible on the timing set with the same answers, and 4-8× on the slow hand: this is the lower end of both. (That hand took 165 s
+  then: 10× in all, part of it from fewer decisions.)
+  - *A hand told in parts* (`engine/floors.rs`) is most of B and C: what the jokers and the hand's type add is worked out once a type on a
+    board, what each card adds once a card, and a hand with every roll failing is their sum. They are whole numbers, so it is the whole pass's to
+    the last bit; where that can't hold (an effect that reads where a card sits, a card with both +Mult and ×Mult) the whole pass scores it.
+    Each order a copy joker can be moved to and each pair The Hook can take is told the same way.
+  - *Decisions remembered* (`known.rs`), not in the plan: about 23% of the simulated player's decisions come back on the three early shops, 0.2% on
+    the two late ones.
+  - *Work split between the cores,* not in the plan: one thread worked alone for 8-50% of the wait, on eight states. It shortens the wait, not the CPU time above; the threads at
+    work on the five hands went from 4.5-10.2 to 7.7-10.5 of 12. What it gained by itself wasn't timed.
+  - *The program's own allocator* (`crates/cli/src/alloc.rs`, on Linux only): small blocks freed are kept, a pile a thread. The system's and the
+    copying of memory took 15-23% of the time. It is unsafe code under the whole program, which the plan meant to do without; its test passes under the address
+    sanitizer, and `System` still serves Windows and every large block.
+  - Cost: an analysis takes up to 335 MB of memory where it took up to 50 (14 saves, the old build on 12).
+- **What the time goes on now** (profiles of the pushed code; the counts, the one-core time and the shops' threads from builds a little earlier):
+  - *The five shops:* no one place. The largest function has 5-7% of the time, 11% on one shop (going over a hand's plays). Memory handling has 6-8%. A shop makes 560,000 to
+    700,000 decisions, 35 to 75 µs each (the wait, times six cores); on the early shops three quarters of them are new, on the late ones nearly all. One core does a shop in about as much
+    CPU time as six (19.1 and 20.5 s), and of the 12 threads about 10 to 11 are at work, on the hands 7.7 to 10.5.
+  - *What that suggests, not shown:* a big step more on shops needs fewer decisions, which changes answers ("Standing: about the same advice, ten times faster"). The plan
+    guessed that a decision on a five-joker board must cost 10-19 µs; the one shop timed on one thread, with a single joker, comes to 34 with everything counted. So there may be
+    room, in many small pieces, or the guess is off: open.
+- **Where the same answers could still come sooner:**
+  - *The slow hand* (face-down cards, Photograph, Blackboard): 37% of its time is whole passes that score a winning hand only to see what it leaves (`Scorer::leaves`); 4-6% on two
+    of the quick hands, nothing on the shops. Two short tries gave 1.05× and 1.09× on it and about 1.02× on the quick hands, left out (the fixtures repo's
+    `patches/what-a-winning-hand-leaves-2027-01-01/`). Telling what a hand leaves apart from its score wasn't tried: at most about 1.4× there.
+  - *Flower Pot and Seeing Double* (5% of the owner's saved states, 8% of the bot's) read the suits that score together (`MainReads::More`), so their hands still go by whole passes: 13-33%
+    of the time on four such shops, 61% on a nine-joker row with a Blueprint, among the slowest shops timed (128 → 57 s). In parts, `Scorer::kind` would have to be told those suits.
+    Not built: none of the timing set's shops owns one.
+- **Of the plan, not built:**
+  - stage B's compact `Board` (no texts in it, the goals beside it): copying boards and jokers is about 1% of a shop's time now and 6% of the slow hand's;
+  - `leaf_choice`'s cache key, under 1% where it is used most. Before touching it or `leaf_deals`', vary the round's cards, the hand size and the goals in
+    `a_leaf_sale_is_the_same_with_its_deals_remembered`, which passes with them left out;
+  - further kicker rules: a hand told in parts made each scoring they would save cheap.
+- **Long rows** (old → new): ten jokers with no copy 46.4 → 9.9 s (a shop) and 35.4 → 7.6 s (a hand); nine with a Blueprint 157 → 66 and 128 → 57 s (shops).
+- **Tried and left out:** compiling with a recorded profile of its own runs, 1.06× on the clock and 1.09× in CPU on this code (the profile would have to be made again as the code
+  changes: the owner's call); AVX2 builds, 3-4%; a hand's searches kept between decisions with a flat list of its plays, 2% (the fixtures repo's
+  `patches/searches-kept-flat-plays-2026-12-31/`); whole-program linking, 1%.
+- **Three wrong answers on the way, none shown by a snapshot,** all in the last step. Money: Reserved Parking on odds sure to succeed counted cards The
+  Hook had taken, and Matador's $8 for a debuffed card was left out (the random test found both once it dealt fewer held cards, on more boards). A card
+  scored in a Flush left its numbers for a High Card (the reviewer, by reading): two builds with it came out differently from run to run, in 7 of 24 runs of
+  one shop four at once (an answer in 4, the rest in the work count), as it hung on which thread had met the card. So **a change that remembers something also runs the same build many times at once on
+  one save** (after the fix: 115 runs of 6 saves, one outcome each), and leaves out of its keys and rules one thing at a time to see a test fail (40 here: 39 do, and the last, the
+  hands and discards left, is in the board's part of the key too).
+  Outputs: the fixtures repo's `reviews/simulated-rounds-faster-2027-01-01/`.
 
 ### H137
 

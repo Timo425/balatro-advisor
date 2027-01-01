@@ -6,7 +6,7 @@
 
 use crate::engine::hand::{self, HandType};
 use crate::engine::floors::{Cards, Floor, Held, ReadAs, Row, Scorer, Tally, card_code};
-use crate::engine::score::{self, Board};
+use crate::engine::score::{self, Board, HandLeft};
 use crate::engine::{Joker, Rng, Rolls, Unlucky};
 use crate::engine::consumable::CardEffect;
 use crate::model::{Card, Edition, Enhancement, Suit};
@@ -1868,16 +1868,16 @@ fn play_of(hand: &[Card], mask: u32) -> Vec<usize> {
 /// Gold cards it leaves in hand, the money it makes, what it leaves the jokers a round changes),
 /// the highest floor on a tie. None when no play surely wins.
 fn finish_play(b: &Board, g: &RoundGoals, hand: &[Card], need: f64, hands: i64) -> Option<Vec<usize>> {
-    finish_among(b, g, hand, need, hands, &plays_tried(b, hand))
+    finish_among(b, &Scorer::of(b), g, hand, need, hands, &plays_tried(b, hand))
 }
 
 /// `finish_play` among `plays` (the hand's plays as `plays_tried` gives them)
-fn finish_among(b: &Board, g: &RoundGoals, hand: &[Card], need: f64, hands: i64, plays: &[Scored]) -> Option<Vec<usize>> {
+fn finish_among(b: &Board, scorer: &Scorer, g: &RoundGoals, hand: &[Card], need: f64, hands: i64, plays: &[Scored]) -> Option<Vec<usize>> {
     let mut best: Option<(f64, f64, Vec<usize>)> = None;
     for &(mask, _, _, _, floor, ..) in plays.iter().filter(|s| s.5 >= need) {
         let idx = play_of(hand, mask);
         // the same `seen` credit and hands left whichever play wins
-        let v = finish_value(b, g, hand, &idx, hands, 0.0);
+        let v = finish_value(b, scorer, g, hand, &idx, hands, 0.0);
         if best.as_ref().is_none_or(|(bv, bf, _)| v > bv + 1e-12 || (v >= bv - 1e-12 && floor > *bf)) {
             best = Some((v, floor, idx));
         }
@@ -3236,7 +3236,7 @@ fn policy_core(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i6
     if deciding && best.surest >= need {
         // the winning play worth most by the round's goals, when it has goals (`finish_play`);
         // else the best play, or when it doesn't surely win, the best that does
-        return Act(match b.goals.as_ref().and_then(|g| finish_among(b, g, hand, need, hands, &parts.plays())) {
+        return Act(match b.goals.as_ref().and_then(|g| finish_among(b, parts.scorer(), g, hand, need, hands, &parts.plays())) {
             Some(v) => Action::Play(v, false),
             None if best.sure >= need => play_best(),
             None => surely_winning(hand, &parts.plays(), need).map_or_else(play_best, |v| Action::Play(v, false)),
@@ -4106,7 +4106,7 @@ fn oracle_decide(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: 
 /// weigh for growth beside `base`'s play (`sparing_play`), as the policy's own rounds do
 fn oracle_alts(b: &Board, hand: &[Card], deck: &[Card], hands: i64, discards: i64, base: &Action) -> Vec<Move> {
     let spare = match (base, b.goals.as_ref()) {
-        (Action::Play(v, _), Some(g)) => g.jokers_now(b).and_then(|was| sparing_play(b, g, &was, hand, &plays_tried(b, hand), v, hands)).map(|s| Move::Play(s.1)),
+        (Action::Play(v, _), Some(g)) => g.jokers_now(b).and_then(|was| sparing_play(b, &Scorer::of(b), g, &was, hand, &plays_tried(b, hand), v, hands)).map(|s| Move::Play(s.1)),
         _ => None,
     };
     oracle_moves(b, hand, deck, discards).into_iter().chain(spare).collect()
@@ -6488,7 +6488,7 @@ fn growth_play(parts: &HandParts, g: &RoundGoals, need: f64, win: &[usize], fini
     for s in parts.plays().iter().filter(|s| s.5 < need) {
         let &(mask, _, _, _, floor, ..) = s;
         let idx = play_of(hand, mask);
-        let grown = seen.of(s, || play_growth(b, g, &was, hand, &idx));
+        let grown = seen.of(s, || play_growth(b, parts.scorer(), g, &was, hand, &idx));
         let keeps = !idx.iter().any(|i| win.contains(i));
         let better = best.as_ref().is_none_or(|(bg, bk, bf, _)| {
             if (grown - bg).abs() > 1e-12 {
@@ -6512,7 +6512,7 @@ fn growth_play(parts: &HandParts, g: &RoundGoals, need: f64, win: &[usize], fini
     // grows the jokers as much and leaves the winning play in hand as the play did
     let filled = with_fillers(b, hand, &idx);
     let keeps_too = |v: &[usize]| !keeps || !v.iter().any(|i| win.contains(i));
-    Some(if filled.len() > idx.len() && keeps_too(&filled) && play_growth(b, g, &was, hand, &filled) >= grown - 1e-12 { filled } else { idx })
+    Some(if filled.len() > idx.len() && keeps_too(&filled) && play_growth(b, parts.scorer(), g, &was, hand, &filled) >= grown - 1e-12 { filled } else { idx })
 }
 
 /// What playing `idx` (cards of `hand`) before the winning play `win` adds over winning now, on
@@ -6571,13 +6571,20 @@ fn playing_on_adds(b: &Board, g: &RoundGoals, hand: &[Card], idx: &[usize], win:
 
 /// What playing `idx` (cards of `hand`) changes on the jokers the round's goals count
 /// (`RoundGoals::grown` from `was`, `jokers_now`): the hand scored with every roll failing and
-/// stepped (`Board::after_hand`)
-fn play_growth(b: &Board, g: &RoundGoals, was: &[Option<JokerNow>], hand: &[Card], idx: &[usize]) -> f64 {
+/// stepped (`jokers_left`)
+fn play_growth(b: &Board, scorer: &Scorer, g: &RoundGoals, was: &[Option<JokerNow>], hand: &[Card], idx: &[usize]) -> f64 {
     let played: Vec<Card> = idx.iter().map(|&i| hand[i]).collect();
     let held: Vec<Card> = (0..hand.len()).filter(|i| !idx.contains(i)).map(|i| hand[i]).collect();
+    g.grown_worth(was, &jokers_left(b, &scorer.leaves(b, &played, &held, scorer.detect(&played))))
+}
+
+/// `b` with its jokers as the hand that leaves `left` leaves them, that hand counted as played
+/// (`Board::after_hand`, of which the goals read no more: `RoundGoals::jokers_now`)
+fn jokers_left(b: &Board, left: &HandLeft) -> Board {
     let mut after = b.clone();
-    let _ = after.after_hand(&score::score(b, &played, &held, &mut Unlucky, false));
-    g.grown_worth(was, &after)
+    after.jokers_after_hand(&left.jokers, &left.eaten, left.hooked);
+    after.hands_played += 1;
+    after
 }
 
 /// `play_growth` of a hand's plays, worked out once for those scored as one (`Scored`)
@@ -6637,7 +6644,7 @@ fn spare_instead(b: &Board, parts: &HandParts, deck: &[Card], hands: i64, discar
     if chosen.is_empty() {
         return None;
     }
-    let (idx, spare) = sparing_play(b, g, &was, hand, &parts.plays(), chosen, hands)?;
+    let (idx, spare) = sparing_play(b, parts.scorer(), g, &was, hand, &parts.plays(), chosen, hands)?;
     if line_pace(b, hand, &idx, hands) < line_pace(b, hand, chosen, hands) {
         return None;
     }
@@ -6682,19 +6689,20 @@ fn spare_futures(mut spared: impl FnMut(std::ops::Range<usize>) -> Vec<f64>, mut
 /// that grow the jokers the goals count (`play_growth`, from `was`) by at least `LOOKAHEAD_MIN`
 /// more than `chosen` does (one tried: a budget). The play, and the play topped up with the
 /// cards it can spare (`with_fillers`) when that grows the jokers as much.
-fn sparing_play(b: &Board, g: &RoundGoals, was: &[Option<JokerNow>], hand: &[Card], plays: &[Scored], chosen: &[usize], hands: i64) -> Option<(Vec<usize>, Vec<usize>)> {
-    let base = play_growth(b, g, was, hand, chosen);
+#[allow(clippy::too_many_arguments)]
+fn sparing_play(b: &Board, scorer: &Scorer, g: &RoundGoals, was: &[Option<JokerNow>], hand: &[Card], plays: &[Scored], chosen: &[usize], hands: i64) -> Option<(Vec<usize>, Vec<usize>)> {
+    let base = play_growth(b, scorer, g, was, hand, chosen);
     // (a play covers the first `MASK_MAX` cards, as `play_of`)
     let keep: u32 = if hands > 1 { pays_at_end(b, hand).iter().filter(|&&i| i < MASK_MAX).fold(0, |m, &i| m | 1 << i) } else { 0 };
     let mut order: Vec<&Scored> = plays.iter().filter(|s| s.0 & keep == 0).collect();
     order.sort_by(|x, y| y.4.total_cmp(&x.4).then(x.0.cmp(&y.0)));
     let mut seen = Growths::default();
     let (idx, grown) = order.iter().find_map(|s| {
-        let grown = seen.of(s, || play_growth(b, g, was, hand, &play_of(hand, s.0)));
+        let grown = seen.of(s, || play_growth(b, scorer, g, was, hand, &play_of(hand, s.0)));
         (grown >= base + LOOKAHEAD_MIN).then(|| (play_of(hand, s.0), grown))
     })?;
     let filled = with_fillers(b, hand, &idx);
-    let spare = if filled.len() > idx.len() && filled.iter().all(|&i| i >= MASK_MAX || keep & (1 << i) == 0) && play_growth(b, g, was, hand, &filled) >= grown - 1e-12 { filled } else { idx.clone() };
+    let spare = if filled.len() > idx.len() && filled.iter().all(|&i| i >= MASK_MAX || keep & (1 << i) == 0) && play_growth(b, scorer, g, was, hand, &filled) >= grown - 1e-12 { filled } else { idx.clone() };
     Some((idx, spare))
 }
 
@@ -6725,44 +6733,49 @@ fn line_pace(b: &Board, hand: &[Card], idx: &[usize], hands: i64) -> f64 {
 /// by): the planets of the Blue Seals left in hand (the planet of the hand played), the money
 /// it pays and the Gold cards' held, the hands left over, and the best card drawn for a
 /// consumable still held (`seen`), and the discards left over (the board's: a play spends none).
-fn finish_value(b: &Board, g: &RoundGoals, hand: &[Card], win: &[usize], hands: i64, seen: f64) -> f64 {
+fn finish_value(b: &Board, scorer: &Scorer, g: &RoundGoals, hand: &[Card], win: &[usize], hands: i64, seen: f64) -> f64 {
     let played: Vec<Card> = win.iter().map(|&i| hand[i]).collect();
     let held: Vec<Card> = (0..hand.len()).filter(|i| !win.contains(i)).map(|i| hand[i]).collect();
     let played_shift = g.played_shift(&played);
-    let value = |s: &crate::engine::Outcome, money: f64, planets: f64| {
-        // the jokers as the hand leaves them, against the analysis start, and what its cards do
-        // in the blinds still ahead once played (The Pillar)
-        let grown = if g.jokers.is_empty() {
+    // the jokers as a hand leaves them, against the analysis start, and what its cards do in the
+    // blinds still ahead once played (The Pillar)
+    let grown = |s: &HandLeft| {
+        if g.jokers.is_empty() {
             Grown { long: 0.0, ahead: played_shift, used: used_long(b) }
         } else {
-            let mut after = b.clone();
-            let _ = after.after_hand(s);
-            g.at(&after) + Grown { ahead: played_shift, ..Default::default() }
-        };
+            g.at(&jokers_left(b, s)) + Grown { ahead: played_shift, ..Default::default() }
+        }
+    };
+    let value = |s: &HandLeft, grown: Grown, money: f64, planets: f64| {
         let o = Outcome { won: 1.0, spare: (hands - 1) as f64, spare_discards: b.discards_left as f64, cash: s.dollars + money, planets, last: Some(s.hand), seen, grown, ..Default::default() };
         g.value(&o)
     };
-    let info = hand::detect(&played, b.rule_flags());
+    let info = scorer.detect(&played);
     // the boss's press-play discard first (The Hook): when which cards go changes the hand, the
     // value of each set it could take, on average; else the hand once, with what the cards held
     // pay at round end on average (`held_at_end`)
     if score::hook_pick_matters(b, &held) {
         let sets = score::hook_sets(b, held.len());
+        let scored = scorer.leaves_each(b, &played, &held, info, &sets);
         let mut left = Vec::with_capacity(held.len());
+        let mut now: Option<(&HandLeft, Grown)> = None;
         let total: f64 = sets
             .iter()
-            .map(|gone| {
-                let s = score::score_detected(b, &played, &held, info, &mut crate::engine::Given(gone.clone()), false);
+            .zip(&scored)
+            .map(|(gone, s)| {
                 left.clear();
                 left.extend((0..held.len()).filter(|i| !gone.contains(i)).map(|i| held[i]));
-                value(&s, won_money(b, &left), seal_planets(b, &left))
+                // (sets that leave the jokers the same, as most do, one after the other)
+                let same = now.filter(|(o, _)| (&o.jokers, &o.eaten, o.hooked) == (&s.jokers, &s.eaten, s.hooked));
+                let (_, grown) = *now.insert(same.unwrap_or_else(|| (s, grown(s))));
+                value(s, grown, won_money(b, &left), seal_planets(b, &left))
             })
             .sum();
         return total / sets.len() as f64;
     }
-    let s = score::score_detected(b, &played, &held, info, &mut Unlucky, false);
+    let s = scorer.leaves(b, &played, &held, info);
     let (money, planets) = held_at_end(b, &held);
-    value(&s, money, planets)
+    value(&s, grown(&s), money, planets)
 }
 
 /// The average of `pays` over the cards held while the winning hand scores that are still held at
@@ -6808,7 +6821,7 @@ fn finish_with_uses(b: &Board, g: &RoundGoals, hand: &[Card], win: &[usize], use
         drop_used_seen(b, &mut s);
         s.iter().map(|e| e.1).fold(0.0, f64::max)
     };
-    let mut cur = (b.clone(), hand.to_vec(), win.to_vec(), vec![], finish_value(b, g, hand, win, hands, seen(b)));
+    let mut cur = (b.clone(), hand.to_vec(), win.to_vec(), vec![], finish_value(b, &Scorer::of(b), g, hand, win, hands, seen(b)));
     let mut improved = false;
     loop {
         let mut best: Option<(Board, Vec<Card>, Vec<usize>, usize, f64)> = None;
@@ -6818,7 +6831,7 @@ fn finish_with_uses(b: &Board, g: &RoundGoals, hand: &[Card], win: &[usize], use
             }
             let Some((b2, h2)) = u.apply(&cur.0, &cur.1) else { continue };
             let Some(w2) = finish_play(&b2, g, &h2, need, hands) else { continue };
-            let v = finish_value(&b2, g, &h2, &w2, hands, seen(&b2));
+            let v = finish_value(&b2, &Scorer::of(&b2), g, &h2, &w2, hands, seen(&b2));
             // the biggest gain first; equal gains by key (not slot order)
             let better = match &best {
                 None => v > cur.4 + 1e-9,
@@ -7099,7 +7112,7 @@ fn decide_step_open(b: &mut Board, hand: &mut Vec<Card>, deck: &[Card], used: &m
     let parts = HandParts::new(b, hand);
     let all: Vec<usize> = (0..hand.len()).collect();
     let win = match &b.goals {
-        Some(g) => parts.best(&all).filter(|p| p.surest >= target - total).and_then(|_| finish_among(b, g, hand, target - total, hands, &parts.plays())),
+        Some(g) => parts.best(&all).filter(|p| p.surest >= target - total).and_then(|_| finish_among(b, parts.scorer(), g, hand, target - total, hands, &parts.plays())),
         None => win_keeping_seals(&parts, target - total),
     };
     let open = win.is_none();
@@ -8323,7 +8336,7 @@ mod tests {
         // futures do, so winning now isn't read short against playing on. Fails if it drops them
         let mut held = b.clone();
         held.discards_left = 2;
-        let now = |b: &Board, g: &RoundGoals| finish_value(b, g, &hand, &[0, 1, 2], 4, 0.0);
+        let now = |b: &Board, g: &RoundGoals| finish_value(b, &Scorer::of(b), g, &hand, &[0, 1, 2], 4, 0.0);
         let flat = RoundGoals { per_discard: 0.0, ..g.clone() };
         assert!(now(&held, &g) > now(&held, &flat), "{} {}", now(&held, &g), now(&held, &flat));
         held.discards_left = 0;
@@ -10359,8 +10372,9 @@ mod tests {
         // cards alone the same play) and of 34 (past `MASK_MAX`), and again once what it found is
         // handed on (`HandParts::with`)
         let mut rng = Rng::new(9);
-        let boards: [&[&str]; 8] = [
+        let boards: [&[&str]; 9] = [
             &[],
+            &["j_blueprint", "j_raised_fist"],
             &["j_baron", "j_raised_fist"],
             &["j_four_fingers", "j_shortcut"],
             &["j_misprint", "j_blackboard"],
@@ -10511,7 +10525,7 @@ mod tests {
         // card order, contained hands, suits or kickers matter: the same score nearly always,
         // never more, and close where it isn't
         let mut rng = Rng::new(20);
-        let boards: [(&[&str], &str); 22] = [
+        let boards: [(&[&str], &str); 24] = [
             (&[], ""),
             (&["j_four_fingers", "j_shortcut"], ""),
             (&["j_four_fingers", "j_joker"], ""),
@@ -10534,6 +10548,8 @@ mod tests {
             (&["j_half", "j_joker"], ""),
             (&["j_square", "j_walkie_talkie"], ""),
             (&["j_joker"], "bl_psychic"),
+            (&["j_blueprint", "j_raised_fist", "j_joker"], ""),
+            (&["j_raised_fist", "j_joker"], "bl_hook"),
         ];
         for (keys, boss) in boards {
             let mut b = sample_board(keys);
@@ -10541,7 +10557,9 @@ mod tests {
                 b.blind = crate::engine::BlindRules { key: boss.to_string(), ..Default::default() };
             }
             let least = (6..).find(|&n| !tries_every(&b, n)).unwrap();
-            let (mut same, mut worst, mut sum, tries) = (0, 1.0f64, 0.0, 90);
+            // (fewer where a hand is scored on every order of the jokers, or for every set of cards taken)
+            let tries = if score::copy_arrangements(&b).is_empty() && boss != "bl_hook" { 90 } else { 30 };
+            let (mut same, mut worst, mut sum) = (0, 1.0f64, 0.0);
             for t in 0..tries {
                 let mut deck = standard_deck();
                 // a deck of fewer ranks or suits every other time: the bigger hands turn up
@@ -10585,7 +10603,7 @@ mod tests {
                 sum += x;
             }
             let mean = sum / tries as f64;
-            assert!(same >= 86 && worst > 0.75 && mean > 0.995, "{keys:?} {boss}: the best play in {same} of {tries}, {mean:.4} of its score on average, {worst:.3} at worst");
+            assert!((tries - same) * 22 <= tries && worst > 0.75 && mean > 0.995, "{keys:?} {boss}: the best play in {same} of {tries}, {mean:.4} of its score on average, {worst:.3} at worst");
         }
     }
 
@@ -11272,7 +11290,7 @@ mod tests {
         let g = worths(&mut b, &[([0.01, 0.0, 0.0], -0.1)]);
         let hand = Card::parse_list("KS KH 9S 9D 2C 3H").unwrap();
         let was = g.jokers_now(&b).unwrap();
-        let (idx, spare) = sparing_play(&b, &g, &was, &hand, &plays_tried(&b, &hand), &[0, 1], 3).unwrap();
+        let (idx, spare) = sparing_play(&b, &Scorer::of(&b), &g, &was, &hand, &plays_tried(&b, &hand), &[0, 1], 3).unwrap();
         let named = |v: &[usize]| {
             let mut v: Vec<String> = v.iter().map(|&i| hand[i].label()).collect();
             v.sort();
@@ -11281,7 +11299,7 @@ mod tests {
         assert_eq!(named(&idx), named(&[2, 3]));
         assert!(spare.len() > idx.len() && spare.iter().all(|&i| i >= 2), "{:?}", named(&spare));
         // a play that already grows it has nothing clearly better beside it
-        assert!(sparing_play(&b, &g, &was, &hand, &plays_tried(&b, &hand), &[2, 3], 3).is_none());
+        assert!(sparing_play(&b, &Scorer::of(&b), &g, &was, &hand, &plays_tried(&b, &hand), &[2, 3], 3).is_none());
     }
 
     #[test]

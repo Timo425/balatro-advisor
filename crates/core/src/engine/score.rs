@@ -548,6 +548,39 @@ pub struct JokerState {
     extra_chips: f64,
 }
 
+impl JokerState {
+    /// The mean of these numbers over sets that weigh `weights` and each leave a joker at them, as
+    /// `pressed_core` adds them up
+    pub(crate) fn over(self, weights: &[f64]) -> JokerState {
+        let w = weights.iter().fold(NO_SUM, |t, w| t + w);
+        let mean = |x: f64| weights.iter().fold(NO_SUM, |t, w| t + x * w) / w;
+        JokerState { mult: mean(self.mult), x_mult: mean(self.x_mult), extra_chips: mean(self.extra_chips) }
+    }
+}
+
+/// What a hand leaves, of an `Outcome`: the hand it made, the money, and what the jokers after it are
+/// told by (`Board::jokers_after_hand`)
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct HandLeft {
+    pub(crate) hand: HandType,
+    pub(crate) dollars: f64,
+    pub(crate) jokers: Vec<JokerState>,
+    pub(crate) eaten: Vec<usize>,
+    /// how many cards The Hook took
+    pub(crate) hooked: usize,
+}
+
+impl From<Outcome> for HandLeft {
+    fn from(o: Outcome) -> HandLeft {
+        HandLeft { hand: o.hand, dollars: o.dollars, jokers: o.jokers, eaten: o.eaten, hooked: o.hooked.len() }
+    }
+}
+
+/// The jokers' own numbers as `b` has them (`JokerState`)
+pub(crate) fn joker_states(b: &Board) -> Vec<JokerState> {
+    JokerStates::from_board(b).into_vec()
+}
+
 /// Single-pass per-board metadata for scoring: rule flags, copy-joker presence, and bitmasks
 /// of which joker indices can answer each scoring context (with Blueprint/Brainstorm copies
 /// resolved through `effective_place`).
@@ -847,7 +880,7 @@ impl Iterator for JokerMaskIter {
     }
 }
 
-const INLINE_JOKERS: usize = 16;
+pub(crate) const INLINE_JOKERS: usize = 16;
 const IDENTITY_JORDER: [u8; INLINE_JOKERS] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
 /// One order a copy joker's move makes (`copy_arrangements`), with what every hand scored on
@@ -1244,7 +1277,7 @@ pub fn effective_joker(b: &Board, j: usize) -> Option<&Joker> {
 }
 
 /// `effective_joker`'s place on the board
-fn effective_place(b: &Board, j: usize) -> Option<usize> {
+pub(crate) fn effective_place(b: &Board, j: usize) -> Option<usize> {
     let n = b.jokers.len();
     let mut cur = j;
     for _ in 0..=n {
@@ -1805,15 +1838,12 @@ impl Board {
         self.after_hand_tracking_jokers(o).0
     }
 
-    /// `after_hand`, also returning whether any joker in `self.jokers` changed (avoids cloning
-    /// `Vec<Joker>` in `sim::playing_on_with`; verified against a full clone under `cfg!(test)`).
-    pub(crate) fn after_hand_tracking_jokers(&mut self, o: &Outcome) -> (bool, bool) {
-        #[cfg(test)]
-        let before_jokers = self.jokers.clone();
-        let level = self.levels[o.hand as usize];
-        let jokers = self.jokers.len();
+    /// The jokers after a hand that leaves their numbers at `left`, The Hook having taken `hooked` cards
+    /// before it and its discard eaten those at `eaten` (`after_hand`'s part of them; told before the hand
+    /// counts as played); whether any changed
+    pub(crate) fn jokers_after_hand(&mut self, left: &[JokerState], eaten: &[usize], hooked: usize) -> bool {
         let mut jokers_changed = false;
-        for (jk, st) in self.jokers.iter_mut().zip(&o.jokers) {
+        for (jk, st) in self.jokers.iter_mut().zip(left) {
             if jk.mult != st.mult || jk.x_mult != st.x_mult || jk.extra.chips != st.extra_chips {
                 jokers_changed = true;
             }
@@ -1821,41 +1851,27 @@ impl Board {
             jk.x_mult = st.x_mult;
             jk.extra.chips = st.extra_chips;
         }
-        if !o.eaten.is_empty() {
+        let jokers = self.jokers.len();
+        if !eaten.is_empty() {
             let mut k = 0;
             self.jokers.retain(|_| {
                 k += 1;
-                !o.eaten.contains(&(k - 1))
+                !eaten.contains(&(k - 1))
             });
             if self.jokers.len() != jokers {
                 jokers_changed = true;
             }
         }
-        // The Hook's discard before the hand (`pressed`, `o.hooked`) moves a joker's counter as
-        // `discard_by` does (Yorick's count; its ×Mult is in `o.jokers` already)
-        if !o.hooked.is_empty() {
-            let (hp, cards) = (self.hands_played, o.hooked.len() as i64);
+        // The Hook's discard before the hand (`pressed`, `hooked` cards) moves a joker's counter as
+        // `discard_by` does (Yorick's count; its ×Mult is in `left` already)
+        if hooked > 0 {
+            let (hp, cards) = (self.hands_played, hooked as i64);
             for jk in &mut self.jokers {
                 if let Some(v) = jk.counter_after(hp, 0, cards).filter(|&v| Some(v) != jk.counter(hp)) {
                     jk.set_counter(hp, v);
                     jokers_changed = true;
                 }
             }
-        }
-        self.levels[o.hand as usize] = o.level;
-        self.dollars = o.money;
-        self.hands_played += 1;
-        self.hands_left = (self.hands_left - 1).max(0);
-        if self.blind.key == "bl_eye" {
-            self.blind.eye_seen |= o.hand.bit();
-        }
-        if self.blind.key == "bl_mouth" && self.blind.mouth_only.is_none() {
-            self.blind.mouth_only = Some(o.hand);
-            self.lock_deals = None;
-        }
-        // blind.lua `Blind:press_play`: the draw after this hand is The Fish's to turn down
-        if self.blind.key == "bl_fish" {
-            self.blind.prepped = true;
         }
         self.jokers.retain_mut(|jk| {
             if jk.debuff {
@@ -1881,6 +1897,32 @@ impl Board {
                 _ => true,
             }
         });
+        jokers_changed
+    }
+
+    /// `after_hand`, also returning whether any joker in `self.jokers` changed (avoids cloning
+    /// `Vec<Joker>` in `sim::playing_on_with`; verified against a full clone under `cfg!(test)`).
+    pub(crate) fn after_hand_tracking_jokers(&mut self, o: &Outcome) -> (bool, bool) {
+        #[cfg(test)]
+        let before_jokers = self.jokers.clone();
+        let level = self.levels[o.hand as usize];
+        let jokers = self.jokers.len();
+        let jokers_changed = self.jokers_after_hand(&o.jokers, &o.eaten, o.hooked.len());
+        self.levels[o.hand as usize] = o.level;
+        self.dollars = o.money;
+        self.hands_played += 1;
+        self.hands_left = (self.hands_left - 1).max(0);
+        if self.blind.key == "bl_eye" {
+            self.blind.eye_seen |= o.hand.bit();
+        }
+        if self.blind.key == "bl_mouth" && self.blind.mouth_only.is_none() {
+            self.blind.mouth_only = Some(o.hand);
+            self.lock_deals = None;
+        }
+        // blind.lua `Blind:press_play`: the draw after this hand is The Fish's to turn down
+        if self.blind.key == "bl_fish" {
+            self.blind.prepped = true;
+        }
         #[cfg(test)]
         assert_eq!(jokers_changed, self.jokers != before_jokers, "after_hand_tracking_jokers drifted from Joker equality");
         let apart = (o.level.chips, o.level.mult) != (level.chips, level.mult) || self.jokers.len() != jokers || (self.hands_left == 1 && self.retriggers_played());
@@ -1960,7 +2002,7 @@ pub(crate) fn copy_arrangements(b: &Board) -> Vec<Vec<usize>> {
 }
 
 /// `b` with its jokers in `order` (indices into `b.jokers`)
-fn in_joker_order(b: &Board, order: &[usize]) -> Board {
+pub(crate) fn in_joker_order(b: &Board, order: &[usize]) -> Board {
     Board { jokers: order.iter().map(|&i| b.jokers[i].clone()).collect(), ..b.clone() }
 }
 
@@ -2026,7 +2068,8 @@ type HandPass<'a> = dyn Fn(&Board, &mut dyn Rolls, bool) -> Outcome + 'a;
 /// The order a player sets `b`'s jokers in for one hand before pressing Play
 /// (`copy_arrangements`; indices into `b.jokers`, none: as they sit), the one rule every path
 /// that chooses it follows (`score`, `score_pressed`, the simulated round under The Hook:
-/// `joker_order_before_press`; `score_arranged_jokers` is its fast path, tested against this):
+/// `joker_order_before_press`; `score_arranged_jokers` is its fast path and `floors::Moves` tells it in
+/// parts, both tested against this and both by `order_keeps` and `order_beats`):
 /// on what the player sees then (`seen`): each order by its floor, and where the hand asks for a
 /// roll by its floor and its ceiling averaged (every roll failing, then every one succeeding: a
 /// joker that pays by chance, Bloodstone or Misprint, at half its odds, as `order_search`
@@ -2057,7 +2100,7 @@ fn copy_order(b: &Board, seen: &HandPass, gate: Option<&HandPass>) -> (Option<Ve
         let (o, _, m) = measured(&in_joker_order(b, &order));
         let o = back_to_row(o, &order);
         let bar = best.as_ref().map_or(base, |x| x.0);
-        if m > bar * (1.0 + 1e-9) && o.score >= floor.score && o.dollars >= floor.dollars && o.jokers == floor.jokers {
+        if order_beats(m, bar) && order_keeps((o.score, o.dollars), (floor.score, floor.dollars), o.jokers == floor.jokers) {
             best = Some((m, order));
         }
     }
@@ -2065,12 +2108,25 @@ fn copy_order(b: &Board, seen: &HandPass, gate: Option<&HandPass>) -> (Option<Ve
     (order, floor, asked)
 }
 
+/// What an order is kept by (`copy_order`): it scores (and makes, in money) no less than the `row`, and
+/// leaves the jokers the same
+#[inline(always)]
+pub(crate) fn order_keeps((score, dollars): (f64, f64), row: (f64, f64), same_jokers: bool) -> bool {
+    score >= row.0 && dollars >= row.1 && same_jokers
+}
+
+/// Whether an order that measures `m` is taken over the best so far, at `bar`: by more than a rounding
+#[inline(always)]
+pub(crate) fn order_beats(m: f64, bar: f64) -> bool {
+    m > bar * (1.0 + 1e-9)
+}
+
 /// `copy_order`'s `gate`: whether `order` floors no lower than the row on `hand`, with no less
 /// money and the jokers left the same
 fn gate_keeps(b: &Board, order: &[usize], hand: &HandPass) -> bool {
     let row = hand(b, &mut Probe { asked: false }, false);
     let o = back_to_row(hand(&in_joker_order(b, order), &mut Probe { asked: false }, false), order);
-    o.score >= row.score && o.dollars >= row.dollars && o.jokers == row.jokers
+    order_keeps((o.score, o.dollars), (row.score, row.dollars), o.jokers == row.jokers)
 }
 
 /// `hand` scored with `b`'s jokers in `order` (indices into `b.jokers`; none: as they sit), with
@@ -2209,7 +2265,7 @@ fn hand_joker_order_floor(b: &Board, meta: &BoardMeta, played: &[Card], held: &[
     let ((row, row_asked), (set, set_asked)) = (floor(b, meta), floor(&on, &BoardMeta::of(&on)));
     // `gate_keeps`' test
     let same_jokers = order.iter().zip(set.res.js.iter()).all(|(&i, st)| row.res.js[i] == *st);
-    if set.res.score >= row.res.score && set.res.dollars >= row.res.dollars && same_jokers {
+    if order_keeps((set.res.score, set.res.dollars), (row.res.score, row.res.dollars), same_jokers) {
         (Some(order), (!set_asked).then_some(set))
     } else {
         (None, (!row_asked).then_some(row))
@@ -2320,7 +2376,7 @@ pub fn hook_sets(b: &Board, n: usize) -> Vec<Vec<usize>> {
 
 /// One of `hook_sets` (`k` of them in it: 1 or 2)
 #[derive(Clone, Copy)]
-struct HookSet {
+pub(crate) struct HookSet {
     places: [usize; 2],
     k: usize,
 }
@@ -2405,7 +2461,7 @@ pub(crate) fn discard_moves_score(b: &Board, discarded: &[Card]) -> bool {
 
 /// Whether how many cards a discard takes changes the jokers (`Board::discard_by`): Green Joker
 /// (any), Ramen and Yorick (each card), Trading Card (one)
-fn discard_counts(b: &Board) -> bool {
+pub(crate) fn discard_counts(b: &Board) -> bool {
     b.jokers.iter().any(|jk| !jk.debuff && matches!(jk.key.as_str(), "j_green_joker" | "j_ramen" | "j_yorick" | "j_trading"))
 }
 
@@ -2550,11 +2606,11 @@ fn pressed_core<R: Rolls + ?Sized>(b: &Board, meta: &BoardMeta, played: &[Card],
 }
 
 /// What a sum starts from: −0, which leaves the first term as it is (`Iterator::sum`'s own start)
-const NO_SUM: f64 = -0.0;
+pub(crate) const NO_SUM: f64 = -0.0;
 
 /// Every set of held cards the press-play step could take (`hook_sets`), those with the same
 /// cards once, weighted by how many they are
-fn weighted_hook_sets(b: &Board, held: &[Card]) -> Vec<(HookSet, f64)> {
+pub(crate) fn weighted_hook_sets(b: &Board, held: &[Card]) -> Vec<(HookSet, f64)> {
     let sets = hook_set_places(hook_takes(b, held.len()), held.len()).map(|v| (v, 1.0));
     // no two held cards alike (most hands): no two sets are
     if !held.iter().enumerate().any(|(i, c)| held[..i].contains(c)) {
@@ -2641,16 +2697,16 @@ pub(crate) fn is_black(c: &Card, smeared: bool) -> bool {
 }
 
 /// The board the press-play step's discard leaves for the hand to score on (`Board::discard_by`)
-struct Discarded<'b> {
-    board: std::borrow::Cow<'b, Board>,
-    meta: BoardMeta,
-    money: f64,
-    eaten: Vec<usize>,
+pub(crate) struct Discarded<'b> {
+    pub(crate) board: std::borrow::Cow<'b, Board>,
+    pub(crate) meta: BoardMeta,
+    pub(crate) money: f64,
+    pub(crate) eaten: Vec<usize>,
 }
 
 impl<'b> Discarded<'b> {
     /// The Hook's discard of `gone` (indices into `held`); `meta`: `b`'s
-    fn of(b: &'b Board, meta: &BoardMeta, held: &[Card], gone: &[usize]) -> Discarded<'b> {
+    pub(crate) fn of(b: &'b Board, meta: &BoardMeta, held: &[Card], gone: &[usize]) -> Discarded<'b> {
         if !discard_reads_cards(b, gone.len()) && !discard_counts(b) {
             return Discarded { board: std::borrow::Cow::Borrowed(b), meta: *meta, money: 0.0, eaten: vec![] };
         }
@@ -2744,6 +2800,26 @@ pub fn score_detected<R: Rolls + ?Sized>(
 ) -> Outcome {
     let meta = BoardMeta::of(b);
     score_detected_with_meta(b, &meta, played, held, info, rolls, trace)
+}
+
+/// The hand once The Hook took each of `sets` of the cards held (`score_detected` with `Given` it), every
+/// roll failing: the jokers' order is set before Play (`hand_joker_order`), the same whichever set goes
+pub(crate) fn score_each_set(b: &Board, meta: &BoardMeta, played: &[Card], held: &[Card], info: HandInfo, sets: &[Vec<usize>]) -> Vec<Outcome> {
+    let given = |gone: &Vec<usize>| Given(gone.clone());
+    if !meta.has_copy || b.jokers.len() > INLINE_JOKERS || hook_takes(b, held.len()) == 0 {
+        return sets.iter().map(|gone| score_detected_with_meta(b, meta, played, held, info, &mut given(gone), false)).collect();
+    }
+    let order = hand_joker_order(b, meta, played, held, info);
+    sets.iter().map(|gone| score_pressed_on(b, order.as_deref(), played, held, info, &mut given(gone))).collect()
+}
+
+/// The hand pressed under The Hook with the jokers in `order` (none: as they sit), told by the row's places
+fn score_pressed_on<R: Rolls + ?Sized>(b: &Board, order: Option<&[usize]>, played: &[Card], held: &[Card], info: HandInfo, rolls: &mut R) -> Outcome {
+    let k = hook_takes(b, held.len());
+    match order {
+        None => pressed(b, played, held, info, rolls, false, k, false),
+        Some(order) => Outcome { joker_order: Some(order.to_vec()), ..back_to_row(pressed(&in_joker_order(b, order), played, held, info, rolls, false, k, false), order) },
+    }
 }
 
 fn score_detected_with_meta<R: Rolls + ?Sized>(
@@ -2986,8 +3062,7 @@ fn score_arranged_jokers<T: HandTold, R: Rolls + ?Sized>(
                             (o.score, o.dollars, o.js == pre_unlucky.js, MoveHand::Whole(Box::new(o)))
                         }
                     };
-                    let keeps = score >= floor_score && dollars >= floor_dollars && same_js;
-                    if !keeps {
+                    if !order_keeps((score, dollars), (floor_score, floor_dollars), same_js) {
                         continue;
                     }
                     let m = if !p.asked {
@@ -3003,7 +3078,7 @@ fn score_arranged_jokers<T: HandTold, R: Rolls + ?Sized>(
                         };
                         (score + ceil) / 2.0
                     };
-                    if m > best.as_ref().map_or(base_measure, |x| x.m) * (1.0 + 1e-9) {
+                    if order_beats(m, best.as_ref().map_or(base_measure, |x| x.m)) {
                         best = Some(BestMove { m, mv, asked: p.asked, hand });
                     }
                 }
@@ -3070,9 +3145,9 @@ fn score_arranged_jokers<T: HandTold, R: Rolls + ?Sized>(
         let mut p = Probe { asked: false };
         let o = measure(&alt_meta, &order, true, false, &mut p);
         let bar = best.as_ref().map_or(base_measure, |x| x.0);
-        if o.score >= floor.score && o.dollars >= floor.dollars && o.js == floor.js {
+        if order_keeps((o.score, o.dollars), (floor.score, floor.dollars), o.js == floor.js) {
             let m = if p.asked { (o.score + measure(&alt_meta, &order, true, true, &mut Probe { asked: false }).score) / 2.0 } else { o.score };
-            if m > bar * (1.0 + 1e-9) {
+            if order_beats(m, bar) {
                 best = Some((m, order, alt_meta, p.asked, o));
             }
         }
@@ -3179,6 +3254,11 @@ fn score_arranged<R: Rolls + ?Sized>(
 ) -> Outcome {
     let meta = BoardMeta::of(b);
     score_arranged_core::<PassResult, _>(b, &meta, played, held, info, rolls, trace).into_outcome()
+}
+
+/// `score_eval_with_meta` with the jokers as they sit, no move of a copy joker tried and no press-play step
+pub(crate) fn score_sitting<R: Rolls + ?Sized>(b: &Board, meta: &BoardMeta, played: &[Card], held: &[Card], info: HandInfo, rolls: &mut R) -> ScoreEval {
+    score_arranged_core(b, meta, played, held, info, rolls, false)
 }
 
 fn score_arranged_core<T: HandTold, R: Rolls + ?Sized>(
@@ -4623,6 +4703,8 @@ pub(crate) struct CardSteps {
     pub(crate) x: f32,
     /// the power of two that makes `x` a whole number
     pub(crate) fine: f32,
+    /// the money it pays
+    pub(crate) pays: i16,
     /// bits of `CardSteps`: how it can be read
     pub(crate) told: u8,
     /// the rolls it asked for
@@ -4631,10 +4713,12 @@ pub(crate) struct CardSteps {
 
 impl CardSteps {
     /// nothing, and nothing told of it
-    pub(crate) const NONE: CardSteps = CardSteps { chips: 0.0, mult: 0.0, x: 1.0, fine: 1.0, told: 0, asks: 0 };
+    pub(crate) const NONE: CardSteps = CardSteps { chips: 0.0, mult: 0.0, x: 1.0, fine: 1.0, pays: 0, told: 0, asks: 0 };
 
     /// not `chips` and `mult`, or `chips` and `x`, whatever the cards beside it: +Mult and ×Mult both, an
-    /// effect read from where it sits or one that changes a joker, a number that isn't whole
+    /// effect read from where it sits or one that changes a joker, a number that isn't whole, a card Vampire
+    /// or Midas Mask changes, one that pays beside a joker that scores by the money (`MainReads::Money`), a
+    /// debuffed one that scores beside Matador
     pub(crate) const APART: u8 = 1;
     /// asked for a roll
     pub(crate) const ROLLS: u8 = 2;
@@ -4706,12 +4790,21 @@ fn steps_told(b: &Board, p: Pass<Alike>, ops: Ops, told: u8) -> CardSteps {
     // (the cards of a part go as `Ops::best_order` puts them: those that add Mult before those
     // that multiply it; one that does both has a place of its own among them)
     let both = ops.has_xmult && ops.ops.iter().any(|o| o.mult != 0.0);
-    let apart = both || fine.is_none() || p.reads_place || !ops.ops.iter().all(|o| adds_whole(o.chips) && adds_whole(o.mult) && o.x >= 1.0) || p.js != JokerStates::from_board(b);
+    let pays = p.earned as i16;
+    // (beside a joker that scores by the money, a card that pays moves what the joker does; and a debuffed
+    // one that scores is what Matador pays for)
+    let moves_main = pays != 0 && acting(b).any(|k| main_reads(k) == MainReads::Money) || p.blind_triggered && acting(b).any(|k| k == Kind::Matador);
+    let apart = both || fine.is_none() || p.reads_place || f64::from(pays) != p.earned || moves_main || !ops.ops.iter().all(|o| adds_whole(o.chips) && adds_whole(o.mult) && o.x >= 1.0) || p.js != JokerStates::from_board(b);
     let bit = |on: bool, bit: u8| if on { bit } else { 0 };
     let asks = p.rolls.asks;
     let told = told | bit(apart || asks == u8::MAX, CardSteps::APART) | bit(p.rolls.asked, CardSteps::ROLLS) | bit(p.held_used, CardSteps::USED) | bit(ops.has_xmult, CardSteps::TIMES);
     ops.give_back();
-    CardSteps { chips, mult, x: x as f32, fine: fine.unwrap_or(1.0) as f32, told, asks }
+    CardSteps { chips, mult, x: x as f32, fine: fine.unwrap_or(1.0) as f32, pays, told, asks }
+}
+
+/// The kinds of joker that act on `b`, a copy joker as the one it copies
+pub(crate) fn acting(b: &Board) -> impl Iterator<Item = Kind> {
+    (0..b.jokers.len()).filter_map(|j| effective_joker(b, j)).map(|j| j.kind)
 }
 
 /// What `c` adds where it scores, by a pass of it alone (`Pass::played_ops`): the same beside any
@@ -4724,7 +4817,9 @@ pub(crate) fn played_steps(b: &Board, meta: &BoardMeta, c: Card, up: bool) -> Ca
     p.played_ops(&mut ops);
     let first = b.jokers.iter().any(|j| !j.debuff && j.kind == Kind::Photograph);
     let face = if !p.face(&c, 0) { 0 } else if first { CardSteps::FACE | CardSteps::FIRST } else { CardSteps::FACE };
-    steps_told(b, p, ops, face)
+    // (a card Vampire or Midas Mask changes before it scores)
+    let changed = acting(b).any(|k| k == Kind::Vampire && c.enhancement.is_some() && !c.debuff || k == Kind::MidasMask && face != 0);
+    steps_told(b, p, ops, face | if changed { CardSteps::APART } else { 0 })
 }
 
 /// What `c` adds while held, by a pass with it alone (`Pass::held_ops`); `lowest`: as the card Raised
@@ -4748,6 +4843,8 @@ pub(crate) struct HandSteps {
     pub(crate) mult: f64,
     /// what the jokers and what comes after them do, in their order
     main: Vec<Op>,
+    /// the money made but for the cards'
+    pub(crate) earned: f64,
     /// the blind blocks the hand
     pub(crate) blocked: bool,
     pub(crate) rolls: bool,
@@ -4778,7 +4875,9 @@ pub(crate) enum MainReads {
     Faces,
     /// whether every card held is black
     Held,
-    /// more: the money they make, their suits together, the cards it changes
+    /// the money they make (a card that pays is then `CardSteps::APART`)
+    Money,
+    /// more: their suits together
     More,
 }
 
@@ -4789,7 +4888,10 @@ pub(crate) fn main_reads(k: Kind) -> MainReads {
         Kind::Half | Kind::Square => MainReads::Len,
         Kind::RideTheBus => MainReads::Faces,
         Kind::Blackboard => MainReads::Held,
-        Kind::Bull | Kind::Bootstraps | Kind::FlowerPot | Kind::SeeingDouble | Kind::Vampire | Kind::MidasMask => MainReads::More,
+        Kind::Bull | Kind::Bootstraps => MainReads::Money,
+        Kind::FlowerPot | Kind::SeeingDouble => MainReads::More,
+        // (the cards they change are `CardSteps::APART`, and a hand without one changes nothing)
+        Kind::Vampire | Kind::MidasMask => MainReads::No,
         // (each by name: a new one is looked at here before it compiles)
         Kind::Joker | Kind::SuitMult | Kind::Stencil | Kind::FourFingers | Kind::Mime | Kind::Ceremonial | Kind::Banner | Kind::MysticSummit | Kind::Loyalty
         | Kind::Misprint | Kind::Dusk | Kind::RaisedFist | Kind::Fibonacci | Kind::SteelJoker | Kind::ScaryFace | Kind::Abstract | Kind::Hack | Kind::Pareidolia
@@ -4806,9 +4908,14 @@ pub(crate) fn main_reads(k: Kind) -> MainReads {
 /// `played` (making `info`) beside `held` on `b` without what its cards add: the same for every hand
 /// of that type, but for what a joker on `b` reads of the cards (`main_reads`)
 pub(crate) fn hand_steps(b: &Board, meta: &BoardMeta, played: &[Card], held: &[Card], info: HandInfo, up: bool) -> HandSteps {
+    hand_steps_left(b, meta, played, held, info, up, |_| ())
+}
+
+/// `hand_steps`, `left` told what the hand leaves the jokers' own numbers at
+pub(crate) fn hand_steps_left(b: &Board, meta: &BoardMeta, played: &[Card], held: &[Card], info: HandInfo, up: bool, left: impl FnOnce(&[JokerState])) -> HandSteps {
     let mut rolls = Alike::new(up);
     let mut p = make_pass(b, meta, &IDENTITY_JORDER, false, played, held, info, &mut rolls, false, false, false);
-    let mut out = HandSteps { chips: 0.0, mult: 0.0, main: Vec::with_capacity(b.jokers.len() + 2), blocked: false, rolls: false, held_used: false };
+    let mut out = HandSteps { chips: 0.0, mult: 0.0, main: Vec::with_capacity(b.jokers.len() + 2), earned: 0.0, blocked: false, rolls: false, held_used: false };
     match p.start() {
         Err(()) => out.blocked = true,
         Ok((chips, mult)) => {
@@ -4836,7 +4943,8 @@ pub(crate) fn hand_steps(b: &Board, meta: &BoardMeta, played: &[Card], held: &[C
                     out.main.push(o);
                 }
             });
-            out.held_used = runner.held_used;
+            (out.held_used, out.earned) = (runner.held_used, runner.earned);
+            left(&p.js);
         }
     }
     out.rolls = rolls.asked;
