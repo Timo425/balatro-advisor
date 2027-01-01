@@ -7,7 +7,14 @@ use balatro_advisor::model::Card;
 use balatro_advisor::{gold, golden, paths, save};
 use clap::{Parser, Subcommand};
 
+#[cfg(target_os = "linux")]
+mod alloc;
 mod ui;
+
+// (on Linux, where it was tried: the bot's Windows program keeps the system's own)
+#[cfg(target_os = "linux")]
+#[global_allocator]
+static MEMORY: alloc::Kept = alloc::Kept;
 
 #[derive(Parser)]
 #[command(name = "balatro-advisor", version, about = "Joker values, ordering and shop advice from your Balatro save")]

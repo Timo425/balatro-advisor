@@ -12,6 +12,7 @@ pub mod gold;
 pub mod golden;
 pub mod handlog;
 pub mod jkr;
+mod known;
 pub mod lua;
 pub mod model;
 pub mod overrides;

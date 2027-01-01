@@ -60,6 +60,8 @@ struct Inner {
     /// A checkpoint unwound with `TimeUp`: the answer is the one held, so every other checkpoint
     /// does too (at a budget, a piece of work handed out beside it reads a count of its own)
     timed_up: AtomicBool,
+    /// The simulated player's decisions made so far (`known`)
+    decisions: crate::known::Decisions,
 }
 
 const NONE: u64 = u64::MAX;
@@ -81,7 +83,7 @@ pub fn named_budget(name: &str) -> Option<u64> {
 
 impl Default for Inner {
     fn default() -> Inner {
-        Inner { stop: AtomicBool::new(false), steps: AtomicUsize::new(0), start: Instant::now(), deadline_ms: AtomicU64::new(NONE), fallback: AtomicBool::new(false), notes: Mutex::new(vec![]), notes_at_hold: AtomicUsize::new(0), budget: AtomicU64::new(NONE), work: AtomicU64::new(0), timed_up: AtomicBool::new(false) }
+        Inner { stop: AtomicBool::new(false), steps: AtomicUsize::new(0), start: Instant::now(), deadline_ms: AtomicU64::new(NONE), fallback: AtomicBool::new(false), notes: Mutex::new(vec![]), notes_at_hold: AtomicUsize::new(0), budget: AtomicU64::new(NONE), work: AtomicU64::new(0), timed_up: AtomicBool::new(false), decisions: Default::default() }
     }
 }
 
@@ -354,6 +356,23 @@ pub(crate) fn step() {
 pub(crate) fn decision() {
     CLOCK.with(|c| c.set(Clock { own: c.get().own.saturating_add(1), ..c.get() }));
     checkpoint();
+}
+
+/// `f` on the decisions this thread's analysis has made (`known::Decisions`); none outside one
+pub(crate) fn decisions<R>(f: impl FnOnce(&crate::known::Decisions) -> R) -> Option<R> {
+    CURRENT.with(|c| c.borrow().as_ref().map(|p| f(&p.0.decisions)))
+}
+
+/// `n` simulated decisions made before and asked again, counted as they were then, with a
+/// `checkpoint`; false, with nothing counted, where a work budget would end among them: made again,
+/// they stop where they would have
+pub(crate) fn again(n: u64) -> bool {
+    if budget_left().is_some_and(|(left, scale)| scale.saturating_mul(n) >= left) {
+        return false;
+    }
+    add_work(n);
+    checkpoint();
+    true
 }
 
 /// Unwind with `Stopped` if this thread's analysis was asked to stop, with `TimeUp` if it's past
@@ -723,6 +742,21 @@ pub(crate) fn par_chunks_split<R: Send>(len: usize, min_par: usize, f: impl Fn(u
     slots.into_vec()
 }
 
+/// `f(i)` for every `i in 0..len`, each a simulated round (or more), split between the cores that have
+/// nothing else to do, in the place of a loop here. This thread reads the work they did once they're all
+/// done, and stops there if the loop would have stopped on the way: later, with more counted. So only
+/// where a stop drops the count with the answer, as every caller is: inside a piece handed out
+/// (`par_map`), or `uncounted`
+pub(crate) fn par_rounds<R: Send>(len: usize, f: impl Fn(usize) -> R + Sync) -> Vec<R> {
+    if crate::sim::oracle_rollouts() > 0 {
+        // (this thread's own: `sim::with_oracle_guard`)
+        return (0..len).map(f).collect();
+    }
+    let out = par_chunks_split(len, 2, f);
+    checkpoint();
+    out
+}
+
 /// `par_map`, where a worker takes no more items once `stop()` says so (from item `min` on: the
 /// items before it are always done). The items done are those before the first `None`; an
 /// item after a hole may be done too (`stop` can turn false again: a lifted deadline).
@@ -835,6 +869,22 @@ mod tests {
         decision();
         let _i = enter(Some(q.clone()));
         assert_eq!(own_work(), 1);
+    }
+
+    #[test]
+    fn rounds_split_between_the_cores_stop_an_analysis_their_loop_would_have_stopped() {
+        let p = Progress::with_budget(Some(100));
+        let _g = enter(Some(p.clone()));
+        p.hold_fallback();
+        let round = |i: usize| {
+            decision();
+            i
+        };
+        assert_eq!(par_rounds(60, round), (0..60).collect::<Vec<_>>());
+        assert_eq!(own_work(), 60);
+        // past the budget: once they're joined, not among them
+        let r = std::panic::catch_unwind(|| par_rounds(60, round));
+        assert!(r.is_err_and(|e| is_time_up(&*e)) && own_work() == 120);
     }
 
     #[test]

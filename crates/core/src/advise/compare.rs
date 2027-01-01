@@ -301,8 +301,8 @@ pub(super) fn race<T: Send + Sync>(
 }
 
 /// `race`, where each round is sampled on its own (`sample_round(i, round)`: no round reads
-/// another's), so a batch with fewer options still in than cores also splits each option's
-/// rounds between them: the same race, the cores it leaves idle otherwise (Best play's last
+/// another's), so a batch with few options still in for the cores (under four each) also splits each
+/// option's rounds between them: the same race, the cores it leaves idle otherwise (Best play's last
 /// batches keep a few moves for hundreds of rounds) put to work
 #[allow(clippy::too_many_arguments)]
 pub(super) fn race_by_round<T: Send + Sync>(
@@ -339,8 +339,8 @@ pub(super) fn race_keeping<T: Send + Sync>(
     race_with(n, first, max, budget, sample, value, secondary, tie_order, lost_outright, keep, 0)
 }
 
-/// `race_keeping`; `cores`: with fewer options still in than these, each option's rounds split
-/// between them, as `race_by_round` does (0: never)
+/// `race_keeping`; `cores`: with fewer options still in than four for each of these, each option's rounds split
+/// between them, as `race_by_round` does (0: never; with a deadline always in pieces, 8 or more, as it stops between rows)
 #[allow(clippy::too_many_arguments)]
 fn race_with<T: Send + Sync>(
     n: usize,
@@ -420,7 +420,7 @@ fn race_with<T: Send + Sync>(
                 break;
             }
             got.into_iter().flatten().collect()
-        } else if alive.len() < cores {
+        } else if alive.len() < 4 * cores {
             // each option's rounds in pieces, about four for each core: put back together in order
             let pieces = (4 * cores).div_ceil(alive.len());
             let size = (to - done).div_ceil(pieces).max(1);

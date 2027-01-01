@@ -61,6 +61,7 @@ impl Rolls for Given {
 }
 
 /// Every roll succeeds, Misprint rolls its maximum: the ceiling.
+#[derive(Clone)]
 pub struct Lucky;
 
 impl Rolls for Lucky {
@@ -95,6 +96,11 @@ impl Rng {
             z ^ (z >> 31)
         };
         Rng { s: [next(), next(), next(), next()] }
+    }
+
+    /// Where the stream stands: two at the same place draw the same from there on
+    pub(crate) fn state(&self) -> [u64; 4] {
+        self.s
     }
 
     pub fn next_u64(&mut self) -> u64 {

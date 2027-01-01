@@ -2,6 +2,7 @@
 
 pub mod board;
 pub mod consumable;
+pub(crate) mod floors;
 pub mod hand;
 pub mod joker;
 pub mod rng;

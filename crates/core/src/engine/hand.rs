@@ -63,6 +63,14 @@ pub struct RuleFlags {
     pub pareidolia: bool,
 }
 
+impl RuleFlags {
+    /// A bit each
+    pub(crate) fn bits(self) -> u64 {
+        let RuleFlags { four_fingers, shortcut, smeared, splash, pareidolia } = self;
+        [four_fingers, shortcut, smeared, splash, pareidolia].iter().enumerate().fold(0, |m, (i, &on)| m | (on as u64) << i)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HandInfo {
     pub hand: HandType,
@@ -162,119 +170,224 @@ pub fn is_face(c: &Card, index: usize, pareidolia: bool, from_boss: bool) -> boo
     (11..=13).contains(&id) || pareidolia
 }
 
-/// `Card:get_nominal()`: rank chips + suit/face tie-breakers; Stone cards sink.
-fn nominal(c: &Card) -> f64 {
-    let (suit_nominal, suit_orig) = match c.suit {
-        Suit::Diamonds => (0.01, 0.001),
-        Suit::Clubs => (0.02, 0.002),
-        Suit::Hearts => (0.03, 0.003),
-        Suit::Spades => (0.04, 0.004),
+/// Where `Card:get_nominal()` puts a card, in hundredths: rank chips + suit/face tie-breakers; Stone
+/// cards sink.
+fn nominal(c: &Card) -> i16 {
+    let suit = match c.suit {
+        Suit::Diamonds => 1,
+        Suit::Clubs => 2,
+        Suit::Hearts => 3,
+        Suit::Spades => 4,
     };
-    let face = match c.rank.0 {
-        11 => 0.1,
-        12 => 0.2,
-        13 => 0.3,
-        14 => 0.4,
-        _ => 0.0,
+    let rank = match c.rank.0 {
+        14 => 1140,
+        r @ 11..=13 => 1000 + 10 * (i16::from(r) - 10),
+        r => 100 * i16::from(r),
     };
-    let mult = if c.enhancement == Some(Enhancement::Stone) { -1000.0 } else { 1.0 };
-    c.rank.chips() + suit_nominal * mult + suit_orig * 0.0001 * mult + face
+    rank + if c.enhancement == Some(Enhancement::Stone) { -1000 * suit } else { suit }
 }
 
-/// Cards as bitmasks (bit i = played card i). Played hands are at most a handful of
-/// cards, so everything below works on `u32` masks with no allocation.
+/// Cards as bitmasks (bit i = the hand's card i, or played card i).
 type Mask = u32;
 
+/// The most cards a `Mask` holds
+pub const MASK_MAX: usize = 32;
+
+/// What detecting hands reads of the first `MASK_MAX` of some cards, told once for every play of them
+pub struct HandCards {
+    /// each card's rank; 0 for a Stone card, which matches none
+    rank: [u8; MASK_MAX],
+    /// the cards of each rank (none at 0)
+    of_rank: [Mask; 16],
+    /// the cards of each suit in a Flush (`Card:is_suit`'s `flush_calc`), in `Suit::ALL`'s order
+    pub suits: [Mask; 4],
+    pub stones: Mask,
+    nominal: [i16; MASK_MAX],
+}
+
 /// `get_X_same`: for each group size, the highest-id group and how many groups there are.
+#[derive(Default)]
 struct Groups {
     first: [Mask; 6],
     second: [Mask; 6],
     count: [u8; 6],
 }
 
-fn groups(cards: &[Card]) -> Groups {
-    let mut by_id = [0 as Mask; 15];
-    for (i, c) in cards.iter().enumerate() {
-        let id = card_id(c, i);
-        if id > 0 {
-            by_id[id as usize] |= 1 << i;
-        }
-    }
-    let mut g = Groups { first: [0; 6], second: [0; 6], count: [0; 6] };
-    for id in (1..15).rev() {
-        let n = by_id[id].count_ones() as usize;
-        if (2..=5).contains(&n) {
-            match g.count[n] {
-                0 => g.first[n] = by_id[id],
-                1 => g.second[n] = by_id[id],
-                _ => {}
+impl HandCards {
+    #[inline]
+    pub fn of(cards: &[Card], f: RuleFlags) -> HandCards {
+        let mut all = HandCards { rank: [0; MASK_MAX], of_rank: [0; 16], suits: [0; 4], stones: 0, nominal: [0; MASK_MAX] };
+        for (i, c) in cards.iter().enumerate().take(MASK_MAX) {
+            let bit = 1 << i;
+            all.nominal[i] = nominal(c);
+            if c.enhancement == Some(Enhancement::Stone) {
+                all.stones |= bit;
+                continue;
             }
-            g.count[n] += 1;
-        }
-    }
-    g
-}
-
-/// `get_flush`
-fn flush(cards: &[Card], f: RuleFlags) -> Option<Mask> {
-    let need = if f.four_fingers { 4 } else { 5 };
-    if cards.len() > 5 || cards.len() < need {
-        return None;
-    }
-    // Single pass over `cards` collecting masks for all four suits in `Suit::ALL` order.
-    let mut masks = [0 as Mask; 4];
-    for (i, c) in cards.iter().enumerate() {
-        if c.enhancement == Some(Enhancement::Stone) {
-            continue;
-        }
-        let bit = 1u32 << i;
-        if c.enhancement == Some(Enhancement::Wild) && !c.debuff {
-            for m in &mut masks {
-                *m |= bit;
-            }
-            continue;
-        }
-        if f.smeared {
-            if c.suit.is_red() {
-                masks[Suit::Hearts as usize] |= bit;
-                masks[Suit::Diamonds as usize] |= bit;
+            all.rank[i] = c.rank.0 & 15;
+            all.of_rank[c.rank.0 as usize & 15] |= bit;
+            if c.enhancement == Some(Enhancement::Wild) && !c.debuff {
+                for m in &mut all.suits {
+                    *m |= bit;
+                }
+            } else if f.smeared {
+                for s in if c.suit.is_red() { [Suit::Hearts, Suit::Diamonds] } else { [Suit::Spades, Suit::Clubs] } {
+                    all.suits[s as usize] |= bit;
+                }
             } else {
-                masks[Suit::Spades as usize] |= bit;
-                masks[Suit::Clubs as usize] |= bit;
+                all.suits[c.suit as usize] |= bit;
             }
-        } else {
-            masks[c.suit as usize] |= bit;
         }
+        all
     }
-    for suit in Suit::ALL {
-        let t = masks[suit as usize];
-        if t.count_ones() as usize >= need {
-            return Some(t);
+
+    /// The cards of card `i`'s rank (none for a Stone card)
+    #[inline]
+    pub fn alike(&self, i: usize) -> Mask {
+        self.of_rank[self.rank[i] as usize & 15]
+    }
+
+    /// The ranks of the cards `mask`, a bit each (Stone cards have none)
+    #[inline]
+    pub fn ranks(&self, mask: Mask) -> u16 {
+        let (mut ranks, mut rest) = (0, mask & !self.stones);
+        while rest != 0 {
+            ranks |= 1 << (self.rank[rest.trailing_zeros() as usize] & 15);
+            rest &= rest - 1;
         }
+        ranks
     }
-    None
+
+    /// The cards of `mask` that have one of `ranks`
+    fn of_ranks(&self, mask: Mask, mut ranks: u16) -> Mask {
+        let mut all = 0;
+        while ranks != 0 {
+            all |= self.of_rank[ranks.trailing_zeros() as usize];
+            ranks &= ranks - 1;
+        }
+        all & mask
+    }
+
+    /// `get_flush`
+    #[inline]
+    fn flush(&self, mask: Mask, f: RuleFlags) -> Option<Mask> {
+        let need = if f.four_fingers { 4 } else { 5 };
+        if !(need..=5).contains(&mask.count_ones()) {
+            return None;
+        }
+        self.suits.iter().map(|&s| s & mask).find(|t| t.count_ones() >= need)
+    }
+
+    /// `get_highest`: the first in play order (the cards `last` after the others) of the highest
+    #[inline]
+    fn highest(&self, mask: Mask, last: Mask) -> Mask {
+        let (mut best, mut most) = (0, i16::MIN);
+        for mut rest in [mask & !last, mask & last] {
+            while rest != 0 {
+                let i = rest.trailing_zeros() as usize;
+                rest &= rest - 1;
+                if self.nominal[i] > most {
+                    (best, most) = (1 << i, self.nominal[i]);
+                }
+            }
+        }
+        best
+    }
+
+    /// The hand the cards `mask` make played together, every hand they contain (`HandInfo::contains`)
+    /// and which of them score. `last`: the cards played after the others, each in the cards' order.
+    #[inline]
+    pub fn detect(&self, mask: Mask, last: Mask, f: RuleFlags) -> (HandType, u16, Mask) {
+        use HandType::*;
+        // the ranks there are, a bit each, and those two or more of the cards have
+        let (mut ranks, mut same) = (0u16, 0u16);
+        let mut rest = mask & !self.stones;
+        while rest != 0 {
+            let rank = 1 << (self.rank[rest.trailing_zeros() as usize] & 15);
+            same |= ranks & rank;
+            ranks |= rank;
+            rest &= rest - 1;
+        }
+        let mut g = Groups::default();
+        // the highest rank first
+        while same != 0 {
+            let id = same.ilog2() as usize;
+            same &= !(1 << id);
+            let these = self.of_rank[id] & mask;
+            let n = these.count_ones() as usize;
+            if n <= 5 {
+                match g.count[n] {
+                    0 => g.first[n] = these,
+                    1 => g.second[n] = these,
+                    _ => {}
+                }
+                g.count[n] += 1;
+            }
+        }
+        let (p5, p4, p3, p2) = (g.count[5] > 0, g.count[4] > 0, g.count[3] > 0, g.count[2] > 0);
+        let pf = self.flush(mask, f);
+        let ps = if mask.count_ones() <= 5 { straight(ranks, f) } else { None };
+
+        let two_pair = g.count[2] == 2 || (g.count[3] == 1 && g.count[2] == 1);
+        let mut contains = 0u16;
+        let mut has = |h: HandType, there: bool| contains |= if there { h.bit() } else { 0 };
+        has(FlushFive, p5 && pf.is_some());
+        has(FlushHouse, p3 && p2 && pf.is_some());
+        has(FiveOfAKind, p5);
+        has(StraightFlush, pf.is_some() && ps.is_some());
+        // "Contains" propagation at the end of evaluate_poker_hand: 5oak → 4oak → 3oak → pair.
+        // The game fills these with group lists; only non-emptiness matters for `contains`.
+        has(FourOfAKind, p4 || p5);
+        has(FullHouse, p3 && p2);
+        has(Flush, pf.is_some());
+        has(Straight, ps.is_some());
+        has(ThreeOfAKind, p3 || p4 || p5);
+        has(TwoPair, two_pair);
+        has(Pair, p2 || p3 || p4 || p5);
+        // HighCard is always contained in any non-empty play
+        has(HighCard, mask != 0);
+        // the strongest: the first bit (`HandType::ALL`, `HandType::bit`)
+        let hand = HandType::ALL.get(contains.trailing_zeros() as usize).copied().unwrap_or(HighCard);
+        // evaluate_play: Splash makes every played card score; Stone cards always score.
+        if f.splash {
+            return (hand, contains, mask);
+        }
+        let run = || ps.map_or(0, |r| self.of_ranks(mask, r));
+        let scoring = match hand {
+            FlushFive | FiveOfAKind => g.first[5],
+            FlushHouse | FullHouse => g.first[3] | g.first[2],
+            StraightFlush => pf.unwrap_or(0) | run(),
+            FourOfAKind => g.first[4],
+            Flush => pf.unwrap_or(0),
+            Straight => run(),
+            ThreeOfAKind => g.first[3],
+            TwoPair => g.first[2] | if g.count[2] == 2 { g.second[2] } else { g.first[3] },
+            Pair => g.first[2],
+            HighCard => self.highest(mask, last),
+        };
+        (hand, contains, scoring | mask & self.stones)
+    }
 }
 
-/// `get_straight`
-fn straight(cards: &[Card], f: RuleFlags) -> Option<Mask> {
+/// `get_straight`: the ranks (a bit each, `HandCards::ranks`) of the run that up to five cards make
+#[inline]
+fn straight(ranks: u16, f: RuleFlags) -> Option<u16> {
     let need = if f.four_fingers { 4 } else { 5 };
-    if cards.len() > 5 || cards.len() < need {
+    // (as many ranks as cards in the run: each counts once)
+    if ranks.count_ones() < need {
         return None;
     }
-    let mut ids = [0 as Mask; 15];
-    for (i, c) in cards.iter().enumerate() {
-        let id = card_id(c, i);
-        if (2..15).contains(&id) {
-            ids[id as usize] |= 1 << i;
-        }
+    if !f.four_fingers && !f.shortcut {
+        // five in a row, or Ace to 5
+        return (ranks >> ranks.trailing_zeros() == 0x1f || ranks == 0x403c).then_some(ranks);
     }
-    let (mut t, mut length, mut found, mut skipped) = (0 as Mask, 0, false, false);
-    for j in 1..=14usize {
-        let id = if j == 1 { 14 } else { j };
-        if ids[id] != 0 {
+    let (mut t, mut length, mut found, mut skipped) = (0, 0, false, false);
+    for j in 1..=14 {
+        let id = 1 << if j == 1 { 14 } else { j };
+        if ranks & id != 0 {
             length += 1;
             skipped = false;
-            t |= ids[id];
+            t |= id;
         } else if f.shortcut && !skipped && j != 14 {
             skipped = true;
         } else {
@@ -292,104 +405,18 @@ fn straight(cards: &[Card], f: RuleFlags) -> Option<Mask> {
     found.then_some(t)
 }
 
-/// `get_highest`
-fn highest(cards: &[Card]) -> Option<usize> {
-    let mut best: Option<(usize, f64)> = None;
-    for (i, c) in cards.iter().enumerate() {
-        let n = nominal(c);
-        if best.is_none_or(|(_, b)| n > b) {
-            best = Some((i, n));
-        }
-    }
-    best.map(|(i, _)| i)
-}
-
 /// Identifies the played hand. `played` is in play order (left to right).
 pub fn detect(played: &[Card], f: RuleFlags) -> HandInfo {
-    use HandType::*;
-    let g = groups(played);
-    let (p5, p4, p3, p2) = (g.count[5] > 0, g.count[4] > 0, g.count[3] > 0, g.count[2] > 0);
-    let pf = flush(played, f);
-    let ps = straight(played, f);
-
-    // found[h] = the cards of hand h, if the play contains it
-    let mut found: [Option<Mask>; 12] = [None; 12];
-    if p5 && pf.is_some() {
-        found[FlushFive as usize] = Some(g.first[5]);
-    }
-    if p3 && p2 && pf.is_some() {
-        found[FlushHouse as usize] = Some(g.first[3] | g.first[2]);
-    }
-    if p5 {
-        found[FiveOfAKind as usize] = Some(g.first[5]);
-    }
-    if let (Some(fl), Some(st)) = (pf, ps) {
-        found[StraightFlush as usize] = Some(fl | st);
-    }
-    if p4 {
-        found[FourOfAKind as usize] = Some(g.first[4]);
-    }
-    if p3 && p2 {
-        found[FullHouse as usize] = Some(g.first[3] | g.first[2]);
-    }
-    if let Some(fl) = pf {
-        found[Flush as usize] = Some(fl);
-    }
-    if let Some(st) = ps {
-        found[Straight as usize] = Some(st);
-    }
-    if p3 {
-        found[ThreeOfAKind as usize] = Some(g.first[3]);
-    }
-    if g.count[2] == 2 || (g.count[3] == 1 && g.count[2] == 1) {
-        let b = if g.count[2] == 2 { g.second[2] } else { g.first[3] };
-        found[TwoPair as usize] = Some(g.first[2] | b);
-    }
-    if p2 {
-        found[Pair as usize] = Some(g.first[2]);
-    }
-    if !played.is_empty() {
-        // HighCard is always contained in any non-empty play; only compute `highest` if it wins.
-        found[HighCard as usize] = Some(0);
-    }
-    // "Contains" propagation at the end of evaluate_poker_hand: 5oak → 4oak → 3oak → pair.
-    // The game fills these with group lists; only non-emptiness matters for `contains`.
-    if found[FiveOfAKind as usize].is_some() && found[FourOfAKind as usize].is_none() {
-        found[FourOfAKind as usize] = Some(0);
-    }
-    if found[FourOfAKind as usize].is_some() && found[ThreeOfAKind as usize].is_none() {
-        found[ThreeOfAKind as usize] = Some(0);
-    }
-    if found[ThreeOfAKind as usize].is_some() && found[Pair as usize].is_none() {
-        found[Pair as usize] = Some(0);
-    }
-
-    let contains = HandType::ALL.iter().filter(|h| found[**h as usize].is_some()).fold(0, |m, h| m | h.bit());
-    let hand = HandType::ALL.into_iter().find(|h| found[*h as usize].is_some()).unwrap_or(HighCard);
-    let mut scoring = if hand == HighCard {
-        highest(played).map_or(0, |h| 1 << h)
-    } else {
-        found[hand as usize].unwrap_or(0)
-    };
-
-    // evaluate_play: Splash makes every played card score; Stone cards always score.
-    let len_mask = if played.len() >= 32 { Mask::MAX } else { (1 << played.len()) - 1 };
-    if f.splash {
-        scoring = len_mask;
-    } else {
-        for (i, c) in played.iter().enumerate() {
-            if c.enhancement == Some(Enhancement::Stone) {
-                scoring |= 1 << i;
-            }
-        }
-    }
+    let all = if played.len() >= MASK_MAX { Mask::MAX } else { (1 << played.len()) - 1 };
     // table.sort(scoring_hand, by screen x) → play order, which is bit order
-    HandInfo { hand, contains, scoring_mask: scoring & len_mask }
+    let (hand, contains, scoring_mask) = HandCards::of(played, f).detect(all, 0, f);
+    HandInfo { hand, contains, scoring_mask }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::rng::Rng;
     use crate::model::Rank;
 
     fn cards(spec: &str) -> Vec<Card> {
@@ -500,5 +527,38 @@ mod tests {
         // A stone sinks below everything
         assert_eq!(d("AS# 2D", NONE).hand, HandType::HighCard);
         assert!(d("AS# 2D", NONE).is_scoring(1));
+    }
+
+    #[test]
+    fn a_play_of_a_hand_is_the_hand_its_cards_make() {
+        let mut rng = Rng::new(0x4a17);
+        let mut kinds = 0u16;
+        for round in 0..4000 {
+            let f = RuleFlags { four_fingers: rng.below(3) == 0, shortcut: rng.below(3) == 0, smeared: rng.below(3) == 0, splash: rng.below(8) == 0, pareidolia: false };
+            // few ranks and suits, so every hand comes up
+            let (ranks, suits) = (1 + rng.below(8), 1 + rng.below(4));
+            let hand: Vec<Card> = (0..4 + rng.below(8))
+                .map(|_| {
+                    let low = if round % 2 == 0 { 2 } else { 7 };
+                    let mut c = Card::new(Rank(if rng.below(6) == 0 { 14 } else { (low + rng.below(ranks)) as u8 }), Suit::ALL[rng.below(suits)]);
+                    c.enhancement = [None, None, None, None, Some(Enhancement::Wild), Some(Enhancement::Stone)][rng.below(6)];
+                    c.debuff = rng.below(6) == 0;
+                    c
+                })
+                .collect();
+            let told = HandCards::of(&hand, f);
+            let last = rng.below(1 << hand.len()) as u32;
+            for mask in (1u32..1 << hand.len()).filter(|m| m.count_ones() <= 5) {
+                let mut at: Vec<usize> = (0..hand.len()).filter(|i| mask >> i & 1 != 0).collect();
+                at.sort_by_key(|i| last >> i & 1);
+                let played: Vec<Card> = at.iter().map(|&i| hand[i]).collect();
+                let alone = detect(&played, f);
+                let (kind, contains, scoring) = told.detect(mask, last, f);
+                let core = alone.scoring_iter().fold(0, |m, k| m | 1 << at[k]);
+                assert_eq!((kind, contains, scoring), (alone.hand, alone.contains, core), "{played:?} {f:?}");
+                kinds |= kind.bit();
+            }
+        }
+        assert_eq!(kinds, (1 << HandType::ALL.len()) - 1, "every hand came up");
     }
 }

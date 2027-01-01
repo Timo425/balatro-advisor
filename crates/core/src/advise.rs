@@ -9,6 +9,7 @@ use std::time::Instant;
 use serde::Serialize;
 
 use crate::data::{GameData, RARITY_NAMES};
+use crate::engine::floors::{Dealt, DealtOn};
 use crate::engine::{Board, Joker, Kind, RunEvent};
 use crate::model::Card;
 use crate::gold::GoldReport;
@@ -1765,7 +1766,7 @@ impl Ctx<'_> {
         let found = self.orders.lock().unwrap().get(&key).cloned();
         let found = found.unwrap_or_else(|| {
             let _u = crate::progress::uncounted();
-            let f = order_search(b, &self.fresh_deck, self.run, self.opts.seed, false, false);
+            let f = order_search(b, &self.fresh_deck, self.run, self.opts.seed, false);
             self.orders.lock().unwrap().insert(key, f.clone());
             f
         });
@@ -2097,12 +2098,16 @@ pub fn analyze(run: &RunState, data: &GameData, gold: Option<&GoldReport>, opts:
     // the deadline wherever they are (`compare`), the steps that can't stop run on. Each says so
     // (`Analysis::time_limit`). With a work budget, the same at a count of simulated decisions
     // (`progress::Progress::with_budget`), counted from here (`progress::enter`): `Analysis::work`
-    let Some(p) = opts.progress.clone().or_else(crate::progress::current) else { return analyze_ordered(run, data, gold, opts) };
+    // (with none given, one of its own, its count not told: what an analysis keeps for itself,
+    // `known::Decisions`, is there)
+    let given = opts.progress.clone().or_else(crate::progress::current);
+    let counted = given.is_some();
+    let p = given.unwrap_or_default();
     let entered = crate::progress::enter(Some(p.clone()));
     if !p.has_limit() {
         let mut a = analyze_ordered(run, data, gold, &Options { progress: Some(p.clone()), ..opts.clone() });
         drop(entered);
-        a.work = Some(p.work());
+        a.work = counted.then(|| p.work());
         return a;
     }
     let deadline = p.deadline().unwrap_or_default();
@@ -2146,7 +2151,7 @@ pub fn analyze(run: &RunState, data: &GameData, gold: Option<&GoldReport>, opts:
 fn analyze_ordered(run: &RunState, data: &GameData, gold: Option<&GoldReport>, opts: &Options) -> Analysis {
     let t0 = Instant::now();
     // (none where your jokers are face down: Amber Acorn's blind, valued as they sit)
-    let found = run.jokers_seen().then(|| order_search(&Board::from_run(run, data), &fresh_deck_of(run), run, opts.seed, true, true)).flatten();
+    let found = run.jokers_seen().then(|| order_search(&Board::from_run(run, data), &fresh_deck_of(run), run, opts.seed, true)).flatten();
     // (as they sit when that's the order valued: the order advice is then the analysis's own)
     let names: Vec<String> = run.jokers.iter().map(|j| data.name(&j.key).to_string()).collect();
     // (the order advice found once; `best_order` searches only where no search ran here)
@@ -6773,6 +6778,8 @@ const ORDER_GAIN: f64 = 0.005;
 const ORDER_FULL: usize = 6;
 /// The order search's fixed deals (the register)
 const ORDER_DEALS: usize = 64;
+/// As many orders are worth splitting between the cores that have nothing else to do
+const ORDER_PAR: usize = 24;
 
 /// What a joker is, as a total order (its whole state but `id`, its place in the save: two
 /// jokers alike in it are the same joker wherever they sit), so the order search reads the same
@@ -6803,12 +6810,11 @@ fn joker_order_key(j: &Joker) -> String {
 /// in any order are otherwise arranged alike. The jokers whose place can't change
 /// a score (not `place_matters`) go after them; `engine::PLACE_UNMODELLED`'s and their right
 /// neighbours are held where they sit, and on such a board the others are searched in the slots
-/// they sit in. `None` with fewer than two jokers that can move. `par`: the orders scored on all
-/// cores (the analysis's own board; a board an option leaves is already on a worker). `gain`:
+/// they sit in. `None` with fewer than two jokers that can move. `gain`:
 /// the order advice wanted: the search run again from the order as it sits, on each deal's play
 /// chosen in that order as the player holding it would play, its gain over that order (equal
 /// orders keep it but for the same ×Mult tie-break); else the advice is `valued`'s and the gain 0.
-fn order_search(b: &Board, deck: &[Card], run: &RunState, seed: u64, par: bool, gain: bool) -> Option<Found> {
+fn order_search(b: &Board, deck: &[Card], run: &RunState, seed: u64, gain: bool) -> Option<Found> {
     let jokers = &b.jokers;
     let n = jokers.len();
     let held = |i: usize| (0..n).any(|k| crate::engine::PLACE_UNMODELLED.contains(&jokers[k].key.as_str()) && (i == k || i == k + 1));
@@ -6898,8 +6904,10 @@ fn order_search(b: &Board, deck: &[Card], run: &RunState, seed: u64, par: bool, 
         b.jokers = order.iter().map(|&i| fresh[i].clone()).collect();
         b
     };
-    // Fixed deals, each deal's play the best in `order`
-    let plays_in = |order: &[usize]| -> Vec<(Vec<Card>, Vec<Card>)> {
+    // Fixed deals, each deal's play the best in `order`, with the hand it makes (the same in every
+    // order: no joker's place changes the hand rules)
+    let flags = b0.rule_flags();
+    let plays_in = |order: &[usize]| -> Dealt {
         let b = with(order);
         let mut rng = crate::engine::Rng::new(seed);
         let mut deck = deck.to_vec();
@@ -6908,19 +6916,20 @@ fn order_search(b: &Board, deck: &[Card], run: &RunState, seed: u64, par: bool, 
             sim::shuffle(&mut deck, &mut rng);
             let hand = &deck[..size];
             if let Some(p) = sim::best_play(&b, hand) {
-                let played = p.cards.iter().map(|&i| hand[i]).collect();
+                let played: Vec<Card> = p.cards.iter().map(|&i| hand[i]).collect();
                 let held = (0..size).filter(|i| !p.cards.contains(i)).map(|i| hand[i]).collect();
-                plays.push((played, held));
+                let info = crate::engine::hand::detect(&played, flags);
+                plays.push((played, held, info));
             }
         }
-        plays
+        Dealt::new(plays)
     };
     // an order's worth: its deals' hands, times the hands the blind's start gives it; each hand
     // scored with a copy joker moved for it (`engine::score`, gap 37: a player moves it for free
     // before each hand, and the analysis plays it so), or, `resting`, with the jokers as they
     // rest in the order (`score_jokers_as_they_sit`: what a player who doesn't move them plays,
     // the tie-break below)
-    let eval_by = |plays: &[(Vec<Card>, Vec<Card>)], order: &[usize], resting: bool| -> f64 {
+    let eval_by = |plays: &Dealt, order: &[usize], resting: bool| -> f64 {
         let b = with(order);
         let set_hands = b.at_blind_set(&unset).1.hands;
         let hands = set_hands.max(1) as f64;
@@ -6941,25 +6950,31 @@ fn order_search(b: &Board, deck: &[Card], run: &RunState, seed: u64, par: bool, 
         // each deal at the round's first hand and its last, at the rolls' floor and ceiling,
         // averaged: a joker that pays at one moment of the round, or Misprint at its middle and a
         // chance half the time; the same rolls for every order whatever order the jokers draw them in
+        // (`Dealt`: `crate::engine::score`'s scores, what the cards add told once for every order)
+        let moments = [&b, &last].map(|b| (b, std::cell::OnceCell::<DealtOn>::new(), std::cell::OnceCell::<DealtOn>::new()));
         let mean = plays
+            .hands
             .iter()
-            .map(|(p, h)| {
+            .enumerate()
+            .map(|(i, (p, h, _))| {
                 // the floor, and the ceiling only where the pass asked for a roll: one that asked
                 // none ran the same to its end with every roll succeeding (`FloorAsked`)
-                let one = |b: &Board, r: &mut dyn crate::engine::Rolls| if resting { crate::engine::score_jokers_as_they_sit(b, p, h, r).score } else { crate::engine::score(b, p, h, r, false).score };
-                let at = |b: &Board| {
-                    let mut asked = FloorAsked(false);
-                    let floor = one(b, &mut asked);
-                    (floor, if asked.0 { one(b, &mut crate::engine::Lucky) } else { floor })
-                };
-                let ((first, first_up), (end, end_up)) = (at(&b), at(&last));
+                let [(first, first_up), (end, end_up)] = moments.each_ref().map(|&(b, ref floors, ref ups)| {
+                    if resting {
+                        let mut asked = FloorAsked(false);
+                        let floor = crate::engine::score_jokers_as_they_sit(b, p, h, &mut asked).score;
+                        return (floor, if asked.0 { crate::engine::score_jokers_as_they_sit(b, p, h, &mut crate::engine::Lucky).score } else { floor });
+                    }
+                    let floor = floors.get_or_init(|| plays.on(b, false)).score(i);
+                    (floor.score, if floor.asked { ups.get_or_init(|| plays.on(b, true)).score(i).score } else { floor.score })
+                });
                 (first + first_up + end + end_up) / 4.0
             })
             .sum::<f64>()
-            / plays.len().max(1) as f64;
+            / plays.hands.len().max(1) as f64;
         mean * hands
     };
-    let eval = |plays: &[(Vec<Card>, Vec<Card>)], order: &[usize]| eval_by(plays, order, false);
+    let eval = |plays: &Dealt, order: &[usize]| eval_by(plays, order, false);
     // where a copy joker can move, orders of equal worth can rest it in different places: the
     // one worth most as the jokers rest first (each worked out once a search, only on a tie)
     let copies = jokers.iter().any(|j| !j.debuff && matches!(j.kind, Kind::Blueprint | Kind::Brainstorm));
@@ -6974,7 +6989,7 @@ fn order_search(b: &Board, deck: &[Card], run: &RunState, seed: u64, par: bool, 
     };
     // the best order on `plays` from `from`: every order of the jokers whose place matters in
     // their slots there, or swaps of two
-    let search = |plays: &[(Vec<Card>, Vec<Card>)], from: &[usize]| -> (Vec<usize>, f64) {
+    let search = |plays: &Dealt, from: &[usize]| -> (Vec<usize>, f64) {
         let resting = std::cell::RefCell::new(std::collections::HashMap::<Vec<usize>, f64>::new());
         let rest = |o: &[usize]| -> f64 {
             if !copies {
@@ -7004,7 +7019,15 @@ fn order_search(b: &Board, deck: &[Card], run: &RunState, seed: u64, par: bool, 
             }
             (orders[k].clone(), vals[k])
         };
-        let score_all = |orders: &[Vec<usize>]| if par { par_map(orders, |o| eval(plays, o)) } else { orders.iter().map(|o| eval(plays, o)).collect::<Vec<f64>>() };
+        let score_all = |orders: &[Vec<usize>]| {
+            crate::progress::par_chunks_split(orders.len(), ORDER_PAR, |i| {
+                // (the board as it is, searched on the analysis' own time: a stop is heard between orders)
+                if gain {
+                    crate::progress::checkpoint();
+                }
+                eval(plays, &orders[i])
+            })
+        };
         let at: Vec<usize> = (0..n).filter(|&s| movable.contains(&from[s])).collect();
         if m <= ORDER_FULL {
             let mut perms = Vec::new();
@@ -7114,7 +7137,7 @@ pub(crate) fn arranged_as_valued(b: Board, run: &RunState, deck: &[Card]) -> Boa
 pub fn arranged_order_as_valued(b: &Board, run: &RunState, deck: &[Card]) -> Vec<usize> {
     let mut deck: Vec<Card> = deck.iter().map(|c| Card { face_down: false, debuff: false, ..*c }).collect();
     deck.sort_by_key(Card::order_key);
-    match order_search(b, &deck, run, Options::default().seed, true, false) {
+    match order_search(b, &deck, run, Options::default().seed, false) {
         Some(f) => f.valued,
         None => (0..b.jokers.len()).collect(),
     }
@@ -7135,7 +7158,7 @@ fn best_order(ctx: &Ctx) -> Option<OrderAdvice> {
     if jokers.len() < 2 || !ctx.arrange {
         return None;
     }
-    Some(order_advice(order_search(&ctx.base, &ctx.fresh_deck, ctx.run, ctx.opts.seed, true, true).as_ref(), &names(ctx, jokers)))
+    Some(order_advice(order_search(&ctx.base, &ctx.fresh_deck, ctx.run, ctx.opts.seed, true).as_ref(), &names(ctx, jokers)))
 }
 
 /// The order advice from the order search's finding on your row (`names`: your jokers' names as
@@ -9650,21 +9673,19 @@ pub(crate) fn plain_round_cash_dealt(b: &Board, starts: &[RoundStart], n: usize,
     let jobs: Vec<(usize, &RoundStart)> = starts.iter().enumerate().collect();
     par_map(&jobs, |&(k, s)| {
         let salt = (k as u64 + 1).wrapping_mul(0x4d6f_6e65);
-        (0..n)
-            .map(|i| {
-                let mut rng = crate::engine::Rng::new(seed.wrapping_add(i as u64 * 7919) ^ salt);
-                let mut bb = b.clone();
-                let dealt = deck_of.map(|f| {
-                    let d = f(k, i);
-                    bb.count_deck(&d);
-                    RoundStart { deck: d, ordered: true, ..s.clone() }
-                });
-                let s = dealt.as_ref().unwrap_or(s);
-                bb.draw_round_targets(&s.deck, &mut rng);
-                let r = sim::sim_round(&sim::board_in_round(&bb, s, i, seed ^ salt), s, &mut rng);
-                r.won.then(|| r.cash(pay.0, pay.1))
-            })
-            .collect::<Vec<_>>()
+        crate::progress::par_rounds(n, |i| {
+            let mut rng = crate::engine::Rng::new(seed.wrapping_add(i as u64 * 7919) ^ salt);
+            let mut bb = b.clone();
+            let dealt = deck_of.map(|f| {
+                let d = f(k, i);
+                bb.count_deck(&d);
+                RoundStart { deck: d, ordered: true, ..s.clone() }
+            });
+            let s = dealt.as_ref().unwrap_or(s);
+            bb.draw_round_targets(&s.deck, &mut rng);
+            let r = sim::sim_round(&sim::board_in_round(&bb, s, i, seed ^ salt), s, &mut rng);
+            r.won.then(|| r.cash(pay.0, pay.1))
+        })
     })
     .into_iter()
     .flatten()
@@ -12044,7 +12065,7 @@ mod tests {
         let jokers: Vec<(&str, Option<Edition>, Option<i64>)> = owned.iter().map(|&k| (k, None, None)).collect();
         let mut r = shop_run(&jokers, &[]);
         r.joker_slots = slots;
-        order_search(&Board::from_run(&r, GameData::bundled()), &fresh_deck_of(&r), &r, 7, false, true).map(|f| (f.advice, f.gain))
+        order_search(&Board::from_run(&r, GameData::bundled()), &fresh_deck_of(&r), &r, 7, true).map(|f| (f.advice, f.gain))
     }
 
     #[test]
@@ -12094,7 +12115,7 @@ mod tests {
             r.joker_slots = slots;
             let deck = fresh_deck_of(&r);
             let base = Board::from_run(&r, data);
-            let valued = |b: &Board| order_search(b, &deck, &r, 7, false, false).map_or(b.clone(), |f| in_order(b.clone(), &f.valued));
+            let valued = |b: &Board| order_search(b, &deck, &r, 7, false).map_or(b.clone(), |f| in_order(b.clone(), &f.valued));
             let row = |b: &Board| b.jokers.iter().map(joker_order_key).collect::<Vec<_>>();
             let first = valued(&base);
             let mut listing: Vec<usize> = (0..base.jokers.len()).collect();
@@ -12107,7 +12128,7 @@ mod tests {
                 }
                 assert_eq!(row(&valued(&in_order(base.clone(), &listing))), row(&first), "{listing:?}");
             }
-            let again = order_search(&first, &deck, &r, 7, false, true).unwrap();
+            let again = order_search(&first, &deck, &r, 7, true).unwrap();
             assert_eq!(row(&in_order(first.clone(), &again.valued)), row(&first), "searched again");
             assert!(again.gain.abs() < 1e-12, "{}", again.gain);
         };
@@ -12141,7 +12162,7 @@ mod tests {
         for listed in [[("j_arrowhead", Some(Edition::Polychrome)), ("j_red_card", None)], [("j_red_card", None), ("j_arrowhead", Some(Edition::Polychrome))]] {
             let jokers: Vec<(&str, Option<Edition>, Option<i64>)> = listed.iter().map(|&(k, e)| (k, e, None)).collect();
             let r = shop_run(&jokers, &[]);
-            let found = order_search(&Board::from_run(&r, data), &fresh_deck_of(&r), &r, 7, false, true).unwrap();
+            let found = order_search(&Board::from_run(&r, data), &fresh_deck_of(&r), &r, 7, true).unwrap();
             let red = listed.iter().position(|&(k, _)| k == "j_red_card").unwrap();
             assert_eq!(found.valued[0], red, "{listed:?}: {:?}", found.valued);
             assert!(found.gain.abs() < 1e-12, "a tie on the deals: {}", found.gain);
@@ -12210,7 +12231,7 @@ mod tests {
                 let jokers: Vec<(&str, Option<Edition>, Option<i64>)> = listed.iter().map(|&k| (k, None, None)).collect();
                 let mut r = shop_run(&jokers, &[]);
                 r.joker_slots = 2;
-                let f = order_search(&Board::from_run(&r, GameData::bundled()), &fresh_deck_of(&r), &r, 7, false, true).unwrap();
+                let f = order_search(&Board::from_run(&r, GameData::bundled()), &fresh_deck_of(&r), &r, 7, true).unwrap();
                 let p = listed.iter().position(|&k| k == plus).unwrap();
                 assert_eq!(f.valued[0], p, "{listed:?}: {:?}", f.valued);
             }
@@ -12222,7 +12243,7 @@ mod tests {
             let jokers: Vec<(&str, Option<Edition>, Option<i64>)> = listed.iter().map(|&k| (k, None, None)).collect();
             let mut r = shop_run(&jokers, &[]);
             r.joker_slots = 2;
-            let f = order_search(&Board::from_run(&r, GameData::bundled()), &fresh_deck_of(&r), &r, 7, false, true).unwrap();
+            let f = order_search(&Board::from_run(&r, GameData::bundled()), &fresh_deck_of(&r), &r, 7, true).unwrap();
             let swash = listed.iter().position(|&k| k == "j_swashbuckler").unwrap();
             assert_eq!(f.valued[0], swash, "{listed:?}: {:?}", f.valued);
             assert_eq!(f.advice[0], swash, "{listed:?}: {:?}", f.advice);

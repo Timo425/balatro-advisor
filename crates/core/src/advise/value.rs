@@ -3069,13 +3069,11 @@ impl<'a> LongRun<'a> {
         let rounds = |income: f64| {
             let set: Vec<Option<(Board, RoundStart)>> =
                 decks.iter().enumerate().map(|(k, d)| used[k].then(|| self.deck_round(d, self.run.dollars, money_once, income, self.seal_planets(d) * planets_share, (0, 0, 0)))).collect();
-            range
-                .clone()
-                .map(|i| {
-                    let (bb, start) = set[which[i % set.len()]].as_ref().expect("a distinct deck");
-                    crate::sim::round_results(bb, start, i..i + 1, seed).remove(0)
-                })
-                .collect::<Vec<_>>()
+            crate::progress::par_rounds(range.len(), |k| {
+                let i = range.start + k;
+                let (bb, start) = set[which[i % set.len()]].as_ref().expect("a distinct deck");
+                crate::sim::round_results(bb, start, i..i + 1, seed).remove(0)
+            })
         };
         // (several decks: measured once, each by its share of the rounds)
         let used = income.unwrap_or_else(|| self.deck_income(decks.iter().map(|d| (1.0, d.clone())), (0, 0, 0)));
@@ -5123,6 +5121,22 @@ pub(super) fn money_walks(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, now:
     now + best.map_or(0.0, |b| b.1) / (WALKS / 2) as f64
 }
 
+/// What a part of a policy's walks came to (`walk_policies`), in the walks' order
+#[derive(Default)]
+struct Walked {
+    /// each walk's gain
+    gains: Vec<f64>,
+    /// for each odd one, the gain after each of its shops but the last (`by_shop`)
+    shops: Vec<f64>,
+    /// for each odd one, what `paid`'s card would pay at each shop, by the blinds played before it
+    paid: Vec<(usize, [f64; 2])>,
+    /// whether an even one stopped at the fewest rerolls in the shop you're in, in one after a blind
+    capped: [bool; 2],
+}
+
+/// How many walks a core takes at a time (`walk_policies`)
+const WALKS_A_PART: usize = 125;
+
 /// `money_walks`' policies tried: the best one's totals on the walks it's chosen on and on those
 /// it's valued on (each walk's gain over `now`), with `gains`, `paid` and `by_shop` summed as
 /// they come
@@ -5218,15 +5232,9 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
             cards.extend(best);
         }
     };
-    // (the jokers kept, one more tried beside them; a sort's buffer)
-    let mut kept: Vec<KeptJoker> = vec![];
-    let mut kept_at: Vec<usize> = vec![];
-    let mut kept_place: Vec<f64> = vec![];
-    let mut ended: Vec<usize> = vec![];
-    let mut copied: Vec<usize> = vec![];
+    // (one joker more tried beside those kept; a sort's buffer)
     let mut trial: Vec<KeptJoker> = vec![];
     let mut order: Vec<f64> = vec![];
-    let mut cards: Vec<Card> = Vec::with_capacity(slots);
     // the jokers of yours a find may take the place of, kept from the start (at no place in the
     // pool); the share of the scores they add
     let owned: Vec<KeptJoker> = from.owned.iter().map(|o| kept_as.owned(o)).collect();
@@ -5278,13 +5286,16 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
     let mut best: Option<(f64, f64)> = None;
     // (a cap under the rerolls forced here would stop at them, not at the cap)
     let least = if in_shop { forced.saturating_sub(free_here) } else { 0 };
+    // (the walks in parts for the cores, each part's told in order: `Walked`)
+    let parts: Vec<std::ops::Range<usize>> = (0..WALKS).step_by(WALKS_A_PART).map(|a| a..(a + WALKS_A_PART).min(WALKS)).collect();
+    let (wants_shops, card) = (by_shop.is_some(), paid.as_ref().map(|(p, _)| *p));
     let mut tried: Vec<f64> = vec![];
     // (what `paid`'s card would pay at each shop, summed over the walks it's read on)
     let mut tried_paid: Vec<[f64; 2]> = vec![];
     // (the chance after each shop, summed over the walks it's read on: `by_shop`)
     let mut tried_shop: Vec<f64> = vec![];
     // (what `paid`'s card pays used now)
-    let paid_now = paid.as_ref().map_or(0.0, |(p, _)| p.paid(money, 0.0));
+    let paid_now = card.map_or(0.0, |p| p.paid(money, 0.0));
     // The policy: first the bar, each tried at the fewest rerolls; then the rerolls a shop after a
     // blind, more of them under the bar chosen while a walk stopped at that cap before; then the
     // shop you're in's own, the same way, under the bar and cap chosen (a budget: the bars and the
@@ -5317,198 +5328,220 @@ pub(super) fn walk_policies(lr: &LongRun, pool: &[Candidate], kept_as: &Kept, no
         tried_paid.resize(1 + future, [0.0; 2]);
         tried_shop.clear();
         tried_shop.resize(in_shop as usize + future, 0.0);
-        let (mut capped_here, mut capped_ahead) = (false, false);
-        for walk in 0..WALKS {
-            let mut m = money;
-            let mut rent = from.rent;
-            // (what a round pays on the board the walk holds besides its reward and interest: the
-            // start's, less a joker of yours sold for a find)
-            let mut round = round_now + from.money;
-            // (the interest rate's change on that board, less a To the Moon of yours sold)
-            let mut rate = from.interest;
-            // (your jokers' sell values moved by the walk's buys and sales, for Temperance)
-            let mut sells = 0.0;
-            // (the money `paid`'s card used now would have grown to, through the same cash-outs)
-            let mut grown = paid_now;
-            kept.clear();
-            kept.extend_from_slice(&owned);
-            for &j in &ahead {
-                kept[j] = copies[j];
-            }
-            kept_at.clear();
-            kept_at.extend((0..owned.len()).map(|j| usize::MAX - j));
-            kept_place.clear();
-            kept_place.extend_from_slice(&owned_places);
-            ended.clear();
-            copied.clear();
-            for s in 0..(in_shop as usize + future) {
-                // (what's kept after the shop before, as the walk's end reads it, but no boss
-                // reroll: the blind after that shop isn't the boss, and only a boss is rerolled,
-                // button_callbacks.lua `G.FUNCS.reroll_boss`)
-                // (nor a copy not made yet)
-                if s > 0 && by_shop.is_some() && walk % 2 == 1 {
-                    trial.clear();
-                    trial.extend(kept.iter().zip(&kept_at).map(|(k, &at)| Some(usize::MAX - at).filter(|j| ahead.contains(j) && !copied.contains(j)).map_or(*k, |j| owned[j])));
-                    tried_shop[s - 1] += kept_as.together(&trial, from.ratio, share, &mut order, false) - base;
-                }
-                let here = in_shop && s == 0;
-                cards.clear();
-                if !here {
-                    let after = s - in_shop as usize;
-                    // (a blind already counted in the money has its rent counted there too)
-                    if after >= prepaid {
-                        let before = m;
-                        m = lr.cash_out(m, rent, rewards[after] as f64, round, rate);
-                        if paid.is_some() {
-                            grown = lr.cash_out(before + grown, rent, rewards[after] as f64, round, rate) - m;
-                        }
-                    }
-                    draw(&mut cards, walk, s + left as usize + dropped, 0);
-                    if after < coupons {
-                        draw_packs(&mut cards, walk, s + left as usize + dropped, opening && after == 0);
-                    }
-                }
-                // (a Coupon Tag's shop: free until its first reroll)
-                let mut free_cards = !here && s - (in_shop as usize) < coupons;
-                // (a money card: what it would pay used here, and used here where it's held to;
-                // the shops counted by the blinds played before them, `HeldMoney::at`)
-                let played = s + !in_shop as usize;
-                // (yours that run out by this shop, still there: sold, or gone already)
-                for &j in &ending {
-                    let o = &from.owned[j];
-                    if let Some((_, gone)) = o.ends.filter(|e| e.0 <= played && !ended.contains(&j) && !copied.contains(&j) && kept_at.contains(&(usize::MAX - j))) {
-                        ended.push(j);
-                        m += if gone { 0.0 } else { o.sells };
-                        rent -= o.rent;
-                        round -= o.money;
-                        rate -= o.interest;
-                        sells -= o.sells;
-                    }
-                }
-                // (yours sold for its copy at this shop, still there: `ahead`)
+        // (no checkpoint among them: the walks are never the place an analysis at its limit stops)
+        let walked = crate::progress::par_chunks_split(parts.len(), 2, |p| {
+            let part = &parts[p];
+            let mut out = Walked::default();
+            let (mut kept, mut kept_at, mut kept_place): (Vec<KeptJoker>, Vec<usize>, Vec<f64>) = Default::default();
+            let (mut ended, mut copied): (Vec<usize>, Vec<usize>) = Default::default();
+            let (mut trial, mut order): (Vec<KeptJoker>, Vec<f64>) = Default::default();
+            let mut cards: Vec<Card> = Vec::with_capacity(slots);
+            for walk in part.clone() {
+                let mut m = money;
+                let mut rent = from.rent;
+                // (what a round pays on the board the walk holds besides its reward and interest: the
+                // start's, less a joker of yours sold for a find)
+                let mut round = round_now + from.money;
+                // (the interest rate's change on that board, less a To the Moon of yours sold)
+                let mut rate = from.interest;
+                // (your jokers' sell values moved by the walk's buys and sales, for Temperance)
+                let mut sells = 0.0;
+                // (the money `paid`'s card used now would have grown to, through the same cash-outs)
+                let mut grown = paid_now;
+                kept.clear();
+                kept.extend_from_slice(&owned);
                 for &j in &ahead {
-                    let (o, c) = (&from.owned[j], from.owned[j].copy.expect("a copy ahead"));
-                    if c.at <= played && !copied.contains(&j) && kept_at.contains(&(usize::MAX - j)) {
-                        copied.push(j);
-                        m += o.sells;
-                        rent += c.rent;
-                        round += c.money;
-                        rate += c.interest;
+                    kept[j] = copies[j];
+                }
+                kept_at.clear();
+                kept_at.extend((0..owned.len()).map(|j| usize::MAX - j));
+                kept_place.clear();
+                kept_place.extend_from_slice(&owned_places);
+                ended.clear();
+                copied.clear();
+                for s in 0..(in_shop as usize + future) {
+                    // (what's kept after the shop before, as the walk's end reads it, but no boss
+                    // reroll: the blind after that shop isn't the boss, and only a boss is rerolled,
+                    // button_callbacks.lua `G.FUNCS.reroll_boss`)
+                    // (nor a copy not made yet)
+                    if s > 0 && wants_shops && walk % 2 == 1 {
+                        trial.clear();
+                        trial.extend(kept.iter().zip(&kept_at).map(|(k, &at)| Some(usize::MAX - at).filter(|j| ahead.contains(j) && !copied.contains(j)).map_or(*k, |j| owned[j])));
+                        out.shops.push(kept_as.together(&trial, from.ratio, share, &mut order, false) - base);
                     }
-                }
-                if let Some((p, _)) = paid.as_ref().filter(|_| walk % 2 == 1) {
-                    let there = p.paid(m, sells);
-                    tried_paid[played][0] += there;
-                    tried_paid[played][1] += paid_now + there - grown;
-                }
-                if let Some(c) = from.card.filter(|c| c.at == played) {
-                    m += c.pays.paid(m, sells);
-                }
-                let (free, start) = if here { (free_here, if free_here > 0 { run.base_reroll_cost } else { here_cost }) } else { (chaos, run.base_reroll_cost) };
-                let cap = if here { here_cap } else { ahead_cap };
-                let mut done = 0;
-                loop {
-                    // the best card first (on equal gains, the one that scores more), bought while
-                    // it adds to what's kept
-                    cards.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.total_cmp(&a.1)));
-                    for &(gain, x, cost, at) in cards.iter() {
-                        // (what you pay; it sells by its own price, card.lua `Card:set_cost`)
-                        let pay = if free_cards { 0.0 } else { cost };
-                        if (pay > 0.0 && pay > m - keep) || kept_at.contains(&at) {
-                            continue;
-                        }
-                        let have = kept_as.together(&kept, from.ratio, share, &mut order, reserve);
-                        // in a free slot, else in place of the one whose loss costs least: of
-                        // yours, or of those found
-                        let full = kept.len() >= open_slots;
-                        // (its loss, and what the find adds less in that place than in a free slot)
-                        let costs = |k: usize| kept_as.loss(&kept[k]) + (gain - gain / kept_place[k]);
-                        // (not one whose sale frees no slot by this shop: `Owned::locks`)
-                        let locked = |k: usize| {
-                            let j = usize::MAX - kept_at[k];
-                            from.owned.get(j).is_some_and(|o| o.locks.is_some_and(|r| r <= played) && !ended.contains(&j) && !o.copy.is_some_and(|c| c.sellable))
-                        };
-                        let least = |mine: bool| (0..kept.len()).filter(|&k| kept[k].2 == mine && !locked(k)).min_by(|&a, &b| costs(a).total_cmp(&costs(b)));
-                        let places = if full { [least(true).map(Some), least(false).map(Some)] } else { [Some(None), None] };
-                        let mut pick: Option<(Option<usize>, f64)> = None;
-                        for i in places.into_iter().flatten() {
-                            trial.clear();
-                            trial.extend(kept.iter().enumerate().filter(|(k, _)| Some(*k) != i).map(|(_, k)| *k));
-                            trial.push((gain / i.map_or(1.0, |k| kept_place[k]), x, false));
-                            let v = kept_as.together(&trial, from.ratio, share, &mut order, reserve);
-                            if v > have + 1e-9 && pick.is_none_or(|p| v > p.1) {
-                                pick = Some((i, v));
+                    let here = in_shop && s == 0;
+                    cards.clear();
+                    if !here {
+                        let after = s - in_shop as usize;
+                        // (a blind already counted in the money has its rent counted there too)
+                        if after >= prepaid {
+                            let before = m;
+                            m = lr.cash_out(m, rent, rewards[after] as f64, round, rate);
+                            if card.is_some() {
+                                grown = lr.cash_out(before + grown, rent, rewards[after] as f64, round, rate) - m;
                             }
                         }
-                        // (worth its price: it adds at least the bar for each dollar it costs)
-                        if let Some((i, _)) = pick.filter(|p| p.1 - have >= bar * per_dollar * pay) {
-                            m -= pay;
-                            sells += sell_cost(cost);
-                            let mut place = 1.0;
-                            if let Some(i) = i {
-                                kept.swap_remove(i);
-                                place = kept_place.swap_remove(i);
-                                let gone = kept_at.swap_remove(i);
-                                // (a joker of yours sold for it: card.lua `Card:sell_card`)
-                                if let Some(o) = from.owned.get(usize::MAX - gone) {
-                                    let c = o.copy.filter(|_| copied.contains(&(usize::MAX - gone)));
-                                    if let Some(c) = c {
-                                        // (the copy it was sold for: what it changed, the joker's own back)
-                                        rent -= c.rent + o.rent;
-                                        round -= c.money + o.money;
-                                        rate -= c.interest + o.interest;
-                                    } else if !ended.contains(&(usize::MAX - gone)) {
-                                        m += o.sells;
-                                        rent -= o.rent;
-                                        round -= o.money;
-                                        rate -= o.interest;
-                                        sells -= o.sells;
-                                    }
-                                } else if let Some(c) = pool.get(gone) {
-                                    // (one the walk found: it sells too)
-                                    m += sell_cost(c.cost as f64);
-                                    sells -= sell_cost(c.cost as f64);
+                        draw(&mut cards, walk, s + left as usize + dropped, 0);
+                        if after < coupons {
+                            draw_packs(&mut cards, walk, s + left as usize + dropped, opening && after == 0);
+                        }
+                    }
+                    // (a Coupon Tag's shop: free until its first reroll)
+                    let mut free_cards = !here && s - (in_shop as usize) < coupons;
+                    // (a money card: what it would pay used here, and used here where it's held to;
+                    // the shops counted by the blinds played before them, `HeldMoney::at`)
+                    let played = s + !in_shop as usize;
+                    // (yours that run out by this shop, still there: sold, or gone already)
+                    for &j in &ending {
+                        let o = &from.owned[j];
+                        if let Some((_, gone)) = o.ends.filter(|e| e.0 <= played && !ended.contains(&j) && !copied.contains(&j) && kept_at.contains(&(usize::MAX - j))) {
+                            ended.push(j);
+                            m += if gone { 0.0 } else { o.sells };
+                            rent -= o.rent;
+                            round -= o.money;
+                            rate -= o.interest;
+                            sells -= o.sells;
+                        }
+                    }
+                    // (yours sold for its copy at this shop, still there: `ahead`)
+                    for &j in &ahead {
+                        let (o, c) = (&from.owned[j], from.owned[j].copy.expect("a copy ahead"));
+                        if c.at <= played && !copied.contains(&j) && kept_at.contains(&(usize::MAX - j)) {
+                            copied.push(j);
+                            m += o.sells;
+                            rent += c.rent;
+                            round += c.money;
+                            rate += c.interest;
+                        }
+                    }
+                    if let Some(p) = card.filter(|_| walk % 2 == 1) {
+                        let there = p.paid(m, sells);
+                        out.paid.push((played, [there, paid_now + there - grown]));
+                    }
+                    if let Some(c) = from.card.filter(|c| c.at == played) {
+                        m += c.pays.paid(m, sells);
+                    }
+                    let (free, start) = if here { (free_here, if free_here > 0 { run.base_reroll_cost } else { here_cost }) } else { (chaos, run.base_reroll_cost) };
+                    let cap = if here { here_cap } else { ahead_cap };
+                    let mut done = 0;
+                    loop {
+                        // the best card first (on equal gains, the one that scores more), bought while
+                        // it adds to what's kept
+                        cards.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.total_cmp(&a.1)));
+                        for &(gain, x, cost, at) in cards.iter() {
+                            // (what you pay; it sells by its own price, card.lua `Card:set_cost`)
+                            let pay = if free_cards { 0.0 } else { cost };
+                            if (pay > 0.0 && pay > m - keep) || kept_at.contains(&at) {
+                                continue;
+                            }
+                            let have = kept_as.together(&kept, from.ratio, share, &mut order, reserve);
+                            // in a free slot, else in place of the one whose loss costs least: of
+                            // yours, or of those found
+                            let full = kept.len() >= open_slots;
+                            // (its loss, and what the find adds less in that place than in a free slot)
+                            let costs = |k: usize| kept_as.loss(&kept[k]) + (gain - gain / kept_place[k]);
+                            // (not one whose sale frees no slot by this shop: `Owned::locks`)
+                            let locked = |k: usize| {
+                                let j = usize::MAX - kept_at[k];
+                                from.owned.get(j).is_some_and(|o| o.locks.is_some_and(|r| r <= played) && !ended.contains(&j) && !o.copy.is_some_and(|c| c.sellable))
+                            };
+                            let least = |mine: bool| (0..kept.len()).filter(|&k| kept[k].2 == mine && !locked(k)).min_by(|&a, &b| costs(a).total_cmp(&costs(b)));
+                            let places = if full { [least(true).map(Some), least(false).map(Some)] } else { [Some(None), None] };
+                            let mut pick: Option<(Option<usize>, f64)> = None;
+                            for i in places.into_iter().flatten() {
+                                trial.clear();
+                                trial.extend(kept.iter().enumerate().filter(|(k, _)| Some(*k) != i).map(|(_, k)| *k));
+                                trial.push((gain / i.map_or(1.0, |k| kept_place[k]), x, false));
+                                let v = kept_as.together(&trial, from.ratio, share, &mut order, reserve);
+                                if v > have + 1e-9 && pick.is_none_or(|p| v > p.1) {
+                                    pick = Some((i, v));
                                 }
                             }
-                            kept.push((gain / place, x, false));
-                            kept_at.push(at);
-                            kept_place.push(place);
-                        }
-                    }
-                    let cost = if done < free { 0.0 } else { (start + (done - free) as i64).max(0) as f64 };
-                    let must = if here { forced } else { 0 };
-                    // (the reroll an option makes is made whatever is kept; the $10 held back
-                    // from the rerolls past it)
-                    if cost > m - if done < must { 0.0 } else { keep } {
-                        break;
-                    }
-                    if done >= (cap + free).max(must) {
-                        // (read on the walks the policy is chosen on: a higher cap can't change
-                        // their total once none of them stopped here)
-                        if walk % 2 == 0 {
-                            if here {
-                                capped_here |= cap + free >= must;
-                            } else {
-                                capped_ahead = true;
+                            // (worth its price: it adds at least the bar for each dollar it costs)
+                            if let Some((i, _)) = pick.filter(|p| p.1 - have >= bar * per_dollar * pay) {
+                                m -= pay;
+                                sells += sell_cost(cost);
+                                let mut place = 1.0;
+                                if let Some(i) = i {
+                                    kept.swap_remove(i);
+                                    place = kept_place.swap_remove(i);
+                                    let gone = kept_at.swap_remove(i);
+                                    // (a joker of yours sold for it: card.lua `Card:sell_card`)
+                                    if let Some(o) = from.owned.get(usize::MAX - gone) {
+                                        let c = o.copy.filter(|_| copied.contains(&(usize::MAX - gone)));
+                                        if let Some(c) = c {
+                                            // (the copy it was sold for: what it changed, the joker's own back)
+                                            rent -= c.rent + o.rent;
+                                            round -= c.money + o.money;
+                                            rate -= c.interest + o.interest;
+                                        } else if !ended.contains(&(usize::MAX - gone)) {
+                                            m += o.sells;
+                                            rent -= o.rent;
+                                            round -= o.money;
+                                            rate -= o.interest;
+                                            sells -= o.sells;
+                                        }
+                                    } else if let Some(c) = pool.get(gone) {
+                                        // (one the walk found: it sells too)
+                                        m += sell_cost(c.cost as f64);
+                                        sells -= sell_cost(c.cost as f64);
+                                    }
+                                }
+                                kept.push((gain / place, x, false));
+                                kept_at.push(at);
+                                kept_place.push(place);
                             }
                         }
-                        break;
+                        let cost = if done < free { 0.0 } else { (start + (done - free) as i64).max(0) as f64 };
+                        let must = if here { forced } else { 0 };
+                        // (the reroll an option makes is made whatever is kept; the $10 held back
+                        // from the rerolls past it)
+                        if cost > m - if done < must { 0.0 } else { keep } {
+                            break;
+                        }
+                        if done >= (cap + free).max(must) {
+                            // (read on the walks the policy is chosen on: a higher cap can't change
+                            // their total once none of them stopped here)
+                            if walk % 2 == 0 {
+                                if here {
+                                    out.capped[0] |= cap + free >= must;
+                                } else {
+                                    out.capped[1] = true;
+                                }
+                            }
+                            break;
+                        }
+                        m -= cost;
+                        done += 1;
+                        draw(&mut cards, walk, s + left as usize + dropped, done);
+                        free_cards = false;
                     }
-                    m -= cost;
-                    done += 1;
-                    draw(&mut cards, walk, s + left as usize + dropped, done);
-                    free_cards = false;
                 }
+                // (a boss reroll in hand used at the boss's blind select, after the shops, where the
+                // money left pays for it)
+                out.gains.push(kept_as.together(&kept, from.ratio, share, &mut order, can_reroll && m >= BOSS_REROLL_COST) - base);
             }
-            // (a boss reroll in hand used at the boss's blind select, after the shops, where the
-            // money left pays for it)
-            let gain = kept_as.together(&kept, from.ratio, share, &mut order, can_reroll && m >= BOSS_REROLL_COST) - base;
-            totals[walk % 2] += gain;
-            if let Some(last) = tried_shop.last_mut().filter(|_| walk % 2 == 1 && by_shop.is_some()) {
-                *last += gain;
-            }
-            if walk % 2 == 1 && gains.is_some() {
-                tried.push(gain);
+            out
+        });
+        // (added up walk by walk, as if walked one after another)
+        let (mut capped_here, mut capped_ahead) = (false, false);
+        for (part, out) in parts.iter().zip(walked) {
+            capped_here |= out.capped[0];
+            capped_ahead |= out.capped[1];
+            out.paid.iter().for_each(|(played, x)| (0..2).for_each(|k| tried_paid[*played][k] += x[k]));
+            let mut shops = out.shops.iter();
+            for (walk, &gain) in part.clone().zip(&out.gains) {
+                totals[walk % 2] += gain;
+                if walk % 2 == 0 {
+                    continue;
+                }
+                if let Some((last, before)) = tried_shop.split_last_mut().filter(|_| wants_shops) {
+                    before.iter_mut().zip(&mut shops).for_each(|(t, x)| *t += x);
+                    *last += gain;
+                }
+                if gains.is_some() {
+                    tried.push(gain);
+                }
             }
         }
         if best.is_none_or(|b| totals[0] > b.0) {
