@@ -52,6 +52,8 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
   - [H16](#h16) 2026-10-24 (gap 17): over-buying on the owner's runs: not shown,
     and reopened when the bot's rent turned up (H26).
 - *Shop ranking, skip-or-play and packs:*
+  - [H135](#h135) 2026-12-31 (gap 21): the Coupon, Orbital and Top-up Tags valued. The owner's 48 selects
+    with one all get a verdict; their Orbital skips read skip, their one Top-up skip play.
   - [H134](#h134) 2026-12-30 (gaps 10, 15, 16, 36): one Gold Stake run on each of the 15 decks. A Celestial
     Pack with Telescope holds your most played hand's planet; what the advice leaves out of a deck is said.
   - [H132](#h132) 2026-12-29 (gaps 17, 39): the next boss still reads low. Buffoon Packs
@@ -6064,3 +6066,57 @@ estimates and which are left out.
   saves, 2 seeds): every pick within 0.13% of the best. On the two where a tarot goes first the pick was the best.
 
 Runs, scripts and outputs in the fixtures repo, `reviews/decks-229b15d/`.
+
+### H135
+
+- **Built 2026-12-31** (gap 21): skip-or-play values the Coupon, Orbital and Top-up Tags, on a53c8c0. How each
+  is read is the register's "Tags, packs and made jokers". Outputs, scripts and the probe: the fixtures repo's
+  `reviews/h135-skip-tags/`.
+
+*The owner's selects with one of them:* 48 of the 443 Small and Big Blind choices in the cloud session's copy of their saved runs
+(the card, counted earlier, had 52 of 451), 100 rounds, `--bot`, seed 42, "not modelled" before. Agreement, not proof. Not run on the bot's offers (64 of 490 in the first all-decks batch, `6ebb82f`):
+
+| Tag | Owner skipped | Owner played |
+| --- | --- | --- |
+| Coupon | 3 skip, 1 close | 2 skip, 8 close, 4 play |
+| Orbital | 4 skip | 7 skip, 3 play |
+| Top-up | 1 play | 3 close, 12 play |
+
+- *Orbital* moves most: with Doubles held it is 6 to 18 levels on one hand. On 1RVL49LQ (Ante 3, +9 on Flush) By Ante 8 goes to
+  ×1.62; on RB51DNGQ (Ante 4, +12 on Three of a Kind) the chance through the ante goes from about 0 to 0.94. Straight Flush was
+  the hand on 3 of the 14, all played by the owner. At 300 rounds on seeds 42, 7 and 1: skip on all three (A7LD1T91, by 85 to 122%);
+  close, skip (+45%), play (FIPKWV7K); play, play, close (35K1TYBU). Few rounds make the hand, and the error doesn't show it.
+- *Coupon:* one shop at Ante 1 reads ×1.10 By Ante 8, ×1.27 at $-13. The queue card's example (BAVANG22, Ante 5 Small, $7, two
+  Doubles; Sonnet skipped) reads close on seeds 42 and 7.
+- *Top-up:* 8 of the 16 had a full row, where it gives nothing.
+- *Meteor:* the owner held no planet at any of their 16 selects with one, so the held planet's odds moved nothing there.
+- *Selects with another tag:* with a Double held, what playing keeps it for now holds these three at their own worth: on 12 sampled
+  selects `kept` fell by up to 0.032 (not at all on two), the lead moved by 1.1 points at most, no verdict moved. A Coupon held, the two
+  selects the owner has (Ante 1 Big): playing's chance through the ante 0.89 to 0.96 and 0.91 to 0.96, no verdict moved.
+
+*A levelled board's own spread* (`Scores::on_board`). The shops' finds are multipliers on every score, and a tag's board was read as your
+board's scores times one number. Measured on 10 of the owner's 14 levelled boards (the others win nearly all or none of the rounds), at this ante's boss made ×1 to ×8 as
+hard, every score ×1.25, ×1.5 and ×2: the chance each way of reading gives from 100 rounds, against 600 rounds played with those scores
+(143 readings):
+
+| Read as | Mean error | On Straight Flush | Mean size of error |
+| --- | --- | --- | --- |
+| your board's scores times one number (before) | +0.12 | +0.36 | 0.14 |
+| its own p10 and p90 | +0.03 | +0.12 | 0.08 |
+| its own, wider where its median and chance say so (built) | −0.01 | −0.02 | 0.06 |
+
+The gain is all at the harder targets (at the real one both are within 0.01 on average), which stand for weaker boards. The rule was chosen on
+these same readings. Not measured: the next ante's mix of bosses, a boss reroll in hand.
+
+*The snapshot,* 117 fixtures on both sides and the 4 new ones: only skip-or-play moved. Three shops' next-blind verdicts with a Top-up Tag go from
+"not modelled" to play (2) and skip (1). One fixture turned: `skip_or_play_rare_tag_full_row_not_skip` (F67C37FV, the owner
+played), close to skip, its lead 3.6% to 3.8% as `kept` went 1.293 to 1.290. The old build already said skip by 9% on seed 7, so
+its expectation is pending on gap 21: it stands on the tie line, and whether valuing the kept Doubles at the ante they'd be used turns it is open.
+
+*Time* (cloud VM, old against new, the faster of two runs): the timing set's hands 23.7 to 23.5 s, its shops 120.5 to 131.0 s with one Ante 8 shop 29.5 to
+39.2 s, which worked out what the Doubles kept are worth with no blind left to use them on. With that left out it takes 25.6 s (base 26.9), its
+answers the same on the three Ante 8 selects that run it. Five blind selects, four with a Double held: 144.2 to 149.8 s.
+
+*Seen on the way, a lead:* on a unit test's board (two jokers, a plain deck) 3 levels on Straight Flush won 0.680 of 300 rounds where the
+board without them won 0.847: the simulated player seems to dig for the hand where playing on wins more (read off a scratch run, its rule not
+found). The queue has a card.

@@ -288,7 +288,7 @@ mod tests {
         }))
         .unwrap();
         r.screen = screen;
-        r.blinds = vec![BlindSlot { slot: "Big".into(), key: "bl_big".into(), name: "Big Blind".into(), state: state.into(), target: 1500.0, reward: 4, skip_tag: None }];
+        r.blinds = vec![BlindSlot { slot: "Big".into(), key: "bl_big".into(), name: "Big Blind".into(), state: state.into(), target: 1500.0, reward: 4, skip_tag: None, orbital_hand: None }];
         r.current_blind = Some(CurrentBlind { key: "bl_big".into(), name: "Big Blind".into(), target: 1500.0, scored, disabled: false, hands_seen: vec![], only_hand: None });
         r
     }

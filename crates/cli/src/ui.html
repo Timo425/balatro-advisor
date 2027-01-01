@@ -263,7 +263,7 @@ function tagInfo(tag, a, o, copies = 1) {
     case "tag_economy": return `+$${Math.min(40, Math.max(0, a.dollars))}`;
     case "tag_investment": return "+$25 after the boss";
     case "tag_d_six": return "free first reroll";
-    case "tag_coupon": return "next shop free";
+    case "tag_coupon": return "next shop's first cards and packs free";
     case "tag_juggle": return "+3 hand size next round";
     case "tag_orbital": return `+${3 * copies} levels to its hand`;
     case "tag_double": return "copies the next tag";
@@ -287,7 +287,7 @@ function skipBox(bl, tag, a, d, onOffer) {
   // (both skipped: what the Juggle Tags give the boss; the advice to play keeps the tag's own words)
   const both = s && s.then_big && s.verdict !== "play";
   const forBoss = s && s.boss_hand ? `${s.boss_hand}, ${pct(s.skip_survive)} to win` : "";
-  const gives = both ? forBoss : s && s.valued && s.tag.startsWith("+") ? s.tag.split(" · ")[0].replace(/ \(.*$/, "").replace(/ now$/, "") + (n > 1 ? " in all" : "") : tag;
+  const gives = both ? forBoss : s && s.gives ? s.gives : s && s.valued && s.tag.startsWith("+") ? s.tag.split(" · ")[0].replace(/ \(.*$/, "").replace(/ now$/, "") + (n > 1 ? " in all" : "") : tag;
   const tagLine = `<b>${esc(bl.skip_tag.name)}</b>${n > 1 ? ` <b title="${esc(`Your ${doubles} copy it`)}">×${n}</b>` : ""}: ${esc(gives)}`;
   // (in the shop before a Juggle Tag's blind the verdict leaves out skipping both: the select tells)
   const atSelect = s && /compared at the blind select/.test(s.tag);

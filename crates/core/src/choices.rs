@@ -520,7 +520,7 @@ mod tests {
     #[test]
     fn a_blind_skipped_or_played() {
         let mut before = state("blind_select");
-        before.blinds = vec![BlindSlot { slot: "Small".into(), key: "bl_small".into(), name: "Small Blind".into(), state: "Select".into(), target: 300.0, reward: 3, skip_tag: Some("tag_economy".into()) }];
+        before.blinds = vec![BlindSlot { slot: "Small".into(), key: "bl_small".into(), name: "Small Blind".into(), state: "Select".into(), target: 300.0, reward: 3, skip_tag: Some("tag_economy".into()), orbital_hand: None }];
         let mut after = before.clone();
         after.skips = 1;
         assert_eq!(chose(step(&before, &no_ids(), &after, &no_ids(), GameData::bundled())), Choice::SkipBlind { blind: "Small Blind".into() });

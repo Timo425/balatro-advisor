@@ -43,6 +43,9 @@ pub struct Center {
     /// Hole): a pack's card turns into one on a roll of its own, 0.3% a card (`create_card`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
+    /// How often a shop's pack is this one, against the other packs' (common_events.lua `get_pack`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -174,6 +177,7 @@ pub fn extract_from_game_lua(src: &str, game_version: &str) -> Result<GameData, 
                 yes_pool_flag: v.get("yes_pool_flag").str().map(str::to_string),
                 no_pool_flag: v.get("no_pool_flag").str().map(str::to_string),
                 hidden: v.get("hidden").bool().unwrap_or(false),
+                weight: v.get("weight").num(),
             }),
             "tags" => tags.push(Tag {
                 key: key.to_string(),
@@ -212,6 +216,9 @@ mod tests {
         // the two Spectrals no pool holds (game.lua `hidden = true`)
         let hidden: Vec<&str> = d.centers.iter().filter(|c| c.hidden).map(|c| c.key.as_str()).collect();
         assert_eq!(hidden, ["c_soul", "c_black_hole"]);
+        // every pack has its weight in the shops, and nothing else has one
+        assert!(d.centers.iter().all(|c| c.weight.is_some() == (c.set == "Booster")));
+        assert_eq!(d.center("p_buffoon_mega_1").unwrap().weight, Some(0.15));
     }
 
     #[test]

@@ -168,32 +168,6 @@ whether the repo should look for speed by itself. Today a direction check reacts
 while answers stay under it. If this card shows there is more to gain, a `Standing:` card for speed does it (the last timings, what
 the newest profile says is left, when to profile again): add it to "Standing: about the same advice, ten times faster". If not, the commit says why.
 
-## Skip-or-play values the Coupon, Orbital and Top-up Tags, and the Meteor Tag's planet odds (gap 21)
-
-Where: any (the owner's saved blind selects)
-Kind: change
-
-Not beside the other skip cards.
-
-_In play: these three tags get an answer, skip or play, where the page now says "not modelled"._
-
-Worth: on offer at 52 of the owner's 451 saved blind selects with a choice (Coupon 19, Top-up 17, Orbital 16), skipped at 8; in the 412d099 batch 29 of 277, 22 of them with a Double Tag held. All read "not modelled", and the bot plays. The Meteor odds reach every Meteor verdict. How far a verdict moves: not measured.
-
-BAVALL at `6ebb82f` — Coupon, Orbital and Top-up had no verdict on 64/490 choices across 36 seeds (35, 16 and 13 offers). The bot played all 64.
-
-What to value, each on a measure the advice already has, each its own step (tag.lua `Tag:apply_to_run`):
-- **Coupon:** the next shop's first cards (planets and tarots too) and packs free ('shop_final_pass'), through the money's walk (`money_value_with`). Copies act one a shop, so Doubles spread them over the shops that follow. Example: BAVANG22 in Sonnet's batch (27ad520), Ante 5 Small, $7: "not modelled", the advice plays; Sonnet skipped with two Doubles held, and the first cards and packs of the next three shops were free (`bot/shops/BAVANG22-7`, from `a5-r8-048-blind`). One of the packs gave Temperance (+$11). What that did for the run isn't measured: it ended at The Wall. Opus 7f1ada3 skipped for Coupon on 6 of 17 offers (6 of 11 seeds).
-- **Orbital:** +3 levels at once ('immediate'), beside the Meteor Tag's planets (`value::add_levels`), on the hand the tag names: the game sets it per ante and blind and the save has it (`Tag:set_ability`, `G.GAME.orbital_choices[ante][blind]`). The owner won BAVANG15 on one tripled by two Double Tags.
-- **Top-up:** up to 2 Common jokers into empty slots at once.
-- **Meteor's odds** read the pool the game offers, 5 in 9 until a secret hand is played (`advise::main_planet_share`). Telescope's first planet is counted (`celestial_share`). Left: a planet you hold or that is for sale is out of the pool unless you own Showman (card.lua `Card:set_ability`, common_events.lua `get_current_pool`).
-
-The other five are the next card.
-
-1. Read gaps 21 and 39 and the skip-or-play tag `match` in advise.rs. Coupon first (the owner's call, 2026-12-26), then the Meteor odds, Orbital, Top-up. Each gets a verdict: where its worth turns out small, a rough value labelled as one is enough.
-2. Prove it by the workflow (level 1; `skip_verdict` fixtures from the owner's skips on Coupon and Orbital); record in gaps 21 and 39 and the register's tag row.
-
-Done = the owner's Coupon, Orbital and Top-up selects get a verdict, and the Meteor Tag's planet odds are the game's.
-
 ## Skip-or-play values the Standard, D6, Boss, Voucher and Double Tags (gap 21)
 
 Where: any (tag.lua, the saved blind selects)
@@ -425,7 +399,7 @@ The deck's one rule is a Double Tag at each boss beaten (back.lua `Back:trigger_
 
 Worth: (b): about 12 shops in 7 of the 412d099 batch's runs, 7 of the owner's in 5. How far any verdict moves: not measured.
 
-- (b) Tags still waiting that nothing reads: a held Coupon, D6 or Voucher Tag at a blind select; in a shop an edition tag the first row didn't use up, which gives the next joker a reroll shows its edition, free ((f) of "What's left of a skip tag's jokers"). Coupon and D6 copies act one a shop.
+- (b) Tags still waiting that nothing reads: a held D6 or Voucher Tag at a blind select (a held Coupon counts there on the walks since H135, not By Ante 8); in a shop a Coupon for the next shop, and an edition tag the first row didn't use up, which gives the next joker a reroll shows its edition, free ((f) of "What's left of a skip tag's jokers"). Coupon and D6 copies act one a shop.
 - (e) The Doubles still to come: `kept` counts those you hold, not the one each later boss gives. It matters only where copies don't simply add up (Economy's doubling, the best of several packs, jokers past the free slots). Measure on 20 saved selects before building.
 - (f) The long run plans no later skip (but `kept`), on a deck where the bot skipped 3.7 times a run (gap 39 (i) and (ii)). First find where it could turn a pick.
 
@@ -601,6 +575,22 @@ Time recoverable without changing a pick is unknown. Local report
 3. Level 1 measurement only. Done when a repeatable profile or a documented reproduction limit
    says what remains after the speed work and whether an exact shortcut merits a card. Leave
    depth and advice unchanged.
+
+## The simulated player digs for a levelled hand it seldom makes, and loses rounds it would win (gaps 6 and 21)
+
+Where: any (`crates/core/src/sim.rs` `aims`, `chase`; `tests/player.rs`)
+Kind: change
+
+_In play: levels on Straight Flush, from an Orbital Tag or planets, can make a blind look less likely to be won than without them._
+
+Worth: seen on one test board (H135): 0.847 of 300 rounds won without the levels, 0.680 with 3 levels on Straight Flush, at a target the plain play often reaches. Straight Flush was the hand on 3 of the owner's 14 Orbital offers. How often another off-main hand is levelled high enough: not measured.
+
+More levels can't hurt a player who ignores them, so the choice between digging and playing on is off there: whether the expected points of the dig (a mean a rare big hand lifts) are weighed where the chance to reach the target should be, is the first thing to check. Skip-or-play floors these levels at none meanwhile.
+
+1. Rebuild the board from H135, find which rule picks the dig (`aims`' expected points against playing on).
+2. Fix it for every hand, or record why not. Test level 1: `tests/player.rs` before and after, the snapshot, the history check on hands with a levelled hand you seldom play.
+
+Done = the levelled board wins at least as often as the plain one there, or the gap says why not.
 
 ## Hieroglyph and Petroglyph: what an extra ante buys for a hand or discard every round
 
@@ -873,6 +863,8 @@ Worth: not measured as picks moved; (a) and (b) are the likeliest to move one. T
 - (e) Hone's and Glow Up's value leaves out a Standard Pack's cards' editions: payable in 25 of the bot's shops, never clear of leaving, within 5% in 7.
 - (f) The shop judge can't play a Standard Pack, so H119's moved picks have no verdict. A test set for adding it: the 22 recommendations on the spending card, including BAVANG08 at $6 before Ante 2's Small Blind (Opus 7f1ada3 left, e5a7232 opened Jumbo Standard).
 - (g) The bot plays out a shop's Standard Pack behind an open pack for nothing: `analyze --bot` simulates it, then drops the row, 1.7 to 2.0 s of 10 to 14 on three states, the same options without. 214 of the advisor bot's saved open packs have one behind them. Leave it out there, its By Ante 8 rounds too; `tests/bot_mode.rs` stays the same. In the same report: no test fails when the card's luck at the next boss is left out of the ranking's error, and the finds in this ante's shops read a pack's strength off chances from different rounds (0.3 points of rank, no pick; ×1.16 at 100 simulations, ×1.11 at 1,000, on BAVANG24-14 a2-r3). Its card's average score is only ×1.04 there, so whether a find should go by its chance or its average is open, for every option told by its chance. `reviews/36b74e1-outside-review-evidence/` (`synthesis.md`, `probe.patch`).
+- (h) `Spending` weighs the pack kinds by a hand-typed table of the small packs (4, 4, 1.2, 0.6, 4), a Coupon Tag's shops by the game's weights of all 32 (`pack_odds`, data/game.json): one table. It moves shop rankings past the money cap, so it needs the shop check.
+- (i) The money's walk offers no Buffoon Pack at its price in any shop, only one a Coupon Tag makes free (H135), so a Coupon reads high at the bosses where the pack was payable. Offered at its price in every shop, it moves every shop's walk: the shop check and judge.
 
 Scripts: `patches/gap10-standard-2026-12-24/`. Test level 1.
 
@@ -1135,6 +1127,7 @@ Worth: (h) is the largest. At most, skip over play rises ×1.01 in the median of
 - (i) At this ante's boss a Negative's joker that got through under 3 wins in your weakest joker's place counts as a typical find at most (`Scores::before_edition`), so beside a strong weakest joker a good one reads low: tell its chance beside your whole row (H128).
 - (j) A Negative Tag beside a joker that gives hand size, or an Abstract Joker (55 saved selects, 12 the owner's; on the 25 run with both fixes no verdict moved, two values by ×1.006 and ×1.011; on small made-up rows 6 points of the ante's chance, and ×1.25 for ×1.52 By Ante 8): `find_there` and `edition_now` take the joker you'd sell off the board but not its hand size, hands or discards off the round (`apply_mods`, as `Ctx::odds` does); `finds_score(&[])` puts a ×1 stand-in on the full row that Abstract Joker and Swashbuckler count, so leave the option out instead (`fill_later`). Tests, and two smaller points (a Buffoon Tag on a full row with nothing to sell; `SKIP_NOTE`'s text): `reviews/7f53362-outside-review-evidence/` (`synthesis.md`, `scratch.patch`).
 - (k) A tag's rental reads cheaper than a plain joker: `rent_long` divides a rental bought at $1 by a plain joker at its full price, though the tag makes both free (card.lua `Card:set_cost`), so a skip reads ×1.2550 By Ante 8 at Gold Stake and ×1.2431 at Orange on one probe. Measure both at the price `pool_own` reads. In the same report: `offer_longs` gives a perishable Gros Michel with no place its Cavendish note (about 24 of the bot's shops reach the path); `pool_own` and `finds_score` can take off different jokers beside an Invisible Joker one round from its copy; three texts; `made`'s `held_money` splits a rental's price the same way. `reviews/69fb3b5-outside-review-evidence/`.
+- (l) A Top-up Tag with a Rare, Uncommon or edition Tag held: the held joker's lift this ante is in the skip's chance, but not its slot or sale on the walk's board, where only the Commons are (1 of the owner's 16 Top-up selects). A Coupon's and a Top-up's jokers are read free, the other tags' at shop price (H102): one reading for all.
 - (a) No wrong value known: `LongRun::finds_score` repeats `long_of_pair`'s path for several stand-ins: one projection for n jokers. Not beside a claim on `project_with`.
 
 Test level 1: snapshots, the owner's joker-tag selects old against new (docs/design-history.md H99).
