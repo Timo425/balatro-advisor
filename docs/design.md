@@ -1114,7 +1114,8 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      also read walking out after it: a pack that beats a pair by buying the pair too shows there
      ([H111](design-history.md#h111)). The policy buys only jokers and rerolls, so in a move between a pack and
      something else each side does the other's too, after its own, where it still can and a joker doesn't cost
-     the row: the verdict says which to do first, and 0.000 mostly that both get done ([H139](design-history.md#h139)). A side that names no sale gets the judge's own best
+     the row: the verdict says which to do first, and 0.000 mostly that both get done, not that both
+     are worth doing: to see that, play each with `+leave` in `shop_playon` ([H139](design-history.md#h139); the queue's "The shop judge's pack against something else"). A side that names no sale gets the judge's own best
      one, which leans against newer code.
    - Written `-`, not played: a Standard pack, a playing card picked from an open pack (a joker picked, or
      the skip but with Red Card, is played: gap 32), vouchers but Seed Money, Money Tree

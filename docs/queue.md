@@ -1459,6 +1459,37 @@ What's wrong: after this ante's boss the policy aims at the next boss's chance a
 
 Done = the judge's player spends on weak boards too, or the reason it shouldn't recorded.
 
+## The shop judge's pack against something else: what each is worth alone too (gap 17)
+
+Where: any (`crates/core/tests/shop_playon.rs`, `shop_picks.rs`, `tools/kept.py`)
+Kind: tools
+
+Not beside another card on the shop judge.
+
+_In play: nothing directly. When a change makes the advice buy a joker where it opened a pack, the judge can say "no difference" though the pack was worth nothing._
+
+Worth: 6 of the moves in the main PC's judge cache are a pack against something else. In 2 the run can't pay for the joker; of the other 4, 3 read 0.000, and in one of those (F67C37FV a6-r13) the joker alone clearly beats leaving and the pack alone doesn't. No cached move has a pack against a held card that waits. The rest isn't measured.
+
+What's wrong ([H139](design-history.md#h139), the outside review; its probes: the fixtures repo's `reviews/a224b68-outside-review-evidence/`): such a move is judged only as what to do first, each side doing both (`each_first`).
+
+1. Print the walking-out reading beside these moves too, as for those to or from leaving, and count it.
+2. Let both sides do the same: drop the pack side's way out of the other's joker (`seen` and its `aim` test). It moved none of the 24 trials on either of I6XKKH65 a2-r3's pairs.
+3. A held card that waits for a blind (`no_choice`'s `nothing_now`) is leaving, not something to do first: judge the pack against leaving.
+4. The other side's card is optional: when Death or its like can't follow a pack that destroyed or added cards (`use_later`), leave it out instead of failing the move.
+5. `tools/kept.py` `saves` looks up a listed save that isn't at its path by name alone, where `resolve_in` takes the same bot folder first. With `BAV_HISTORY` on the bot's shops and a list from another machine it can keep one run's picks under another run's save (104 saves on the main PC share a name with one in `bot/shops`). Make the two agree, with a test on two saves of one name.
+6. Small, no saved move looked for:
+   - of two copies of a joker, one gone: the other side's sale takes the one left (a Polychrome) or, if that is eternal, drops all that side adds;
+   - a pack and a shop's Wheel of Fortune in one option share their random draws;
+   - with two To the Moons, one perished, the working one's interest isn't paid ($5 a round);
+   - under Clearance Sale a Negative's copy can sell for $1 too little;
+   - The Fool copying Judgement on a full row of eternals is refused as unpaid, where the copy used to be sold;
+   - a joker the save holds is never dealt again once sold;
+   - `fill_unseen` counts the lists of a state one side never analysed, and two missing folders' saves of one name pass `states`;
+   - `BAV_PLAYON_ALONE` prints "alive after both bosses" for a product;
+   - the test of a named sale already made buys into a free slot: give it a full row, as on I6XKKH65.
+
+Test level 1: a test for each of 1 to 5, and H139's six moves replayed. Done = 1 to 5 fixed, 6 fixed or said in the module's doc, gap 17 and H139's table brought up to date.
+
 ## The shop judge's policy reads a held joker as the rounds left it
 
 Where: any (`crates/core/tests/shop_playon.rs`, not beside another card on it)

@@ -6300,7 +6300,7 @@ the old, mean of the two policies; 24 trials where marked, else 12):
 
 *Decided:* a move between a pack and something else is judged as what to do first: each side does its own, then the other's where the game and the money still
 allow it (`?` before the step), on the cards it draws as its own. A joker bought after the pack is left where the row then does worse by the policy's aim: you have seen the pack by then,
-but the aim doesn't see what a money joker earns (heuristic). A 0.000 in every trial here is both done, and the order no matter. The old reading's one clear verdict for a
+but the aim doesn't see what a money joker earns (heuristic). A 0.000 in every trial here is both done, and the order no matter; it doesn't say both were worth doing (the outside review below). The old reading's one clear verdict for a
 pack that goes, 545MMUWQ's, was only that The Hermit's side never opened the pack. Walking out answers another question, what each is worth with nothing after it, and reads a pair far
 above a pack that would have been followed by the pair; it stays beside moves to or from leaving and those of several things. A first version opened the pack after the
 other option but not the other way round: the review found it leant against the pack (F67C37FV read BETTER for the joker only as "cap" wouldn't buy it after the pack). A second dropped the
@@ -6325,7 +6325,7 @@ rounds (12 or 24 trials a policy):
 *Mr. Bones and the judge's buying.* Its player picks by chances on score, so it sells him. In H131's plans on those two shops it sold him before the last boss in 211 of
 350, and by then the rounds had used him up in 61 to 96% of the runs: the sale's price and the slot aren't there to have. Counting his save at each boss
 instead (8 shops, 4 seeds, 12 trials) kept him longer and moved the chance to be alive after this ante's boss up on BAVANG20 (a5-r11 +0.116 ± 0.024 leaving) and down on BAVANG13
-(a4-r7 −0.092 ± 0.038, a4-r8 −0.144 ± 0.059), likely as a blind before the boss takes the save the policy counts on there. After the next boss: no change, but on 5 of the 8 that chance is 0.000 whatever he does, so this
+(a4-r7 −0.092 ± 0.038, a4-r8 −0.144 ± 0.059), likely as a blind before the boss takes the save the policy counts on there. After the next boss: no change, but on 5 of the 8 that chance is 0.001 or less whatever he does, so this
 couldn't show much. Left as it is. What it needs is the joker
 as the rounds leave it, which is the parked card "The shop judge's policy reads a held joker as the rounds left it".
 
@@ -6339,12 +6339,24 @@ the card's own count, a Turtle Bean's size left, a joker perished or gone. The c
 | V7Q6FBFM a2-r3 | 45.8% | 49.1% |
 | MXW8ATQD a4-r8 (holds a Turtle Bean) | 8.7% | 8.9% |
 
-Held from the first blind it reads as before.
+Held from the first blind it reads as before (within 0.05 points).
 
-*The rest,* each with a test: a Credit Card lends and Chaos the Clown rerolls until their own rounds run out, and To the Moon's interest (35K1TYBU a2-r2, the case, plays; not read old against new); an Investment Tag's $25 comes with
+*The rest,* each with a test but where said: a Credit Card lends and Chaos the Clown rerolls until their own rounds run out, and To the Moon's interest (35K1TYBU a2-r2, the case, plays; not read old against new); an Investment Tag's $25 comes with
 the boss (BLZMQ7NJ a3-r7, three held, Arcana -> Celestial Pack: −0.072 ± 0.031 on older code, +0.033 ± 0.034 there with the tags paid, now +0.060 ± 0.033); a joker on screen sells for the save's `sell_value`; the sale for a made joker's room is one that pays for the card, where one does; a sale two lists name is made once; a free shop card
 isn't taken for the open pack's; a Negative's copy sells for half its own price (it is still scored with the Negative's sale value and slot: said in the code); a used Chaos the Clown sold for another brings the new one's
-free reroll; an open pack's jokers aren't dealt again; `BAV_PLAYON_LEGS` prints `money`'s rerolls. A list may mix the owner's saves and the bot's; a state not analysed
+free reroll (where the one sold was bought on the way: a joker the save holds is never dealt again, sold or not); an open pack's jokers aren't dealt again; `BAV_PLAYON_LEGS` prints `money`'s rerolls (no test). A list may mix the owner's saves and the bot's; a state not analysed
 on both sides is in no count and is named in the last line.
 
 *The fixes together* hardly move what was already played right: P4NKP4S7's four options and I6XKKH65's six read within 0.001 of 852b830's through both bosses.
+
+*The outside review* (Astra 6.3 high and Gemini Neon xhigh, each alone; the fixtures repo's `reviews/a224b68-outside-review-evidence/`). The survival count,
+The Mouth's deals and the numbers above hold. Both challenge the pack rule, and rightly:
+
+- "What to do first" can't tell a pack worth opening from one that isn't. F67C37FV a6-r13: Walkie Talkie alone is +0.092 ± 0.027 over leaving and the Spectral
+  Pack alone −0.006 ± 0.038 (walking out, 24 trials), yet the move between them reads 0.000, and the check prints no walking out beside it. Whether the pack opened
+  after Walkie Talkie costs anything isn't shown (−0.030 ± 0.032).
+- Only the pack's side may leave the other's joker. With it always bought, I6XKKH65 a2-r3's two pairs come out the same in all 24 trials, so the rule moved neither.
+- A pack against a held card that waits for a blind reads 0.000 whatever the pack is worth, as both sides open it. And a pack that destroys or adds cards leaves a move
+  with a card like Death unjudged (P4NKP4S7 a3-r8's Arcana Pack against a Death, tried for this), where each side used to be played alone.
+
+Open, with the smaller faults: the queue's "The shop judge's pack against something else: what each is worth alone too".
