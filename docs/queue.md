@@ -502,6 +502,28 @@ Done = that works, `cargo test` and clippy clean, the owner has tried it in a ru
 
 _Parked follow-ups ("Where it goes" above): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
 
+## A Diet Cola bought and sold at once: its own option, not a kept one with the Double added (gap 21)
+
+Where: any (`crates/core/src/advise.rs`, the end of skip-or-play; the saved shops with a Diet Cola)
+Kind: change
+
+Not beside the other skip cards.
+
+_In play: a Diet Cola that costs $1 and sells for $1 is a free Double Tag, and the advice says to leave it._
+
+Worth: on 2 of the 30 saved shops with one on offer leaving is first where the Cola should be: CFWUUN7H a3-r8 by 10%, `bot-eslt0025` BAVANG13 a1-r1-003 by 4%. By arithmetic, not run (the rank without the Cola × √ of what its sale adds By Ante 8), also a free Polychrome rental one (`7f1ada3-b6` BAVANG13 a1-r1-004, 0.945 × √1.08: 4% over leaving) and, as a pair, 3L1TV9BZ a3-r7 (Cola + Hanging Chad, 0.914 × √1.066: 3% over Hanging Chad alone, where it now reads 50% under). What a Double is worth in won runs: not measured.
+
+What's wrong: the option is simulated as a Cola you keep, and only its By Ante 8 (`at_once`) is changed afterwards. Its chances, strength, rounds, error and money stay the kept one's: a slot filled, $3 rent a round, Baseball Card or Abstract Joker counting it, Joker Stencil losing by it. So:
+- all 6 saved $1 rentals with a free slot (5 different shops) rank below leaving;
+- a pair is given a joker to sell where the Cola's own sale frees the slot (3L1TV9BZ: "sell Gluttonous Joker"), and keeps its rent (`steps`, `long_of_pair`);
+- one with an edition is never sold at once (`plain`), a free rental one too;
+- a free one sells for $3 whatever it is (`sells`), not `Offer.sells` ($1 a rental's, $2 with a discount);
+- which joker of yours a swap sells is raced before your own Cola's Double is counted (`evaluate_candidate`, `pair_sims`).
+
+The reviewer's way: make the sale an option of its own before `valued`: your board as it is (or with the swapped joker gone and its slot free), the money less the price plus the sale, the Double on its long run. `diet_cola` doesn't need the options, so it can come first. Keeping it stays an option beside it. Then `first_ranking` may need no exception. The `s` switch of `reviews/f804957-outside-review-evidence/scratch.patch` shows the free-slot case.
+
+Test level 1: the 43 states of `reviews/h138-last-five-tags/first-ranking.txt` old against new, `shop_judge` on the moved picks if it can read a Double (else say so). `shop_diet_cola_sold_for_a_double` then expects the Cola above leaving.
+
 ## The simulated player digs for a levelled hand it seldom makes, and loses rounds it would win (gaps 6 and 21)
 
 Where: any (`crates/core/src/sim.rs` `aims`, `chase`; `tests/player.rs`)
@@ -1055,6 +1077,7 @@ Worth: (h) is the largest. At most, skip over play rises ×1.01 in the median of
 - (k) A tag's rental reads cheaper than a plain joker: `rent_long` divides a rental bought at $1 by a plain joker at its full price, though the tag makes both free (card.lua `Card:set_cost`), so a skip reads ×1.2550 By Ante 8 at Gold Stake and ×1.2431 at Orange on one probe. Measure both at the price `pool_own` reads. In the same report: `offer_longs` gives a perishable Gros Michel with no place its Cavendish note (about 24 of the bot's shops reach the path); `pool_own` and `finds_score` can take off different jokers beside an Invisible Joker one round from its copy; three texts; `made`'s `held_money` splits a rental's price the same way. `reviews/69fb3b5-outside-review-evidence/`.
 - (l) A Top-up Tag with a Rare, Uncommon or edition Tag held: the held joker's lift this ante is in the skip's chance, but not its slot or sale on the walk's board, where only the Commons are (1 of the owner's 16 Top-up selects). A Coupon's and a Top-up's jokers are read free, the other tags' at shop price (H102): one reading for all.
 - (m) Small faults of the Coupon, Orbital, Top-up and Meteor Tags, from a6b43f3's outside review; none moved a verdict on the seven saves tried (`reviews/a6b43f3-outside-review-evidence/`: runs, `scratch.patch`). A Coupon's paid side (`coupons_worth`) ignores Credit Card's debt, and nothing says so at a blind select (35K1TYBU a1-r1: By Ante 8 ×1.27, ×1.15 with it; 1 seed has both). A Meteor Tag with your main hand's planet held counts it as used first (`celestial_share`): count the pack without it, or play the use on both sides and tell the player and the bot (BAVDECK1-11 a7-r19: skip 11% behind, 14% without it; a planet held with a Meteor Tag on offer: 2 of the bot's seeds, none of the owner's). With Showman a pack can show that planet twice, counted once (1 seed). An Orbital's levels reach the Big Blind only where the boss's simulated chance rises (`own`'s gate): drop the gate after "The simulated player digs for a levelled hand", not before. A Top-up's Negative makes room for one more (0.3% each). `deck_notes` says later Spectrals, Tarots and Planets aren't modelled, where a Coupon counts them.
+- (n) Small faults of the Voucher, Boss and D6 Tags, from f804957's outside review; none moved a verdict on the saves tried (`reviews/f804957-outside-review-evidence/`: runs, `scratch.patch` with a switch each). A Voucher Tag's price comes off the money before the cash-out ahead of its shop (`skip_money`): up to $5 of interest, and a paid boss reroll when the Big is skipped (no saved select holds Director's Cut or Retcon there; 9 selects, at most 0.2 points). `at` leaves out an Investment Tag's $25 after the boss (no saved select) and Credit Card's debt. `vouchers_to_come` counts the ante's own unsold voucher at a Small select: the save has it (`current_round.voucher`), the comment says it isn't known (1 of about 16; 8 saved selects). `bosses_on` reads one roll whatever the copies: past the bosses drawn least the shown one can come again (1 of 36: GA74B7U3 a8-r20, six rolls over four bosses, 24% behind, 19% with it). `places` counts a Negative's place, which goes with it (`sale_frees_slot`; F67C37FV a7-r17, 8 for 4: nothing moved). The Boss Tag's walks read the pool's jokers and yours against the boss shown. Skipping for a D6 Tag reads ×0.94 By Ante 8 on GA74B7U3 a6-r14 (four shops; `skip_long`, the only one of 32 under ×1; still skip): `rerolled_shops` buys whatever is worth anything and can't leave the free reroll, and `soon`'s interest is counted again.
 - (a) No wrong value known: `LongRun::finds_score` repeats `long_of_pair`'s path for several stand-ins: one projection for n jokers. Not beside a claim on `project_with`.
 
 Test level 1: snapshots, the owner's joker-tag selects old against new (docs/design-history.md H99).

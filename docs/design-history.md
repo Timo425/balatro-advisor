@@ -6260,12 +6260,20 @@ says they never paid tags much attention, so a skip here is no fault of theirs, 
 - *Without their tag* (the old code's skip against the new code's play) 2 of the 31 skips would still lead by 3% or more: 9UNV6SQ3's, and the Ante 8 one with Throwback.
 
 *Diet Cola* was on offer in 30 shops of the saved runs (one visit each): the Double it makes is worth ×1.00 to ×1.24 by Ante 8 (on the 4 with a Polychrome one only said, not counted). Against the old
-code no shop's first pick moved and no option without a Cola did, so the judge had nothing to weigh. One with an edition is read as kept: a first
+code no shop's first pick moved and no option without a Cola did, nor did a first pick on the 13 other saved states with one, owned or behind an open pack
+(compared by the outside review, 2027-01-02). That says the picks held, not that they are right: two should have moved (below). One with an edition is read as kept: a first
 version sold it at once and still counted the edition it gave up, which put a free Polychrome one above leaving at BAVANG13's Ante 1 shop.
 
 *The snapshot,* 121 fixtures on both sides and the 5 new ones at a blind select: no shop option and no Best play moved. Seven verdicts went from "not modelled":
-the Standard Tag to skip (2) and close, the Voucher and Boss Tags to play, the Double to close (2). 38 more skip-or-plays moved by under half a percent, as the
-Doubles kept now count these tags at their own worth (and one by 2 points of 3,168, this ante all but lost playing); no verdict among them.
+the Standard Tag to skip (2) and close, the Voucher and Boss Tags to play, the Double to close (2). 38 more skip-or-plays moved by under half a percent
+(and one by 2 points of 3,168, this ante all but lost playing); no verdict among them. It isn't the five new tags: what playing keeps Doubles for
+never reads them, as the owner never skipped for one (`TAG_SKIPS`). The one by 2 points is the new cap on the jokers a Coupon's shops leave (kept ×1.2382; ×1.2400 with the cap off, as before);
+likely the 38 too, not run one by one.
 
 *Time* (cloud VM, old against new, the faster of two runs): the timing set's hands 8.6 to 8.7 s, its shops 50.6 to 51.3 s. Five of the owner's blind
 selects, one a tag, one run each: 66.4 to 77.5 s together, the Standard Tag's most (13.9 to 18.8).
+
+*The outside review* (2027-01-02, two readers; the fixtures repo's `reviews/f804957-outside-review-evidence/`): **a Diet Cola sold at once is ranked as one kept.** Only its By Ante 8 is the sale's;
+its chances and its strength at the next ante's boss are still those of a board that holds it, rent and slot too. So all 6 of the saved $1 rental ones with a free slot (two are one seed's first shop, saved by two runs), which sell back for $1,
+rank below leaving, though they cost nothing and leave a Double. Read as the shop left as it was plus the Double, two of the 30 shops' first picks turn from leaving to the Cola: CFWUUN7H a3-r8 by 10%, BAVANG13 a1-r1-003
+(`bot-eslt0025`) by 4%. Small faults of the other tags, each fixed on a scratch build and run on the saved selects nearest to turning, moved no verdict (gap 21).

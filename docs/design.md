@@ -1326,9 +1326,13 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      alone (high), and lifts nothing past this ante. A Double's worth is the owner's skips ahead,
      as those held: a player who skips less for tags gets less from it. Diet Cola is worth the
      Double it makes at the blind on offer, sold now; kept to sell later isn't read apart (one with an edition is read as kept, its Double said and not counted), and in this ante's
-     chances it still fills its slot. In a shop, the ranking doesn't count a D6 Tag still held for the next one (as a Coupon).
+     chances, the next ante's and the strength there it still fills its slot and pays its rent, so one that costs nothing can rank below leaving (low: 2 of 30 saved shops'
+     first picks; in a pair it can also name a joker to sell that needn't go; the queue's "A Diet Cola bought and sold at once"). In a shop, the ranking doesn't count a D6 Tag still held for the next one (as a Coupon).
      The jokers a D6's or a Coupon's shops leave you with are at most the free slots and those you can sell, each
-     past the first counted for less, its place's old joker for nothing. Fixtures:
+     past the first counted for less, its place's old joker for nothing. Found by the outside review, no verdict moved on the saves tried (the queue's "What's
+     left of a skip tag's jokers" (n)): a Voucher Tag's price comes off before the round's interest, and an Investment Tag's $25 isn't in what you'd have there; the ante's own voucher,
+     unsold, is counted among those a Small Blind's tag can bring; a Boss Tag with more copies than bosses drawn least leaves out the boss shown; its shops' finds are read
+     against the boss shown; a Negative counts as a place to sell; a D6 Tag can leave skipping under ×1 By Ante 8 (×0.94, 1 of 32). Fixtures:
      `skip_or_play_standard_tag_copied_skips`, `skip_or_play_standard_tag_weak_board`, `skip_or_play_d6_tag_copied_rich_skips`,
      `skip_or_play_boss_tag_easy_boss_plays`, `skip_or_play_voucher_tag_copied_plays`, `skip_or_play_double_tag_on_offer_plays`,
      `shop_diet_cola_sold_for_a_double`.
