@@ -605,7 +605,7 @@ What to build: from the same blind select, both sides played on by one policy, t
 
 Which starts: [H130](design-history.md#h130) played early edition calls both ways in the native game. Use more independent starts with a real risk of losing, including close calls with Double Tags held (only the reverse control had one). Use native saves or first check loading vanilla saves under Steamodded (2BTAA2XK failed on missing `play_limit`).
 
-Start with the edition tags at Antes 1 and 2 and the BAVALL selects where the eight tags newly read skip. Test level 1: a tool, no advice changes here.
+Start with the edition tags at Antes 1 and 2, the BAVALL selects where the eight tags newly read skip, and the 15 selects (11 seeds) where Opus skipped against a clear "play": 11 held Double Tags, ten of them for joker or Buffoon tags, and on four seeds it also wanted to keep a fading joker active (`~/.local/share/balatro-advisor/reviews/opus-7f1ada3/report.md`, "Tags"). Test level 1: a tool, no advice changes here.
 
 Done = each of the two groups reads skips too much, too little, or can't be told at the size reached (say the size). A lean found gets a card for the advice.
 
