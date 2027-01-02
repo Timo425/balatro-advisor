@@ -123,8 +123,9 @@ reroll stayed where it was; Crimson Heart and the two Double Tag cards went down
   its 45 seeds. As far as the replays reach, nothing else since moves a pick. Not replayed: most choices that had a verdict already,
   shops with a Diet Cola, hands in a blind. The owner starts it by asking.
 - **Read that batch's new skips** by tag and ante on their saved blind selects, not by its wins or mean ante: 45 seeds can't show a small
-  effect (the owner, 2026-12-08: pairs are "a diagnostic filter"). If a tag's verdicts look wrong there, the judge of skip
-  verdicts ("What's left of gap 39", (l)) gets a card of its own, ahead of the other skip cards.
+  effect (the owner, 2026-12-08: pairs are "a diagnostic filter"). The judge that would settle
+  them, and the edition tags' too, is parked: "A judge of skip verdicts: the same blind select played on both ways (gap 39)". Weigh it at the
+  next check whatever the batch shows; if a tag's verdicts look wrong there, it goes ahead of the other skip cards.
 - Run the skip cards one at a time, and likewise the shop judge cards.
 - Advice changes land on each other often: rebase before the final checks and run the before side on that
   base. A card that measures first doesn't need this until it finds something.
@@ -582,6 +583,30 @@ Done = that works, `cargo test` and clippy clean, the owner has tried it in a ru
 
 _Parked follow-ups ("Where it goes" above): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
 
+## A judge of skip verdicts: the same blind select played on both ways (gap 39)
+
+Where: any
+Kind: tools
+
+After: The shop judge's known misreadings: it leans to packs, and counts shops it never opened (gaps 17 and 23)
+
+Not beside the other shop judge cards or skip cards.
+
+_In play: nothing directly. It says whether the advice skips too much or too little for a tag, which nothing can say today._
+
+Worth: two changes to how often the advice skips wait on it, in opposite directions:
+- Edition tags, less: on the bot's Anaglyph batches the verdict was skip on 39 of 60 offers at 412d099 and on 20 of 60 at e5a7232 (69fb3b5, 4e40d92 and 7f53362 lie between). Mean ante 5.76 and 5.72, so the batches can't tell; H130's ten pairs couldn't either. A weak lead that it may now skip too little early: over four batches the runs that skipped an edition tag went further than those that played it, by 0.6 antes at Ante 1 (11 tags) and 2.7 at Ante 2 (5 tags), with players and versions mixed. Both BAVALL batches are after this change, so they don't show it.
+- The eight tags valued last, more: f804957 skips at 48 choices 6ebb82f's BAVALL batch played, on 31 of 45 seeds.
+How far either moves a run isn't measured.
+
+What to build: from the same blind select, both sides played on by one policy, the skip with its tag (a joker tag's joker in the next shop, copies by the Double Tags held), the play with its round's money and its shop, through the next ante's boss at least, its shops and packs bought alike, the same shops and rounds for both. The shop judge (`shop_playon.rs`) has the shops and the paired rounds; it lacks the tags, the blind before the first shop and packs in the shops ahead. The noise: runs not played both ways leave ±0.10 on the difference (508 blinds). The shop judge's own, for one pick against leaving, was up to 0.10 a shop at 12 trials (0.02 at the median), so about 0.01 over 30 selects before the selects' own spread; the lean looked for is at most a few points. Further than that boss it tells fewer choices apart (H121), so what a skip costs at Ante 8 stays out of its reach. Where to look first: in the three Gold batches' shops from Ante 3 the advice's first pick read ×1.31 over leaving with a free joker slot (49 shops, 13 seeds) and ×1.14 on a full row (126, 21 seeds), medians that read high as the best of several (`measure/out-shopworth2.txt`): a skipped shop likely costs more on a board that still needs jokers, and the charge of about 1% (H125) wasn't split that way.
+
+Which starts: [H130](design-history.md#h130) played early edition calls both ways in the native game. Use more independent starts with a real risk of losing, including close calls with Double Tags held (only the reverse control had one). Use native saves or first check loading vanilla saves under Steamodded (2BTAA2XK failed on missing `play_limit`).
+
+Start with the edition tags at Antes 1 and 2 and the BAVALL selects where the eight tags newly read skip. Test level 1: a tool, no advice changes here.
+
+Done = each of the two groups reads skips too much, too little, or can't be told at the size reached (say the size). A lean found gets a card for the advice.
+
 ## A Diet Cola bought and sold at once: its own option, not a kept one with the Double added (gap 21)
 
 Where: any (`crates/core/src/advise.rs`, the end of skip-or-play; the saved shops with a Diet Cola)
@@ -763,7 +788,7 @@ BAVALL at `6ebb82f` — the bot skipped 93 of 490 choices. 171 had no verdict an
 (i) *A shop's walks play every blind ahead,* so a skip right after the shop isn't in its money. The owner (BAVANG15 a3-r5) skipped for a Handy Tag that paid $39: "why it didnt suggest grabber and all that if i could just go for a skip right after the shop and get all that money". Not counted.
 (ii) *Throwback's skips at the next ante's boss* are counted one too few when both blinds are skipped, and not at all when the Small is played and the Big skipped: BLZMQ7NJ Ante 6, the only one of 34 saved selects with Juggle Tags that holds a Throwback, reads playing 4 to 5 times too low on two seeds of three, and "skip both" turns to "close" on one. Count the skips each line makes, in chance and strength; `reviews/1863504-outside-review-evidence/` (F1, `probe.patch`). Also: the long run projects no later skip (`event_cap`: none for `SkipBlind`), so its growth isn't seen ("should skip evaluation take into account throwback scaling in case i have it"). Not counted.
 (j) *The next ante's chance reads low:* measured in [H132](design-history.md#h132). The parked next-boss card tests hand levels. See (a2) for the tags.
-(l) [H130](design-history.md#h130) played early edition calls both ways in the native game. Use more independent starts with a real risk of losing, including close calls with Double Tags held (only the reverse control had one). Use native saves or first check loading vanilla saves under Steamodded (2BTAA2XK failed on missing `play_limit`). *A judge of skip verdicts*, which (a2), (c), the kept Double Tags and H125's open question wait on: from the same blind select, both sides played on by one policy, the skip with its tag (a joker tag's joker in the next shop, copies by the Double Tags held), the play with its round's money and its shop, through the next ante's boss at least, its shops and packs bought alike, the same shops and rounds for both. The shop judge (`shop_playon.rs`) has the shops and the paired rounds; it lacks the tags, the blind before the first shop and packs in the shops ahead. The noise: runs not played both ways leave ±0.10 on the difference (508 blinds). The shop judge's own, for one pick against leaving, was up to 0.10 a shop at 12 trials (0.02 at the median), so about 0.01 over 30 selects before the selects' own spread; the lean looked for is at most a few points. Further than that boss it tells fewer choices apart (H121), so what a skip costs at Ante 8 stays out of its reach. Where to look first: in the three Gold batches' shops from Ante 3 the advice's first pick read ×1.31 over leaving with a free joker slot (49 shops, 13 seeds) and ×1.14 on a full row (126, 21 seeds), medians that read high as the best of several (`measure/out-shopworth2.txt`): a skipped shop likely costs more on a board that still needs jokers, and the charge of about 1% (H125) wasn't split that way.
+(l) *The judge of skip verdicts* (which (a2), (c), the kept Double Tags and H125's open question wait on) is a card of its own, "A judge of skip verdicts: the same blind select played on both ways (gap 39)".
 (m) *At the Big Blind with Juggle Tags held,* the skip side's boss still counts the Big Blind's hands before it (`RoundStart::later`, read by Loyalty Card), and its chance is floored at your board's own, which held cards can break (Blackboard). Not counted. There the Big's own cards aren't charged at the boss either ((e)), so after a Small's "skip both" the Big can say play before The Pillar and the bot stops halfway: 1 of 8 built from saves (BAVANG01 Ante 3, $12: the Big read at 0.74 there, 0.47 from the Small; H126).
 (n) *The bot reads a blind select on 100 rounds,* the page on 300. On six nearly lost ones 300 took 10-22% longer (H129), as most of the time is elsewhere, so every select on 300 may be cheap. Not timed on ordinary selects, nor how many verdicts it moves.
 (o) *An Investment Tag's $25 adds half as much by Ante 8 when you skip the Small for it as when you skip the Big:* the walk gives it only the room left below the interest line after the ante's cash-outs, before the finds are bought from them (`LongRun::walk`). One line: give it the room money in hand gets, the line less what the walk starts from. It moves a Small skip's lead by about 4%; of 8 selects run it turned one verdict, already at the edge of close. On offer at the Small in 9 of the owner's 471 selects with a choice (8 seeds) and 22 of the bot's 1,572 (4 seeds). Test: $25 at the boss from the Small is worth nearly what it is from the Big; `a_held_investment_tags_money_is_on_every_walk_and_a_second_one_adds_less` passes with it. Don't pay the whole sum before the finds (tried and dropped, H122). Second, up to 5% and no pick: past the planet-level cap its money buys packs in shops before it is paid. Both built as switches (`M1`, `M3`); with a blind behind, `ratio_later` still pays it a shop late (read, not run). Two smaller ones, one on To the Moon (`M4`), are in the report: `reviews/2c16560-outside-review-evidence/` (`synthesis.md`, `probe.patch`).
