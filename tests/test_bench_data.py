@@ -668,6 +668,15 @@ class ColabUsage(unittest.TestCase):
                 corrupt = bd.build_payload(source, baseline="none", data_dir=data)
                 self.assertEqual(corrupt["cards"], before["cards"])
 
+    def test_a_lane_names_its_machine(self):
+        tasks = [{"where": "Colab a (v5e)", "started": 1}, {"where": "Colab a (cpu)", "started": 2}, {"where": "Colab b (cpu)", "started": 3}]
+        now = {"a": {"kind": "v6", "phase": "ready"}, "b": None}
+        self.assertEqual(bd._lane_name("a", {"machines": now, "tasks": tasks}), "Colab a (v6)")  # any kind there will be
+        self.assertEqual(bd._lane_name("b", {"machines": now, "tasks": tasks}), "Colab b (cpu)")  # given back
+        self.assertEqual(bd._lane_name("a", {"machines": {}, "tasks": tasks}), "Colab a (cpu)")  # the last it had
+        self.assertEqual(bd._lane_name("a", {"machines": {"a": {"heard": 1}}}), "Colab a")
+        self.assertEqual(bd._lane_name("pc", {"machines": now, "tasks": tasks}), "This PC")
+
     def test_standalone_directory_uses_its_own_sidecar(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

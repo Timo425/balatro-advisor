@@ -1018,6 +1018,15 @@ def _worker_name(worker, state):
     return f"Worker {worker}"
 
 
+def _lane_name(worker, state):
+    """The worker's name with its machine's kind, as the split's log says it: `Colab a (cpu)`. The machine it has now, else the last it played on."""
+    machine = (state.get("machines") or {}).get(worker) or {}
+    if machine.get("kind"):
+        return f"{_worker_name(worker, state)} ({machine['kind']})"
+    played = [t for t in state.get("tasks") or [] if str(t.get("where") or "").startswith(f"Colab {worker} (")]
+    return max(played, key=lambda t: t.get("started") or 0)["where"] if played else _worker_name(worker, state)
+
+
 def _cell_key(task, pilot):
     return f"{task['seed']}@{task.get('on') or task.get('slot') or '?'}" if pilot else task["seed"]
 
@@ -1447,7 +1456,7 @@ def build_payload(source, baseline=None, data_dir=DATA):
         remote = worker != "pc" and (worker in (state.get("machines") or {})
                                      or any(cell["remote_live"] for cell in rows)
                                      or str(worker).startswith("colab"))
-        workers.append({"id": worker, "name": _worker_name(worker, state),
+        workers.append({"id": worker, "name": _lane_name(worker, state),
                         "kind": "remote" if remote else "local",
                         "active": any(cell["state"] == "live" for cell in rows),
                         "cells": [cell["key"] for cell in rows]})
