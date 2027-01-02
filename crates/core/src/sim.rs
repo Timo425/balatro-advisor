@@ -9625,20 +9625,35 @@ mod tests {
 
     #[test]
     fn a_pile_of_more_kinds_than_a_set_holds_leaves_no_card_out() {
-        // 300 different Kings, and the one Spade that fills a flush, last in their order: every King is among
-        // the Kings, and the flush is a plan
+        // 300 Kings of as many kinds, and the one Spade that fills a flush, last in their order: the plan for
+        // a third King is completed by all 300, and the flush is a plan
+        use crate::model::{Edition::*, Enhancement::*, Rank, Seal};
         let mut deck: Vec<Card> = Vec::new();
-        for bonus in 0..100 {
-            deck.extend([Suit::Hearts, Suit::Clubs, Suit::Diamonds].map(|s| Card { perma_bonus: 5.0 * f64::from(bonus), ..Card::new(crate::model::Rank(13), s) }));
+        for suit in [Suit::Hearts, Suit::Clubs, Suit::Diamonds] {
+            let made = |k: usize| Card {
+                enhancement: [None, Some(Bonus), Some(Mult), Some(Glass), Some(Steel), Some(Gold), Some(Lucky)][k % 7],
+                edition: [None, Some(Foil), Some(Holo), Some(Polychrome)][k / 7 % 4],
+                seal: [None, Some(Seal::Red), Some(Seal::Blue), Some(Seal::Gold), Some(Seal::Purple)][k / 28],
+                ..Card::new(Rank(13), suit)
+            };
+            deck.extend((0..100).map(made));
         }
-        let hand = Card::parse_list("9S 7S 3S 2S KD QC JH 5H").unwrap();
         deck.extend(Card::parse_list("4S").unwrap());
+        assert!((0..deck.len()).all(|i| !deck[..i].iter().any(|x| one_kind(x, &deck[i]))), "each a kind of its own");
         let mut b = Board::empty();
         b.levels[HandType::Flush as usize] = b.levels[HandType::Flush as usize].with_level(10);
         let pile = Pile::of(&deck, b.rule_flags());
         assert_eq!(pile.kinds.iter().map(|k| k.1).sum::<u32>(), 301);
-        assert_eq!(pile.count(pile.of_rank[13]), 300);
-        assert_eq!(pile.lying(pile.of_rank[13]).len(), 300);
+        assert_eq!((pile.count(pile.of_rank[13]), pile.lying(pile.of_rank[13]).len()), (300, 300));
+        // a third King: what completes the plan is weighted by every one of them
+        let hand = Card::parse_list("KS KH 9D QC 7S 4H 2D 3C").unwrap();
+        let third = aims(&hand, &pile, true).into_iter().find(|a| a.hand == HandType::ThreeOfAKind).expect("a third King to dig for");
+        assert_eq!(third.groups()[0].count, 300);
+        let made = aim_completions(&b, &third, &hand, &pile);
+        assert_eq!(made.iter().map(|m| m.weight).sum::<f64>(), 300.0);
+        assert!(made.iter().all(|m| m.cards().iter().filter(|c| c.rank == Rank(13)).count() == 3));
+        // the flush's one Spade
+        let hand = Card::parse_list("9S 7S 3S 2S KD QC JH 5H").unwrap();
         let plans = plans_of(&b, &hand, &deck, true);
         let flush = plans.iter().find(|p| p.0 == HandType::Flush).expect("a flush to dig for");
         assert_eq!((flush.1.len(), labels(&flush.2[0].0), flush.2[0].1), (4, labels(&deck[300..]), 1));

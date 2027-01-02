@@ -6130,7 +6130,7 @@ found). The queue has a card.
 
 ### H136
 
-- **Done 2027-01-01** (D21; the queue card "Simulated rounds faster with the same answers"): every answer the same, 3.0× as fast on the timing set (5 hands and 5 shops, 89.6 → 29.6 s), 4.6× on its slow hand, 3.7× on five copy-joker and Hook states. The goal was
+- **Done 2027-01-01** (D21; the queue card "Simulated rounds faster with the same answers"): every answer the same (but for piles of over 256 kinds of card and hands of over 63, which no save has: below), 3.0× as fast on the timing set (5 hands and 5 shops, 89.6 → 29.6 s), 4.6× on its slow hand, 3.7× on five copy-joker and Hook states. The goal was
   5×. Built from the December profile (`experiments/rollout-floor/738e4ef/report.md` on timo-PC), in the one engine, in three commits, and a
   fourth that put right what the outside review found in them (below).
   CPU seconds on timo-PC, the four builds one after the other, all on a6b43f3:
@@ -6191,11 +6191,14 @@ found). The queue has a card.
   - With three Oops! All 6s (odds of 8) a Lucky card's +20 Mult is sure, so a hand told with every roll failing holds it already; on rolls it was added again. 118 of 3,000
     random rounds dealt that wide came out differently from the old code, and none of 24,000 after the fix, nor 300 with hands of 11 to 34 cards. No state among 29,674 saves owns even one (`tools/find_saves.py owned:j_oops`).
   - A draw pile of over 256 different cards lost the last of them from the plans. It is told by fewer kinds now, so none is lost, though there an answer can still differ
-    from the old one. The biggest deck in the middle and last saves of every run (1,045) has 68 cards. (A hand's plans look at its first 63 cards; the biggest hand there has 17.)
+    from the old one: a plan is scored with the first of the cards now alike, the plainest. The biggest deck in the middle and last saves of every run (1,045) has 68 cards. (A
+    hand's plans look at its first 63 cards; the biggest hands saved have 28 and 32.) Both limits are in design.md's register.
 
   Both got past everything above because nothing above dealt them: the tests stopped at odds of 4, the random rounds at 2. So **a random check is dealt as wide as the game
-  goes** (odds, money, levels, hands and discards, what the jokers have counted), and is first run on the broken code to see it fail.
-  The history and shop checks, which a change all through the engine asks for, had been skipped; they are running on the put-right code.
+  goes** (odds, money, levels, hands and discards, what the jokers have counted), and is first run on the broken code to see it fail. (The pile's own test, in 1fb367e, wasn't: the
+  reviewer of that fix found that its 300 Kings were 3 kinds, `Card::same_kind` not reading bonus chips. The one after it has 301, and fails on the broken code.)
+  The history and shop checks, which a change all through the engine asks for, had been skipped. Run on the put-right code against the old: every pick the same
+  (129 blinds of the history; the top 3 options of 144 shops).
 - Outputs: the fixtures repo's `reviews/simulated-rounds-faster-2027-01-01/`.
 
 ### H137
