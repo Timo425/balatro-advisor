@@ -817,7 +817,7 @@ check misses what live runs then catch.
 Approved by the owner 2026-11-02 ("bot running is proportional to the task and to the bot's
 current state"; the plan with the three levels and per-card preconditions).
 
-## D21. The advice's time is weighed against what a change moves; work is placed by what it's worth to the goal (accepted, amended 2026-11-11, 2026-11-28, 2026-12-03, 2026-12-04, 2026-12-05)
+## D21. The advice's time is weighed against what a change moves; work is placed by what it's worth to the goal (accepted, amended 2026-11-11, 2026-11-28, 2026-12-03, 2026-12-04, 2026-12-05, 2027-01-02)
 
 **What.** Four changes to the workflow, and the goal said as the owner means it.
 - The goal (CLAUDE.md's first line, `docs/owner-view.md` 2026-11-10): advice that beats Gold
@@ -980,6 +980,12 @@ the room left, or the ceiling is raised twice with no speedup card between. Aske
 2026-12-04 (drop the gate on each card, a shop ceiling with real headroom, about 160-165 s, looked
 at during the direction check; `docs/owner-view.md`); the quick ceiling followed at the same room,
 the implementer's proposal, since 33 s left it 6%.
+
+**Amended 2027-01-02: the ceilings follow a speedup down.** After the faster rounds (ee26d9c) the main PC
+takes 4.4 and 25.1 s (33277ad), so at 40 and 165 s the advice could have become six to nine times slower
+before the ceiling said anything. Now 6 and 33 s, about the room of 2026-12-04, and 21 s for the slow
+hand (15.7 s), which had none. The owner, that day: "the speed limits seem comically high now". The page's 30 s
+(D22) stays: of 8 hard huge-hand saves 2 still reach it (fish-26, real-wheel-17); the other 6 finish in 11 to 25 s.
 
 **Amended 2026-12-05: parked cards read at each check, and every open gap has a card.** Two things
 fell through on 2026-12-05, D21's "parked follow-ups pile up unread". Gap 24 (written 2026-10-11)

@@ -113,7 +113,8 @@ Google Drive: vault `Linux/Linux Mint/proton-drive-sync.md`.
    each written along with the answer it came from. Beside them, what the owner noticed, asked or disagreed with,
    gains too, in their words and with what is already known about it. Before the handoff read the owner's messages
    since the batch began (`t3_thread_read`, not memory: the chat gets compacted) and add what is missing.
-   Record results only in the vault table and README. Leave conclusions and cards to the analyst.
+   Record results only in the vault table and README, and once the batch is done cut the queue's `A new bot batch is due`
+   (its last direction check; the owner's overview page shows it while it's there). Leave conclusions and cards to the analyst.
 2. Before reporting a full batch, check the last lines of `tools/botrun.py --bench` or `tools/bench_split.py`.
    Both use `tools/bench_data.py` (`machine_records`, then `select_series`) across machines. For the exact label,
    each of BAVALL01–45 needs a latest non-void result ending in a win or game over without an analysis timeout.

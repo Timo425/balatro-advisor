@@ -36,7 +36,7 @@ takes under an hour: no code, and no new card except for an open gap that has no
      played on the new seeds tells which.
 3. **The timing ceiling** (`tools/timing-states.txt`): each group's newest total on the main PC, from the
    commits since the last check (`git log -i --grep=timing`) that name its hostname; with none, one
-   `tools/timing.py --new <main's release build>` (5 minutes). A total inside the ceiling counts at any
+   `tools/timing.py --new <main's release build> --slow` (two minutes). A total inside the ceiling counts at any
    load, as load only slows it; one over it at a load above 2 is timed again when the PC is quiet. Over
    the ceiling is the owner's call: raise it, or move a speedup card up (docs/design-history.md H89 and
    H97: what each budget costs and buys).

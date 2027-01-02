@@ -12,9 +12,12 @@
 # row of changes each inside the limit can't creep past it unseen. Set 2026-11-10 at 30 and 120 s
 # (the build of 2026-11-07), 33 and 130 s on 2026-11-11, and 40 and 165 s on 2026-12-04 (D21's
 # amendment of that date): that day, quiet, 761226d against 3386c1f took 26.6 -> 31.0 s and
-# 114.3 -> 130.0 s (+17%, +14% in 23 days), so the ceilings leave 29% and 27% of room.
-budget quick 40 timo-PC
-budget full 165 timo-PC
+# 114.3 -> 130.0 s (+17%, +14% in 23 days), so the ceilings left 29% and 27% of room. Lowered to 6 and
+# 33 s on 2027-01-02, after the faster rounds (ee26d9c): 33277ad took 4.4 and 25.1 s at load 2.8. New that
+# day, 21 s for the slow hand, which took 15.7 s.
+budget quick 6 timo-PC
+budget full 33 timo-PC
+budget slow 21 timo-PC
 quick LK1JWUX3/1792347642903-a2-r4-SelectingHand.jkr
 quick 545MMUWQ/1792334743688-a6-r18-SelectingHand.jkr
 quick GA74B7U3/1792436456876-a3-r7-SelectingHand.jkr

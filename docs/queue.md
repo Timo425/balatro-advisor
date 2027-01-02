@@ -1683,7 +1683,7 @@ Done = a pack opened at blind select walks no shop you're in, or the gap records
 
 _In play: a few shops and huge hands take longer than the page's 30 s to answer at all._
 
-Worth: on the live page (older code) 10 of 211 shops reached the end of the screen past 30 s (at most 78 s), and this step of a blind's quick pass ran over 10 s in 6 of 1,691. Huge hands on the cloud VM at 90 s (H118): fish-26 answers at 90 to 116 s, house-32 at 100 to 119 s. On timo-PC at 30 s neither runs past it (30.1 s, 8 rounds of Best play each).
+Worth: on the live page (older code) 10 of 211 shops reached the end of the screen past 30 s (at most 78 s), and this step of a blind's quick pass ran over 10 s in 6 of 1,691. Huge hands on the cloud VM at 90 s (H118): fish-26 answers at 90 to 116 s, house-32 at 100 to 119 s. On timo-PC at 30 s, after the faster rounds (33277ad): house-32 finishes in 15 s, fish-26 is cut at 30.4 s after 160 rounds of Best play (8 before).
 
 What can't stop: before a shop's first ranking, the pool's screen (`evaluate_candidate` on `opts.screen_sims` rounds for ~150 jokers) and refine (the top `rescue_top` in full); in a blind's quick pass, the held consumables' values (`tarot_values`: Best play's "use X first" reads its targets) and, in a huge hand, what each joker adds ("contributions"), both before Best play's first batch.
 

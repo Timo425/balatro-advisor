@@ -104,7 +104,7 @@ you meet it. Every change to how the advice decides or values things follows the
        finishes on its base first. *Onto other commits:* the snapshot diff as after a fix.
      - Checks refuse a test program older than the code (run them through `cargo test`). `tools/checks.py
        <after folders>` names runs on other code and what changed since: a question, not a rerun order.
-   - **The advice's time:** `tools/timing.py --old <the base's build> --new <yours>` (about 10 minutes; `cargo
+   - **The advice's time:** `tools/timing.py --old <the base's build> --new <yours>` (a few minutes; `cargo
      build --release` in both). Inside its limit, nothing to say. Over it, the commit says what the time buys,
      with the evidence there is (picks judged better, a fixture restored, or an effect past what the judges
      see, named as that), or it's fixed or dropped. The commit names the machine (`hostname`), the load, each group's totals in seconds, and whether the card crosses the
