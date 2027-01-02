@@ -203,6 +203,29 @@ The shop check reads the same flag: behind an open pack `rows_of` (`shop_picks.r
 
 Done = that pack's first pick leaves the money for Director's Cut, and gap 32's "Left" (a) says what is still valued apart.
 
+## Why Best play spends minutes on a discard when the blind looks safe
+
+Where: local (bot saves, native replay and profiling on one machine)
+Kind: analysis
+
+_In play: the bot can spend over twenty minutes choosing a discard in a round it expects to win._
+
+Worth: BAVALL22 alone took 394 of that batch's 1,378 analysis minutes, before the rounds got 3× faster (H136), so time it again first. On Gold `6ebb82f`, 35 of 45 slow in-blind calls followed by a printed move showed 1.0.
+BAVALL22 alone had 27 of those, 9,270 s on Colab CPU. Its Ante 4 Small Blind discards took
+1,280 and 1,109 s. Only 1/45 seeds showed Brainstorm with a hand limit of at least ten at select.
+Time recoverable without changing a pick is unknown. Local report
+`~/.local/share/balatro-advisor/reviews/bench-gold-6ebb82f/report.md`, timing.json beside it.
+
+1. Reproduce from BAVALL22 a4-r7-033-blind and a6-r14-064-blind. The hands were not saved.
+   Check the deal, board, money and moves against the log. Label any substitute and its differences.
+2. On the same build and machine, include BAVALL42 a5-r13-075 (Blueprint and Square Joker,
+   hand limit eight) and 29 a4-r8-053 (Turtle Bean, limit twelve, neither joker). Vary one factor at
+   a time. Profile candidates, race rounds and time per round, including copy targets. Check what
+   still separates moves that win, including money and growth. A printed 1.0 alone justifies no cut.
+3. Level 1 measurement only. Done when a repeatable profile or a documented reproduction limit
+   says what remains after the speed work and whether an exact shortcut merits a card. Leave
+   depth and advice unchanged.
+
 ## The bot and the LLM players reroll the boss where the advice says (gap 13)
 
 Where: any (native bot runs)
@@ -478,29 +501,6 @@ Done = that works, `cargo test` and clippy clean, the owner has tried it in a ru
 ## Found along the way
 
 _Parked follow-ups ("Where it goes" above): each waits here until a direction check moves it up by its worth, the owner's word, or an `After:` from a card above. Not a card. Below them, the "Later:" cards._
-
-## Why Best play spends minutes on a discard when the blind looks safe
-
-Where: local (bot saves, native replay and profiling on one machine)
-Kind: analysis
-
-_In play: the bot can spend over twenty minutes choosing a discard in a round it expects to win._
-
-Worth: on Gold `6ebb82f`, 35 of 45 slow in-blind calls followed by a printed move showed 1.0.
-BAVALL22 alone had 27 of those, 9,270 s on Colab CPU. Its Ante 4 Small Blind discards took
-1,280 and 1,109 s. Only 1/45 seeds showed Brainstorm with a hand limit of at least ten at select.
-Time recoverable without changing a pick is unknown. Local report
-`~/.local/share/balatro-advisor/reviews/bench-gold-6ebb82f/report.md`, timing.json beside it.
-
-1. Reproduce from BAVALL22 a4-r7-033-blind and a6-r14-064-blind. The hands were not saved.
-   Check the deal, board, money and moves against the log. Label any substitute and its differences.
-2. On the same build and machine, include BAVALL42 a5-r13-075 (Blueprint and Square Joker,
-   hand limit eight) and 29 a4-r8-053 (Turtle Bean, limit twelve, neither joker). Vary one factor at
-   a time. Profile candidates, race rounds and time per round, including copy targets. Check what
-   still separates moves that win, including money and growth. A printed 1.0 alone justifies no cut.
-3. Level 1 measurement only. Done when a repeatable profile or a documented reproduction limit
-   says what remains after the speed work and whether an exact shortcut merits a card. Leave
-   depth and advice unchanged.
 
 ## The simulated player digs for a levelled hand it seldom makes, and loses rounds it would win (gaps 6 and 21)
 
