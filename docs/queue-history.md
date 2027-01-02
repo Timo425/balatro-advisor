@@ -8,6 +8,70 @@ next chat needs. Nothing here is a card or a rule; a finished card itself is in 
 
 **Where it lived before (for digging).** Until 2026-12-04 the queue was the owner's Obsidian note `Arvutimängud/Balatro/advisor-queue.md` (started 2026-10-22; every edit is in the vault's git backup, vault note `Linux/Linux Mint/obsidian-git-setup.md`), with local chats' claims as files in the vault's `Arvutimängud/Balatro/advisor-active/` and cloud sessions' claims and finished-card results in the private fixtures repo's `cloud-outbox/` (its git log). A card cut before then, and the claims and results of that time, are found there, not in this repo's history. The Obsidian note is now a read-only copy of this file (`tools/queue-copy.sh`). Why it moved: docs/decisions.md D23.
 
+## The direction check of 2027-01-02
+
+Main PC, read at 83e8a65. The 7 titles finished since the check of 29 December follow below.
+
+**Gold Stake, all 15 decks.** The first batch (`6ebb82f`, BAVALL01-45) won 5 of 45. Of the 40 losses 1 ended at Ante 1, 10 at
+Antes 2-4, 27 at Antes 5-7 and 2 at Ante 8. By the chance shown before the ante they died in, 30 had a weak board, 3 met the wrong
+boss and 6 fit neither (the Ante 1 loss is left out), so a stronger board still comes first. 6 runs met a last boss and 5 of them won.
+The bot didn't follow 14 pieces of advice: 7 buys with the consumable slots full, 3 skips under its own 3% line, 3 held
+cards beside an open pack and 1 pick without a target. It also can't reroll a boss, which no count shows: BAVALL30 bought
+Director's Cut for The Eye, at 0% there, and died to it with $14. The owner has recorded no new benchmark play.
+
+**A new batch recommended,** on the same 45 seeds. Since the last one only the tags' worth in skip-or-play was seen to move a pick
+(a6b43f3, f804957); the faster rounds moved none (9d0196a). Two readings on f804957's advice, both of saved moments:
+
+- All 171 skip choices that had no verdict in the batch (of 490, on 44 seeds) asked again: skip 48, close 50, play 73. The bot played all
+  171, so 48 moves change, on 31 of 45 seeds: Coupon 14, D6 12, Orbital 7, Standard 6, Voucher 3, Double 3, Top-up 2, Boss 1.
+  By ante, 1 to 7: 8, 10, 9, 10, 5, 3, 3. Choices after a run's first changed one are on the old run's path.
+- The standard check, `botcheck.py --reanalyse`, on the 12 shortest seeds, each up to its first change (33, 25, 04, 40, 27, 10, 37, 31, 24, 09, 21, 06): 9 change, each
+  first at one of those skip choices; 33, 40 and 09 give the same moves at all their 85 kept moments. No shop or pack choice moved before a run's first
+  change. Hands in a blind are not replayed.
+
+The batch skipped 93 times, so today's bot skips about half as often again. Nothing says yet that this wins more, and one batch's wins can't: the
+ante reached spreads by about 1.8 from run to run, so a batch's mean is good to about 0.3. Not asked again outside the 12 seeds: the 319 choices that had
+a verdict, and shops with a Diet Cola (6 seeds). The same seeds, since
+what the last batch showed isn't fixed yet. Both readings ran as three processes of four threads each; the answers don't depend on threads (ee26d9c).
+
+**Time.** No new run: at ee26d9c on timo-PC, at load 12, the five hands took 4.6 s of 40 and the five shops 25.0 s of 165. f804957
+added about 1% to the shops on a cloud machine.
+
+**Order.** One yardstick for the cards this time: how often each one's spot came up in the 45 runs (1,777 shop screens, 574 packs,
+722 blind selects). It says how common a spot is, not what it costs. Four parked cards moved up, three placed ones down.
+
+- The money's walk on a board with rentals goes up from 14th to 6th, and the parked card on rentals that fade behind it. A rental was held on 1,082
+  shop screens (42 seeds); 30 of the 40 losing runs ended with one, and 2 of the 5 wins. That the advice leans to them isn't shown: they led 77 of the
+  287 screens with a joker first, where a blind draw gives 81.
+- The simulated player that loses rounds by digging for a levelled hand goes before the card that counts on levels for the next boss:
+  the same player would read those levels. The case itself is narrow (about 40 selects on 8 seeds).
+- The High Priestess goes up behind gap 7: in packs on 18 seeds, and in 19 of 31 ranked like skipping the pack.
+- The 3% rule, the baseline on a full row and the finds combined keep their order among themselves; the first is the owner's word. A shop card the
+  game won't sell you goes up behind them: small, and it came first on 3 seeds.
+- Crimson Heart goes down: 1 of 45 runs met it, and won. The two Double Tag cards go down too: a Double was held on 5 of 45 seeds,
+  3 of them Anaglyph, and the owner put all decks ahead of the Anaglyph cards (2026-12-28). They stay placed: any deck can skip for a Double Tag, which the advice now values.
+- The boss reroll stays 5th. Few runs own it (2 of 45), but its own count over the Gold batches is what holds it there: with the voucher owned about 2.3 of 64 lost runs would have been
+  saved, counting only those with the $10. BAVALL30 had both.
+- The judge of skip verdicts stays a part of gap 39's parked card, though skips come up in every run: no verdict has been shown wrong (H125), it is a
+  big build, and the next batch's new skips, read on their saves, say first whether it's needed.
+
+Thirteen cards gained a line with their count from the batch, a `Kind:` line or both; the numbers say how common, not how costly.
+
+**Standing cards.** The tough-boss table already had this batch: 3 to the wrong boss against 30 weak, so not yet. Ten times faster is
+asked from the second all-decks batch on. Word counts updated. "Does the design still fit?" got a row for what a rental costs. No open gap needs a new card.
+
+Counts and scripts: timo-PC, `~/.local/share/balatro-advisor/reviews/direction-2027-01-02/`.
+
+**Finished titles**
+
+- Green Deck's no-interest rule read in the Lua
+- The outside reviews still owed: four worth doing, one a chat
+- Every deck: the advice reads its rules, and the bot plays it
+- Skip-or-play values the Coupon, Orbital and Top-up Tags, and the Meteor Tag's planet odds (gap 21)
+- The shop check misses a moved choice behind an option the run can't pay for (gap 17)
+- Simulated rounds faster with the same answers: the December profile's plan
+- Skip-or-play values the Standard, D6, Boss, Voucher and Double Tags (gap 21)
+
 ## The direction check of 2026-12-29
 
 Main PC, read at 78a97b5. The 46 titles finished since the check of 24 December follow below.
