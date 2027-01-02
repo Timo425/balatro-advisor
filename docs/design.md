@@ -1105,17 +1105,24 @@ Ranked by how likely each is to cause the next round of patch-on-patch.
      change behind it, so both sides' picks must be from the same version of the check ([H137](design-history.md#h137)).
      Behind an open pack that is told on the money before the pack's pick, as the advice tells it (gap 32): what
      Temperance or The Hermit would pay for is left out, and what Wraith's $0 no longer buys still leads.
+   - A verdict goes by the run's chance to be alive after the next ante's boss: every blind up to it got
+     through, a round Mr. Bones saves counted ([H139](design-history.md#h139)). Its player picks by chances on
+     score, without his save, so it can sell him too early, or once he's used up. Where the next ante is
+     lost either way a real difference at this boss reads as within: `shop_playon` prints this one apart.
    - Every option's branch then shops the rest of this shop by its policy, while leaving walks out. So an
-     option is credited with what is bought after it; each is also read walking out after it, and a pack
-     that beats a pair by buying the pair too shows there ([H111](design-history.md#h111)). It never opens a
-     pack there, so a pack set against a joker or a reroll leans to the pack (the queue's "The shop judge's
-     known misreadings"). A side that names no sale gets the judge's own best one, which leans against newer code.
+     option is credited with what is bought after it. A move to or from leaving, or of several things, is
+     also read walking out after it: a pack that beats a pair by buying the pair too shows there
+     ([H111](design-history.md#h111)). The policy buys only jokers and rerolls, so in a move between a pack and
+     something else each side does the other's too, after its own, where it still can and a joker doesn't cost
+     the row: the verdict says which to do first, and 0.000 mostly that both get done ([H139](design-history.md#h139)). A side that names no sale gets the judge's own best
+     one, which leans against newer code.
    - Written `-`, not played: a Standard pack, a playing card picked from an open pack (a joker picked, or
      the skip but with Red Card, is played: gap 32), vouchers but Seed Money, Money Tree
      and the six that change a round. It doesn't count a tarot held for a better moment, or a second deck
      change after one that destroyed or added cards (the queue's "The shop judge's policy reads a held joker
      as the rounds left it").
-   - Not comparable with later verdicts: those before 2026-12-04; before 2026-12-25 those on a board with
+   - Not comparable with later verdicts: those before 2027-01-02 went by the two bosses' own chances
+     multiplied (of 17 clear ones read both ways 4 changed between clear and within, none turned round); those before 2026-12-04; before 2026-12-25 those on a board with
      Chaos the Clown and, by less, any with a Buffoon pack, a reroll or shops ahead; and from before 0625b26
      those on Judgement, Wraith or The Soul into a full row, whose sign can be wrong (BAVANG17-6 a3-r4 +0.008 to
      −0.332, BAVANG23-9 a6-r14 +0.025 to −0.170).

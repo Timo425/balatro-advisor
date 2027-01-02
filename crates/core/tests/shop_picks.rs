@@ -6,8 +6,8 @@
 //! `BAV_SHOP_PICKS=/tmp/before cargo test --release --test shop_picks -- --ignored shop_picks
 //! --nocapture`. The states: `BAV_SHOP_STATES` (default the 144 shops of
 //! `tests/fixtures/private/shop_judge_states.txt`), one path a line; a path that isn't on this
-//! machine is looked up by its last two parts (`<seed>/<state>.jkr`) in the saved history
-//! (`BAV_HISTORY`, else the live page's folder), so a list made on another machine runs here.
+//! machine is looked up in this machine's data folder (`resolve`), so a list made on another
+//! machine runs here, the bot's shops in it too.
 //! `BAV_ONLY=a,b` keeps the states whose path contains any of these. Each state is analysed as
 //! `balatro-advisor analyze --file` does (`advise::Options::default()`, the full analysis),
 //! about 10-60 s a shop. `BAV_SHOP_TOP` options a state (default 3), of those the run can pay for
@@ -59,21 +59,69 @@ pub fn list() -> PathBuf {
 
 /// A listed state's name (`<seed>/<state>.jkr`) and where it is on this machine (none: not found)
 pub fn resolve(line: &str) -> (String, Option<PathBuf>) {
+    resolve_in(line, calibration::default_dir().as_deref(), std::env::var_os("BAV_HISTORY").map(PathBuf::from).as_deref())
+}
+
+/// `resolve` with the data folder `data`: the path as listed, else the same place in `data` (a
+/// bot's folders hold other runs' saves under the same seed and state names, so which folder it was
+/// counts), else, unless the line names such a folder, by its name in the saved history (`history`,
+/// else `data`'s) and then in the bot's shops (`bot/shops`)
+fn resolve_in(line: &str, data: Option<&Path>, history: Option<&Path>) -> (String, Option<PathBuf>) {
     let p = PathBuf::from(line.trim());
     let parts: Vec<String> = p.iter().map(|s| s.to_string_lossy().to_string()).collect();
     let name = parts[parts.len().saturating_sub(2)..].join("/");
-    if p.exists() {
-        return (name, Some(p));
+    let same_place = data.and_then(|d| {
+        let at = parts.iter().rposition(|x| Some(x.as_str()) == d.file_name().and_then(|f| f.to_str()))?;
+        Some(parts[at + 1..].iter().fold(d.to_path_buf(), |q, x| q.join(x)))
+    });
+    // (a line from another bot folder that isn't here: by its name alone it would be another run's save)
+    let folder: Vec<&str> = parts.iter().rev().skip(2).take(2).map(String::as_str).collect();
+    let by_name = !(folder.first() == Some(&"shops") && folder.get(1).is_some_and(|b| *b != "bot"));
+    let named = [history.map(Path::to_path_buf).or_else(|| data.map(|d| d.join("history"))), data.map(|d| d.join("bot/shops"))].map(|d| d.filter(|_| by_name));
+    let found = [Some(p), same_place].into_iter().chain(named.map(|d| d.map(|d| d.join(&name)))).flatten().find(|q| q.is_file());
+    (name, found)
+}
+
+#[test]
+fn a_listed_state_is_found_in_the_bots_shops_too() {
+    if module_path!().contains("::") {
+        return;
     }
-    let dir = std::env::var_os("BAV_HISTORY").map(PathBuf::from).or_else(|| calibration::default_dir().map(|d| d.join("history")));
-    (name.clone(), dir.map(|d| d.join(&name)).filter(|q| q.exists()))
+    let data = std::env::temp_dir().join(format!("shop-picks-resolve-{}", std::process::id())).join("balatro-advisor");
+    let put = |at: &str| {
+        let p = data.join(at);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, "").unwrap();
+        p
+    };
+    let (owner, bot, other) = (put("history/S1/1-a1-r1-Shop.jkr"), put("bot/shops/S2/a1-r1-001-shop.jkr"), put("bot-b2/shops/S2/a1-r1-001-shop.jkr"));
+    let at = |line: &str| resolve_in(line, Some(&data), None);
+    let there = "/home/elsewhere/.local/share/balatro-advisor";
+    assert_eq!(at(&format!("{there}/history/S1/1-a1-r1-Shop.jkr")), ("S1/1-a1-r1-Shop.jkr".into(), Some(owner.clone())));
+    assert_eq!(at("S2/a1-r1-001-shop.jkr").1, Some(bot.clone()));
+    // (another batch's save of the same seed and state name isn't this machine's bot's)
+    assert_eq!(at(&format!("{there}/bot-b2/shops/S2/a1-r1-001-shop.jkr")).1, Some(other));
+    // (nor is it this one's where that batch isn't here)
+    let b3 = format!("{there}/bot-b3/shops/S2/a1-r1-001-shop.jkr");
+    assert_eq!((at(&b3).1, resolve_in(&b3, Some(&data), Some(&data.join("bot/shops"))).1), (None, None));
+    assert_eq!(at(&format!("{there}-old/bot/shops/S2/a1-r1-001-shop.jkr")).1, Some(bot.clone()));
+    assert_eq!(at("S3/a1-r1-001-shop.jkr"), ("S3/a1-r1-001-shop.jkr".into(), None));
+    // (`BAV_HISTORY` in the history's place)
+    assert_eq!(resolve_in("S1/1-a1-r1-Shop.jkr", Some(&data), Some(&data.join("bot-b2/shops"))).1, None);
+    std::fs::remove_dir_all(data.parent().unwrap()).unwrap();
 }
 
 /// The listed states `BAV_ONLY` keeps, by name, in the list's order
 pub fn states() -> Vec<(String, Option<PathBuf>)> {
     let only: Vec<String> = std::env::var("BAV_ONLY").map(|s| s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()).unwrap_or_default();
     let text = std::fs::read_to_string(list()).unwrap_or_else(|e| panic!("{}: {e}", list().display()));
-    text.lines().filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#')).filter(|l| only.is_empty() || only.iter().any(|o| l.contains(o.as_str()))).map(resolve).collect()
+    let found: Vec<(String, Option<PathBuf>)> = text.lines().filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#')).filter(|l| only.is_empty() || only.iter().any(|o| l.contains(o.as_str()))).map(resolve).collect();
+    // (rows and the judge tell states by name: two batches' saves of one seed can share it)
+    let mut named: BTreeMap<&str, &Option<PathBuf>> = BTreeMap::new();
+    for (name, path) in &found {
+        assert!(named.insert(name, path).is_none_or(|p| p == path), "{name}: listed from two folders, whose picks would be taken for one: check them apart");
+    }
+    found
 }
 
 /// A pack's cards and picks (the game's `config.extra`, `config.choose`)
@@ -208,6 +256,44 @@ pub const LED_UNKNOWN: &str = "code from before 2026-12-22, whose options don't 
 pub struct Side {
     pub top: BTreeMap<String, Row>,
     pub shown: BTreeMap<String, String>,
+}
+
+/// Why a state has no pick though it was analysed (a place-0 row, as for one that wasn't)
+const NO_OPTIONS: &str = "no shop options";
+
+/// Why a row stands for no analysis at all: its state wasn't on that machine, or didn't load
+pub fn not_analysed(r: &Row) -> Option<&str> {
+    (r.1 == 0 && r.4 != NO_OPTIONS).then_some(&r.4)
+}
+
+/// The listed states not analysed on both sides, each with why, in the list's order: no state to
+/// compare, so in no count
+pub fn left_out(listed: &[String], before: &Side, after: &Side) -> Vec<(String, String)> {
+    let why = |s: &Side, name: &str| s.top.get(name).map_or(Some("no row".to_string()), |r| not_analysed(r).map(str::to_string));
+    listed
+        .iter()
+        .filter_map(|name| {
+            let sides = [("before", why(before, name)), ("after", why(after, name))];
+            let said: Vec<String> = sides.into_iter().filter_map(|(at, w)| Some(format!("{at}: {}", w?))).collect();
+            (!said.is_empty()).then(|| (name.clone(), said.join(", ")))
+        })
+        .collect()
+}
+
+#[test]
+fn a_state_not_analysed_is_left_out_and_named() {
+    if module_path!().contains("::") {
+        return;
+    }
+    let row = |name: &str, place: usize, why: &str| -> Row { (name.into(), place, if place == 0 { "-".into() } else { "leave".into() }, String::new(), why.into()) };
+    let gone = "not found on this machine";
+    let before = side(vec![row("S/a", 1, ""), row("S/b", 0, gone), row("S/c", 0, gone), row("S/d", 0, NO_OPTIONS), row("S/e", 1, "")]);
+    let after = side(vec![row("S/a", 1, ""), row("S/b", 0, gone), row("S/c", 1, ""), row("S/d", 0, NO_OPTIONS)]);
+    let listed = ["S/a", "S/b", "S/c", "S/d", "S/e"].map(String::from);
+    let out = left_out(&listed, &before, &after);
+    assert_eq!(out.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["S/b", "S/c", "S/e"]);
+    assert_eq!(out[1].1, format!("before: {gone}"));
+    assert_eq!(out[2].1, "after: no row");
 }
 
 /// `picks.tsv`'s rows as a side
@@ -430,7 +516,7 @@ pub type Row = (String, usize, String, String, String);
 /// (2026-12-23) a free card in debt was out of reach
 fn rows_of(name: &str, options: &[advise::ShopOption], run: &save::RunState, data: &GameData, top: usize) -> Vec<Row> {
     if options.iter().all(|o| o.unaffordable) {
-        return vec![(name.into(), 0, "-".into(), String::new(), "no shop options".into())];
+        return vec![(name.into(), 0, "-".into(), String::new(), NO_OPTIONS.into())];
     }
     let row = |of: &str, i: usize, o: &advise::ShopOption| {
         let (judged, why) = match judge_option(o, of, run, data) {
@@ -472,6 +558,7 @@ fn shop_picks() {
     let t0 = std::time::Instant::now();
     let (mut lines, mut times) = (String::new(), String::new());
     let mut n = 0;
+    let mut unread: Vec<String> = vec![];
     // each state's rows and time kept as they're made: the same command run again carries on (stamp::Partial)
     let mut part = stamp::Partial::open(&out, "shop_picks", &_run);
     for (name, path) in states() {
@@ -482,12 +569,14 @@ fn shop_picks() {
         }
         let Some(path) = path else {
             lines += &format!("{name}\t0\t-\t\tnot found on this machine\n");
+            unread.push(name);
             continue;
         };
         let run = match save::load(&path, data) {
             Ok(r) => r,
             Err(e) => {
                 lines += &format!("{name}\t0\t-\t\tload error: {e}\n");
+                unread.push(name);
                 continue;
             }
         };
@@ -503,7 +592,8 @@ fn shop_picks() {
     std::fs::write(out.join("picks.tsv"), lines).unwrap();
     std::fs::write(out.join("times.tsv"), times).unwrap();
     part.finish();
-    println!("{n} states ({:.0?})", t0.elapsed());
+    let unread = if unread.is_empty() { String::new() } else { format!("; {} more not analysed (not found here, or not loaded): {}", unread.len(), unread.join(", ")) };
+    println!("{n} states ({:.0?}){unread}", t0.elapsed());
 }
 
 /// A run at a shop's round end, for the tests
@@ -643,16 +733,19 @@ fn an_option_the_run_cant_pay_for_is_no_pick() {
     assert_eq!(labels(&rows_of("S/a.jkr", &o, &run, data, 1), ""), [(1, "Joker".to_string())]);
     // (nothing to take at all: said, not left out)
     o.iter_mut().for_each(|o| o.unaffordable = true);
-    assert_eq!(rows_of("S/a.jkr", &o, &run, data, 3)[0].4, "no shop options");
+    assert_eq!(rows_of("S/a.jkr", &o, &run, data, 3)[0].4, NO_OPTIONS);
 
     // behind an open pack: leaving leads where Grabber did, and the pack's list keeps its own
     let (run, a) = pack_beside_a_shop();
     let mut o = a.options.clone();
     o.sort_by_key(|o| o.kind != "voucher");
     let before = rows_of("S/a.jkr", &o, run, data, 3);
-    o[0].unaffordable = true;
+    // (the shop's every option but leaving: the list stays, led by it)
+    let shop: Vec<String> = lists(&o).iter().find(|l| l.0 == BESIDE).unwrap().1.iter().filter(|o| o.kind != "leave").map(|o| o.label.clone()).collect();
+    assert!(shop.len() > 1, "Grabber and the reroll: {shop:?}");
+    o.iter_mut().filter(|o| shop.contains(&o.label)).for_each(|o| o.unaffordable = true);
     let after = rows_of("S/a.jkr", &o, run, data, 3);
-    assert_eq!((labels(&before, BESIDE)[0].1.as_str(), labels(&after, BESIDE)), ("Grabber", vec![(1, "next round".to_string()), (2, "reroll".to_string())]));
+    assert_eq!((labels(&before, BESIDE)[0].1.as_str(), labels(&after, BESIDE)), ("Grabber", vec![(1, "next round".to_string())]));
     assert_eq!([labels(&before, ""), labels(&before, HELD)], [labels(&after, ""), labels(&after, HELD)]);
 }
 

@@ -63,3 +63,5 @@ takes under an hour: no code, and no new card except for an open gap that has no
 ## Finished since the last direction check
 
 A chat adds its card's title here in the commit that finishes it.
+
+- The shop judge's known misreadings: it leans to packs, and counts shops it never opened (gaps 17 and 23)

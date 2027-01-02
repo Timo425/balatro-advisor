@@ -564,6 +564,10 @@ pub struct ChainedOdds {
     /// Each round in order (`chained_rounds`): its label, and the share of runs that beat it on
     /// score (Mr. Bones' save not counted, as `BlindOdds::p_win`)
     pub rounds: Vec<(String, f64)>,
+    /// For each round, the share of runs that got through it and every round before it, a lost one
+    /// Mr. Bones saves counted (he's gone after it): the run's own chance to be still alive then,
+    /// where `rounds` also counts a boss beaten after a round that ended the run
+    pub through: Vec<f64>,
     /// This ante's boss, as an index into `rounds`
     pub boss: usize,
     /// The next ante's boss (none at the win ante, whose boss ends the run)
@@ -682,8 +686,8 @@ pub fn chained(run: &RunState, data: &GameData, legs: &[Vec<String>], sims: usiz
         start.discards = (start.discards + m.2 - yours.2).max(0);
         start
     };
-    // The Mouth's deals of each round on that same row, one set for every run
-    let mut lock_deals = Vec::with_capacity(rounds.len());
+    // The Mouth's deals of each round on that same row, as each run brings it there (`RowDeals`)
+    let mut lock_deals: Vec<Option<RowDeals>> = Vec::with_capacity(rounds.len());
     let placed: Vec<Vec<(String, Option<Edition>)>> = {
         let mut js = start_board.jokers.clone();
         let mut prev = &owned;
@@ -701,7 +705,7 @@ pub fn chained(run: &RunState, data: &GameData, legs: &[Vec<String>], sims: usiz
             js = order.iter().map(|&i| old[i].clone()).collect();
             b.jokers = js.clone();
             b.round_resets = (0, 0, 0);
-            lock_deals.push(sim::with_lock_deals(&b, &[start_at(&js, k)]).lock_deals.clone());
+            lock_deals.push(sim::with_lock_deals(&b, &[start_at(&js, k)]).lock_deals.is_some().then(|| RowDeals { board: b, made: Default::default() }));
         }
         out
     };
@@ -723,17 +727,19 @@ pub fn chained(run: &RunState, data: &GameData, legs: &[Vec<String>], sims: usiz
         let mut old: Vec<Option<Joker>> = old.into_iter().map(Some).collect();
         *js = ix.into_iter().filter_map(|i| old[i].take()).collect();
     };
-    let runs: Vec<Vec<bool>> = sim::over_runs(sims, |i| {
+    // (each round beaten on score, and the run alive after it)
+    let runs: Vec<Vec<(bool, bool)>> = sim::over_runs(sims, |i| {
         let mut board = start_board.clone();
         let mut perish = perish.clone();
         let mut prev = &owned;
         let mut won = Vec::with_capacity(rounds.len());
+        let mut alive = true;
         for (k, round) in rounds.iter().enumerate() {
             board.jokers = swapped(std::mem::take(&mut board.jokers), prev, &parsed[k], k == 0, data, board.hands_played);
             arrange(&mut board.jokers, k);
             prev = &parsed[k];
             let start = start_at(&board.jokers, k);
-            board.lock_deals = lock_deals[k].clone();
+            board.lock_deals = lock_deals[k].as_ref().and_then(|d| d.of(&board.jokers, &start));
             // (the jokers' hand size, hands and discards are counted above from the row itself)
             board.round_resets = (0, 0, 0);
             // The Pillar reads the cards played this ante: those the simulated rounds before it
@@ -744,17 +750,55 @@ pub fn chained(run: &RunState, data: &GameData, legs: &[Vec<String>], sims: usiz
             let mut rng = Rng::new(at ^ CHAIN_DEAL);
             board.draw_round_targets(&start.deck, &mut rng);
             let (r, end) = sim::play_round(&board, &start, &mut rng, &[]);
-            won.push(r.won);
+            alive &= r.won || r.saved;
+            won.push((r.won, alive));
             board = end;
             round_end(&mut board, round.boss, &mut Rng::new(at ^ CHAIN_END), &mut perish, h_mod);
         }
         won
     });
     let n = runs.len().max(1) as f64;
-    let at = |k: usize| runs.iter().filter(|r| r[k]).count() as f64 / n;
+    let at = |k: usize| runs.iter().filter(|r| r[k].0).count() as f64 / n;
+    let through = (0..rounds.len()).map(|k| runs.iter().filter(|r| r[k].1).count() as f64 / n).collect();
     let boss = rounds.iter().position(|r| r.boss).ok_or("no boss ahead")?;
     let next_boss = rounds.iter().rposition(|r| r.boss).filter(|&k| k != boss);
-    Ok(ChainedOdds { rounds: rounds.iter().enumerate().map(|(k, r)| (r.label.clone(), at(k))).collect(), boss, next_boss })
+    Ok(ChainedOdds { rounds: rounds.iter().enumerate().map(|(k, r)| (r.label.clone(), at(k))).collect(), through, boss, next_boss })
+}
+
+/// The Mouth's deals of one of `chained`'s rounds (`sim::LockDeals`), shared by the runs that bring
+/// the same row there. They're scored on the row as the chain starts it (what the rounds before grew
+/// is read as the hand made now scores against it, `sim` `lock_instead`), but for what that ratio
+/// can't tell, which is the run's own: where a Loyalty Card stands in its cycle (one added later
+/// counts from the hands played by then), what a Turtle Bean still gives, a joker perished or gone.
+struct RowDeals {
+    /// the board with that row
+    board: Board,
+    made: std::sync::Mutex<std::collections::HashMap<String, Option<std::sync::Arc<sim::LockDeals>>>>,
+}
+
+impl RowDeals {
+    /// The deals for the row `js` a run starts the round with (`start`: its hand size, hands and
+    /// discards for that row)
+    fn of(&self, js: &[Joker], start: &RoundStart) -> Option<std::sync::Arc<sim::LockDeals>> {
+        use std::fmt::Write;
+        let mut left: Vec<Option<&Joker>> = self.board.jokers.iter().map(Some).collect();
+        let mut key = String::new();
+        let row: Vec<Joker> = js
+            .iter()
+            .map(|j| {
+                let at = left.iter().position(|x| x.is_some_and(|x| x.key == j.key && x.edition == j.edition));
+                let mut dealt = at.and_then(|i| left[i].take()).unwrap_or(j).clone();
+                dealt.debuff = j.debuff;
+                dealt.extra.h_size = j.extra.h_size;
+                // (only its place in the cycle is read, so runs that took more hands share theirs)
+                dealt.hands_played_at_create = j.hands_cycle().map_or(0.0, |n| j.hands_played_at_create.rem_euclid(n as f64));
+                let _ = write!(key, "{at:?} {} {} {};", dealt.debuff, dealt.extra.h_size, dealt.hands_played_at_create);
+                dealt
+            })
+            .collect();
+        let mut made = self.made.lock().unwrap_or_else(|e| e.into_inner());
+        made.entry(key).or_insert_with(|| sim::with_lock_deals(&Board { jokers: row, ..self.board.clone() }, std::slice::from_ref(start)).lock_deals.clone()).clone()
+    }
 }
 
 /// The row a round starts with, from the row the round before ended with (`board`) as `next`
@@ -847,6 +891,30 @@ mod tests {
         Joker::from_key(key, GameData::bundled()).expect("a joker")
     }
 
+    /// A shop at a round's end with the ante's three blinds ahead, a Juggle Tag held, no jokers
+    fn tests_run() -> RunState {
+        let mut r: RunState = serde_json::from_str(r#"{
+            "seed": "T", "won": false, "game_version": "", "screen": "shop", "stake": 1, "deck": "Red Deck",
+            "ante": 2, "win_ante": 8, "blind_scaling": 1, "ante_scaling": 1.0, "round": 4, "dollars": 30.0,
+            "interest_amount": 1, "interest_cap": 25, "money_per_hand": 1.0, "base_reroll_cost": 5, "skips": 0, "hands_played": 0,
+            "tarots_used": 0, "starting_deck_size": 52, "most_played_hand": "", "hands_left": 4, "discards_left": 3,
+            "round_hands": 4, "round_discards": 3, "hand_size": 8, "joker_slots": 5, "consumable_slots": 2, "probability_normal": 1.0,
+            "jokers": [], "consumables": [], "hand": [], "draw_pile": [], "discard_pile": [], "hand_levels": {},
+            "blinds": [
+                {"slot": "Small", "key": "bl_small", "name": "Small Blind", "state": "Upcoming", "target": 800.0, "reward": 3},
+                {"slot": "Big", "key": "bl_big", "name": "Big Blind", "state": "Upcoming", "target": 1200.0, "reward": 4},
+                {"slot": "Boss", "key": "bl_hook", "name": "The Hook", "state": "Upcoming", "target": 1600.0, "reward": 5}
+            ],
+            "current_blind": null, "shop": null, "open_pack": [], "vouchers": [], "tags": ["tag_juggle"],
+            "round_targets": {"ancient_suit": null, "castle_suit": null, "idol": null, "mail_rank": null},
+            "used_jokers": [], "pool_flags": [], "banned_keys": [],
+            "shop_rates": {"joker": 20.0, "tarot": 4.0, "planet": 4.0, "spectral": 0.0, "playing_card": 0.0, "slots": 2},
+            "snapshot": {"path": "x", "live": false, "age_secs": null, "caveats": []}
+        }"#).unwrap();
+        r.draw_pile = crate::bench::standard_deck();
+        r
+    }
+
     #[test]
     fn a_rounds_end_eats_and_shrinks_what_the_game_does() {
         let mut b = Board::empty();
@@ -923,30 +991,87 @@ mod tests {
         }
     }
 
+    /// A row The Mouth's round starts with after other rounds is read on deals made for it: a Loyalty
+    /// Card added after some hands at its own count (the deals were made as if at the chain's start), a
+    /// Turtle Bean at the size left, a joker perished or eaten as it is. Round by round as on deals made
+    /// from that very board
+    #[test]
+    fn the_mouths_deals_are_made_for_the_row_a_run_brings_there() {
+        let data = GameData::bundled();
+        let with = |js: Vec<Joker>, hands_played: i64| Board { jokers: js, hands_played, joker_slots: 5, probability: 1.0, ..Board::empty() };
+        let start = |js: &[Joker]| RoundStart {
+            deck: crate::bench::standard_deck(),
+            hand_size: 8 + js.iter().map(|j| j.round_mods().0).sum::<i64>(),
+            hands: 4,
+            discards: 2,
+            target: 1500.0,
+            fresh: true,
+            blind: "bl_mouth".into(),
+            ..Default::default()
+        };
+        let results = |b: &Board, s: &RoundStart| (0..60).map(|i| sim::play_round(b, s, &mut Rng::new(i), &[]).0.total).collect::<Vec<_>>();
+        let (loyalty, mut bean, mut perished) = (|at| Joker::made("j_loyalty_card", data, at).unwrap(), joker("j_turtle_bean"), joker("j_duo"));
+        bean.extra.h_size = 2.0;
+        perished.debuff = true;
+        // (the row as the chain starts it, as a run brings it at its 9th hand)
+        for (made_at, row) in [
+            (vec![joker("j_jolly"), loyalty(0)], vec![joker("j_jolly"), loyalty(9)]),
+            (vec![joker("j_jolly"), loyalty(0)], vec![joker("j_jolly"), loyalty(7)]),
+            (vec![joker("j_jolly"), joker("j_turtle_bean")], vec![joker("j_jolly"), bean]),
+            (vec![joker("j_jolly"), joker("j_duo")], vec![joker("j_jolly"), perished]),
+            (vec![joker("j_jolly"), joker("j_gros_michel")], vec![joker("j_jolly")]),
+        ] {
+            let deals = RowDeals { board: with(made_at, 0), made: Default::default() };
+            let (at, s) = (with(row.clone(), 9), start(&row));
+            let given = deals.of(&row, &s);
+            assert!(given.is_some());
+            let keys: Vec<_> = row.iter().map(|j| &j.key).collect();
+            assert_eq!(results(&Board { lock_deals: given, ..at.clone() }, &s), results(&sim::with_lock_deals(&at, std::slice::from_ref(&s)), &s), "{keys:?}");
+        }
+        // (runs at the same place of the cycle share theirs)
+        let deals = RowDeals { board: with(vec![loyalty(0)], 0), made: Default::default() };
+        for at in [3, 9, 15, 4] {
+            deals.of(&[loyalty(at)], &start(&[]));
+        }
+        assert_eq!(deals.made.lock().unwrap().len(), 2);
+    }
+
+    /// Getting through counts a round lost before (`ChainedOdds::through`) and the round Mr. Bones saves,
+    /// once; a round's own chance counts neither
+    #[test]
+    fn through_every_round_counts_a_loss_before_and_one_save() {
+        let data = GameData::bundled();
+        let mut run = tests_run();
+        // (sure blinds but for the Big one, missed by less than three quarters)
+        for (b, target) in run.blinds.iter_mut().zip([1.0, 1e5, 1.0]) {
+            b.target = target;
+        }
+        run.ante = 8;
+        let rounds = chained_rounds(&run, data).unwrap().len();
+        let odds = |row: &[&str]| chained(&run, data, &vec![row.iter().map(|s| s.to_string()).collect(); rounds], 40, 7).unwrap();
+        let lost = odds(&["j_joker"]);
+        assert_eq!((lost.rounds[2].1, &lost.through[..]), (1.0, &[1.0, 0.0, 0.0][..]));
+        // one save, at a target a quarter of which most runs reach
+        run.blinds[1].target = 1.0;
+        let best = |target: f64, small: f64| {
+            let mut r = run.clone();
+            (r.blinds[0].target, r.blinds[1].target) = (small, target);
+            chained(&r, data, &vec![vec!["j_mr_bones".to_string()]; rounds], 40, 7).unwrap()
+        };
+        // (a target no run beats in either round, a quarter of it within reach of most)
+        let t = (1..60).map(|k| k as f64 * 50.0).find(|&t| best(t, t).rounds[..2].iter().all(|r| r.1 == 0.0)).unwrap();
+        let saved = best(t, 1.0);
+        assert!(saved.rounds[1].1 == 0.0 && saved.through[1] > 0.5 && saved.through[2] == saved.through[1], "target {t}: {saved:?}");
+        let twice = best(t, t);
+        assert!(twice.through[0] > 0.5 && twice.through[1] == 0.0, "he saves one round only: {twice:?}");
+    }
+
     #[test]
     fn session_matches_whatif_run_bit_for_bit() {
         let data = GameData::bundled();
         let make_run = |ante: i64| -> RunState {
-            let mut r: RunState = serde_json::from_str(r#"{
-                "seed": "T", "won": false, "game_version": "", "screen": "shop", "stake": 1, "deck": "Red Deck",
-                "ante": 2, "win_ante": 8, "blind_scaling": 1, "ante_scaling": 1.0, "round": 4, "dollars": 30.0,
-                "interest_amount": 1, "interest_cap": 25, "money_per_hand": 1.0, "base_reroll_cost": 5, "skips": 0, "hands_played": 0,
-                "tarots_used": 0, "starting_deck_size": 52, "most_played_hand": "", "hands_left": 4, "discards_left": 3,
-                "round_hands": 4, "round_discards": 3, "hand_size": 8, "joker_slots": 5, "consumable_slots": 2, "probability_normal": 1.0,
-                "jokers": [], "consumables": [], "hand": [], "draw_pile": [], "discard_pile": [], "hand_levels": {},
-                "blinds": [
-                    {"slot": "Small", "key": "bl_small", "name": "Small Blind", "state": "Upcoming", "target": 800.0, "reward": 3},
-                    {"slot": "Big", "key": "bl_big", "name": "Big Blind", "state": "Upcoming", "target": 1200.0, "reward": 4},
-                    {"slot": "Boss", "key": "bl_hook", "name": "The Hook", "state": "Upcoming", "target": 1600.0, "reward": 5}
-                ],
-                "current_blind": null, "shop": null, "open_pack": [], "vouchers": [], "tags": ["tag_juggle"],
-                "round_targets": {"ancient_suit": null, "castle_suit": null, "idol": null, "mail_rank": null},
-                "used_jokers": [], "pool_flags": [], "banned_keys": [],
-                "shop_rates": {"joker": 20.0, "tarot": 4.0, "planet": 4.0, "spectral": 0.0, "playing_card": 0.0, "slots": 2},
-                "snapshot": {"path": "x", "live": false, "age_secs": null, "caveats": []}
-            }"#).unwrap();
+            let mut r = tests_run();
             r.ante = ante;
-            r.draw_pile = crate::bench::standard_deck();
             r.jokers.push(crate::save::JokerCard {
                 key: "j_cavendish".into(),
                 name: "Cavendish".into(),

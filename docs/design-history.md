@@ -52,6 +52,8 @@ idea again, search this file and [design.md of 2026-12-25](design-2026-12-25.md)
   - [H16](#h16) 2026-10-24 (gap 17): over-buying on the owner's runs: not shown,
     and reopened when the bot's rent turned up (H26).
 - *Shop ranking, skip-or-play and packs:*
+  - [H139](#h139) 2027-01-02 (gaps 17, 23): the shop judge's known misreadings fixed. A verdict now goes by the run's chance to
+    be alive after the next ante's boss; a pack against something else is judged as what to do first. On 35 comparisons read both ways no verdict turned round, 4 of the 17 clear ones changed.
   - [H138](#h138) 2027-01-01 (gap 21): skip-or-play values the Standard, D6, Boss, Voucher and Double Tags, and a
     Diet Cola the Double it sells for. All 98 of the owner's choices with one and the 412d099 batch's 55 get a verdict.
   - [H135](#h135) 2026-12-31 (gap 21): the Coupon, Orbital and Top-up Tags valued. The owner's 48 selects
@@ -3519,7 +3521,7 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   At 12 trials on 3f1cd98's: −0.061 ± 0.037 and +0.010 ± 0.029; walking out +0.078 ± 0.079 and +0.163 ±
   0.080. The owner's +0.001 rests on one trial; without it, −0.035 ± 0.026. Played on, then, the pair bought now
   and the pack first and the pair after it aren't told apart, leaning to the pack for the owner's pair. (The judge
-  itself leans that way: after a joker it never opens the pack; the queue's "The shop judge's known misreadings".) So the old −0.068 ± 0.028, WORSE, doesn't hold. Walking out leans to the pair, on one shop: 13 of
+  itself leans that way: after a joker it never opens the pack; since [H139](#h139) the other side does.) So the old −0.068 ± 0.028, WORSE, doesn't hold. Walking out leans to the pair, on one shop: 13 of
   24 trials up and 11 down, the ups larger, and not an even test, since the pack's branch then mostly
   leaves Chaos the Clown's free reroll unused and Photograph on screen at $1. The fixture's
   expectation (the pair above the pack) stands: the reading that spoke against it is gone, and the
@@ -4148,7 +4150,7 @@ the fixtures repo's `reviews/quick-pass-planets-2026-12-25/`.
   | and the one two antes further | 0 of 17 | 1 of 17 | 0.022 / 0.028 |
 
   Shopping on leans to a pack set against a joker or a reroll (the branch that took those never opens the pack after it:
-  the queue's "The shop judge's known misreadings"), at every horizon; walking
+  fixed since, [H139](#h139)), at every horizon; walking
   out doesn't.
   *Why it tells less.* The judge's player seldom gets that far, so there is little chance left to differ in; and on
   the 5 shops where a side still has over 0.05 one ante further, 3 are told apart at the next ante's boss and 2
@@ -6277,3 +6279,72 @@ selects, one a tag, one run each: 66.4 to 77.5 s together, the Standard Tag's mo
 its chances and its strength at the next ante's boss are still those of a board that holds it, rent and slot too. So all 6 of the saved $1 rental ones with a free slot (two are one seed's first shop, saved by two runs), which sell back for $1,
 rank below leaving, though they cost nothing and leave a Double. Read as the shop left as it was plus the Double, two of the 30 shops' first picks turn from leaving to the Cola: CFWUUN7H a3-r8 by 10%, BAVANG13 a1-r1-003
 (`bot-eslt0025`) by 4%. Small faults of the other tags, each fixed on a scratch build and run on the saved selects nearest to turning, moved no verdict (gap 21).
+
+### H139
+
+- **Done 2027-01-02** (gaps 17, 23; the judge only, on 852b830, a cloud VM): the shop judge's misreadings that earlier reviews had found. No advice
+  changed. Outputs, lists and scripts: the fixtures repo's `reviews/h139-shop-judge-misreadings/`.
+
+*A pack against something else.* After an option the judge's player shops on, buying jokers and rerolls but never a pack, a card or a voucher. So after a
+pack it could still buy the joker, and after the joker not open the pack. Read on the saved moves between a pack and something else (the new pick less
+the old, mean of the two policies; 24 trials where marked, else 12):
+
+| Shop, old -> new | As before | Each side does both, its own first | Both walking out |
+| --- | --- | --- | --- |
+| P4NKP4S7 a3-r8, Arcana Pack -> Turtle Bean | −0.006 ± 0.042 | 0.000 in every trial | +0.006 ± 0.004 |
+| I6XKKH65 a2-r3, Buffoon Pack -> the owner's pair | −0.074 ± 0.042 | −0.070 ± 0.035 (24) | +0.095 ± 0.055 (24) |
+| I6XKKH65 a2-r3, Buffoon Pack -> the advice's pair | +0.012 ± 0.029 | +0.004 ± 0.011 (24) | +0.144 ± 0.058 (24) |
+| F67C37FV a6-r13, Spectral Pack -> Walkie Talkie | +0.047 ± 0.032 (24) | 0.000 in every trial | +0.098 ± 0.033 (24) |
+| 545MMUWQ a8-r21, The Hermit -> Celestial Pack | +0.006 ± 0.002 (24) | 0.000 in every trial | +0.019 ± 0.004 (24) |
+| 2BTAA2XK a3-r6, a reroll -> Arcana Pack | −0.218 ± 0.079 (24) | −0.210 ± 0.121 (within for the fewer trials) | −0.218 ± 0.079 (24) |
+
+*Decided:* a move between a pack and something else is judged as what to do first: each side does its own, then the other's where the game and the money still
+allow it (`?` before the step), on the cards it draws as its own. A joker bought after the pack is left where the row then does worse by the policy's aim: you have seen the pack by then,
+but the aim doesn't see what a money joker earns (heuristic). A 0.000 in every trial here is both done, and the order no matter. The old reading's one clear verdict for a
+pack that goes, 545MMUWQ's, was only that The Hermit's side never opened the pack. Walking out answers another question, what each is worth with nothing after it, and reads a pair far
+above a pack that would have been followed by the pair; it stays beside moves to or from leaving and those of several things. A first version opened the pack after the
+other option but not the other way round: the review found it leant against the pack (F67C37FV read BETTER for the joker only as "cap" wouldn't buy it after the pack). A second dropped the
+pair where the pack's own pick had sold the joker the pair names: that sale is left out now and the buy finds its own.
+Packs against packs aren't changed: neither side opens the other's.
+The owner's pair is at the edge of a verdict for opening the pack first; the fixture's expectation (the advice's pair above the pack) isn't spoken against.
+
+*What a verdict goes by.* It was this ante's boss's own chance times the next one's, each over every run, a lost one too. Now it is the share of
+runs alive after the next ante's boss: every blind before it got through, Mr. Bones' save counted once, Ante 8's boss once. Both on the same
+rounds (12 or 24 trials a policy):
+
+- 35 comparisons on 26 saved states (the moves kept in the main PC's judge cache, and I6XKKH65 a2-r3's pack, pairs and leaving): 17 clear on either reading, of which
+  13 keep their verdict and 4 go between clear and within, none turned round (CFWUUN7H a3-r7's The Duo over leaving +0.077 ± 0.026 to +0.032 ± 0.017, now within; I6XKKH65's
+  Buffoon Pack over leaving and two of 545MMUWQ a8-r21's, all near two errors, now clear); the other 18 are within both ways. Of the cache's other 8 states 3 have a pick the run
+  can't pay for, 1 isn't in the cloud's copy of the saves and 4 ran out of their 10 minutes.
+- [H131](#h131)'s 64 readings of one more reroll, from its kept rounds: 29 aren't 0 both ways. Only one was clear, and it is within now
+  (−0.024 ± 0.011 to −0.017 ± 0.009); none turned round. So these say little about clear verdicts.
+- At Ante 8 the product squares the one chance, so it shrinks a small one: 2BTAA2XK a8-r21's The Empress over The Hermit +0.021 against +0.070.
+- BAVANG13 a4-r7 and a4-r8, where H131 saw the save turn a gain round: that is this ante alone in its second block. Through both bosses nothing is left
+  to turn (0.000 there; +0.024 and +0.020 in the first block, where the product said +0.027 and +0.024).
+
+*Mr. Bones and the judge's buying.* Its player picks by chances on score, so it sells him. In H131's plans on those two shops it sold him before the last boss in 211 of
+350, and by then the rounds had used him up in 61 to 96% of the runs: the sale's price and the slot aren't there to have. Counting his save at each boss
+instead (8 shops, 4 seeds, 12 trials) kept him longer and moved the chance to be alive after this ante's boss up on BAVANG20 (a5-r11 +0.116 ± 0.024 leaving) and down on BAVANG13
+(a4-r7 −0.092 ± 0.038, a4-r8 −0.144 ± 0.059), likely as a blind before the boss takes the save the policy counts on there. After the next boss: no change, but on 5 of the 8 that chance is 0.000 whatever he does, so this
+couldn't show much. Left as it is. What it needs is the joker
+as the rounds leave it, which is the parked card "The shop judge's policy reads a held joker as the rounds left it".
+
+*The Mouth's deals* (`whatif::chained`). A Loyalty Card added after some hands was read at the wrong place of its cycle. Each run now gets deals made for the row it brings:
+the card's own count, a Turtle Bean's size left, a joker perished or gone. The chance at The Mouth with the card added there, 2,000 rounds:
+
+| State | Before | After |
+| --- | --- | --- |
+| 1RVL49LQ a2-r3 | 59.0% | 75.7% |
+| 35K1TYBU a3-r4 | 79.1% | 82.7% |
+| V7Q6FBFM a2-r3 | 45.8% | 49.1% |
+| MXW8ATQD a4-r8 (holds a Turtle Bean) | 8.7% | 8.9% |
+
+Held from the first blind it reads as before.
+
+*The rest,* each with a test: a Credit Card lends and Chaos the Clown rerolls until their own rounds run out, and To the Moon's interest (35K1TYBU a2-r2, the case, plays; not read old against new); an Investment Tag's $25 comes with
+the boss (BLZMQ7NJ a3-r7, three held, Arcana -> Celestial Pack: −0.072 ± 0.031 on older code, +0.033 ± 0.034 there with the tags paid, now +0.060 ± 0.033); a joker on screen sells for the save's `sell_value`; the sale for a made joker's room is one that pays for the card, where one does; a sale two lists name is made once; a free shop card
+isn't taken for the open pack's; a Negative's copy sells for half its own price (it is still scored with the Negative's sale value and slot: said in the code); a used Chaos the Clown sold for another brings the new one's
+free reroll; an open pack's jokers aren't dealt again; `BAV_PLAYON_LEGS` prints `money`'s rerolls. A list may mix the owner's saves and the bot's; a state not analysed
+on both sides is in no count and is named in the last line.
+
+*The fixes together* hardly move what was already played right: P4NKP4S7's four options and I6XKKH65's six read within 0.001 of 852b830's through both bosses.

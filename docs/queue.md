@@ -136,36 +136,10 @@ reroll stayed where it was; Crimson Heart and the two Double Tag cards went down
 
 ## Queue
 
-## The shop judge's known misreadings: it leans to packs, and counts shops it never opened (gaps 17 and 23)
-
-Where: any (`crates/core/tests/shop_playon.rs`, `shop_picks.rs`; item 3 `whatif.rs` `chained`; the judge shops and the main PC's judge cache)
-Kind: tools
-
-Not beside the other shop judge cards.
-
-_In play: nothing directly. The shop judge says whether a change to the shop advice was better; these make it say so wrongly._
-
-Worth: item 1, any shop check on a list that mixes the owner's saves with the bot's. Item 2, 5 of the 24 moves in the main PC's judge cache; how far the lean moves them isn't measured. Items 3 to 5 moved single states by 0.03 to 0.24, no sign changed but where said. Reports in the fixtures repo, `reviews/<name>`: 1 `2026-12-23-f25c77d-outside-review-evidence`; 2 and 7 `82f7c1c-outside-review-evidence`; 3 `9c4c22a-outside-review-evidence` (F1); 4 and 6 `2026-12-24-12f6671-outside-review-evidence` and `0625b26-outside-review-evidence`; 5 H122 and the patch named.
-
-1. `shop_picks.rs` looks for a listed state in one folder (`resolve`) and writes one it can't find as a row, which `shop_playon.rs` counts as a state in both (`both`): f25c77d counts 7 bot shops never analysed. Look in the bot's shops folder too, leave such rows out of the count, name them in the check's last line.
-2. After an option the rest of the shop (`shop`, `Visit::Rest`) buys jokers and rerolls but never opens a pack, so a pack set against a joker or a reroll leans to the pack, and nothing says whether a verdict goes by that or by walking out. Choose on I6XKKH65 a2-r3 and P4NKP4S7 a3-r8 (Arcana Pack $4 against Turtle Bean $6, $20 held), at 12 trials old against new, and say it in gap 17: either an order question where the money pays, A then B against B then A, and walking out for moves to or from leaving; or walk-out for every move with a pack on one side.
-3. `whatif::chained` makes each round's deals before any round is played, so a Loyalty Card added later counts from another hand than in the runs: at The Mouth 59.0% where 75.6% is right (1RVL49LQ a2-r3), 4.0 and 3.5 points on two more of 9. Read the ×4 by the card's own count (`hands_played_at_create`). The same deals keep a Turtle Bean's hand size and a perishable's effect from before the rounds between: no difference on the one state tried.
-4. A Perishable Credit Card lends after its rounds run out (`Judge::debt_floor`), and a debuffed one sold still counts against a working one: 35K1TYBU a2-r2 and a2-r3 move by up to 0.24. `BAV_X1` in 12f6671's `judge-switches.patch` is the fix in small.
-5. An Investment Tag you hold isn't paid at the boss's cash-out, which the advice counts (H122). BLZMQ7NJ a3-r7, three held: Arcana → Celestial Pack −0.072 ± 0.031 without it, +0.033 ± 0.034 with it. Ten lines: `patches/gap39k-2026-12-25/judge-held-tags-70f59f1.patch`.
-6. Sales and slots, each small: a joker on screen is sold for half its price now, a free one for $1 (the save's `sell_value` is right); a card that makes a joker (`Judge::make_room`) takes a sale that may not pay for it, where nobody named one; `sale_made_before` misses a sale named twice before a `pick:` or `joker:` step (count only one named on both sides of the pick, `BESIDE_PLACE`: a shop pair may rightly sell two copies), and a held planet used before a Fool that would have copied Judgement; `Judge::waits` takes a card at $0 for the open pack's, so a shop card a Coupon Tag made free, with the same card in the pack, is used at once: tell them apart by the step's place; a Negative's copy is scored as Negative again (`Held::spec`) and sold for $1, not half its price (`Judge::sell`; `reviews/fix-forward-cards-2026-12-27/`, 0ed5f85's).
-7. In no saved shop: a Judgement or Wraith on a full row can sell a Chaos the Clown whose reroll is used and draw another in one step (`Here::row_now` gives no free reroll where the game does); `Judge::there` leaves out an open Buffoon Pack's jokers, which the game won't deal again; `BAV_PLAYON_LEGS` prints 0 rerolls for `money`.
-
-8. [H131](design-history.md#h131) counted surviving every blind on each chain, Mr. Bones saves included and Ante 8 once. Compare that with multiplying marginal boss wins after earlier losses and squaring Ante 8. Check verdicts both ways on saved moves. On BAVANG13 a4-r7 and a4-r8 counting saves reversed two gains this ante in block B. Check the buying policy too, which ignores saves and can sell a used-up Mr. Bones.
-
-9. `shop_picks.rs`'s test `an_option_the_run_cant_pay_for_is_no_pick` leaves the reroll payable behind its open pack: mark every option there but leaving, and check the list stays, led by leaving.
-
-The judge only. Change the cache's code string (`judge_code`) first, or old verdicts are read back. Test level 1: a test for each fixed. Done = 1 and 9 fixed, 2 measured and decided, 3 to 5 fixed, 6 and 7 fixed or said in the module's doc, 8 measured and decided.
-
 ## Leave the shop or keep rerolling: rich boards, and the weak boards where Opus kept looking (D8, H116)
 
 Where: local (Opus's saved shops are on the owner's PCs; `crates/core/tests/shop_playon.rs`)
 Kind: change
-After: The shop judge's known misreadings: it leans to packs, and counts shops it never opened (gaps 17 and 23)
 
 _In play: when the board is weak, or the money past $70 has no other use, whether to look at one more shop or go on to the next round._
 
@@ -178,7 +152,7 @@ The rich side: unmeasured cleanly. H116's 1-point verdict rested on fixed-budget
 
 BAVALL at `6ebb82f` — At $25+ with zero shown for leaving on the option round, leave led on 12 of 71 screens (8 of 18 exposed seeds). Five were last shops before losses, with $31–50 left. All five rerolls were affordable but failed to beat keeping beyond noise. Compare matched play-ons.
 
-1. The judge first: what is still open of these after the card above, or leave out the shops they touch: branch money in `Judge::run_for` for Bull/Bootstraps ("The shop judge's policy reads a held joker as the rounds left it"), stopping paid rerolls when `max_a - now <= 0.005`, disjoint shop RNG streams per seed (H131), and joint through-survival ("The shop judge's known misreadings", item 8).
+1. The judge first (its verdicts go by joint survival since [H139](design-history.md#h139)): fix these, or leave out the shops they touch: branch money in `Judge::run_for` for Bull/Bootstraps ("The shop judge's policy reads a held joker as the rounds left it"), stopping paid rerolls when `max_a - now <= 0.005`, and disjoint shop RNG streams per seed (H131).
 2. From each run's first eligible rich tie (`$70+` / Ante 6–7, plus the two actual BAVANG15 saves `1796484626131-a3-r6` at `$76` and `1796489464102-a6-r11` at `$72`), compare leaving on every tie against spending excess money above the interest cap (and the best playable tied option via `shop_picks.rs`, fixing H116's `celestial:4:4` and missed `2BTAA2XK` Jumbo Celestial Pack), stratifying by Bull/Bootstraps, Director's Cut/rent reserves, and sure/lost boards.
 3. Opus's weak boards: from saves among the 300 (a few a seed, those where it left as well as those where it rerolled), play leaving and rerolling both onward. Keep near-ties apart from the screens where the advice ranked leaving clearly higher, and rerolling instead of a pack apart from rerolling instead of leaving.
 4. Build a rule only if paired runs or the fixed judge show a clear gain past the noise; else record the clean numbers in H116 and close. Test level 1 (then 3 if a rule changes ties).
@@ -588,7 +562,6 @@ _Parked follow-ups ("Where it goes" above): each waits here until a direction ch
 Where: any
 Kind: tools
 
-After: The shop judge's known misreadings: it leans to packs, and counts shops it never opened (gaps 17 and 23)
 
 Not beside the other shop judge cards or skip cards.
 
@@ -1004,7 +977,7 @@ Worth: small in count, large where it hits: 22 and 12 points (two seeds) on one 
 1. Rounds played one after another draw a new suit for Ancient Joker and a new card for The Idol, but the 64 hands were scored on the old ones (`lock_instead` only takes them out of `by`). Score them on the round's own: once for each suit or card drawn, as `Dealt::at` does for Loyalty Card's places.
 2. `with_fillers` can top a High Card up into a Pair of the same score (5♥ 5♦ 4♣ 3♠ 2♦, High Card at level 2: both 40), and The Mouth can lock on the Pair: keep the hand type while the next hand locks.
 
-The same report's Loyalty Card fault is in "The shop judge's known misreadings". Test level 1, and the player benchmark unchanged. Done = 1 and 2 with a test each that fails today.
+The same report's Loyalty Card fault is fixed (H139). Test level 1, and the player benchmark unchanged. Done = 1 and 2 with a test each that fails today.
 
 ## At The Psychic with 15 cards or more, the simulated player fills a play up into a worse hand (gap 20)
 
@@ -1057,7 +1030,7 @@ Worth, of 2,106 shop saves of the owner's and 5,375 of the bot's: item 1, 7 and 
 5. Two "not modelled" notes stay silent: Credit Card on offer and a joker only its credit would pay for (`PAIR_NOTE`), and an open pack with the shop behind it (`debt_notes`).
 6. `emperor_makes` with 3 cards in 2 slots says The Emperor makes 1 tarot where the game makes none: add `held` before the clamp. No saved state.
 
-The same reports' faults in the shop judge are in "The shop judge's known misreadings". Test level 1: a unit test for each, the shop check on item 1's 60 states. Done = 1 to 3 and 6 fixed, 4 and 5 fixed or named in gap 23 (d).
+The same reports' faults in the shop judge are fixed (H139). Test level 1: a unit test for each, the shop check on item 1's 60 states. Done = 1 to 3 and 6 fixed, 4 and 5 fixed or named in gap 23 (d).
 
 ## Best play's rounds past 1,024 where no pick parts: the face-down hands' and The Mark's time
 
@@ -1498,6 +1471,8 @@ What's wrong: the judge's policy (`tests/shop_playon.rs` `Judge::aim`, `with`) r
 
 1. With `BAV_PLAYON_LEGS`, on the 144 judge shops' moved picks, gap 28's six and H103's ten (especially GA74B7U3's Abstract Joker): how often a branch sells, or keeps past its use, a joker a round changes (`engine::CHANGE_IN_ROUND`, Popcorn, Turtle Bean). If nearly never, record it in gap 28 and close.
 2. Else read a held joker at its mean state after the rounds the branch played, and judge both on those shops.
+
+Mr. Bones too ([H139](design-history.md#h139)): the policy picks by chances on score, so it sells him, on BAVANG13's Ante 4 shops in plans where the rounds had used him up in 61 to 96% of the runs by then (the price and the slot aren't there). Counting his save at each boss alone moved the chance to be alive after this boss by +0.12 on BAVANG20 a5-r11 and −0.09 and −0.14 on BAVANG13 a4-r7 and a4-r8: it needs him as the blinds before leave him.
 
 Count perishables too (including bought perishables kept for good), and size or explicitly dispose of the two tarot limits above (a held tarot waited for a better moment, and a second deck change after a deck-size change) rather than closing without checking them. Separately, `Judge::run_for` uses saved money for Bull and Bootstraps even as the shopping balance changes (H116's four Bull/Bootstraps shops, H131's Bootstraps on three BAVANG15 ties). Check the policy and the scoring against the branch's money, spending and income included. Measure how often this moves a verdict and which way. Change `judge_code` before using cached verdicts with a changed judge.
 
